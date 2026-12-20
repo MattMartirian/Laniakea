@@ -4,7 +4,7 @@
    * (GDD P2.1), keeps selection and keyboard behavior, and hands the drawing
    * to the chosen view (masonry, cards, list or headlines).
    */
-  import { untrack } from 'svelte';
+  import { onDestroy, untrack } from 'svelte';
   import EmptyState from './EmptyState.svelte';
   import FolderStrip from './FolderStrip.svelte';
   import { type RowData } from './ItemRow.svelte';
@@ -14,6 +14,7 @@
   import GridView from './views/GridView.svelte';
   import MasonryView from './views/MasonryView.svelte';
   import RowsView from './views/RowsView.svelte';
+  import { LOOKS, type CardLook } from './views/look';
   import type { NavKey, ViewProps } from './views/types';
   import { api } from '../lib/api';
   import type { FolderNode, Item, ItemQuery } from '../lib/api/types';
@@ -22,8 +23,28 @@
   import { contextMenu, wantsNativeMenu } from '../lib/state/contextmenu.svelte';
   import { library } from '../lib/state/library.svelte';
   import { selection } from '../lib/state/selection.svelte';
+  import { listing } from '../lib/state/listing.svelte';
   import { toasts } from '../lib/state/toasts.svelte';
-  import { view } from '../lib/state/view.svelte';
+  import { view, type ViewMode } from '../lib/state/view.svelte';
+
+  let {
+    look = LOOKS.standard,
+    mode: fixedMode,
+    showSummary = true,
+    showFolders = true,
+    onOpenItem,
+  }: {
+    /** Card size and style for the masonry and cards views. */
+    look?: CardLook;
+    /** Forces one view and ignores the remembered choice. */
+    mode?: ViewMode;
+    /** Count, scope note and view bar above the items. */
+    showSummary?: boolean;
+    /** Subfolder strip (grid views) or folder rows (list views). */
+    showFolders?: boolean;
+    /** Opens an item, by its index among items; without it a note is shown. */
+    onOpenItem?: (index: number) => void;
+  } = $props();
 
   const PAGE = 100;
   const NAV_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown']);
@@ -38,13 +59,19 @@
   let requested = new Set<number>();
   let generation = 0;
 
+  const mode = $derived(fixedMode ?? view.mode);
+  const rowsMode = $derived(mode === 'list' || mode === 'headlines');
   const locked = $derived(library.current?.locked ?? false);
   const zone = $derived(library.current?.zone ?? 'public');
   const folders = $derived(
-    library.filtering ? [] : library.current ? library.current.children : library.tree,
+    library.filtering || !showFolders
+      ? []
+      : library.current
+        ? library.current.children
+        : library.tree,
   );
   /** Folders are entries only in the list views; grid views show them in a strip. */
-  const offset = $derived(view.rows ? folders.length : 0);
+  const offset = $derived(rowsMode ? folders.length : 0);
   const count = $derived(offset + total);
   const query = $derived<ItemQuery>({
     folderId: library.currentId,
@@ -86,7 +113,7 @@
 
   // Masonry needs every item's shape before it can place cards.
   $effect(() => {
-    if (view.mode !== 'masonry' || !ready || locked) return;
+    if (mode !== 'masonry' || !ready || locked) return;
     const gen = generation;
     const q = untrack(() => query);
     api.listShapes(q).then((s) => {
@@ -127,6 +154,7 @@
   function open(index: number): void {
     const data = entry(index);
     if (data.type === 'folder') library.navigate(data.folder.id);
+    else if (data.type === 'item' && onOpenItem) onOpenItem(index - offset);
     else if (data.type === 'item') toasts.show(t('viewer.notYet', { name: data.item.title }));
   }
 
@@ -148,6 +176,31 @@
     const id = idAt(index);
     if (id) selection.toggle(id, index);
   }
+
+  // --- shared listing state for layouts -----------------------------------
+
+  $effect(() => {
+    listing.total = total;
+    listing.ready = ready;
+  });
+
+  $effect(() => {
+    const data = entry(active);
+    listing.focused = data.type === 'item' ? data.item : null;
+  });
+
+  listing.source = {
+    get count() {
+      return total;
+    },
+    at: (index) => loaded[index],
+    load: (index) => loadPage(Math.floor(index / PAGE)),
+  };
+
+  onDestroy(() => {
+    listing.source = null;
+    listing.focused = null;
+  });
 
   // --- context menus -------------------------------------------------------
 
@@ -288,23 +341,25 @@
   <UnlockPanel folder={library.current} />
 {:else}
   <div class="content" role="presentation" oncontextmenu={onBackgroundContext}>
-    <div class="summary">
-      <span role="status">
-        {#if ready && (library.filtering || total > 0 || folders.length === 0)}
-          {library.filtering
-            ? t('list.results', { count: total })
-            : t('list.itemCount', { count: total })}
+    {#if showSummary}
+      <div class="summary">
+        <span role="status">
+          {#if ready && (library.filtering || total > 0 || folders.length === 0)}
+            {library.filtering
+              ? t('list.results', { count: total })
+              : t('list.itemCount', { count: total })}
+          {/if}
+        </span>
+        {#if library.filtering}
+          <span class="scope">{t('list.scope')}</span>
         {/if}
-      </span>
-      {#if library.filtering}
-        <span class="scope">{t('list.scope')}</span>
-      {/if}
-      <ViewBar />
-    </div>
+        <ViewBar />
+      </div>
+    {/if}
 
     <SelectionBar {zone} />
 
-    {#if !view.rows}
+    {#if !rowsMode}
       <FolderStrip
         {folders}
         onOpen={(f) => library.navigate(f.id)}
@@ -315,7 +370,7 @@
       />
     {/if}
 
-    {#if ready && count === 0 && (view.rows || folders.length === 0)}
+    {#if ready && count === 0 && (rowsMode || folders.length === 0)}
       {#if library.filtering}
         <EmptyState icon="search" title={t('empty.noResults')} body={t('empty.noResultsBody')}>
           <button
@@ -334,16 +389,23 @@
       {/if}
     {:else if count > 0}
       <div class="listbox">
-        {#if view.mode === 'masonry'}
-          <MasonryView bind:this={viewRef} bind:scroller {...common} {shapes} {...containerAttrs} />
-        {:else if view.mode === 'cards'}
-          <GridView bind:this={viewRef} bind:scroller {...common} {...containerAttrs} />
+        {#if mode === 'masonry'}
+          <MasonryView
+            bind:this={viewRef}
+            bind:scroller
+            {...common}
+            {shapes}
+            {look}
+            {...containerAttrs}
+          />
+        {:else if mode === 'cards'}
+          <GridView bind:this={viewRef} bind:scroller {...common} {look} {...containerAttrs} />
         {:else}
           <RowsView
             bind:this={viewRef}
             bind:scroller
             {...common}
-            compact={view.mode === 'headlines'}
+            compact={mode === 'headlines'}
             {...containerAttrs}
           />
         {/if}

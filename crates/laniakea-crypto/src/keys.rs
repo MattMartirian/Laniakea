@@ -187,7 +187,11 @@ pub fn wrap(kek: &SecretKey, purpose: WrapPurpose, context: &[u8], key: &SecretK
     let mut buf = Zeroizing::new(Vec::with_capacity(KEY_LEN + 16));
     buf.extend_from_slice(key.expose());
     cipher
-        .encrypt_in_place(&XNonce::try_from(&nonce[..]).expect("24-byte nonce"), &wrap_aad(purpose, context), &mut *buf)
+        .encrypt_in_place(
+            &XNonce::try_from(&nonce[..]).expect("24-byte nonce"),
+            &wrap_aad(purpose, context),
+            &mut *buf,
+        )
         .expect("encrypting 32 bytes cannot fail");
     let mut out = [0u8; WRAPPED_LEN];
     out[..24].copy_from_slice(&nonce);
@@ -197,12 +201,21 @@ pub fn wrap(kek: &SecretKey, purpose: WrapPurpose, context: &[u8], key: &SecretK
 
 /// Unwrap a key. Fails with [`Error::Authentication`] on a wrong key, wrong
 /// purpose, wrong context or any modified byte.
-pub fn unwrap(kek: &SecretKey, purpose: WrapPurpose, context: &[u8], wrapped: &WrappedKey) -> Result<SecretKey> {
+pub fn unwrap(
+    kek: &SecretKey,
+    purpose: WrapPurpose,
+    context: &[u8],
+    wrapped: &WrappedKey,
+) -> Result<SecretKey> {
     let cipher = XChaCha20Poly1305::new(kek.wrapping_key(purpose).expose().into());
     let (nonce, ct) = wrapped.0.split_at(24);
     let mut buf = Zeroizing::new(ct.to_vec());
     cipher
-        .decrypt_in_place(&XNonce::try_from(nonce).expect("24-byte nonce"), &wrap_aad(purpose, context), &mut *buf)
+        .decrypt_in_place(
+            &XNonce::try_from(nonce).expect("24-byte nonce"),
+            &wrap_aad(purpose, context),
+            &mut *buf,
+        )
         .map_err(|_| Error::Authentication)?;
     let mut k = [0u8; KEY_LEN];
     k.copy_from_slice(&buf);
@@ -230,19 +243,36 @@ mod tests {
         let kek = SecretKey::generate();
         let key = SecretKey::generate();
         let w = wrap(&kek, WrapPurpose::FileKey, b"parent|child", &key);
-        assert_eq!(unwrap(&kek, WrapPurpose::FileKey, b"parent|child", &w).unwrap(), key);
-        // Wrong context, purpose or KEK all fail the same way.
-        assert_eq!(unwrap(&kek, WrapPurpose::FileKey, b"parent|other", &w), Err(Error::Authentication));
-        assert_eq!(unwrap(&kek, WrapPurpose::FolderKey, b"parent|child", &w), Err(Error::Authentication));
         assert_eq!(
-            unwrap(&SecretKey::generate(), WrapPurpose::FileKey, b"parent|child", &w),
+            unwrap(&kek, WrapPurpose::FileKey, b"parent|child", &w).unwrap(),
+            key
+        );
+        // Wrong context, purpose or KEK all fail the same way.
+        assert_eq!(
+            unwrap(&kek, WrapPurpose::FileKey, b"parent|other", &w),
+            Err(Error::Authentication)
+        );
+        assert_eq!(
+            unwrap(&kek, WrapPurpose::FolderKey, b"parent|child", &w),
+            Err(Error::Authentication)
+        );
+        assert_eq!(
+            unwrap(
+                &SecretKey::generate(),
+                WrapPurpose::FileKey,
+                b"parent|child",
+                &w
+            ),
             Err(Error::Authentication)
         );
         // Any modified byte fails.
         for i in 0..WRAPPED_LEN {
             let mut bad = w.clone();
             bad.0[i] ^= 0x01;
-            assert_eq!(unwrap(&kek, WrapPurpose::FileKey, b"parent|child", &bad), Err(Error::Authentication));
+            assert_eq!(
+                unwrap(&kek, WrapPurpose::FileKey, b"parent|child", &bad),
+                Err(Error::Authentication)
+            );
         }
     }
 
@@ -250,7 +280,10 @@ mod tests {
     fn wraps_use_fresh_nonces() {
         let kek = SecretKey::generate();
         let key = SecretKey::generate();
-        assert_ne!(wrap(&kek, WrapPurpose::FileKey, b"", &key), wrap(&kek, WrapPurpose::FileKey, b"", &key));
+        assert_ne!(
+            wrap(&kek, WrapPurpose::FileKey, b"", &key),
+            wrap(&kek, WrapPurpose::FileKey, b"", &key)
+        );
     }
 
     #[test]

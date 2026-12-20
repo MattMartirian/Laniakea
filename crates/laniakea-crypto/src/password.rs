@@ -32,10 +32,18 @@ impl KdfParams {
     /// Absolute floor for new slots: 64 MiB, 3 passes, 1 lane. This is the
     /// "memory-constrained" option of RFC 9106 section 4 and above OWASP's
     /// 2024 minimum (19 MiB, t=2). Calibration never goes below it.
-    pub const MIN: KdfParams = KdfParams { m_kib: 64 * 1024, t: 3, p: 1 };
+    pub const MIN: KdfParams = KdfParams {
+        m_kib: 64 * 1024,
+        t: 3,
+        p: 1,
+    };
 
     /// Ceiling accepted when reading a header: 4 GiB, 64 passes, 16 lanes.
-    pub const MAX: KdfParams = KdfParams { m_kib: 4 * 1024 * 1024, t: 64, p: 16 };
+    pub const MAX: KdfParams = KdfParams {
+        m_kib: 4 * 1024 * 1024,
+        t: 64,
+        p: 16,
+    };
 
     /// Default memory used by calibration on a normal desktop: 256 MiB.
     pub const DEFAULT_M_KIB: u32 = 256 * 1024;
@@ -59,8 +67,8 @@ impl KdfParams {
     }
 
     fn argon2(&self) -> Result<Argon2<'static>> {
-        let params =
-            Params::new(self.m_kib, self.t, self.p, Some(KEY_LEN)).map_err(|_| Error::KdfParams("rejected by argon2"))?;
+        let params = Params::new(self.m_kib, self.t, self.p, Some(KEY_LEN))
+            .map_err(|_| Error::KdfParams("rejected by argon2"))?;
         Ok(Argon2::new(Algorithm::Argon2id, Version::V0x13, params))
     }
 }
@@ -75,7 +83,9 @@ pub fn derive_key(password: &[u8], salt: &[u8; SALT_LEN], params: &KdfParams) ->
     let argon = params.argon2()?;
     let blocks_len = argon.params().block_count();
     let mut memory: Vec<Block> = Vec::new();
-    memory.try_reserve_exact(blocks_len).map_err(|_| Error::OutOfMemory)?;
+    memory
+        .try_reserve_exact(blocks_len)
+        .map_err(|_| Error::OutOfMemory)?;
     memory.resize(blocks_len, Block::default());
     let mut out = Zeroizing::new([0u8; KEY_LEN]);
     let result = argon.hash_password_into_with_memory(password, salt, &mut *out, &mut memory[..]);
@@ -105,25 +115,50 @@ pub struct Calibration {
 pub fn calibrate(target: Duration, m_kib: u32, p: u32) -> Result<Calibration> {
     let m_kib = m_kib.max(KdfParams::MIN.m_kib);
     let salt = [0u8; SALT_LEN];
+    // Best of two runs: noise (other processes, page faults) only adds time.
     let time = |params: &KdfParams| -> Result<Duration> {
-        let start = Instant::now();
-        derive_key(b"calibration", &salt, params)?;
-        Ok(start.elapsed())
+        let mut best = Duration::MAX;
+        for _ in 0..2 {
+            let start = Instant::now();
+            derive_key(b"calibration", &salt, params)?;
+            best = best.min(start.elapsed());
+        }
+        Ok(best)
     };
-    // Time is close to linear in t; measure one pass and scale.
-    let one = KdfParams { m_kib, t: 1, p };
-    time(&one)?; // warm-up (page faults, thread pool)
-    let per_pass = time(&one)?;
-    let estimate = (target.as_secs_f64() / per_pass.as_secs_f64()).round() as u32;
-    let mut params = KdfParams { m_kib, t: estimate.clamp(KdfParams::MIN.t, KdfParams::MAX.t), p };
-    let mut measured = time(&params)?;
-    // One correction step in each direction is enough in practice.
-    if measured > target.mul_f64(1.25) && params.t > KdfParams::MIN.t {
-        params.t -= 1;
-        measured = time(&params)?;
-    } else if measured < target.mul_f64(0.8) && params.t < KdfParams::MAX.t {
-        params.t += 1;
-        measured = time(&params)?;
+    // Time is affine in t: a fixed part (allocating, touching and zeroing
+    // the memory) plus a cost per pass. Fit a line through two points and
+    // refine with the secant method.
+    let at = |t: u32| KdfParams { m_kib, t, p };
+    let min_t = KdfParams::MIN.t;
+    time(&at(min_t))?; // warm-up (page faults, thread pool)
+    let mut a = (min_t, time(&at(min_t))?);
+    if a.1 >= target {
+        return Ok(Calibration {
+            params: at(min_t),
+            measured: a.1,
+        });
     }
-    Ok(Calibration { params, measured })
+    let mut b = (4 * min_t, time(&at(4 * min_t))?);
+    for _ in 0..4 {
+        let slope = (b.1.as_secs_f64() - a.1.as_secs_f64()) / f64::from(b.0.abs_diff(a.0).max(1));
+        let slope = if b.0 < a.0 { -slope } else { slope };
+        if slope <= 0.0 {
+            // Noise swamped the difference; widen the gap and try again.
+            let t = (b.0.max(a.0) * 2).min(KdfParams::MAX.t);
+            a = (min_t, time(&at(min_t))?);
+            b = (t, time(&at(t))?);
+            continue;
+        }
+        let t = (f64::from(b.0) + (target.as_secs_f64() - b.1.as_secs_f64()) / slope).round();
+        let t = (t.max(f64::from(min_t)) as u32).min(KdfParams::MAX.t);
+        if t == b.0 {
+            break;
+        }
+        a = b;
+        b = (t, time(&at(t))?);
+    }
+    Ok(Calibration {
+        params: at(b.0),
+        measured: b.1,
+    })
 }

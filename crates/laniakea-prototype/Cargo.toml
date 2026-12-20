@@ -1,0 +1,17 @@
+[package]
+name = "laniakea-prototype"
+version = "0.0.0"
+edition.workspace = true
+publish.workspace = true
+description = "Throwaway prototype: benchmarks and SQLCipher checks for the encryption core"
+
+[dependencies]
+laniakea-crypto = { path = "../laniakea-crypto" }
+# SQLCipher with a vendored OpenSSL. Building it on Windows needs Strawberry
+# Perl (first on PATH, not Git Bash's perl) and NASM.
+rusqlite = { version = "0.44", features = ["bundled-sqlcipher-vendored-openssl"] }
+rayon = "1"
+memory-stats = "1"
+
+[dev-dependencies]
+tempfile = "3"

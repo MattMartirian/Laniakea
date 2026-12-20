@@ -1,0 +1,25 @@
+[package]
+name = "laniakea-crypto"
+version = "0.0.0"
+edition.workspace = true
+publish.workspace = true
+description = "Laniakea encryption core: block container, key hierarchy and password slots"
+
+[features]
+default = ["parallel"]
+# Compute Argon2id lanes on several threads (rayon).
+parallel = ["argon2/parallel"]
+
+[dependencies]
+aead = { version = "0.6", features = ["alloc"] }
+aead-stream = { version = "0.6", features = ["alloc"] }
+chacha20poly1305 = "0.11"
+aes-gcm = "0.11"
+argon2 = { version = "0.6", default-features = false, features = ["alloc", "zeroize"] }
+hkdf = "0.13"
+sha2 = "0.11"
+zeroize = { version = "1.9", features = ["derive"] }
+getrandom = "0.4"
+
+[dev-dependencies]
+hex-literal = "1"

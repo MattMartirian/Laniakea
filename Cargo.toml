@@ -1,0 +1,15 @@
+[workspace]
+resolver = "3"
+members = ["crates/laniakea-crypto", "crates/laniakea-prototype"]
+
+[workspace.package]
+edition = "2024"
+publish = false
+
+[profile.release]
+debug = false
+
+# Crypto dependencies are far too slow unoptimized (Argon2id at 64 MiB takes
+# seconds in debug). Optimize dependencies even in dev and test builds.
+[profile.dev.package."*"]
+opt-level = 3

@@ -41,6 +41,24 @@ tag names, create `ui/local-test-data/fixtures.ts` (git-ignored) exporting
 `ZONES` and `TAG_POOL` with the same shape as `src/lib/mock/fixtures.ts`.
 When the file exists the mock uses it; restart `npm run dev` after creating it.
 
+## Layouts (prototype)
+
+The **Test** tab on the right edge switches the whole screen layout live, to
+compare ideas with the same data. The choice is remembered in this browser.
+Each layout lives in its own folder under `src/layouts/` and shares the
+components and state in `src/components/` and `src/lib/`.
+
+| Layout | Idea |
+| --- | --- |
+| Current (`classic`) | Tree, header with path, filters, items. |
+| Shelf (`shelf`) | Dense and calm: compact tree, one top bar, slim title row. |
+| Command (`command`) | No sidebar: Ctrl+K palette for folders, tags and actions; jump list; status bar. |
+| Inspector (`inspector`) | Three panes: tree, items, and a details panel that follows the cursor. |
+| Tags first (`tags`) | Tag facets (include, exclude, off) and saved searches; folder is a scope. |
+| Wall (`wall`) | Full-bleed image wall, folder tabs, bottom dock and sheets; phone-ready. |
+
+Inspector and Wall open items in a full-screen viewer (arrow keys step, Escape closes).
+
 ## Keyboard
 
 | Keys | Action |

@@ -1,0 +1,44 @@
+/** Generates stable fake items for a folder. */
+import type { Item, ItemKind } from '../api/types';
+import { TAG_POOL } from './fixtures';
+import { hashString, pick, seeded } from './random';
+
+const KINDS: { kind: ItemKind; weight: number; ext: string; size: [number, number] }[] = [
+  { kind: 'image', weight: 70, ext: 'png', size: [200_000, 4_000_000] },
+  { kind: 'video', weight: 10, ext: 'mp4', size: [5_000_000, 900_000_000] },
+  { kind: 'audio', weight: 5, ext: 'mp3', size: [2_000_000, 12_000_000] },
+  { kind: 'link', weight: 7, ext: 'url', size: [200, 2_000] },
+  { kind: 'note', weight: 5, ext: 'md', size: [500, 40_000] },
+  { kind: 'pdf', weight: 3, ext: 'pdf', size: [80_000, 30_000_000] },
+];
+const TOTAL_WEIGHT = KINDS.reduce((sum, k) => sum + k.weight, 0);
+const NEWEST = Date.UTC(2026, 11, 8, 10, 20);
+const DAY = 86_400_000;
+
+function folderTag(folderName: string): string {
+  return folderName.toLowerCase().replace(/\s+/g, '_');
+}
+
+export function generateItems(folderId: string, folderName: string, count: number): Item[] {
+  const items: Item[] = new Array(count);
+  const prefix = folderName.replace(/\s+/g, '_');
+  const ownTag = folderTag(folderName);
+  const base = hashString(folderId);
+  for (let i = 0; i < count; i++) {
+    const rand = seeded(base + i * 7919);
+    let roll = rand() * TOTAL_WEIGHT;
+    const spec = KINDS.find((k) => (roll -= k.weight) < 0) ?? KINDS[0];
+    const tags = new Set<string>([ownTag]);
+    const extra = 1 + Math.floor(rand() * 4);
+    for (let n = 0; n < extra; n++) tags.add(pick(rand, TAG_POOL));
+    items[i] = {
+      id: `${folderId}.${i.toString(36)}`,
+      name: `${prefix}_${String(i + 1).padStart(5, '0')}.${spec.ext}`,
+      kind: spec.kind,
+      size: Math.round(spec.size[0] + rand() * (spec.size[1] - spec.size[0])),
+      modified: NEWEST - Math.floor(rand() * 400) * DAY - Math.floor(rand() * DAY),
+      tags: [...tags].sort(),
+    };
+  }
+  return items;
+}

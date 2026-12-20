@@ -1,3 +1,6 @@
 node_modules
 dist
 *.local
+
+# Personal test data for the mock; never committed
+local-test-data/

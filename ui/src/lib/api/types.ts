@@ -18,12 +18,20 @@ export interface FolderNode {
 
 export interface Item {
   id: string;
+  /** Display title (what cards show). */
+  title: string;
+  /** File name with extension. */
   name: string;
   kind: ItemKind;
   size: number;
   /** Unix time in milliseconds. */
   modified: number;
   tags: string[];
+  /** Pixel size of the content or its preview; masonry keeps this aspect ratio. */
+  width: number;
+  height: number;
+  /** Site a link or download came from. */
+  source?: string;
 }
 
 export interface TagFilter {

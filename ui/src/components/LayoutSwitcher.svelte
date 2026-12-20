@@ -60,33 +60,36 @@
   {#if open}
     <div class="backdrop" role="presentation" onclick={() => close(false)}></div>
     <!-- svelte-ignore a11y_interactive_supports_focus (focus moves to the items) -->
-    <div
-      bind:this={menu}
-      class="menu"
-      role="menu"
-      aria-label={t('test.title')}
-      onkeydown={onKeydown}
-      transition:mRise
-    >
-      <p class="hint">{t('test.hint')}</p>
-      {#each available as id (id)}
-        <button
-          type="button"
-          role="menuitemradio"
-          aria-checked={layout.id === id}
-          tabindex="-1"
-          class="item"
-          onclick={() => choose(id)}
-        >
-          <span class="check" aria-hidden="true">
-            {#if layout.id === id}<Icon name="check" size={14} />{/if}
-          </span>
-          <span class="text">
-            <span class="name">{t(`layout.${id}.name`)}</span>
-            <span class="idea">{t(`layout.${id}.idea`)}</span>
-          </span>
-        </button>
-      {/each}
+    <!-- The outer box positions the menu; the inner one animates, so the two transforms never clash. -->
+    <div class="menu-pos">
+      <div
+        bind:this={menu}
+        class="menu"
+        role="menu"
+        aria-label={t('test.title')}
+        onkeydown={onKeydown}
+        transition:mRise
+      >
+        <p class="hint">{t('test.hint')}</p>
+        {#each available as id (id)}
+          <button
+            type="button"
+            role="menuitemradio"
+            aria-checked={layout.id === id}
+            tabindex="-1"
+            class="item"
+            onclick={() => choose(id)}
+          >
+            <span class="check" aria-hidden="true">
+              {#if layout.id === id}<Icon name="check" size={14} />{/if}
+            </span>
+            <span class="text">
+              <span class="name">{t(`layout.${id}.name`)}</span>
+              <span class="idea">{t(`layout.${id}.idea`)}</span>
+            </span>
+          </button>
+        {/each}
+      </div>
     </div>
   {/if}
 </div>
@@ -138,13 +141,15 @@
     position: fixed;
     inset: 0;
   }
-  .menu {
+  .menu-pos {
     position: absolute;
     top: 50%;
     right: 28px;
+    transform: translateY(-50%);
+  }
+  .menu {
     width: min(360px, calc(100vw - 40px));
     padding: 6px;
-    transform: translateY(-50%);
     background: var(--surface-2);
     border: 1px solid var(--border);
     border-radius: var(--radius-m);

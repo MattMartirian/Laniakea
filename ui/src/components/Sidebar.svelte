@@ -1,0 +1,286 @@
+<script lang="ts">
+  import Icon from './Icon.svelte';
+  import LockIcon from './LockIcon.svelte';
+  import type { FolderNode } from '../lib/api/types';
+  import { t } from '../lib/i18n/index.svelte';
+  import { formatCount } from '../lib/format';
+  import { library, ROOT_ID } from '../lib/state/library.svelte';
+  import { mFade } from '../lib/motion/transitions';
+
+  let { onRevealHidden, onNavigate }: { onRevealHidden: () => void; onNavigate: () => void } =
+    $props();
+
+  let focusedId = $state(ROOT_ID);
+
+  interface Row {
+    node: FolderNode | null; // null = Root entry
+    id: string;
+    parentId: string | null;
+  }
+
+  /** Tree rows in visual order; keyboard navigation walks this list (WAI-ARIA tree). */
+  const rows = $derived.by(() => {
+    const out: Row[] = [{ node: null, id: ROOT_ID, parentId: null }];
+    const walk = (nodes: FolderNode[], parentId: string | null) => {
+      for (const node of nodes) {
+        out.push({ node, id: node.id, parentId });
+        if (library.expanded.has(node.id)) walk(node.children, node.id);
+      }
+    };
+    walk(library.tree, null);
+    return out;
+  });
+
+  // Keep the roving focus target valid when the tree changes (e.g. after locking).
+  $effect(() => {
+    if (!rows.some((r) => r.id === focusedId)) focusedId = library.currentId;
+  });
+
+  function label(node: FolderNode): string {
+    return node.zoneRoot ? t(`zone.${node.zone}`) : node.name;
+  }
+
+  function expandable(node: FolderNode): boolean {
+    return node.children.length > 0;
+  }
+
+  function select(id: string): void {
+    library.navigate(id);
+    library.toggleExpanded(id, true);
+    focusedId = id;
+    onNavigate();
+  }
+
+  function focusRow(id: string): void {
+    focusedId = id;
+    document.getElementById(`tree-${id}`)?.focus();
+  }
+
+  function onKeydown(event: KeyboardEvent): void {
+    const index = rows.findIndex((r) => r.id === focusedId);
+    const row = rows[index];
+    if (!row) return;
+    const node = row.node;
+    const isOpen = node ? library.expanded.has(node.id) : false;
+    switch (event.key) {
+      case 'ArrowDown':
+        if (index < rows.length - 1) focusRow(rows[index + 1].id);
+        break;
+      case 'ArrowUp':
+        if (index > 0) focusRow(rows[index - 1].id);
+        break;
+      case 'Home':
+        focusRow(rows[0].id);
+        break;
+      case 'End':
+        focusRow(rows[rows.length - 1].id);
+        break;
+      case 'ArrowRight':
+        if (node && expandable(node)) {
+          if (!isOpen) library.toggleExpanded(node.id, true);
+          else focusRow(node.children[0].id);
+        }
+        break;
+      case 'ArrowLeft':
+        if (node && isOpen) library.toggleExpanded(node.id, false);
+        else if (row.parentId) focusRow(row.parentId);
+        break;
+      case 'Enter':
+      case ' ':
+        select(row.id);
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+  }
+</script>
+
+{#snippet item(node: FolderNode, level: number)}
+  {const isOpen = $derived(library.expanded.has(node.id))}
+  <!-- svelte-ignore a11y_click_events_have_key_events (the tree element handles keys) -->
+  <li
+    id={`tree-${node.id}`}
+    role="treeitem"
+    aria-level={level}
+    aria-selected={library.currentId === node.id}
+    aria-expanded={expandable(node) ? isOpen : undefined}
+    tabindex={focusedId === node.id ? 0 : -1}
+    onclick={(e) => {
+      e.stopPropagation();
+      select(node.id);
+    }}
+  >
+    <div class={['row', { current: library.currentId === node.id }]} style:--level={level}>
+      <!-- Mouse shortcut only; keyboard users expand with the arrow keys. -->
+      <span
+        class={['twisty', { open: isOpen, empty: !expandable(node) }]}
+        aria-hidden="true"
+        onclick={(e) => {
+          e.stopPropagation();
+          library.toggleExpanded(node.id);
+        }}
+      >
+        <Icon name="chevron" size={14} />
+      </span>
+      <span class="icon">
+        {#if node.zone !== 'public' && (node.zoneRoot || node.locked)}
+          {#if node.zone === 'hidden' && node.zoneRoot}
+            <Icon name="hidden" />
+          {:else}
+            <LockIcon open={!node.locked} />
+          {/if}
+        {:else}
+          <Icon name="folder" />
+        {/if}
+      </span>
+      <span class="name">{label(node)}</span>
+      {#if node.locked}
+        <span class="visually-hidden">{t('tree.locked')}</span>
+      {:else if node.count !== undefined && !node.zoneRoot && (node.count > 0 || !expandable(node))}
+        <span class="count">{formatCount(node.count)}</span>
+      {/if}
+    </div>
+    {#if expandable(node) && isOpen}
+      <ul role="group" transition:mFade>
+        {#each node.children as child (child.id)}
+          {@render item(child, level + 1)}
+        {/each}
+      </ul>
+    {/if}
+  </li>
+{/snippet}
+
+<nav class="sidebar" aria-label={t('sidebar.label')}>
+  <div class="logo">
+    <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true">
+      <circle cx="16" cy="16" r="3" fill="var(--accent)" />
+      <path
+        d="M16 4c7 0 12 5 12 12M16 28C9 28 4 23 4 16M8 9c3-3 9-3 12 1M24 23c-3 3-9 3-12-1"
+        fill="none"
+        stroke="var(--accent)"
+        stroke-width="2"
+        stroke-linecap="round"
+      />
+    </svg>
+    <span>Laniakea</span>
+  </div>
+
+  <!-- One keyboard handler for the whole tree; items only take focus. -->
+  <ul class="tree" role="tree" aria-label={t('sidebar.tree')} onkeydown={onKeydown}>
+    <!-- svelte-ignore a11y_click_events_have_key_events (the tree element handles keys) -->
+    <li
+      id={`tree-${ROOT_ID}`}
+      role="treeitem"
+      aria-level={1}
+      aria-selected={library.currentId === ROOT_ID}
+      tabindex={focusedId === ROOT_ID ? 0 : -1}
+      onclick={() => select(ROOT_ID)}
+    >
+      <div class={['row', { current: library.currentId === ROOT_ID }]} style:--level={1}>
+        <span class="twisty empty" aria-hidden="true"></span>
+        <span class="icon"><Icon name="home" /></span>
+        <span class="name">{t('zone.root')}</span>
+      </div>
+    </li>
+    {#each library.tree as zone (zone.id)}
+      {@render item(zone, 1)}
+    {/each}
+  </ul>
+
+  <div class="footer">
+    <button class="btn ghost reveal" type="button" onclick={onRevealHidden}>
+      <Icon name="hidden" />
+      {t('hidden.show')}
+    </button>
+  </div>
+</nav>
+
+<style>
+  .sidebar {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    background: var(--surface-1);
+    border-right: 1px solid var(--border);
+  }
+  .logo {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 16px 16px 12px;
+    font-weight: 650;
+    font-size: 16px;
+  }
+  .tree {
+    flex: 1;
+    overflow: auto;
+    margin: 0;
+    padding: 4px 8px 12px;
+  }
+  ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  li:focus-visible {
+    outline: none;
+  }
+  li:focus-visible > .row {
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
+  }
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0 8px 0 calc((var(--level) - 1) * 16px + 4px);
+    border-radius: var(--radius-s);
+    cursor: pointer;
+    color: var(--text-2);
+    transition: background-color var(--m-micro) ease-out;
+  }
+  .row:hover {
+    background: var(--surface-2);
+    color: var(--text);
+  }
+  .row.current {
+    background: var(--surface-3);
+    color: var(--text);
+  }
+  .twisty {
+    display: inline-flex;
+    width: 16px;
+    color: var(--text-3);
+    transition: transform var(--m-micro) ease-out;
+  }
+  .twisty.open {
+    transform: rotate(90deg);
+  }
+  .twisty.empty {
+    visibility: hidden;
+  }
+  .icon {
+    display: inline-flex;
+  }
+  .name {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .count {
+    color: var(--text-3);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+  .footer {
+    padding: 8px;
+    border-top: 1px solid var(--border);
+  }
+  .reveal {
+    width: 100%;
+    color: var(--text-2);
+  }
+</style>

@@ -75,5 +75,15 @@ export interface LibraryApi {
   revealHidden(password: string): Promise<boolean>;
   unlockFolder(folderId: string, password: string): Promise<boolean>;
   lockZone(zone: ZoneKind): Promise<void>;
+  /** Whether an optional master password exists (GDD 5.3, master key M). */
+  hasMaster(): Promise<boolean>;
+  /**
+   * Creates the master password. The master key must wrap every zone key, so
+   * every protected zone has to be open in this session first.
+   */
+  setMaster(password: string): Promise<'ok' | 'zones_locked'>;
+  removeMaster(password: string): Promise<boolean>;
+  /** Opens every protected zone and folder at once. Fixed duration. */
+  unlockWithMaster(password: string): Promise<boolean>;
   lockAll(): Promise<void>;
 }

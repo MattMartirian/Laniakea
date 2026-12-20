@@ -20,7 +20,7 @@ export const MOCK_PASSWORDS = {
 /** Big enough to prove the list is virtualized (GDD P2, load test target). */
 export const STRESS_COUNT = 100_000;
 
-export const ZONES: Record<ZoneKind, FolderSpec[]> = {
+const DEFAULT_ZONES: Record<ZoneKind, FolderSpec[]> = {
   public: [
     { name: 'Inbox', count: 15 },
     {
@@ -64,7 +64,7 @@ export const ZONES: Record<ZoneKind, FolderSpec[]> = {
   ],
 };
 
-export const TAG_POOL = [
+const DEFAULT_TAG_POOL = [
   'sample',
   'draft',
   'review',
@@ -85,3 +85,19 @@ export const TAG_POOL = [
   'meta:high_res',
   'meta:animated',
 ] as const;
+
+/**
+ * Optional personal data in ui/local-test-data/fixtures.ts (git-ignored).
+ * When that file exists it replaces the folders and tags above, so realistic
+ * names can be tested without ever being committed.
+ */
+interface LocalFixtures {
+  ZONES?: Record<ZoneKind, FolderSpec[]>;
+  TAG_POOL?: readonly string[];
+}
+const local = Object.values(
+  import.meta.glob<LocalFixtures>('../../../local-test-data/fixtures.ts', { eager: true }),
+)[0];
+
+export const ZONES: Record<ZoneKind, FolderSpec[]> = local?.ZONES ?? DEFAULT_ZONES;
+export const TAG_POOL: readonly string[] = local?.TAG_POOL ?? DEFAULT_TAG_POOL;

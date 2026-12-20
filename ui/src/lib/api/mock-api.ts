@@ -11,6 +11,7 @@ import type {
   ItemPage,
   ItemQuery,
   LibraryApi,
+  SortKey,
   TagCount,
   ZoneKind,
 } from './types';
@@ -31,6 +32,13 @@ interface FolderRecord {
 
 const UNLOCK_DELAY_MS = 700;
 const LIST_DELAY_MS = 40;
+
+const COMPARE: Record<SortKey, (a: Item, b: Item) => number> = {
+  newest: (a, b) => b.modified - a.modified,
+  oldest: (a, b) => a.modified - b.modified,
+  name: (a, b) => a.title.localeCompare(b.title),
+  size: (a, b) => b.size - a.size,
+};
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -73,6 +81,8 @@ export class MockApi implements LibraryApi {
   private open = new Set<ZoneKind>(['public']);
   private openFolders = new Set<string>();
   private itemCache = new Map<string, Item[]>();
+  /** Last query result, so paging through 100k items does not re-sort each page. */
+  private lastQuery: { key: string; items: Item[] } | null = null;
 
   private canEnter(folder: FolderRecord): boolean {
     return this.open.has(folder.zone) && (!folder.password || this.openFolders.has(folder.id));
@@ -136,14 +146,24 @@ export class MockApi implements LibraryApi {
 
   private query(query: ItemQuery): Item[] {
     const folder = this.resolve(query.folderId);
+    const key = JSON.stringify(query);
+    if (this.lastQuery?.key === key) return this.lastQuery.items;
     const text = query.text.trim().toLowerCase();
     const filtering = text !== '' || query.tags.length > 0;
-    if (!filtering) return folder === 'root' ? [] : this.items(folder);
-    return this.subtreeItems(folder).filter(
-      (item) =>
-        (text === '' || item.name.toLowerCase().includes(text)) &&
-        query.tags.every((f) => item.tags.includes(f.tag) !== f.exclude),
-    );
+    let items: Item[];
+    if (!filtering) items = folder === 'root' ? [] : [...this.items(folder)];
+    else {
+      items = this.subtreeItems(folder).filter(
+        (item) =>
+          (text === '' ||
+            item.title.toLowerCase().includes(text) ||
+            item.name.toLowerCase().includes(text)) &&
+          query.tags.every((f) => item.tags.includes(f.tag) !== f.exclude),
+      );
+    }
+    items.sort(COMPARE[query.sort]);
+    this.lastQuery = { key, items };
+    return items;
   }
 
   async getTree(): Promise<FolderNode[]> {
@@ -177,6 +197,14 @@ export class MockApi implements LibraryApi {
     return this.query(query).map((item) => item.id);
   }
 
+  async listShapes(query: ItemQuery): Promise<Float32Array> {
+    await wait(LIST_DELAY_MS);
+    const items = this.query(query);
+    const shapes = new Float32Array(items.length);
+    items.forEach((item, i) => (shapes[i] = item.height / item.width));
+    return shapes;
+  }
+
   async listTags(folderId: string): Promise<TagCount[]> {
     const counts = new Map<string, number>();
     for (const item of this.subtreeItems(this.resolve(folderId))) {
@@ -189,6 +217,7 @@ export class MockApi implements LibraryApi {
     return constantTime(() => {
       const ok = password === MOCK_PASSWORDS[zone];
       if (ok) this.open.add(zone);
+      if (ok) this.lastQuery = null;
       return ok;
     });
   }
@@ -197,6 +226,7 @@ export class MockApi implements LibraryApi {
     return constantTime(() => {
       const ok = password === MOCK_PASSWORDS.hidden;
       if (ok) this.open.add('hidden');
+      if (ok) this.lastQuery = null;
       return ok;
     });
   }
@@ -206,6 +236,7 @@ export class MockApi implements LibraryApi {
       const folder = this.findLockedFolder(folderId);
       const ok = folder !== undefined && folder.password === password;
       if (ok) this.openFolders.add(folderId);
+      if (ok) this.lastQuery = null;
       return ok;
     });
   }
@@ -214,6 +245,7 @@ export class MockApi implements LibraryApi {
     if (zone === 'public') return;
     this.open.delete(zone);
     this.itemCache.clear();
+    this.lastQuery = null;
     for (const id of this.openFolders) {
       if (this.zones.find((z) => z.zone === zone && this.contains(z, id))) this.openFolders.delete(id);
     }
@@ -223,6 +255,7 @@ export class MockApi implements LibraryApi {
     this.open = new Set(['public']);
     this.openFolders.clear();
     this.itemCache.clear();
+    this.lastQuery = null;
   }
 
   private contains(folder: FolderRecord, id: string): boolean {

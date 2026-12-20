@@ -34,6 +34,13 @@ These passwords exist only in the mock (`src/lib/mock/fixtures.ts`):
 
 `Public > Stress test` holds 100,000 items to exercise the virtualized list.
 
+## Personal test data
+
+The committed fixtures use neutral names. To test with your own folder and
+tag names, create `ui/local-test-data/fixtures.ts` (git-ignored) exporting
+`ZONES` and `TAG_POOL` with the same shape as `src/lib/mock/fixtures.ts`.
+When the file exists the mock uses it; restart `npm run dev` after creating it.
+
 ## Keyboard
 
 | Keys | Action |

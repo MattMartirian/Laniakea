@@ -1,0 +1,63 @@
+/** Shapes the UI expects from the service. The mock implements the same contract. */
+
+export type ZoneKind = 'public' | 'private' | 'hidden';
+export type ItemKind = 'image' | 'video' | 'audio' | 'link' | 'note' | 'pdf';
+
+export interface FolderNode {
+  id: string;
+  name: string;
+  zone: ZoneKind;
+  /** Top-level node of a zone; its label comes from the translations. */
+  zoneRoot: boolean;
+  /** Direct items. Undefined while the folder is locked (never leak counts). */
+  count?: number;
+  /** Folder with its own password, still closed in this session. */
+  locked: boolean;
+  children: FolderNode[];
+}
+
+export interface Item {
+  id: string;
+  name: string;
+  kind: ItemKind;
+  size: number;
+  /** Unix time in milliseconds. */
+  modified: number;
+  tags: string[];
+}
+
+export interface TagFilter {
+  tag: string;
+  exclude: boolean;
+}
+
+export interface ItemQuery {
+  folderId: string;
+  text: string;
+  tags: TagFilter[];
+}
+
+export interface ItemPage {
+  items: Item[];
+  total: number;
+}
+
+export interface TagCount {
+  tag: string;
+  count: number;
+}
+
+export interface LibraryApi {
+  /** Zones visible to this session: Public always, Private (maybe locked), Hidden only when open. */
+  getTree(): Promise<FolderNode[]>;
+  /** Items of a folder (direct) or of its subtree when text or tags are set. */
+  listItems(query: ItemQuery, offset: number, limit: number): Promise<ItemPage>;
+  listItemIds(query: ItemQuery): Promise<string[]>;
+  listTags(folderId: string): Promise<TagCount[]>;
+  unlockZone(zone: 'private', password: string): Promise<boolean>;
+  /** Same work and same answer shape whether or not a hidden zone exists (INV-S6). */
+  revealHidden(password: string): Promise<boolean>;
+  unlockFolder(folderId: string, password: string): Promise<boolean>;
+  lockZone(zone: ZoneKind): Promise<void>;
+  lockAll(): Promise<void>;
+}

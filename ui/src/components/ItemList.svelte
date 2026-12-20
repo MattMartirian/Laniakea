@@ -1,33 +1,40 @@
 <script lang="ts">
   /**
-   * Main content: subfolders first, then items, loaded page by page as they
-   * scroll into view (GDD P2.1, "show first what arrives first").
+   * Main content controller: loads items page by page as they come into view
+   * (GDD P2.1), keeps selection and keyboard behavior, and hands the drawing
+   * to the chosen view (masonry, cards, list or headlines).
    */
   import { untrack } from 'svelte';
   import EmptyState from './EmptyState.svelte';
-  import ItemRow, { type RowData } from './ItemRow.svelte';
-  import RowMenu from './RowMenu.svelte';
+  import FolderStrip from './FolderStrip.svelte';
+  import { type RowData } from './ItemRow.svelte';
   import SelectionBar from './SelectionBar.svelte';
   import UnlockPanel from './UnlockPanel.svelte';
-  import VirtualList from './VirtualList.svelte';
+  import ViewBar from './ViewBar.svelte';
+  import GridView from './views/GridView.svelte';
+  import MasonryView from './views/MasonryView.svelte';
+  import RowsView from './views/RowsView.svelte';
+  import type { NavKey, ViewProps } from './views/types';
   import { api } from '../lib/api';
-  import type { Item, ItemQuery } from '../lib/api/types';
-  import { runAction, type ItemAction } from '../lib/actions';
+  import type { FolderNode, Item, ItemQuery } from '../lib/api/types';
+  import type { MenuContext } from '../lib/menu-actions';
   import { t } from '../lib/i18n/index.svelte';
+  import { contextMenu, wantsNativeMenu } from '../lib/state/contextmenu.svelte';
   import { library } from '../lib/state/library.svelte';
   import { selection } from '../lib/state/selection.svelte';
   import { toasts } from '../lib/state/toasts.svelte';
+  import { view } from '../lib/state/view.svelte';
 
   const PAGE = 100;
-  const ROW_HEIGHT = 52;
+  const NAV_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown']);
 
   let total = $state(0);
   let loaded = $state.raw<(Item | undefined)[]>([]);
+  let shapes = $state.raw<Float32Array>(new Float32Array(0));
   let ready = $state(false);
   let active = $state(0);
-  let menu = $state<{ index: number; x: number; y: number } | null>(null);
-  let list = $state<VirtualList>();
   let scroller = $state<HTMLDivElement>();
+  let viewRef = $state<{ ensureVisible(i: number): void; step(i: number, k: NavKey): number }>();
   let requested = new Set<number>();
   let generation = 0;
 
@@ -36,14 +43,17 @@
   const folders = $derived(
     library.filtering ? [] : library.current ? library.current.children : library.tree,
   );
-  const count = $derived(folders.length + total);
+  /** Folders are entries only in the list views; grid views show them in a strip. */
+  const offset = $derived(view.rows ? folders.length : 0);
+  const count = $derived(offset + total);
   const query = $derived<ItemQuery>({
     folderId: library.currentId,
     text: library.text,
     tags: library.tags.map((f) => ({ ...f })),
+    sort: view.sort,
   });
 
-  // Reload from scratch when the folder, the filters or the lock state change.
+  // Reload from scratch when the folder, filters, sort or lock state change.
   $effect(() => {
     const q = query;
     void library.version;
@@ -53,9 +63,9 @@
       requested = new Set([0]);
       ready = false;
       loaded = [];
+      shapes = new Float32Array(0);
       total = 0;
       active = 0;
-      menu = null;
       selection.clear();
       scroller?.scrollTo(0, 0);
       api.listItems(q, 0, PAGE).then(
@@ -74,6 +84,16 @@
     });
   });
 
+  // Masonry needs every item's shape before it can place cards.
+  $effect(() => {
+    if (view.mode !== 'masonry' || !ready || locked) return;
+    const gen = generation;
+    const q = untrack(() => query);
+    api.listShapes(q).then((s) => {
+      if (gen === generation) shapes = s;
+    });
+  });
+
   function loadPage(page: number): void {
     if (requested.has(page)) return;
     requested.add(page);
@@ -87,27 +107,27 @@
   }
 
   function onRange(start: number, end: number): void {
-    const first = Math.max(0, start - folders.length);
-    const last = end - folders.length - 1;
+    const first = Math.max(0, start - offset);
+    const last = end - offset - 1;
     if (last < 0) return;
     for (let p = Math.floor(first / PAGE); p <= Math.floor(last / PAGE); p++) loadPage(p);
   }
 
-  function rowData(index: number): RowData {
-    if (index < folders.length) return { type: 'folder', folder: folders[index] };
-    const item = loaded[index - folders.length];
+  function entry(index: number): RowData {
+    if (index < offset) return { type: 'folder', folder: folders[index] };
+    const item = loaded[index - offset];
     return item ? { type: 'item', item } : { type: 'loading' };
   }
 
   function idAt(index: number): string | undefined {
-    const data = rowData(index);
+    const data = entry(index);
     return data.type === 'item' ? data.item.id : undefined;
   }
 
   function open(index: number): void {
-    const data = rowData(index);
+    const data = entry(index);
     if (data.type === 'folder') library.navigate(data.folder.id);
-    else if (data.type === 'item') toasts.show(t('viewer.notYet', { name: data.item.name }));
+    else if (data.type === 'item') toasts.show(t('viewer.notYet', { name: data.item.title }));
   }
 
   function moveTo(index: number, extend: boolean): void {
@@ -117,48 +137,84 @@
       selection.extendTo(next, idAt);
     }
     active = next;
-    list?.ensureVisible(next);
-  }
-
-  function openMenu(index: number, anchor: HTMLElement): void {
-    const rect = anchor.getBoundingClientRect();
-    const x = Math.min(rect.right - 210, window.innerWidth - 220);
-    const y = Math.min(rect.bottom + 4, window.innerHeight - 230);
-    menu = { index, x: Math.max(8, x), y };
-  }
-
-  function closeMenu(): void {
-    menu = null;
-    scroller?.focus();
-  }
-
-  function pick(action: ItemAction): void {
-    const index = menu?.index ?? active;
-    closeMenu();
-    if (action === 'open') open(index);
-    else runAction(action, 1, zone);
+    viewRef?.ensureVisible(next);
   }
 
   async function selectAll(): Promise<void> {
     selection.replace(await api.listItemIds(query));
   }
 
+  function toggle(index: number): void {
+    const id = idAt(index);
+    if (id) selection.toggle(id, index);
+  }
+
+  // --- context menus -------------------------------------------------------
+
+  function folderContext(folder: FolderNode): MenuContext {
+    const protectedOpen = folder.zone !== 'public' && !folder.locked;
+    return {
+      zone: folder.zone,
+      open: () => library.navigate(folder.id),
+      lockZone: protectedOpen ? () => library.lockZone(folder.zone) : undefined,
+    };
+  }
+
+  function itemContext(index: number): MenuContext {
+    const id = idAt(index);
+    const inSelection = id !== undefined && selection.ids.has(id);
+    return {
+      zone,
+      count: inSelection ? selection.size : 1,
+      open: () => open(index),
+      toggleSelect: () => toggle(index),
+    };
+  }
+
+  function backgroundContext(): MenuContext {
+    return { zone, selectAll: () => void selectAll(), refresh: () => void library.refresh() };
+  }
+
+  function openEntryMenu(index: number, x: number, y: number): void {
+    const data = entry(index);
+    if (data.type === 'folder') contextMenu.open(x, y, 'folder', folderContext(data.folder));
+    else if (data.type === 'item') contextMenu.open(x, y, 'item', itemContext(index));
+  }
+
+  function onEntryContext(event: MouseEvent, index: number): void {
+    event.preventDefault();
+    active = index;
+    openEntryMenu(index, event.clientX, event.clientY);
+  }
+
+  function onMenu(index: number, anchor: HTMLElement): void {
+    active = index;
+    const rect = anchor.getBoundingClientRect();
+    openEntryMenu(index, rect.left, rect.bottom + 4);
+  }
+
+  function openActiveMenu(): void {
+    const el = document.getElementById(`row-${active}`);
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    openEntryMenu(active, rect.left + 24, rect.top + Math.min(rect.height, 48));
+  }
+
+  function onBackgroundContext(event: MouseEvent): void {
+    if (event.defaultPrevented || wantsNativeMenu(event.target)) return;
+    event.preventDefault();
+    contextMenu.open(event.clientX, event.clientY, 'background', backgroundContext());
+  }
+
+  // --- keyboard and mouse --------------------------------------------------
+
   function onKeydown(event: KeyboardEvent): void {
-    const page = list?.pageSize() ?? 10;
-    const id = idAt(active);
+    if (NAV_KEYS.has(event.key)) {
+      moveTo(viewRef?.step(active, event.key as NavKey) ?? active, event.shiftKey);
+      event.preventDefault();
+      return;
+    }
     switch (event.key) {
-      case 'ArrowDown':
-        moveTo(active + 1, event.shiftKey);
-        break;
-      case 'ArrowUp':
-        moveTo(active - 1, event.shiftKey);
-        break;
-      case 'PageDown':
-        moveTo(active + page, event.shiftKey);
-        break;
-      case 'PageUp':
-        moveTo(active - page, event.shiftKey);
-        break;
       case 'Home':
         moveTo(0, event.shiftKey);
         break;
@@ -166,7 +222,7 @@
         moveTo(count - 1, event.shiftKey);
         break;
       case ' ':
-        if (id) selection.toggle(id, active);
+        toggle(active);
         break;
       case 'Enter':
         open(active);
@@ -191,12 +247,7 @@
     event.preventDefault();
   }
 
-  function openActiveMenu(): void {
-    const row = document.getElementById(`row-${active}`);
-    if (row && idAt(active)) openMenu(active, row.querySelector('.actions button') ?? row);
-  }
-
-  function onRowClick(event: MouseEvent, index: number): void {
+  function onEntryClick(event: MouseEvent, index: number): void {
     const id = idAt(index);
     if (id && event.shiftKey) {
       if (selection.anchor === null) selection.anchor = active;
@@ -207,12 +258,36 @@
     active = index;
     scroller?.focus();
   }
+
+  const common: ViewProps = $derived({
+    count,
+    entry,
+    active,
+    isSelected: (index: number) => {
+      const id = idAt(index);
+      return id !== undefined && selection.ids.has(id);
+    },
+    onRange,
+    onEntryClick,
+    onOpen: open,
+    onToggle: toggle,
+    onMenu,
+    onEntryContext,
+  });
+
+  const containerAttrs = $derived({
+    tabindex: 0,
+    'aria-label': t('list.label'),
+    'aria-describedby': 'grid-help',
+    'aria-activedescendant': count > 0 ? `row-${active}` : undefined,
+    onkeydown: onKeydown,
+  });
 </script>
 
 {#if locked && library.current}
   <UnlockPanel folder={library.current} />
 {:else}
-  <div class="content">
+  <div class="content" role="presentation" oncontextmenu={onBackgroundContext}>
     <div class="summary">
       <span role="status">
         {#if ready && (library.filtering || total > 0 || folders.length === 0)}
@@ -224,11 +299,23 @@
       {#if library.filtering}
         <span class="scope">{t('list.scope')}</span>
       {/if}
+      <ViewBar />
     </div>
 
     <SelectionBar {zone} />
 
-    {#if ready && count === 0}
+    {#if !view.rows}
+      <FolderStrip
+        {folders}
+        onOpen={(f) => library.navigate(f.id)}
+        onContext={(e, f) => {
+          e.preventDefault();
+          contextMenu.open(e.clientX, e.clientY, 'folder', folderContext(f));
+        }}
+      />
+    {/if}
+
+    {#if ready && count === 0 && (view.rows || folders.length === 0)}
       {#if library.filtering}
         <EmptyState icon="search" title={t('empty.noResults')} body={t('empty.noResultsBody')}>
           <button
@@ -245,53 +332,24 @@
       {:else}
         <EmptyState icon="folder" title={t('empty.folder')} body={t('empty.folderBody')} />
       {/if}
-    {:else}
+    {:else if count > 0}
       <div class="listbox">
-        <VirtualList
-          bind:this={list}
-          bind:scroller
-          {count}
-          rowHeight={ROW_HEIGHT}
-          {onRange}
-          role="grid"
-          tabindex={0}
-          aria-label={t('list.label')}
-          aria-describedby="grid-help"
-          aria-rowcount={count}
-          aria-multiselectable="true"
-          aria-activedescendant={count > 0 ? `row-${active}` : undefined}
-          onkeydown={onKeydown}
-        >
-          {#snippet row(index)}
-            {const data = $derived(rowData(index))}
-            <!-- Mouse layer; the grid's keyboard handler covers the same actions. -->
-            <div
-              class="hit"
-              role="presentation"
-              onclick={(e) => onRowClick(e, index)}
-              ondblclick={() => open(index)}
-            >
-              <ItemRow
-                {data}
-                {index}
-                active={index === active}
-                selected={data.type === 'item' && selection.ids.has(data.item.id)}
-                onToggle={() => data.type === 'item' && selection.toggle(data.item.id, index)}
-                onMenu={(button) => {
-                  active = index;
-                  openMenu(index, button);
-                }}
-              />
-            </div>
-          {/snippet}
-        </VirtualList>
+        {#if view.mode === 'masonry'}
+          <MasonryView bind:this={viewRef} bind:scroller {...common} {shapes} {...containerAttrs} />
+        {:else if view.mode === 'cards'}
+          <GridView bind:this={viewRef} bind:scroller {...common} {...containerAttrs} />
+        {:else}
+          <RowsView
+            bind:this={viewRef}
+            bind:scroller
+            {...common}
+            compact={view.mode === 'headlines'}
+            {...containerAttrs}
+          />
+        {/if}
       </div>
     {/if}
   </div>
-{/if}
-
-{#if menu}
-  <RowMenu x={menu.x} y={menu.y} {zone} onPick={pick} onClose={closeMenu} />
 {/if}
 
 <p class="visually-hidden" id="grid-help">{t('list.help')}</p>
@@ -306,9 +364,10 @@
   }
   .summary {
     display: flex;
+    flex-wrap: wrap;
     gap: 8px;
-    align-items: baseline;
-    min-height: 20px;
+    align-items: center;
+    min-height: 32px;
     font-size: 13px;
     color: var(--text-2);
   }
@@ -323,12 +382,9 @@
     border-radius: var(--radius-l);
     overflow: hidden;
   }
-  .listbox :global([role='grid']:focus-visible) {
+  .listbox :global([tabindex='0']:focus-visible) {
     outline: 2px solid var(--focus);
     outline-offset: -2px;
     border-radius: var(--radius-l);
-  }
-  .hit {
-    height: 100%;
   }
 </style>

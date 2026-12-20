@@ -14,7 +14,7 @@ Laniakea is heavily vibe-coded: most of the code is written with AI assistance. 
 
 Everything in the library lives in one of three zones:
 
-- **Public** holds ordinary, unencrypted files
+- **Public** holds ordinary, unencrypted files.
 - **Private** is fully encrypted and shown with a lock.
 - **Hidden** is encrypted the same way, and the app never reveals whether it exists.
 

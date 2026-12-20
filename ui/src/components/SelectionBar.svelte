@@ -1,0 +1,63 @@
+<script lang="ts">
+  import Icon, { type IconName } from './Icon.svelte';
+  import type { ZoneKind } from '../lib/api/types';
+  import { actionLabel, runAction, type ItemAction } from '../lib/actions';
+  import { t } from '../lib/i18n/index.svelte';
+  import { selection } from '../lib/state/selection.svelte';
+  import { mRise } from '../lib/motion/transitions';
+
+  let { zone }: { zone: ZoneKind } = $props();
+
+  const ACTIONS: { action: ItemAction; icon: IconName }[] = [
+    { action: 'tag', icon: 'tag' },
+    { action: 'move', icon: 'move' },
+    { action: 'download', icon: 'download' },
+    { action: 'delete', icon: 'trash' },
+  ];
+</script>
+
+{#if selection.size > 0}
+  <div class="bar" role="toolbar" aria-label={t('selection.toolbar')} transition:mRise>
+    <span class="count" role="status">{t('selection.count', { count: selection.size })}</span>
+    {#each ACTIONS as { action, icon } (action)}
+      <button
+        class={['btn', { danger: action === 'delete' }]}
+        type="button"
+        onclick={() => runAction(action, selection.size, zone)}
+      >
+        <Icon name={icon} size={16} />
+        {actionLabel(action, zone)}
+      </button>
+    {/each}
+    <button
+      class="btn icon ghost"
+      type="button"
+      title={t('selection.clear')}
+      aria-label={t('selection.clear')}
+      aria-keyshortcuts="Escape"
+      onclick={() => selection.clear()}
+    >
+      <Icon name="close" size={16} />
+    </button>
+  </div>
+{/if}
+
+<style>
+  .bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    background: color-mix(in srgb, var(--accent) 12%, var(--surface-1));
+    border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+    border-radius: var(--radius-m);
+  }
+  .count {
+    margin-right: auto;
+    font-weight: 600;
+  }
+  .danger {
+    color: var(--danger);
+  }
+</style>

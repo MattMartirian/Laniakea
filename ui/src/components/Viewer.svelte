@@ -36,8 +36,11 @@
     closeButton?.focus();
   });
 
+  // Give focus back unless something else already took it.
   onDestroy(() => {
-    if (returnTo instanceof HTMLElement) returnTo.focus();
+    const now = document.activeElement;
+    const stale = now === document.body || (dialog?.contains(now) ?? false);
+    if (stale && returnTo instanceof HTMLElement) returnTo.focus();
   });
 
   function go(delta: number): void {

@@ -1,0 +1,227 @@
+/**
+ * In-memory stand-in for the Laniakea service. It follows the same rules the
+ * real service must follow, so the UI is built against them from day one:
+ * - locked and non-existent folders fail the same way (INV-S6),
+ * - unlocking always takes the same time, right or wrong (OD-16),
+ * - locked zones never expose names or counts (INV-S7).
+ */
+import type {
+  FolderNode,
+  Item,
+  ItemPage,
+  ItemQuery,
+  LibraryApi,
+  TagCount,
+  ZoneKind,
+} from './types';
+import { MOCK_PASSWORDS, ZONES, type FolderSpec } from '../mock/fixtures';
+import { generateItems } from '../mock/items';
+import { hashString } from '../mock/random';
+
+interface FolderRecord {
+  id: string;
+  name: string;
+  zone: ZoneKind;
+  zoneRoot: boolean;
+  count: number;
+  password?: string;
+  children: FolderRecord[];
+}
+
+const UNLOCK_DELAY_MS = 700;
+const LIST_DELAY_MS = 40;
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Pads an operation to a fixed duration so timing reveals nothing. */
+async function constantTime<T>(work: () => T): Promise<T> {
+  const started = performance.now();
+  const result = work();
+  await wait(Math.max(0, UNLOCK_DELAY_MS - (performance.now() - started)));
+  return result;
+}
+
+function build(zone: ZoneKind, specs: FolderSpec[], path: string): FolderRecord[] {
+  return specs.map((spec) => {
+    const childPath = `${path}/${spec.name}`;
+    return {
+      id: `f${hashString(childPath).toString(36)}`,
+      name: spec.name,
+      zone,
+      zoneRoot: false,
+      count: spec.count,
+      password: spec.password,
+      children: build(zone, spec.children ?? [], childPath),
+    };
+  });
+}
+
+function zoneRecord(zone: ZoneKind): FolderRecord {
+  return {
+    id: `zone-${zone}`,
+    name: zone,
+    zone,
+    zoneRoot: true,
+    count: 0,
+    children: build(zone, ZONES[zone], zone),
+  };
+}
+
+export class MockApi implements LibraryApi {
+  private zones = (['public', 'private', 'hidden'] as const).map(zoneRecord);
+  private open = new Set<ZoneKind>(['public']);
+  private openFolders = new Set<string>();
+  private itemCache = new Map<string, Item[]>();
+
+  private canEnter(folder: FolderRecord): boolean {
+    return this.open.has(folder.zone) && (!folder.password || this.openFolders.has(folder.id));
+  }
+
+  /** Accessible folders only; anything else is treated as non-existent. */
+  private find(id: string): FolderRecord | undefined {
+    const walk = (list: FolderRecord[]): FolderRecord | undefined => {
+      for (const folder of list) {
+        if (!this.canEnter(folder)) continue;
+        if (folder.id === id) return folder;
+        const found = walk(folder.children);
+        if (found) return found;
+      }
+      return undefined;
+    };
+    return walk(this.zones);
+  }
+
+  /** Finds a folder with its own lock whose zone is open (for unlockFolder). */
+  private findLockedFolder(id: string): FolderRecord | undefined {
+    const walk = (list: FolderRecord[]): FolderRecord | undefined => {
+      for (const folder of list) {
+        if (folder.id === id && folder.password) return folder;
+        if (!this.canEnter(folder)) continue;
+        const found = walk(folder.children);
+        if (found) return found;
+      }
+      return undefined;
+    };
+    return walk(this.zones.filter((z) => this.open.has(z.zone)));
+  }
+
+  private items(folder: FolderRecord): Item[] {
+    let items = this.itemCache.get(folder.id);
+    if (!items) {
+      items = generateItems(folder.id, folder.name, folder.count);
+      this.itemCache.set(folder.id, items);
+    }
+    return items;
+  }
+
+  private subtreeItems(folder: FolderRecord | 'root'): Item[] {
+    const out: Item[] = [];
+    const walk = (f: FolderRecord) => {
+      if (!this.canEnter(f)) return;
+      out.push(...this.items(f));
+      f.children.forEach(walk);
+    };
+    if (folder === 'root') this.zones.forEach(walk);
+    else walk(folder);
+    return out;
+  }
+
+  private resolve(folderId: string): FolderRecord | 'root' {
+    if (folderId === 'root') return 'root';
+    const folder = this.find(folderId);
+    if (!folder) throw new Error('not_found');
+    return folder;
+  }
+
+  private query(query: ItemQuery): Item[] {
+    const folder = this.resolve(query.folderId);
+    const text = query.text.trim().toLowerCase();
+    const filtering = text !== '' || query.tags.length > 0;
+    if (!filtering) return folder === 'root' ? [] : this.items(folder);
+    return this.subtreeItems(folder).filter(
+      (item) =>
+        (text === '' || item.name.toLowerCase().includes(text)) &&
+        query.tags.every((f) => item.tags.includes(f.tag) !== f.exclude),
+    );
+  }
+
+  async getTree(): Promise<FolderNode[]> {
+    const toNode = (f: FolderRecord): FolderNode => {
+      const enter = this.canEnter(f);
+      return {
+        id: f.id,
+        name: f.zoneRoot ? '' : f.name,
+        zone: f.zone,
+        zoneRoot: f.zoneRoot,
+        count: enter ? f.count : undefined,
+        locked: !enter,
+        children: enter ? f.children.map(toNode) : [],
+      };
+    };
+    // Hidden is only listed once revealed; Private is always listed (with a lock).
+    return this.zones.filter((z) => z.zone !== 'hidden' || this.open.has('hidden')).map(toNode);
+  }
+
+  async listItems(query: ItemQuery, offset: number, limit: number): Promise<ItemPage> {
+    await wait(LIST_DELAY_MS);
+    const all = this.query(query);
+    return { items: all.slice(offset, offset + limit), total: all.length };
+  }
+
+  async listItemIds(query: ItemQuery): Promise<string[]> {
+    await wait(LIST_DELAY_MS);
+    return this.query(query).map((item) => item.id);
+  }
+
+  async listTags(folderId: string): Promise<TagCount[]> {
+    const counts = new Map<string, number>();
+    for (const item of this.subtreeItems(this.resolve(folderId))) {
+      for (const tag of item.tags) counts.set(tag, (counts.get(tag) ?? 0) + 1);
+    }
+    return [...counts].map(([tag, count]) => ({ tag, count })).sort((a, b) => b.count - a.count);
+  }
+
+  unlockZone(zone: 'private', password: string): Promise<boolean> {
+    return constantTime(() => {
+      const ok = password === MOCK_PASSWORDS[zone];
+      if (ok) this.open.add(zone);
+      return ok;
+    });
+  }
+
+  revealHidden(password: string): Promise<boolean> {
+    return constantTime(() => {
+      const ok = password === MOCK_PASSWORDS.hidden;
+      if (ok) this.open.add('hidden');
+      return ok;
+    });
+  }
+
+  unlockFolder(folderId: string, password: string): Promise<boolean> {
+    return constantTime(() => {
+      const folder = this.findLockedFolder(folderId);
+      const ok = folder !== undefined && folder.password === password;
+      if (ok) this.openFolders.add(folderId);
+      return ok;
+    });
+  }
+
+  async lockZone(zone: ZoneKind): Promise<void> {
+    if (zone === 'public') return;
+    this.open.delete(zone);
+    this.itemCache.clear();
+    for (const id of this.openFolders) {
+      if (this.zones.find((z) => z.zone === zone && this.contains(z, id))) this.openFolders.delete(id);
+    }
+  }
+
+  async lockAll(): Promise<void> {
+    this.open = new Set(['public']);
+    this.openFolders.clear();
+    this.itemCache.clear();
+  }
+
+  private contains(folder: FolderRecord, id: string): boolean {
+    return folder.id === id || folder.children.some((c) => this.contains(c, id));
+  }
+}

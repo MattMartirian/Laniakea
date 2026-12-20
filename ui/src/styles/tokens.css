@@ -1,0 +1,46 @@
+/*
+ * Design tokens. Colors are chosen for WCAG AA contrast on their surfaces.
+ * Durations are NOT defined here: the motion module owns --m-* variables.
+ */
+:root {
+  color-scheme: dark;
+  --bg: #111318;
+  --surface-1: #171a21;
+  --surface-2: #1e222b;
+  --surface-3: #262b36;
+  --border: #2e3442;
+  --text: #e8eaf0;
+  --text-2: #a9afbd;
+  --text-3: #8a91a1;
+  --accent: #8f9dff;
+  --accent-strong: #6f7ff5;
+  --accent-text: #0d1030;
+  --danger: #ff8a8a;
+  --warning: #f2c46d;
+  --focus: #b8c1ff;
+
+  --radius-s: 6px;
+  --radius-m: 10px;
+  --radius-l: 14px;
+  --font: 'Segoe UI Variable', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --row-height: 52px;
+  --sidebar-width: 272px;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+  --bg: #f5f6f9;
+  --surface-1: #ffffff;
+  --surface-2: #eef0f5;
+  --surface-3: #e3e6ee;
+  --border: #d3d7e1;
+  --text: #171a21;
+  --text-2: #4a5163;
+  --text-3: #5f6678;
+  --accent: #4152d9;
+  --accent-strong: #3343c4;
+  --accent-text: #ffffff;
+  --danger: #c42b2b;
+  --warning: #8a5a00;
+  --focus: #3343c4;
+}

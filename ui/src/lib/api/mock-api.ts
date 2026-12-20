@@ -17,6 +17,7 @@ import type {
 import { MOCK_PASSWORDS, ZONES, type FolderSpec } from '../mock/fixtures';
 import { generateItems } from '../mock/items';
 import { hashString } from '../mock/random';
+import { SHOW_HIDDEN_ZONE_IN_SIDEBAR } from '../config';
 
 interface FolderRecord {
   id: string;
@@ -158,8 +159,11 @@ export class MockApi implements LibraryApi {
         children: enter ? f.children.map(toNode) : [],
       };
     };
-    // Hidden is only listed once revealed; Private is always listed (with a lock).
-    return this.zones.filter((z) => z.zone !== 'hidden' || this.open.has('hidden')).map(toNode);
+    // Hidden is only listed once revealed, unless the prototype flag lists it
+    // locked like Private (see config.ts). Private is always listed.
+    return this.zones
+      .filter((z) => z.zone !== 'hidden' || SHOW_HIDDEN_ZONE_IN_SIDEBAR || this.open.has('hidden'))
+      .map(toNode);
   }
 
   async listItems(query: ItemQuery, offset: number, limit: number): Promise<ItemPage> {

@@ -86,6 +86,16 @@ const DEFAULT_TAG_POOL = [
   'meta:animated',
 ] as const;
 
+/** Words combined into item titles, such as "Quiet Blue Study". */
+const DEFAULT_TITLE_WORDS = [
+  'quiet', 'blue', 'study', 'morning', 'draft', 'sample', 'north', 'paper',
+  'light', 'grid', 'harbor', 'field', 'notes', 'shape', 'stone', 'river',
+  'plan', 'sketch', 'window', 'garden', 'still', 'tone', 'line', 'small',
+];
+
+/** Sites for links; reserved example domains only. */
+export const SOURCES = ['example.com', 'example.org', 'example.net'] as const;
+
 /**
  * Optional personal data in ui/local-test-data/fixtures.ts (git-ignored).
  * When that file exists it replaces the folders and tags above, so realistic
@@ -94,6 +104,7 @@ const DEFAULT_TAG_POOL = [
 interface LocalFixtures {
   ZONES?: Record<ZoneKind, FolderSpec[]>;
   TAG_POOL?: readonly string[];
+  TITLE_WORDS?: readonly string[];
 }
 const local = Object.values(
   import.meta.glob<LocalFixtures>('../../../local-test-data/fixtures.ts', { eager: true }),
@@ -101,3 +112,4 @@ const local = Object.values(
 
 export const ZONES: Record<ZoneKind, FolderSpec[]> = local?.ZONES ?? DEFAULT_ZONES;
 export const TAG_POOL: readonly string[] = local?.TAG_POOL ?? DEFAULT_TAG_POOL;
+export const TITLE_WORDS: readonly string[] = local?.TITLE_WORDS ?? DEFAULT_TITLE_WORDS;

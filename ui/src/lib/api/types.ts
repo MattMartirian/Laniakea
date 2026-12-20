@@ -39,10 +39,13 @@ export interface TagFilter {
   exclude: boolean;
 }
 
+export type SortKey = 'newest' | 'oldest' | 'name' | 'size';
+
 export interface ItemQuery {
   folderId: string;
   text: string;
   tags: TagFilter[];
+  sort: SortKey;
 }
 
 export interface ItemPage {
@@ -61,6 +64,11 @@ export interface LibraryApi {
   /** Items of a folder (direct) or of its subtree when text or tags are set. */
   listItems(query: ItemQuery, offset: number, limit: number): Promise<ItemPage>;
   listItemIds(query: ItemQuery): Promise<string[]>;
+  /**
+   * Height / width of every matching item, in query order. Lets masonry lay
+   * out a whole folder up front while item details still load by page.
+   */
+  listShapes(query: ItemQuery): Promise<Float32Array>;
   listTags(folderId: string): Promise<TagCount[]>;
   unlockZone(zone: 'private', password: string): Promise<boolean>;
   /** Same work and same answer shape whether or not a hidden zone exists (INV-S6). */

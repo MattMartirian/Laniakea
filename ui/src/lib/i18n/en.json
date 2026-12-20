@@ -126,5 +126,20 @@
   "master.zonesLocked": "Unlock Private and Hidden first: the master key has to wrap their keys.",
   "master.strength.weak": "Weak: easy to guess. Allowed, but a longer password is safer.",
   "master.strength.fair": "Fair. Longer is better.",
-  "master.strength.strong": "Strong."
+  "master.strength.strong": "Strong.",
+  "test.button": "Test",
+  "test.title": "Compare layouts",
+  "test.hint": "Prototype only: try each layout with the same data.",
+  "layout.classic.name": "Current",
+  "layout.classic.idea": "Tree, header and filters, as built so far.",
+  "layout.shelf.name": "Shelf",
+  "layout.shelf.idea": "Dense and calm, like a professional bookmark manager.",
+  "layout.command.name": "Command",
+  "layout.command.idea": "No sidebar: jump anywhere with Ctrl+K.",
+  "layout.inspector.name": "Inspector",
+  "layout.inspector.idea": "Three panes: folders, items and a live detail panel.",
+  "layout.tags.name": "Tags first",
+  "layout.tags.idea": "Tags and saved searches lead; folders are a filter.",
+  "layout.wall.name": "Wall",
+  "layout.wall.idea": "Full-bleed gallery with a bottom dock, ready for phones."
 }

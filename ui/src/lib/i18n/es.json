@@ -126,5 +126,20 @@
   "master.zonesLocked": "Primero hay que desbloquear Privada y Oculta: la clave maestra tiene que envolver sus claves.",
   "master.strength.weak": "Débil: fácil de adivinar. Se permite, pero una más larga es más segura.",
   "master.strength.fair": "Aceptable. Más larga es mejor.",
-  "master.strength.strong": "Fuerte."
+  "master.strength.strong": "Fuerte.",
+  "test.button": "Prueba",
+  "test.title": "Comparar diseños",
+  "test.hint": "Solo para el prototipo: prueba cada diseño con los mismos datos.",
+  "layout.classic.name": "Actual",
+  "layout.classic.idea": "Árbol, encabezado y filtros, como estaba hasta ahora.",
+  "layout.shelf.name": "Estante",
+  "layout.shelf.idea": "Densa y tranquila, como un gestor de marcadores profesional.",
+  "layout.command.name": "Comandos",
+  "layout.command.idea": "Sin barra lateral: ve a cualquier lugar con Ctrl+K.",
+  "layout.inspector.name": "Inspector",
+  "layout.inspector.idea": "Tres paneles: carpetas, elementos y un panel de detalle en vivo.",
+  "layout.tags.name": "Etiquetas primero",
+  "layout.tags.idea": "Mandan las etiquetas y las búsquedas guardadas; las carpetas son un filtro.",
+  "layout.wall.name": "Muro",
+  "layout.wall.idea": "Galería a pantalla completa con barra inferior, lista para teléfonos."
 }

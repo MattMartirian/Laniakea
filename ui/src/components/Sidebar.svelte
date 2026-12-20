@@ -7,9 +7,14 @@
   import { library, ROOT_ID } from '../lib/state/library.svelte';
   import { mFade } from '../lib/motion/transitions';
   import { SHOW_HIDDEN_ZONE_IN_SIDEBAR } from '../lib/config';
+  import { contextMenu } from '../lib/state/contextmenu.svelte';
+  import type { MenuContext } from '../lib/menu-actions';
 
-  let { onRevealHidden, onNavigate }: { onRevealHidden: () => void; onNavigate: () => void } =
-    $props();
+  let {
+    onRevealHidden,
+    onUnlockAll,
+    onNavigate,
+  }: { onRevealHidden: () => void; onUnlockAll: () => void; onNavigate: () => void } = $props();
 
   let focusedId = $state(ROOT_ID);
 
@@ -57,7 +62,32 @@
     document.getElementById(`tree-${id}`)?.focus();
   }
 
+  function menuContext(node: FolderNode | null): MenuContext {
+    if (!node) return { zone: 'public', open: () => select(ROOT_ID) };
+    const protectedOpen = node.zone !== 'public' && !node.locked;
+    return {
+      zone: node.zone,
+      open: () => select(node.id),
+      lockZone: protectedOpen ? () => library.lockZone(node.zone) : undefined,
+    };
+  }
+
+  /** Right-click on a folder; nested items handle it first. */
+  function onNodeContext(event: MouseEvent, node: FolderNode | null): void {
+    if (event.defaultPrevented) return;
+    event.preventDefault();
+    focusedId = node?.id ?? ROOT_ID;
+    contextMenu.open(event.clientX, event.clientY, 'folder', menuContext(node));
+  }
+
   function onKeydown(event: KeyboardEvent): void {
+    if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
+      const row = rows.find((r) => r.id === focusedId);
+      const el = document.getElementById(`tree-${focusedId}`)?.querySelector('.row');
+      if (row && el instanceof HTMLElement) contextMenu.openAt(el, 'folder', menuContext(row.node));
+      event.preventDefault();
+      return;
+    }
     const index = rows.findIndex((r) => r.id === focusedId);
     const row = rows[index];
     if (!row) return;
@@ -111,6 +141,7 @@
       e.stopPropagation();
       select(node.id);
     }}
+    oncontextmenu={(e) => onNodeContext(e, node)}
   >
     <div class={['row', { current: library.currentId === node.id }]} style:--level={level}>
       <!-- Mouse shortcut only; keyboard users expand with the arrow keys. -->
@@ -177,6 +208,7 @@
       aria-selected={library.currentId === ROOT_ID}
       tabindex={focusedId === ROOT_ID ? 0 : -1}
       onclick={() => select(ROOT_ID)}
+      oncontextmenu={(e) => onNodeContext(e, null)}
     >
       <div class={['row', { current: library.currentId === ROOT_ID }]} style:--level={1}>
         <span class="twisty empty" aria-hidden="true"></span>
@@ -190,6 +222,10 @@
   </ul>
 
   <div class="footer">
+    <button class="btn ghost reveal" type="button" onclick={onUnlockAll}>
+      <Icon name="key" />
+      {t('master.unlockAll')}
+    </button>
     {#if !SHOW_HIDDEN_ZONE_IN_SIDEBAR}
       <button class="btn ghost reveal" type="button" onclick={onRevealHidden}>
         <Icon name="hidden" />

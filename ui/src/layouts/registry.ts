@@ -9,7 +9,7 @@ import WallLayout from './wall/WallLayout.svelte';
 import type { LayoutProps } from './types';
 import type { LayoutId } from '../lib/state/layout.svelte';
 
-export const LAYOUTS: Partial<Record<LayoutId, Component<LayoutProps>>> = {
+export const LAYOUTS: Record<LayoutId, Component<LayoutProps>> = {
   classic: ClassicLayout,
   shelf: ShelfLayout,
   command: CommandLayout,

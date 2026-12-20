@@ -20,7 +20,7 @@
   let masterDialog = $state<MasterDialog>();
 
   const available = Object.keys(LAYOUTS) as LayoutId[];
-  const Layout = $derived(LAYOUTS[layout.id] ?? LAYOUTS.classic!);
+  const Layout = $derived(LAYOUTS[layout.id]);
 
   void library.refresh();
 

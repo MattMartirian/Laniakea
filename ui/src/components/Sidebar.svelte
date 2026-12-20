@@ -14,7 +14,19 @@
     onRevealHidden,
     onUnlockAll,
     onNavigate,
-  }: { onRevealHidden: () => void; onUnlockAll: () => void; onNavigate: () => void } = $props();
+    compact = false,
+    showLogo = true,
+    showFooter = true,
+  }: {
+    onRevealHidden: () => void;
+    onUnlockAll: () => void;
+    onNavigate: () => void;
+    /** Denser rows for layouts that show more at once. */
+    compact?: boolean;
+    showLogo?: boolean;
+    /** Unlock-everything and reveal buttons at the bottom. */
+    showFooter?: boolean;
+  } = $props();
 
   let focusedId = $state(ROOT_ID);
 
@@ -183,20 +195,22 @@
   </li>
 {/snippet}
 
-<nav class="sidebar" aria-label={t('sidebar.label')}>
-  <div class="logo">
-    <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true">
-      <circle cx="16" cy="16" r="3" fill="var(--accent)" />
-      <path
-        d="M16 4c7 0 12 5 12 12M16 28C9 28 4 23 4 16M8 9c3-3 9-3 12 1M24 23c-3 3-9 3-12-1"
-        fill="none"
-        stroke="var(--accent)"
-        stroke-width="2"
-        stroke-linecap="round"
-      />
-    </svg>
-    <span>Laniakea</span>
-  </div>
+<nav class={['sidebar', { compact }]} aria-label={t('sidebar.label')}>
+  {#if showLogo}
+    <div class="logo">
+      <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true">
+        <circle cx="16" cy="16" r="3" fill="var(--accent)" />
+        <path
+          d="M16 4c7 0 12 5 12 12M16 28C9 28 4 23 4 16M8 9c3-3 9-3 12 1M24 23c-3 3-9 3-12-1"
+          fill="none"
+          stroke="var(--accent)"
+          stroke-width="2"
+          stroke-linecap="round"
+        />
+      </svg>
+      <span>Laniakea</span>
+    </div>
+  {/if}
 
   <!-- One keyboard handler for the whole tree; items only take focus. -->
   <ul class="tree" role="tree" aria-label={t('sidebar.tree')} onkeydown={onKeydown}>
@@ -221,18 +235,20 @@
     {/each}
   </ul>
 
-  <div class="footer">
-    <button class="btn ghost reveal" type="button" onclick={onUnlockAll}>
-      <Icon name="key" />
-      {t('master.unlockAll')}
-    </button>
-    {#if !SHOW_HIDDEN_ZONE_IN_SIDEBAR}
-      <button class="btn ghost reveal" type="button" onclick={onRevealHidden}>
-        <Icon name="hidden" />
-        {t('hidden.show')}
+  {#if showFooter}
+    <div class="footer">
+      <button class="btn ghost reveal" type="button" onclick={onUnlockAll}>
+        <Icon name="key" />
+        {t('master.unlockAll')}
       </button>
-    {/if}
-  </div>
+      {#if !SHOW_HIDDEN_ZONE_IN_SIDEBAR}
+        <button class="btn ghost reveal" type="button" onclick={onRevealHidden}>
+          <Icon name="hidden" />
+          {t('hidden.show')}
+        </button>
+      {/if}
+    </div>
+  {/if}
 </nav>
 
 <style>
@@ -313,6 +329,13 @@
     color: var(--text-3);
     font-size: 12px;
     font-variant-numeric: tabular-nums;
+  }
+  .compact .row {
+    height: 28px;
+    font-size: 13px;
+  }
+  .compact .tree {
+    padding-top: 0;
   }
   .footer {
     padding: 8px;

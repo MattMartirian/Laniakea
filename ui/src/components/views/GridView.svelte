@@ -1,13 +1,11 @@
 <script lang="ts">
   /** Cards view: equal cards in as many columns as fit, virtualized by row. */
   import type { HTMLAttributes } from 'svelte/elements';
-  import ItemCard, { CARD_FOOTER } from '../ItemCard.svelte';
+  import ItemCard from '../ItemCard.svelte';
   import VirtualList from '../VirtualList.svelte';
+  import { LOOKS, type CardLook } from './look';
   import { itemOf, type NavKey, type ViewProps } from './types';
 
-  const MIN_CARD = 220;
-  const GAP = 16;
-  const PAD = 16;
   /** Preview area keeps a 16:10 frame in this view. */
   const PREVIEW_RATIO = 10 / 16;
 
@@ -22,17 +20,21 @@
     onToggle,
     onMenu,
     onEntryContext,
+    look = LOOKS.standard,
     scroller = $bindable(),
     ...rest
-  }: ViewProps & { scroller?: HTMLDivElement } & HTMLAttributes<HTMLDivElement> = $props();
+  }: ViewProps & {
+    look?: CardLook;
+    scroller?: HTMLDivElement;
+  } & HTMLAttributes<HTMLDivElement> = $props();
 
   let width = $state(0);
   let list = $state<VirtualList>();
 
-  const inner = $derived(Math.max(0, width - PAD * 2));
-  const cols = $derived(Math.max(1, Math.floor((inner + GAP) / (MIN_CARD + GAP))));
-  const cardWidth = $derived((inner - GAP * (cols - 1)) / cols);
-  const rowHeight = $derived(Math.round(cardWidth * PREVIEW_RATIO + CARD_FOOTER + GAP));
+  const inner = $derived(Math.max(0, width - look.pad * 2));
+  const cols = $derived(Math.max(1, Math.floor((inner + look.gap) / (look.minColumn + look.gap))));
+  const cardWidth = $derived((inner - look.gap * (cols - 1)) / cols);
+  const rowHeight = $derived(Math.round(cardWidth * PREVIEW_RATIO + look.footer + look.gap));
   const rows = $derived(Math.ceil(count / cols));
 
   export function ensureVisible(index: number): void {
@@ -71,12 +73,12 @@
       {...rest}
     >
       {#snippet row(r)}
-        <div class="row" style:--cols={cols}>
+        <div class="row" style:--cols={cols} style:--gap={`${look.gap}px`} style:--pad={`${look.pad}px`}>
           {#each { length: Math.min(cols, count - r * cols) } as _, c (c)}
             {const index = $derived(r * cols + c)}
             <div
               class="slot"
-              style:height={`${rowHeight - GAP}px`}
+              style:height={`${rowHeight - look.gap}px`}
               role="presentation"
               onclick={(e) => onEntryClick(e, index)}
               ondblclick={() => onOpen(index)}
@@ -89,6 +91,8 @@
                 selected={isSelected(index)}
                 onToggle={() => onToggle(index)}
                 onMenu={(button) => onMenu(index, button)}
+                variant={look.variant}
+                footer={look.footer}
               />
             </div>
           {/each}
@@ -105,8 +109,8 @@
   .row {
     display: grid;
     grid-template-columns: repeat(var(--cols), 1fr);
-    gap: 16px;
+    gap: var(--gap);
     /* Each row starts with the gap, which also pads the top of the list. */
-    padding: 16px 16px 0;
+    padding: var(--gap) var(--pad) 0;
   }
 </style>

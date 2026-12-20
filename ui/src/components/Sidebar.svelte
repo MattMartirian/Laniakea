@@ -1,6 +1,7 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
   import LockIcon from './LockIcon.svelte';
+  import Logo from './Logo.svelte';
   import type { FolderNode } from '../lib/api/types';
   import { t } from '../lib/i18n/index.svelte';
   import { formatCount } from '../lib/format';
@@ -198,16 +199,7 @@
 <nav class={['sidebar', { compact }]} aria-label={t('sidebar.label')}>
   {#if showLogo}
     <div class="logo">
-      <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true">
-        <circle cx="16" cy="16" r="3" fill="var(--accent)" />
-        <path
-          d="M16 4c7 0 12 5 12 12M16 28C9 28 4 23 4 16M8 9c3-3 9-3 12 1M24 23c-3 3-9 3-12-1"
-          fill="none"
-          stroke="var(--accent)"
-          stroke-width="2"
-          stroke-linecap="round"
-        />
-      </svg>
+      <Logo />
       <span>Laniakea</span>
     </div>
   {/if}

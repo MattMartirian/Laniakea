@@ -163,5 +163,10 @@
   "viewer.prev": "Previous item",
   "viewer.next": "Next item",
   "viewer.position": "{index} of {count}",
-  "viewer.toggleInfo": "Show or hide details"
+  "viewer.toggleInfo": "Show or hide details",
+  "layout.notYet": "{action} is not available yet in this preview.",
+  "shelf.add": "Add",
+  "shelf.newFolder": "New folder",
+  "shelf.export": "Export",
+  "shelf.in": "in {path}"
 }

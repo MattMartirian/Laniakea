@@ -1,8 +1,3 @@
-<script lang="ts" module>
-  /** Height of the text area under the preview; masonry layout depends on it. */
-  export const CARD_FOOTER = 72;
-</script>
-
 <script lang="ts">
   /**
    * Card for the masonry and cards views. The parent sets its size; the

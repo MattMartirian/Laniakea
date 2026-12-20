@@ -4,8 +4,12 @@
 </script>
 
 <script lang="ts">
-  /** Card for the masonry and cards views. The parent sets its size. */
+  /**
+   * Card for the masonry and cards views. The parent sets its size; the
+   * footer height must match the look the parent used for its layout.
+   */
   import Icon from './Icon.svelte';
+  import type { CardVariant } from './views/look';
   import Preview from './Preview.svelte';
   import type { Item } from '../lib/api/types';
   import { t } from '../lib/i18n/index.svelte';
@@ -18,6 +22,8 @@
     selected,
     onToggle,
     onMenu,
+    variant = 'standard',
+    footer = 72,
   }: {
     item: Item | undefined;
     index: number;
@@ -25,12 +31,14 @@
     selected: boolean;
     onToggle: (event: MouseEvent) => void;
     onMenu: (button: HTMLElement) => void;
+    variant?: CardVariant;
+    footer?: number;
   } = $props();
 </script>
 
 <div
   id={`row-${index}`}
-  class={['card', { active, selected }]}
+  class={['card', variant, { active, selected }]}
   role="option"
   aria-selected={item ? selected : undefined}
   aria-label={item ? item.title : t('list.loading')}
@@ -66,15 +74,23 @@
       <span class="skeleton"></span>
     {/if}
   </div>
-  <div class="footer" style:height={`${CARD_FOOTER}px`}>
+  {#if variant === 'bare'}
     {#if item}
-      <span class="title">{item.title}</span>
-      <span class="meta">
-        <Icon name={item.kind} size={12} />
-        {item.source ?? formatDate(item.modified)}
-      </span>
+      <span class="overlay">{item.title}</span>
     {/if}
-  </div>
+  {:else}
+    <div class="footer" style:height={`${footer}px`}>
+      {#if item}
+        <span class="title">{item.title}</span>
+        {#if variant === 'standard'}
+          <span class="meta">
+            <Icon name={item.kind} size={12} />
+            {item.source ?? formatDate(item.modified)}
+          </span>
+        {/if}
+      {/if}
+    </div>
+  {/if}
 </div>
 
 <style>
@@ -158,6 +174,46 @@
     line-clamp: 2;
     font-weight: 600;
     line-height: 1.3;
+  }
+  /* Dense look: smaller title, flatter card. */
+  .compact {
+    border-radius: var(--radius-s);
+  }
+  .compact .footer {
+    justify-content: center;
+    padding: 6px 10px;
+  }
+  .compact .title {
+    font-size: 13px;
+    font-weight: 500;
+  }
+  /* Bare look: image only; the title appears over it on hover or focus. */
+  .bare {
+    position: relative;
+    border: 0;
+    border-radius: var(--radius-s);
+  }
+  .bare.selected {
+    box-shadow: 0 0 0 3px var(--accent);
+  }
+  .overlay {
+    position: absolute;
+    inset: auto 0 0 0;
+    padding: 24px 10px 8px;
+    background: linear-gradient(transparent, rgb(0 0 0 / 0.7));
+    color: #fff;
+    font-size: 13px;
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    opacity: 0;
+    transition: opacity var(--m-micro) ease-out;
+  }
+  .bare:hover .overlay,
+  .bare.active .overlay,
+  .bare.selected .overlay {
+    opacity: 1;
   }
   .meta {
     display: inline-flex;

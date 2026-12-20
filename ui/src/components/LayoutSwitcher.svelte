@@ -1,8 +1,8 @@
 <script lang="ts">
   /**
    * Prototype-only "Test" tab: switches the whole screen layout live so the
-   * owner can compare them with the same data. Sits as a small tab at the
-   * top center, faded until hovered or focused, so it stays out of the way.
+   * owner can compare them with the same data. Sits as a slim tab on the
+   * right edge, faded until hovered or focused, so it stays out of the way.
    */
   import Icon from './Icon.svelte';
   import { t } from '../lib/i18n/index.svelte';
@@ -94,20 +94,21 @@
 <style>
   .switcher {
     position: fixed;
-    top: 0;
-    left: 50%;
+    top: 50%;
+    right: 0;
     z-index: 90;
-    transform: translateX(-50%);
+    transform: translateY(-50%);
   }
   .tab {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    height: 22px;
-    padding: 0 10px 0 4px;
+    width: 22px;
+    padding: 4px 0 10px;
+    writing-mode: vertical-rl;
     border: 1px solid var(--border);
-    border-top: 0;
-    border-radius: 0 0 var(--radius-m) var(--radius-m);
+    border-right: 0;
+    border-radius: var(--radius-m) 0 0 var(--radius-m);
     background: var(--surface-2);
     color: var(--text-2);
     font-size: 12px;
@@ -121,7 +122,7 @@
     opacity: 1;
   }
   .tab :global(svg) {
-    transform: rotate(90deg);
+    transform: rotate(180deg);
   }
   .badge {
     padding: 1px 6px;
@@ -139,11 +140,11 @@
   }
   .menu {
     position: absolute;
-    top: 28px;
-    left: 50%;
-    width: min(360px, calc(100vw - 24px));
+    top: 50%;
+    right: 28px;
+    width: min(360px, calc(100vw - 40px));
     padding: 6px;
-    transform: translateX(-50%);
+    transform: translateY(-50%);
     background: var(--surface-2);
     border: 1px solid var(--border);
     border-radius: var(--radius-m);

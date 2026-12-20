@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
+  import Preview from './Preview.svelte';
   import Thumb from './Thumb.svelte';
   import type { FolderNode, Item } from '../lib/api/types';
   import { t } from '../lib/i18n/index.svelte';
@@ -15,6 +16,7 @@
     index,
     active,
     selected,
+    compact = false,
     onToggle,
     onMenu,
   }: {
@@ -22,6 +24,8 @@
     index: number;
     active: boolean;
     selected: boolean;
+    /** Headlines view: one line, no thumbnail. */
+    compact?: boolean;
     onToggle: (event: MouseEvent) => void;
     onMenu: (button: HTMLElement) => void;
   } = $props();
@@ -29,11 +33,17 @@
   function folderLabel(folder: FolderNode): string {
     return folder.zoneRoot ? t(`zone.${folder.zone}`) : folder.name;
   }
+
+  function itemMeta(item: Item): string {
+    const parts = [item.source ?? item.name, formatDate(item.modified)];
+    if (!compact) parts.push(formatSize(item.size));
+    return parts.join(' · ');
+  }
 </script>
 
 <div
   id={`row-${index}`}
-  class={['row', { active, selected }]}
+  class={['row', { active, selected, compact }]}
   role="row"
   aria-rowindex={index + 1}
   aria-selected={data.type === 'item' ? selected : undefined}
@@ -41,14 +51,14 @@
   {#if data.type === 'loading'}
     <div class="cell check" role="gridcell"></div>
     <div class="cell main" role="gridcell">
-      <span class="skeleton thumb"></span>
+      {#if !compact}<span class="skeleton thumb"></span>{/if}
       <span class="skeleton text"></span>
       <span class="visually-hidden">{t('list.loading')}</span>
     </div>
   {:else if data.type === 'folder'}
     <div class="cell check" role="gridcell"></div>
     <div class="cell main" role="gridcell">
-      <Thumb kind="folder" />
+      {#if compact}<Icon name="folder" size={16} />{:else}<Thumb kind="folder" />{/if}
       <span class="text">
         <span class="name">{folderLabel(data.folder)}</span>
         <span class="meta">
@@ -72,7 +82,7 @@
         type="checkbox"
         tabindex="-1"
         checked={selected}
-        aria-label={t('list.select', { name: item.name })}
+        aria-label={t('list.select', { name: item.title })}
         onclick={(e) => {
           e.stopPropagation();
           onToggle(e);
@@ -80,10 +90,14 @@
       />
     </div>
     <div class="cell main" role="gridcell">
-      <Thumb kind={item.kind} />
+      {#if compact}
+        <Icon name={item.kind} size={16} />
+      {:else}
+        <span class="thumb"><Preview id={item.id} kind={item.kind} iconSize={16} /></span>
+      {/if}
       <span class="text">
-        <span class="name">{item.name}</span>
-        <span class="meta">{formatDate(item.modified)} · {formatSize(item.size)}</span>
+        <span class="name">{item.title}</span>
+        <span class="meta">{itemMeta(item)}</span>
       </span>
     </div>
     <div class="cell tags" role="gridcell">
@@ -100,7 +114,7 @@
         class="btn icon ghost"
         tabindex="-1"
         aria-haspopup="menu"
-        aria-label={t('list.actionsFor', { name: item.name })}
+        aria-label={t('list.actionsFor', { name: item.title })}
         onclick={(e) => {
           e.stopPropagation();
           onMenu(e.currentTarget);
@@ -149,16 +163,30 @@
     flex: 1;
     gap: 12px;
     min-width: 0;
+    color: var(--text-2);
+  }
+  .thumb {
+    flex: none;
+    width: 36px;
+    height: 36px;
+    overflow: hidden;
+    border-radius: var(--radius-s);
   }
   .text {
     display: flex;
     flex-direction: column;
     min-width: 0;
   }
+  .compact .text {
+    flex-direction: row;
+    align-items: baseline;
+    gap: 12px;
+  }
   .name {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    color: var(--text);
   }
   .meta {
     display: inline-flex;
@@ -166,11 +194,15 @@
     gap: 4px;
     font-size: 12px;
     color: var(--text-3);
+    white-space: nowrap;
   }
   .tags {
     gap: 4px;
     max-width: 40%;
     overflow: hidden;
+  }
+  .compact .tags {
+    display: none;
   }
   .tag,
   .more {

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import Icon from './Icon.svelte';
   import { t } from '../lib/i18n/index.svelte';
   import { library } from '../lib/state/library.svelte';
@@ -7,9 +8,15 @@
   let value = $state(library.text);
   let timer: ReturnType<typeof setTimeout> | undefined;
 
-  // Follow outside resets (navigating clears the search).
+  let input = $state<HTMLInputElement>();
+
+  // Follow outside changes (navigating clears it, a saved search sets it)
+  // unless the person is typing here, where the debounce owns the value.
   $effect(() => {
-    if (library.text === '' && value.trim() !== '') value = '';
+    const outside = library.text;
+    untrack(() => {
+      if (document.activeElement !== input && outside !== value) value = outside;
+    });
   });
 
   function onInput(): void {
@@ -28,6 +35,7 @@
     spellcheck="false"
     placeholder={t('search.placeholder')}
     aria-keyshortcuts="/"
+    bind:this={input}
     bind:value
     oninput={onInput}
   />

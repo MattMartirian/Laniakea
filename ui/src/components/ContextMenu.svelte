@@ -4,7 +4,7 @@
    * Enter runs, Escape or Tab closes and focus returns where it was.
    */
   import Icon from './Icon.svelte';
-  import { MENU_ACTIONS } from '../lib/menu-actions';
+  import { MENU_ACTIONS, type MenuAction } from '../lib/menu-actions';
   import { t } from '../lib/i18n/index.svelte';
   import { contextMenu } from '../lib/state/contextmenu.svelte';
   import { menus } from '../lib/state/menus.svelte';
@@ -21,7 +21,7 @@
     return menus.config[current.target]
       .filter((e) => e.enabled)
       .map((e) => byId.get(e.id))
-      .filter((a) => a !== undefined && (a.available?.(current.ctx) ?? true));
+      .filter((a): a is MenuAction => a !== undefined && (a.available?.(current.ctx) ?? true));
   });
 
   // Keep the menu inside the window.

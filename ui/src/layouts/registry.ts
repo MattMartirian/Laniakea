@@ -5,6 +5,7 @@ import CommandLayout from './command/CommandLayout.svelte';
 import InspectorLayout from './inspector/InspectorLayout.svelte';
 import ShelfLayout from './shelf/ShelfLayout.svelte';
 import TagsLayout from './tags/TagsLayout.svelte';
+import WallLayout from './wall/WallLayout.svelte';
 import type { LayoutProps } from './types';
 import type { LayoutId } from '../lib/state/layout.svelte';
 
@@ -14,4 +15,5 @@ export const LAYOUTS: Partial<Record<LayoutId, Component<LayoutProps>>> = {
   command: CommandLayout,
   inspector: InspectorLayout,
   tags: TagsLayout,
+  wall: WallLayout,
 };

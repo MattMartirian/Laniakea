@@ -23,6 +23,7 @@ class Library {
   tags = $state<TagFilter[]>([]);
   /** Bumped on every lock change so views reload their data. */
   version = $state(0);
+  hasMaster = $state(false);
 
   /** Ancestors of the current folder, current folder last. Empty at root. */
   path = $derived(findPath(this.tree, this.currentId) ?? []);
@@ -31,6 +32,7 @@ class Library {
 
   async refresh(): Promise<void> {
     this.tree = await api.getTree();
+    this.hasMaster = await api.hasMaster();
     if (this.currentId !== ROOT_ID && !findPath(this.tree, this.currentId)) {
       this.currentId = ROOT_ID;
     }
@@ -86,6 +88,34 @@ class Library {
       this.expanded.add('zone-hidden');
     }
     return ok;
+  }
+
+  async unlockWithMaster(password: string): Promise<boolean> {
+    const ok = await api.unlockWithMaster(password);
+    if (ok) {
+      await this.refresh();
+      this.expanded.add('zone-private');
+      this.expanded.add('zone-hidden');
+    }
+    return ok;
+  }
+
+  async setMaster(password: string): Promise<'ok' | 'zones_locked'> {
+    const result = await api.setMaster(password);
+    this.hasMaster = await api.hasMaster();
+    return result;
+  }
+
+  async removeMaster(password: string): Promise<boolean> {
+    const ok = await api.removeMaster(password);
+    this.hasMaster = await api.hasMaster();
+    return ok;
+  }
+
+  /** True when every protected zone is open, which setting a master requires. */
+  get allZonesOpen(): boolean {
+    return this.tree.filter((z) => z.zone !== 'public').every((z) => !z.locked) &&
+      this.tree.some((z) => z.zone === 'hidden');
   }
 
   async lockZone(zone: ZoneKind): Promise<void> {

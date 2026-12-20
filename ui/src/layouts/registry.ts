@@ -1,0 +1,9 @@
+/** Every screen layout the Test switcher can show, in menu order. */
+import type { Component } from 'svelte';
+import ClassicLayout from './classic/ClassicLayout.svelte';
+import type { LayoutProps } from './types';
+import type { LayoutId } from '../lib/state/layout.svelte';
+
+export const LAYOUTS: Partial<Record<LayoutId, Component<LayoutProps>>> = {
+  classic: ClassicLayout,
+};

@@ -168,5 +168,22 @@
   "shelf.add": "Add",
   "shelf.newFolder": "New folder",
   "shelf.export": "Export",
-  "shelf.in": "in {path}"
+  "shelf.in": "in {path}",
+  "command.open": "Search or jump…",
+  "command.label": "Command palette",
+  "command.placeholder": "Type a folder, a tag or an action",
+  "command.group.recent": "Recent folders",
+  "command.group.folders": "Folders",
+  "command.group.tags": "Tags",
+  "command.group.actions": "Actions",
+  "command.noResults": "Nothing matches. Try fewer letters.",
+  "command.up": "Go to the parent folder",
+  "command.tag": "Filter by {tag}",
+  "command.tagExclude": "Exclude {tag}",
+  "command.view": "View: {mode}",
+  "command.sort": "Sort: {sort}",
+  "command.hints": "Ctrl+K jump · / search · Ctrl+Shift+L lock everything · Shift+F10 actions",
+  "command.zoneOpen": "{zone} open",
+  "command.zoneLocked": "{zone} locked",
+  "command.recent": "Recent"
 }

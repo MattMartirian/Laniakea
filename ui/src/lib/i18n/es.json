@@ -168,5 +168,22 @@
   "shelf.add": "Agregar",
   "shelf.newFolder": "Nueva carpeta",
   "shelf.export": "Exportar",
-  "shelf.in": "en {path}"
+  "shelf.in": "en {path}",
+  "command.open": "Buscar o ir a…",
+  "command.label": "Paleta de comandos",
+  "command.placeholder": "Escribe una carpeta, una etiqueta o una acción",
+  "command.group.recent": "Carpetas recientes",
+  "command.group.folders": "Carpetas",
+  "command.group.tags": "Etiquetas",
+  "command.group.actions": "Acciones",
+  "command.noResults": "No hay coincidencias. Prueba con menos letras.",
+  "command.up": "Ir a la carpeta superior",
+  "command.tag": "Filtrar por {tag}",
+  "command.tagExclude": "Excluir {tag}",
+  "command.view": "Vista: {mode}",
+  "command.sort": "Orden: {sort}",
+  "command.hints": "Ctrl+K ir a · / buscar · Ctrl+Shift+L bloquear todo · Shift+F10 acciones",
+  "command.zoneOpen": "{zone} abierta",
+  "command.zoneLocked": "{zone} bloqueada",
+  "command.recent": "Recientes"
 }

@@ -11,6 +11,9 @@
   import TagFilter from './components/TagFilter.svelte';
   import TitleBar from './components/TitleBar.svelte';
   import Toasts from './components/Toasts.svelte';
+  import ContextMenu from './components/ContextMenu.svelte';
+  import MasterDialog from './components/MasterDialog.svelte';
+  import { contextMenu, wantsNativeMenu } from './lib/state/contextmenu.svelte';
   import { i18n, t } from './lib/i18n/index.svelte';
   import { applyMotionToDocument, motion } from './lib/motion/index.svelte';
   import { library } from './lib/state/library.svelte';
@@ -18,6 +21,7 @@
 
   let hiddenDialog = $state<HiddenDialog>();
   let settingsDialog = $state<SettingsDialog>();
+  let masterDialog = $state<MasterDialog>();
   let sidebarOpen = $state(false);
 
   void library.refresh();
@@ -36,6 +40,19 @@
     return target instanceof HTMLElement && target.closest('input, textarea, select') !== null;
   }
 
+  /**
+   * Replaces the browser menu everywhere except text fields and dialogs,
+   * where copy, paste and spelling must keep working.
+   */
+  function onContextMenu(event: MouseEvent): void {
+    if (event.defaultPrevented || wantsNativeMenu(event.target)) return;
+    event.preventDefault();
+    contextMenu.open(event.clientX, event.clientY, 'background', {
+      zone: library.current?.zone ?? 'public',
+      refresh: () => void library.refresh(),
+    });
+  }
+
   function onKeydown(event: KeyboardEvent): void {
     // Panic shortcut (ARQ-06): locks every protected zone of this session.
     if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === 'l') {
@@ -50,7 +67,7 @@
   }
 </script>
 
-<svelte:window onkeydown={onKeydown} />
+<svelte:window onkeydown={onKeydown} oncontextmenu={onContextMenu} />
 
 <a class="skip" href="#main">{t('app.skip')}</a>
 
@@ -58,7 +75,11 @@
   <TitleBar />
   <div class="body">
     <div class={['sidebar-slot', { open: sidebarOpen }]}>
-      <Sidebar onRevealHidden={() => hiddenDialog?.open()} onNavigate={() => (sidebarOpen = false)} />
+      <Sidebar
+        onRevealHidden={() => hiddenDialog?.open()}
+        onUnlockAll={() => masterDialog?.open()}
+        onNavigate={() => (sidebarOpen = false)}
+      />
     </div>
     {#if sidebarOpen}
       <div class="scrim" role="presentation" onclick={() => (sidebarOpen = false)}></div>
@@ -82,6 +103,8 @@
 
 <HiddenDialog bind:this={hiddenDialog} />
 <SettingsDialog bind:this={settingsDialog} />
+<MasterDialog bind:this={masterDialog} onOpenSettings={() => settingsDialog?.open()} />
+<ContextMenu />
 <Toasts />
 
 <style>

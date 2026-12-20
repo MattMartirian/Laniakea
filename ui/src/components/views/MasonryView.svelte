@@ -1,0 +1,175 @@
+<script lang="ts">
+  /**
+   * Masonry ("trends board") view: columns of cards where each preview keeps
+   * the real aspect ratio of its item. The whole layout is computed from the
+   * item shapes (cheap numbers), and only cards near the viewport are in the
+   * DOM, so 100k items scroll like 100.
+   */
+  import type { HTMLAttributes } from 'svelte/elements';
+  import ItemCard, { CARD_FOOTER } from '../ItemCard.svelte';
+  import { itemOf, type NavKey, type ViewProps } from './types';
+
+  const MIN_COLUMN = 220;
+  const GAP = 16;
+  const PAD = 16;
+  const OVERSCAN = 600;
+  /** Keeps extreme panoramas and very tall images readable. */
+  const MIN_RATIO = 0.35;
+  const MAX_RATIO = 2.2;
+
+  let {
+    count,
+    shapes,
+    entry,
+    active,
+    isSelected,
+    onRange,
+    onEntryClick,
+    onOpen,
+    onToggle,
+    onMenu,
+    onEntryContext,
+    scroller = $bindable(),
+    ...rest
+  }: ViewProps & {
+    /** Height / width per item, from the API. */
+    shapes: Float32Array;
+    scroller?: HTMLDivElement;
+  } & HTMLAttributes<HTMLDivElement> = $props();
+
+  let width = $state(0);
+  let viewport = $state(0);
+  let scrollTop = $state(0);
+
+  const layout = $derived.by(() => {
+    const inner = Math.max(0, width - PAD * 2);
+    const cols = Math.max(1, Math.floor((inner + GAP) / (MIN_COLUMN + GAP)));
+    const colWidth = (inner - GAP * (cols - 1)) / cols;
+    const n = Math.min(count, shapes.length);
+    const tops = new Float64Array(n);
+    const heights = new Float64Array(n);
+    const column = new Uint16Array(n);
+    const position = new Uint32Array(n);
+    const columns: number[][] = Array.from({ length: cols }, () => []);
+    const colHeight = new Array<number>(cols).fill(PAD);
+    for (let i = 0; i < n; i++) {
+      let c = 0;
+      for (let k = 1; k < cols; k++) if (colHeight[k] < colHeight[c]) c = k;
+      const ratio = Math.min(MAX_RATIO, Math.max(MIN_RATIO, shapes[i] || 1));
+      const height = Math.round(colWidth * ratio) + CARD_FOOTER;
+      tops[i] = colHeight[c];
+      heights[i] = height;
+      column[i] = c;
+      position[i] = columns[c].length;
+      columns[c].push(i);
+      colHeight[c] += height + GAP;
+    }
+    return { cols, colWidth, tops, heights, column, position, columns, total: Math.max(...colHeight) };
+  });
+
+  const visible = $derived.by(() => {
+    const { columns, tops, heights } = layout;
+    const from = scrollTop - OVERSCAN;
+    const to = scrollTop + viewport + OVERSCAN;
+    const out: number[] = [];
+    for (const list of columns) {
+      // Binary search the first card in this column that ends below `from`.
+      let lo = 0;
+      let hi = list.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (tops[list[mid]] + heights[list[mid]] < from) lo = mid + 1;
+        else hi = mid;
+      }
+      for (let k = lo; k < list.length && tops[list[k]] <= to; k++) out.push(list[k]);
+    }
+    return out.sort((a, b) => a - b);
+  });
+
+  $effect(() => {
+    if (visible.length > 0) onRange(visible[0], visible[visible.length - 1] + 1);
+  });
+
+  export function ensureVisible(index: number): void {
+    if (!scroller || index >= layout.tops.length) return;
+    const top = layout.tops[index] - GAP;
+    const bottom = layout.tops[index] + layout.heights[index] + GAP;
+    if (top < scroller.scrollTop) scroller.scrollTop = top;
+    else if (bottom > scroller.scrollTop + viewport) scroller.scrollTop = bottom - viewport;
+  }
+
+  /** Up and down stay in the same column, like reading a column of cards. */
+  export function step(index: number, key: NavKey): number {
+    const { column, position, columns } = layout;
+    if (index >= column.length) return index;
+    const list = columns[column[index]];
+    const pos = position[index];
+    const page = Math.max(1, Math.floor(viewport / (layout.colWidth + CARD_FOOTER)));
+    switch (key) {
+      case 'ArrowRight':
+        return index + 1;
+      case 'ArrowLeft':
+        return index - 1;
+      case 'ArrowDown':
+        return list[Math.min(list.length - 1, pos + 1)];
+      case 'ArrowUp':
+        return list[Math.max(0, pos - 1)];
+      case 'PageDown':
+        return list[Math.min(list.length - 1, pos + page)];
+      case 'PageUp':
+        return list[Math.max(0, pos - page)];
+    }
+  }
+</script>
+
+<div
+  class="scroller"
+  bind:this={scroller}
+  bind:clientWidth={width}
+  bind:clientHeight={viewport}
+  onscroll={(e) => (scrollTop = e.currentTarget.scrollTop)}
+  role="listbox"
+  aria-multiselectable="true"
+  {...rest}
+>
+  <div class="canvas" style:height={`${layout.total}px`}>
+    {#each visible as index (index)}
+      <div
+        class="slot"
+        style:transform={`translate(${PAD + layout.column[index] * (layout.colWidth + GAP)}px, ${layout.tops[index]}px)`}
+        style:width={`${layout.colWidth}px`}
+        style:height={`${layout.heights[index]}px`}
+        role="presentation"
+        onclick={(e) => onEntryClick(e, index)}
+        ondblclick={() => onOpen(index)}
+        oncontextmenu={(e) => onEntryContext(e, index)}
+      >
+        <ItemCard
+          item={itemOf(entry(index))}
+          {index}
+          active={index === active}
+          selected={isSelected(index)}
+          onToggle={() => onToggle(index)}
+          onMenu={(button) => onMenu(index, button)}
+        />
+      </div>
+    {/each}
+  </div>
+</div>
+
+<style>
+  .scroller {
+    position: relative;
+    height: 100%;
+    overflow-y: auto;
+    contain: strict;
+  }
+  .canvas {
+    position: relative;
+  }
+  .slot {
+    position: absolute;
+    top: 0;
+    left: 0;
+  }
+</style>

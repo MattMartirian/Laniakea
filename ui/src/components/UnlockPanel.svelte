@@ -11,7 +11,8 @@
   const name = $derived(isZone ? t(`zone.${folder.zone}`) : folder.name);
 
   function unlock(password: string): Promise<boolean> {
-    return isZone ? library.unlockPrivate(password) : library.unlockFolder(folder.id, password);
+    if (!isZone) return library.unlockFolder(folder.id, password);
+    return folder.zone === 'hidden' ? library.revealHidden(password) : library.unlockPrivate(password);
   }
 </script>
 

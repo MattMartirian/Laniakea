@@ -248,13 +248,14 @@
   .palette {
     position: fixed;
     top: 12vh;
-    left: 50%;
+    left: 0;
+    right: 0;
     z-index: 71;
     display: flex;
     flex-direction: column;
     width: min(640px, calc(100vw - 24px));
     max-height: 70vh;
-    transform: translateX(-50%);
+    margin-inline: auto;
     background: var(--surface-1);
     border: 1px solid var(--border);
     border-radius: var(--radius-l);

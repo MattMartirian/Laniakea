@@ -216,5 +216,12 @@
   "tags.matching": "que coinciden con “{text}”",
   "tags.and": "y",
   "tags.or": "o",
-  "tags.removeSaved": "Quitar la búsqueda guardada {name}"
+  "tags.removeSaved": "Quitar la búsqueda guardada {name}",
+  "wall.dock": "Acciones principales",
+  "wall.folders": "Carpetas",
+  "wall.search": "Buscar y filtrar",
+  "wall.up": "Subir un nivel",
+  "wall.subfolders": "Subcarpetas",
+  "wall.close": "Cerrar",
+  "wall.filtering": "Hay filtros activos"
 }

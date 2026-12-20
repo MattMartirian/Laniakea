@@ -216,5 +216,12 @@
   "tags.matching": "matching “{text}”",
   "tags.and": "and",
   "tags.or": "or",
-  "tags.removeSaved": "Remove saved search {name}"
+  "tags.removeSaved": "Remove saved search {name}",
+  "wall.dock": "Main actions",
+  "wall.folders": "Folders",
+  "wall.search": "Search and filter",
+  "wall.up": "Up one level",
+  "wall.subfolders": "Subfolders",
+  "wall.close": "Close",
+  "wall.filtering": "Filters are on"
 }

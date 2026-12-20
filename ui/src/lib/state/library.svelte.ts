@@ -1,0 +1,104 @@
+/** Navigation and lock state for this session (one browser tab = one session). */
+import { SvelteSet } from 'svelte/reactivity';
+import { api } from '../api';
+import type { FolderNode, TagFilter, ZoneKind } from '../api/types';
+
+export const ROOT_ID = 'root';
+
+function findPath(nodes: FolderNode[], id: string, trail: FolderNode[] = []): FolderNode[] | null {
+  for (const node of nodes) {
+    const next = [...trail, node];
+    if (node.id === id) return next;
+    const found = findPath(node.children, id, next);
+    if (found) return found;
+  }
+  return null;
+}
+
+class Library {
+  tree = $state<FolderNode[]>([]);
+  currentId = $state(ROOT_ID);
+  expanded = new SvelteSet<string>(['zone-public']);
+  text = $state('');
+  tags = $state<TagFilter[]>([]);
+  /** Bumped on every lock change so views reload their data. */
+  version = $state(0);
+
+  /** Ancestors of the current folder, current folder last. Empty at root. */
+  path = $derived(findPath(this.tree, this.currentId) ?? []);
+  current = $derived<FolderNode | null>(this.path.at(-1) ?? null);
+  filtering = $derived(this.text.trim() !== '' || this.tags.length > 0);
+
+  async refresh(): Promise<void> {
+    this.tree = await api.getTree();
+    if (this.currentId !== ROOT_ID && !findPath(this.tree, this.currentId)) {
+      this.currentId = ROOT_ID;
+    }
+    this.version++;
+  }
+
+  find(id: string): FolderNode | null {
+    return findPath(this.tree, id)?.at(-1) ?? null;
+  }
+
+  navigate(id: string): void {
+    this.currentId = id;
+    this.text = '';
+    this.tags = [];
+    for (const node of findPath(this.tree, id) ?? []) {
+      if (node.id !== id) this.expanded.add(node.id);
+    }
+  }
+
+  toggleExpanded(id: string, open = !this.expanded.has(id)): void {
+    if (open) this.expanded.add(id);
+    else this.expanded.delete(id);
+  }
+
+  addTag(tag: string, exclude = false): void {
+    if (!this.tags.some((f) => f.tag === tag)) this.tags = [...this.tags, { tag, exclude }];
+  }
+
+  removeTag(tag: string): void {
+    this.tags = this.tags.filter((f) => f.tag !== tag);
+  }
+
+  async unlockPrivate(password: string): Promise<boolean> {
+    const ok = await api.unlockZone('private', password);
+    if (ok) {
+      await this.refresh();
+      this.expanded.add('zone-private');
+    }
+    return ok;
+  }
+
+  async unlockFolder(id: string, password: string): Promise<boolean> {
+    const ok = await api.unlockFolder(id, password);
+    if (ok) await this.refresh();
+    return ok;
+  }
+
+  async revealHidden(password: string): Promise<boolean> {
+    const ok = await api.revealHidden(password);
+    if (ok) {
+      await this.refresh();
+      this.navigate('zone-hidden');
+      this.expanded.add('zone-hidden');
+    }
+    return ok;
+  }
+
+  async lockZone(zone: ZoneKind): Promise<void> {
+    await api.lockZone(zone);
+    await this.refresh();
+  }
+
+  async lockAll(): Promise<void> {
+    await api.lockAll();
+    this.text = '';
+    this.tags = [];
+    await this.refresh();
+  }
+}
+
+export const library = new Library();

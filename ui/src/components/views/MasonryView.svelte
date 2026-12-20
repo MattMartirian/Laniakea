@@ -6,12 +6,10 @@
    * DOM, so 100k items scroll like 100.
    */
   import type { HTMLAttributes } from 'svelte/elements';
-  import ItemCard, { CARD_FOOTER } from '../ItemCard.svelte';
+  import ItemCard from '../ItemCard.svelte';
+  import { LOOKS, type CardLook } from './look';
   import { itemOf, type NavKey, type ViewProps } from './types';
 
-  const MIN_COLUMN = 220;
-  const GAP = 16;
-  const PAD = 16;
   const OVERSCAN = 600;
   /** Keeps extreme panoramas and very tall images readable. */
   const MIN_RATIO = 0.35;
@@ -29,11 +27,13 @@
     onToggle,
     onMenu,
     onEntryContext,
+    look = LOOKS.standard,
     scroller = $bindable(),
     ...rest
   }: ViewProps & {
     /** Height / width per item, from the API. */
     shapes: Float32Array;
+    look?: CardLook;
     scroller?: HTMLDivElement;
   } & HTMLAttributes<HTMLDivElement> = $props();
 
@@ -42,27 +42,28 @@
   let scrollTop = $state(0);
 
   const layout = $derived.by(() => {
-    const inner = Math.max(0, width - PAD * 2);
-    const cols = Math.max(1, Math.floor((inner + GAP) / (MIN_COLUMN + GAP)));
-    const colWidth = (inner - GAP * (cols - 1)) / cols;
+    const { pad, gap, minColumn, footer } = look;
+    const inner = Math.max(0, width - pad * 2);
+    const cols = Math.max(1, Math.floor((inner + gap) / (minColumn + gap)));
+    const colWidth = (inner - gap * (cols - 1)) / cols;
     const n = Math.min(count, shapes.length);
     const tops = new Float64Array(n);
     const heights = new Float64Array(n);
     const column = new Uint16Array(n);
     const position = new Uint32Array(n);
     const columns: number[][] = Array.from({ length: cols }, () => []);
-    const colHeight = new Array<number>(cols).fill(PAD);
+    const colHeight = new Array<number>(cols).fill(pad);
     for (let i = 0; i < n; i++) {
       let c = 0;
       for (let k = 1; k < cols; k++) if (colHeight[k] < colHeight[c]) c = k;
       const ratio = Math.min(MAX_RATIO, Math.max(MIN_RATIO, shapes[i] || 1));
-      const height = Math.round(colWidth * ratio) + CARD_FOOTER;
+      const height = Math.round(colWidth * ratio) + footer;
       tops[i] = colHeight[c];
       heights[i] = height;
       column[i] = c;
       position[i] = columns[c].length;
       columns[c].push(i);
-      colHeight[c] += height + GAP;
+      colHeight[c] += height + gap;
     }
     return { cols, colWidth, tops, heights, column, position, columns, total: Math.max(...colHeight) };
   });
@@ -92,8 +93,8 @@
 
   export function ensureVisible(index: number): void {
     if (!scroller || index >= layout.tops.length) return;
-    const top = layout.tops[index] - GAP;
-    const bottom = layout.tops[index] + layout.heights[index] + GAP;
+    const top = layout.tops[index] - look.gap;
+    const bottom = layout.tops[index] + layout.heights[index] + look.gap;
     if (top < scroller.scrollTop) scroller.scrollTop = top;
     else if (bottom > scroller.scrollTop + viewport) scroller.scrollTop = bottom - viewport;
   }
@@ -104,7 +105,7 @@
     if (index >= column.length) return index;
     const list = columns[column[index]];
     const pos = position[index];
-    const page = Math.max(1, Math.floor(viewport / (layout.colWidth + CARD_FOOTER)));
+    const page = Math.max(1, Math.floor(viewport / (layout.colWidth + look.footer)));
     switch (key) {
       case 'ArrowRight':
         return index + 1;
@@ -136,7 +137,7 @@
     {#each visible as index (index)}
       <div
         class="slot"
-        style:transform={`translate(${PAD + layout.column[index] * (layout.colWidth + GAP)}px, ${layout.tops[index]}px)`}
+        style:transform={`translate(${look.pad + layout.column[index] * (layout.colWidth + look.gap)}px, ${layout.tops[index]}px)`}
         style:width={`${layout.colWidth}px`}
         style:height={`${layout.heights[index]}px`}
         role="presentation"
@@ -151,6 +152,8 @@
           selected={isSelected(index)}
           onToggle={() => onToggle(index)}
           onMenu={(button) => onMenu(index, button)}
+          variant={look.variant}
+          footer={look.footer}
         />
       </div>
     {/each}

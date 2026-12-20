@@ -185,5 +185,16 @@
   "command.hints": "Ctrl+K ir a · / buscar · Ctrl+Shift+L bloquear todo · Shift+F10 acciones",
   "command.zoneOpen": "{zone} abierta",
   "command.zoneLocked": "{zone} bloqueada",
-  "command.recent": "Recientes"
+  "command.recent": "Recientes",
+  "inspector.label": "Panel de detalles",
+  "inspector.toggle": "Mostrar u ocultar el panel de detalles",
+  "inspector.empty": "Elige un elemento para ver aquí sus detalles.",
+  "inspector.subfolders.one": "{count} subcarpeta",
+  "inspector.subfolders.other": "{count} subcarpetas",
+  "inspector.zone": "Zona",
+  "inspector.state": "Estado",
+  "inspector.stateOpen": "Abierta en esta sesión",
+  "inspector.stateLocked": "Bloqueada",
+  "inspector.statePublic": "Sin cifrar",
+  "inspector.bulkHint": "Las acciones se aplican a todos los elementos seleccionados."
 }

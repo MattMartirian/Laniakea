@@ -185,5 +185,16 @@
   "command.hints": "Ctrl+K jump · / search · Ctrl+Shift+L lock everything · Shift+F10 actions",
   "command.zoneOpen": "{zone} open",
   "command.zoneLocked": "{zone} locked",
-  "command.recent": "Recent"
+  "command.recent": "Recent",
+  "inspector.label": "Details panel",
+  "inspector.toggle": "Show or hide the details panel",
+  "inspector.empty": "Pick an item to see its details here.",
+  "inspector.subfolders.one": "{count} subfolder",
+  "inspector.subfolders.other": "{count} subfolders",
+  "inspector.zone": "Zone",
+  "inspector.state": "State",
+  "inspector.stateOpen": "Open in this session",
+  "inspector.stateLocked": "Locked",
+  "inspector.statePublic": "Not encrypted",
+  "inspector.bulkHint": "Actions apply to every selected item."
 }

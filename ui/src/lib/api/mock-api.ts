@@ -81,6 +81,11 @@ export class MockApi implements LibraryApi {
   private open = new Set<ZoneKind>(['public']);
   private openFolders = new Set<string>();
   private itemCache = new Map<string, Item[]>();
+  /**
+   * Mock only: kept in memory and lost on reload. The real service stores an
+   * Argon2id keyslot that wraps the master key, never the password.
+   */
+  private masterPassword: string | null = null;
   /** Last query result, so paging through 100k items does not re-sort each page. */
   private lastQuery: { key: string; items: Item[] } | null = null;
 
@@ -237,6 +242,41 @@ export class MockApi implements LibraryApi {
       const ok = folder !== undefined && folder.password === password;
       if (ok) this.openFolders.add(folderId);
       if (ok) this.lastQuery = null;
+      return ok;
+    });
+  }
+
+  async hasMaster(): Promise<boolean> {
+    return this.masterPassword !== null;
+  }
+
+  async setMaster(password: string): Promise<'ok' | 'zones_locked'> {
+    if (!this.open.has('private') || !this.open.has('hidden')) return 'zones_locked';
+    this.masterPassword = password;
+    return 'ok';
+  }
+
+  removeMaster(password: string): Promise<boolean> {
+    return constantTime(() => {
+      const ok = this.masterPassword !== null && password === this.masterPassword;
+      if (ok) this.masterPassword = null;
+      return ok;
+    });
+  }
+
+  unlockWithMaster(password: string): Promise<boolean> {
+    return constantTime(() => {
+      const ok = this.masterPassword !== null && password === this.masterPassword;
+      if (ok) {
+        this.open = new Set(['public', 'private', 'hidden']);
+        const walk = (list: FolderRecord[]) =>
+          list.forEach((f) => {
+            if (f.password) this.openFolders.add(f.id);
+            walk(f.children);
+          });
+        walk(this.zones);
+        this.lastQuery = null;
+      }
       return ok;
     });
   }

@@ -6,6 +6,7 @@
   import { formatCount } from '../lib/format';
   import { library, ROOT_ID } from '../lib/state/library.svelte';
   import { mFade } from '../lib/motion/transitions';
+  import { SHOW_HIDDEN_ZONE_IN_SIDEBAR } from '../lib/config';
 
   let { onRevealHidden, onNavigate }: { onRevealHidden: () => void; onNavigate: () => void } =
     $props();
@@ -189,10 +190,12 @@
   </ul>
 
   <div class="footer">
-    <button class="btn ghost reveal" type="button" onclick={onRevealHidden}>
-      <Icon name="hidden" />
-      {t('hidden.show')}
-    </button>
+    {#if !SHOW_HIDDEN_ZONE_IN_SIDEBAR}
+      <button class="btn ghost reveal" type="button" onclick={onRevealHidden}>
+        <Icon name="hidden" />
+        {t('hidden.show')}
+      </button>
+    {/if}
   </div>
 </nav>
 

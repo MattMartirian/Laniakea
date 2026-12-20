@@ -18,6 +18,8 @@ class Listing {
   ready = $state(false);
   /** Item under the keyboard cursor or last clicked; drives detail panels. */
   focused = $state.raw<Item | null>(null);
+  /** Index of the focused item among items (folders not counted), or -1. */
+  focusedIndex = $state(-1);
   source = $state.raw<ItemSource | null>(null);
 }
 

@@ -187,6 +187,7 @@
   $effect(() => {
     const data = entry(active);
     listing.focused = data.type === 'item' ? data.item : null;
+    listing.focusedIndex = data.type === 'item' ? active - offset : -1;
   });
 
   listing.source = {
@@ -200,6 +201,7 @@
   onDestroy(() => {
     listing.source = null;
     listing.focused = null;
+    listing.focusedIndex = -1;
   });
 
   // --- context menus -------------------------------------------------------

@@ -2,6 +2,8 @@
   import { i18n, LOCALES, t, type Locale } from '../lib/i18n/index.svelte';
   import { motion, type MotionPreference } from '../lib/motion/index.svelte';
   import { settings, type Theme } from '../lib/state/settings.svelte';
+  import MasterSettings from './MasterSettings.svelte';
+  import MenuSettings from './MenuSettings.svelte';
 
   let dialog = $state<HTMLDialogElement>();
 
@@ -61,6 +63,11 @@
     {/each}
   </fieldset>
 
+  <hr />
+  <MasterSettings />
+  <hr />
+  <MenuSettings />
+
   <div class="footer">
     <button class="btn primary" type="button" onclick={() => dialog?.close()}>
       {t('common.done')}
@@ -70,7 +77,9 @@
 
 <style>
   .dialog {
-    width: min(420px, calc(100vw - 32px));
+    width: min(480px, calc(100vw - 32px));
+    max-height: min(88vh, 900px);
+    overflow-y: auto;
     padding: 24px;
     color: var(--text);
     background: var(--surface-1);
@@ -102,7 +111,16 @@
     align-items: center;
     gap: 8px;
   }
+  hr {
+    margin: 4px 0 16px;
+    border: 0;
+    border-top: 1px solid var(--border);
+  }
   .footer {
+    position: sticky;
+    bottom: -24px;
+    padding: 12px 0 0;
+    background: var(--surface-1);
     display: flex;
     justify-content: flex-end;
   }

@@ -1,15 +1,9 @@
 <script lang="ts">
   import './styles/tokens.css';
   import './styles/base.css';
-  import FilterChips from './components/FilterChips.svelte';
-  import Header from './components/Header.svelte';
   import HiddenDialog from './components/HiddenDialog.svelte';
-  import ItemList from './components/ItemList.svelte';
-  import SearchBox from './components/SearchBox.svelte';
+  import LayoutSwitcher from './components/LayoutSwitcher.svelte';
   import SettingsDialog from './components/SettingsDialog.svelte';
-  import Sidebar from './components/Sidebar.svelte';
-  import TagFilter from './components/TagFilter.svelte';
-  import TitleBar from './components/TitleBar.svelte';
   import Toasts from './components/Toasts.svelte';
   import ContextMenu from './components/ContextMenu.svelte';
   import MasterDialog from './components/MasterDialog.svelte';
@@ -18,11 +12,15 @@
   import { applyMotionToDocument, motion } from './lib/motion/index.svelte';
   import { library } from './lib/state/library.svelte';
   import { settings } from './lib/state/settings.svelte';
+  import { layout, type LayoutId } from './lib/state/layout.svelte';
+  import { LAYOUTS } from './layouts/registry';
 
   let hiddenDialog = $state<HiddenDialog>();
   let settingsDialog = $state<SettingsDialog>();
   let masterDialog = $state<MasterDialog>();
-  let sidebarOpen = $state(false);
+
+  const available = Object.keys(LAYOUTS) as LayoutId[];
+  const Layout = $derived(LAYOUTS[layout.id] ?? LAYOUTS.classic!);
 
   void library.refresh();
 
@@ -61,8 +59,6 @@
     } else if (event.key === '/' && !isTyping(event.target)) {
       event.preventDefault();
       document.getElementById('search-input')?.focus();
-    } else if (event.key === 'Escape' && sidebarOpen) {
-      sidebarOpen = false;
     }
   }
 </script>
@@ -71,81 +67,20 @@
 
 <a class="skip" href="#main">{t('app.skip')}</a>
 
-<div class="app">
-  <TitleBar />
-  <div class="body">
-    <div class={['sidebar-slot', { open: sidebarOpen }]}>
-      <Sidebar
-        onRevealHidden={() => hiddenDialog?.open()}
-        onUnlockAll={() => masterDialog?.open()}
-        onNavigate={() => (sidebarOpen = false)}
-      />
-    </div>
-    {#if sidebarOpen}
-      <div class="scrim" role="presentation" onclick={() => (sidebarOpen = false)}></div>
-    {/if}
-    <main id="main" class="main">
-      <Header
-        onOpenSettings={() => settingsDialog?.open()}
-        onToggleSidebar={() => (sidebarOpen = !sidebarOpen)}
-      />
-      <div class="workspace">
-        <div class="filters">
-          <SearchBox />
-          <TagFilter />
-        </div>
-        <FilterChips />
-        <div class="list"><ItemList /></div>
-      </div>
-    </main>
-  </div>
-</div>
+<Layout
+  onOpenSettings={() => settingsDialog?.open()}
+  onRevealHidden={() => hiddenDialog?.open()}
+  onUnlockAll={() => masterDialog?.open()}
+/>
 
 <HiddenDialog bind:this={hiddenDialog} />
 <SettingsDialog bind:this={settingsDialog} />
 <MasterDialog bind:this={masterDialog} onOpenSettings={() => settingsDialog?.open()} />
 <ContextMenu />
 <Toasts />
+<LayoutSwitcher {available} />
 
 <style>
-  .app {
-    display: flex;
-    flex-direction: column;
-    height: 100%;
-  }
-  .body {
-    position: relative;
-    display: flex;
-    flex: 1;
-    min-height: 0;
-  }
-  .sidebar-slot {
-    flex: none;
-    width: var(--sidebar-width);
-  }
-  .main {
-    display: flex;
-    flex-direction: column;
-    flex: 1;
-    min-width: 0;
-  }
-  .workspace {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    flex: 1;
-    min-height: 0;
-    padding: 14px 20px 20px;
-  }
-  .filters {
-    display: grid;
-    grid-template-columns: 3fr 2fr;
-    gap: 10px;
-  }
-  .list {
-    flex: 1;
-    min-height: 0;
-  }
   .skip {
     position: absolute;
     left: 8px;
@@ -158,39 +93,5 @@
   }
   .skip:focus {
     top: 8px;
-  }
-  .scrim {
-    display: none;
-  }
-
-  /* Narrow screens: the tree becomes a drawer (base for the mobile view, 0.4). */
-  @media (max-width: 760px) {
-    .sidebar-slot {
-      position: absolute;
-      inset: 0 auto 0 0;
-      z-index: 40;
-      transform: translateX(-100%);
-      visibility: hidden;
-      transition:
-        transform var(--m-view) ease-out,
-        visibility var(--m-view);
-    }
-    .sidebar-slot.open {
-      transform: none;
-      visibility: visible;
-    }
-    .scrim {
-      display: block;
-      position: absolute;
-      inset: 0;
-      z-index: 39;
-      background: rgb(0 0 0 / 0.5);
-    }
-    .filters {
-      grid-template-columns: 1fr;
-    }
-    .workspace {
-      padding: 10px 12px 12px;
-    }
   }
 </style>

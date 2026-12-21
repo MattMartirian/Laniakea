@@ -166,9 +166,10 @@
         {/if}
       {/if}
 
+      <!-- App buttons and window controls share one row of caption buttons. -->
       <div class="end" data-tauri-drag-region>
-        <AppActions {onOpenSettings} />
-        <div class="window"><WindowControls /></div>
+        <AppActions {onOpenSettings} caption />
+        <WindowControls />
       </div>
     </header>
 
@@ -236,9 +237,8 @@
     align-items: center;
     gap: 10px;
     flex: none;
-    height: 62px;
-    /* An empty strip above the controls to grab the window by. */
-    padding: 10px 0 0 10px;
+    height: 52px;
+    padding-left: 10px;
     user-select: none;
   }
   .where {
@@ -282,15 +282,9 @@
     display: flex;
     align-items: center;
     align-self: stretch;
-    gap: 8px;
+    /* Free room to grab the window by, between the controls and the buttons. */
     margin-left: auto;
-  }
-  /* The window buttons sit at the top edge, like the native ones. */
-  .window {
-    display: flex;
-    align-self: flex-start;
-    height: 36px;
-    margin-top: -10px;
+    padding-left: 24px;
   }
   .tags {
     flex: none;

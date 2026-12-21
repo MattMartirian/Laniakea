@@ -19,6 +19,7 @@
   import { api } from '../lib/api';
   import type { FolderNode, Item, ItemQuery } from '../lib/api/types';
   import type { MenuContext } from '../lib/menu-actions';
+  import { deleteFolder, deleteItems } from '../lib/library-actions';
   import { t } from '../lib/i18n/index.svelte';
   import { contextMenu, wantsNativeMenu } from '../lib/state/contextmenu.svelte';
   import { library } from '../lib/state/library.svelte';
@@ -146,6 +147,11 @@
     return item ? { type: 'item', item } : { type: 'loading' };
   }
 
+  function itemAt(index: number): Item | undefined {
+    const data = entry(index);
+    return data.type === 'item' ? data.item : undefined;
+  }
+
   function idAt(index: number): string | undefined {
     const data = entry(index);
     return data.type === 'item' ? data.item.id : undefined;
@@ -223,9 +229,23 @@
       zone,
       count: inSelection ? selection.size : 1,
       itemIds: () => (inSelection ? [...selection.ids] : id ? [id] : []),
+      itemName: !inSelection || selection.size === 1 ? itemAt(index)?.title : undefined,
       open: () => open(index),
       toggleSelect: () => toggle(index),
     };
+  }
+
+  /** Delete key: the selection, or else the focused item or folder. */
+  function deleteFocused(): void {
+    if (selection.size > 0) {
+      const ids = [...selection.ids];
+      const only = ids.length === 1 ? loaded.find((item) => item?.id === ids[0])?.title : undefined;
+      deleteItems(ids, only);
+      return;
+    }
+    const data = entry(active);
+    if (data.type === 'item') deleteItems([data.item.id], data.item.title);
+    else if (data.type === 'folder') deleteFolder(data.folder);
   }
 
   function backgroundContext(): MenuContext {
@@ -286,6 +306,9 @@
         break;
       case 'Escape':
         selection.clear();
+        break;
+      case 'Delete':
+        deleteFocused();
         break;
       case 'a':
         if (!(event.ctrlKey || event.metaKey)) return;

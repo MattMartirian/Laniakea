@@ -5,7 +5,15 @@
 import type { IconName } from '../components/Icon.svelte';
 import type { FolderNode, ZoneKind } from './api/types';
 import { t } from './i18n/index.svelte';
-import { currentTarget, importInto, moveItems, newFolder, renameFolder } from './library-actions';
+import {
+  currentTarget,
+  deleteFolder,
+  deleteItems,
+  importInto,
+  moveItems,
+  newFolder,
+  renameFolder,
+} from './library-actions';
 import { toasts } from './state/toasts.svelte';
 
 export type MenuTarget = 'item' | 'folder' | 'background';
@@ -25,6 +33,8 @@ export interface MenuContext {
   folder?: FolderNode | null;
   /** Ids of the items an item action applies to. */
   itemIds?: () => string[];
+  /** Title of the item when the action applies to one item only. */
+  itemName?: string;
 }
 
 export interface MenuAction {
@@ -62,7 +72,7 @@ export const MENU_ACTIONS: Record<MenuTarget, MenuAction[]> = {
     plain('tag', 'tag'),
     { ...plain('move', 'move'), run: (ctx) => moveItems(ctx.itemIds?.() ?? []) },
     plain('rename', 'edit'),
-    plain('delete', 'trash', true),
+    { ...plain('delete', 'trash', true), run: (ctx) => deleteItems(ctx.itemIds?.() ?? [], ctx.itemName) },
   ],
   folder: [
     { ...plain('open', 'folder'), run: (ctx) => ctx.open?.() },
@@ -78,7 +88,12 @@ export const MENU_ACTIONS: Record<MenuTarget, MenuAction[]> = {
       available: (ctx) => ctx.lockZone !== undefined,
       run: (ctx) => ctx.lockZone?.(),
     },
-    plain('delete', 'trash', true),
+    {
+      ...plain('delete', 'trash', true),
+      run: (ctx) => {
+        if (ctx.folder) deleteFolder(ctx.folder);
+      },
+    },
   ],
   background: [
     { ...plain('newFolder', 'plus'), run: (ctx) => newFolder(ctx.folder ?? currentTarget()) },

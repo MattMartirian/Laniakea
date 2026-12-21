@@ -145,6 +145,44 @@ fn an_item_can_be_titled_apart_from_its_file() {
 }
 
 #[test]
+fn manual_order_is_kept_per_folder_and_across_sorts() {
+    let (_tmp, library, outside) = setup();
+    let files: Vec<PathBuf> = ["a", "b", "c", "d"].iter().map(|n| png(&outside.join(format!("{n}.png")), 4, 4)).collect();
+    library.import(PUBLIC_ROOT, &files, ImportMode::Copy).unwrap();
+    let manual = |lib: &Library| {
+        let mut q = query(PUBLIC_ROOT, "");
+        q.sort = SortKey::Manual;
+        lib.list_items(&q, 0, 10).unwrap().items.into_iter().map(|i| i.title).collect::<Vec<_>>()
+    };
+    let by_name = library.list_items(&query(PUBLIC_ROOT, ""), 0, 10).unwrap().items;
+    let id = |title: &str| by_name.iter().find(|i| i.title == title).unwrap().id.clone();
+    let mut q = query(PUBLIC_ROOT, "");
+    q.sort = SortKey::Name;
+    let named: Vec<String> = library.list_items(&q, 0, 10).unwrap().items.into_iter().map(|i| i.id).collect();
+    assert_eq!(named.len(), 4);
+
+    // d and c in front of a, then b at the very end.
+    library.reorder_items(PUBLIC_ROOT, &[id("d"), id("c")], Some(&id("a"))).unwrap();
+    library.reorder_items(PUBLIC_ROOT, &[id("b")], None).unwrap();
+    assert_eq!(manual(&library), ["d", "c", "a", "b"]);
+    // Another sort does not touch it.
+    assert_eq!(library.list_items(&q, 0, 10).unwrap().items[0].title, "a");
+    assert_eq!(manual(&library), ["d", "c", "a", "b"]);
+
+    // A new item starts the order; a bad request changes nothing.
+    library.import(PUBLIC_ROOT, &[png(&outside.join("e.png"), 4, 4)], ImportMode::Copy).unwrap();
+    assert_eq!(manual(&library), ["e", "d", "c", "a", "b"]);
+    assert!(library.reorder_items(PUBLIC_ROOT, &[id("a")], Some(&id("a"))).is_err());
+    assert!(library.reorder_items(PUBLIC_ROOT, &["nope".into()], None).is_err());
+    assert_eq!(manual(&library), ["e", "d", "c", "a", "b"]);
+
+    // Moved items land at the start of their new folder.
+    let dest = library.create_folder(PUBLIC_ROOT, "Dest").unwrap();
+    library.move_items(&[id("b")], &dest).unwrap();
+    assert_eq!(manual(&library), ["e", "d", "c", "a"]);
+}
+
+#[test]
 fn thumbnails_are_made_once_and_keep_transparency() {
     let (_tmp, library, outside) = setup();
     let alpha = outside.join("alpha.png");

@@ -14,6 +14,7 @@ mod media;
 mod model;
 mod names;
 mod query;
+mod reorder;
 mod scan;
 mod thumbs;
 mod titles;

@@ -182,7 +182,7 @@ impl Library {
                 continue;
             }
             let updated = conn.execute(
-                "UPDATE items SET folder_id = ?1, file_name = ?2 WHERE id = ?3",
+                "UPDATE items SET folder_id = ?1, file_name = ?2, position = NULL WHERE id = ?3",
                 params![folder_id, file_name, id],
             );
             if updated.is_err() {

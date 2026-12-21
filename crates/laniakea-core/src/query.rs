@@ -84,6 +84,8 @@ fn order_by(sort: SortKey) -> &'static str {
         SortKey::Oldest => "i.modified ASC, i.id",
         SortKey::Name => "i.title COLLATE NOCASE, i.id",
         SortKey::Size => "i.size DESC, i.id",
+        // Unplaced items (NULL) come first, newest first, then the user's own order.
+        SortKey::Manual => "i.position, i.added DESC, i.id",
     }
 }
 

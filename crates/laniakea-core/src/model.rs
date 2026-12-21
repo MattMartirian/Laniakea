@@ -96,6 +96,8 @@ pub enum SortKey {
     Oldest,
     Name,
     Size,
+    /// The order the user gave the items inside the folder.
+    Manual,
 }
 
 #[derive(Debug, Clone, Deserialize)]

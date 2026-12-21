@@ -189,6 +189,15 @@ body.dragging-items * {
 [id^='row-'] {
   transition: opacity var(--m-micro) ease-out;
 }
+/* The ripple where a dropped card lands: opacity and transform only. */
+.landing-ripple {
+  position: fixed;
+  z-index: 89;
+  border-radius: var(--radius-m);
+  border: 1px solid var(--accent);
+  box-shadow: 0 0 10px var(--accent);
+  pointer-events: none;
+}
 [data-moving] {
   opacity: 0.25;
   outline: 2px dashed var(--accent);

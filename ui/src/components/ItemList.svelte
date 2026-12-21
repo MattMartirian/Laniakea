@@ -595,7 +595,25 @@
       frame = requestAnimationFrame(loop);
     };
 
+    /** A faint ring that swells a few pixels and fades where a card has just landed. */
+    const ripple = () => {
+      const rect = landing();
+      if (!rect || rowsMode || settling !== 'drop' || folderEl || motion.duration('view') === 0) return;
+      const ring = document.createElement('div');
+      ring.className = 'landing-ripple';
+      Object.assign(ring.style, { left: `${rect.left}px`, top: `${rect.top}px`, width: `${rect.width}px`, height: `${rect.height}px` });
+      document.body.append(ring);
+      ring.animate(
+        [
+          { opacity: 0.45, transform: 'scale(1)' },
+          { opacity: 0, transform: `scale(${1 + 14 / Math.max(rect.width, 80)}, ${1 + 14 / Math.max(rect.height, 80)})` },
+        ],
+        { duration: 380, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+      ).finished.then(() => ring.remove(), () => ring.remove());
+    };
+
     const finish = () => {
+      ripple();
       ghost?.remove();
       ghost = null;
       unmark();

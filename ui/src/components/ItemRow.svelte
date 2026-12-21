@@ -93,7 +93,7 @@
       {#if compact}
         <Icon name={item.kind} size={16} />
       {:else}
-        <span class="thumb"><Preview id={item.id} kind={item.kind} iconSize={16} /></span>
+        <span class="thumb"><Preview {item} iconSize={16} /></span>
       {/if}
       <span class="text">
         <span class="name">{item.title}</span>

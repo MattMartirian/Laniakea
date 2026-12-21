@@ -40,7 +40,7 @@
 >
   <div class="media">
     {#if item}
-      <Preview id={item.id} kind={item.kind} iconSize={28} />
+      <Preview {item} iconSize={28} />
       <!-- Mouse affordances; keyboard selection uses Space and Shift+F10. -->
       <input
         class="check"

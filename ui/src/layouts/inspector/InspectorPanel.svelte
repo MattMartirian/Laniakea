@@ -55,7 +55,7 @@
   {:else if item && !folder?.locked}
     <button class="preview" type="button" aria-label={t('actions.open')} onclick={onOpen}>
       <span class="frame" style:--ratio={item.width / item.height}>
-        <Preview id={item.id} kind={item.kind} iconSize={36} />
+        <Preview {item} iconSize={36} />
       </span>
     </button>
     <h2>{item.title}</h2>

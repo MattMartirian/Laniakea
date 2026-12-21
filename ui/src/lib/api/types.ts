@@ -32,6 +32,8 @@ export interface Item {
   height: number;
   /** Site a link or download came from. */
   source?: string;
+  /** The file is gone from disk; shown in red (GDD 5.5). */
+  missing?: boolean;
 }
 
 export interface TagFilter {
@@ -58,7 +60,48 @@ export interface TagCount {
   count: number;
 }
 
+/** Where the library lives. `library` is null until the user picks a folder. */
+export interface LibraryStatus {
+  library: string | null;
+  defaultLibrary: string;
+}
+
+/** What to do with the original files when importing. */
+export type ImportMode = 'copy' | 'move';
+
+export interface ImportReport {
+  imported: number;
+  /** Not a supported image. */
+  skipped: number;
+  /** Could not be read or written. */
+  failed: number;
+}
+
+/** Error codes the service answers with; the UI translates them. */
+export class ApiError extends Error {
+  readonly code: string;
+
+  constructor(code: string) {
+    super(code);
+    this.code = code;
+  }
+}
+
 export interface LibraryApi {
+  status(): Promise<LibraryStatus>;
+  /** Opens or creates the library in a folder and returns the final path. */
+  chooseLibrary(path: string): Promise<string>;
+  /** Picks up folders and files added or removed outside the app. */
+  scan(): Promise<void>;
+  /** Thumbnail address, or null when the item has none (placeholder). */
+  thumbUrl(item: Item): string | null;
+  /** Address of the original file, or null when it cannot be shown. */
+  fileUrl(item: Item): string | null;
+  createFolder(parentId: string, name: string): Promise<string>;
+  renameFolder(id: string, name: string): Promise<void>;
+  importFiles(folderId: string, paths: string[], mode: ImportMode): Promise<ImportReport>;
+  /** Returns how many items were moved. */
+  moveItems(ids: string[], folderId: string): Promise<number>;
   /** Zones visible to this session: Public always, Private (maybe locked), Hidden only when open. */
   getTree(): Promise<FolderNode[]>;
   /** Items of a folder (direct) or of its subtree when text or tags are set. */

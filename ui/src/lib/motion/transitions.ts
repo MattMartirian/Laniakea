@@ -25,3 +25,16 @@ export function mRise(
   };
 }
 
+
+/** Slides in from the right edge plus fade; a plain fade when movement is off. */
+export function mSlide(
+  _node: Element,
+  { kind = 'view', distance = 24 }: { kind?: Kind; distance?: number } = {},
+): TransitionConfig {
+  const move = motion.allowsMovement ? distance : 0;
+  return {
+    duration: motion.duration(kind),
+    easing: cubicOut,
+    css: (t, u) => `opacity: ${t}; transform: translateX(${u * move}px)`,
+  };
+}

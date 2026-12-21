@@ -82,6 +82,7 @@
   "common.done": "Listo",
   "common.ok": "Aceptar",
   "list.subfolders": "Subcarpetas",
+  "list.subfolders.resize": "Cambiar el alto del área de subcarpetas",
   "view.sort": "Ordenar por",
   "view.sort.newest": "Más recientes",
   "view.sort.oldest": "Más antiguos",

@@ -34,6 +34,7 @@
     showSummary = true,
     showViewBar = true,
     showFolders = true,
+    inlineFolders = false,
     framed = true,
     onOpenItem,
   }: {
@@ -47,6 +48,8 @@
     showViewBar?: boolean;
     /** Subfolder strip (grid views) or folder rows (list views). */
     showFolders?: boolean;
+    /** Folders sit among the items in every view, where the folder's own choice puts them. */
+    inlineFolders?: boolean;
     /** A box around the items; without it they sit on the page. */
     framed?: boolean;
     /** Opens an item, by its index among items; without it the shared viewer opens. */
@@ -54,6 +57,8 @@
   } = $props();
 
   const PAGE = 100;
+  /** Height / width of a folder card in masonry: low, so items keep the room. */
+  const FOLDER_SHAPE = 0.4;
   const NAV_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown']);
 
   let total = $state(0);
@@ -77,7 +82,7 @@
       : (loaded.find((i) => i && i.zone !== 'public' && selection.ids.has(i.id))?.zone ?? 'public'),
   );
   const folders = $derived(
-    library.filtering || !showFolders
+    library.filtering || (inlineFolders ? view.folders === 'none' : !showFolders)
       ? []
       : library.current
         ? library.current.children
@@ -90,9 +95,23 @@
   const hasSubfolders = $derived(
     (library.current ? library.current.children : library.tree).length > 0,
   );
-  /** Folders are entries only in the list views; grid views show them in a strip. */
-  const offset = $derived(rowsMode ? folders.length : 0);
-  const count = $derived(offset + total);
+  /** Otherwise folders are entries only in the list views; grid views show them in a strip. */
+  const folderEntries = $derived(inlineFolders || rowsMode ? folders.length : 0);
+  const foldersLast = $derived(inlineFolders && view.folders === 'last');
+  /** Index of the first folder and of the first item among the entries. */
+  const folderStart = $derived(foldersLast ? total : 0);
+  const offset = $derived(foldersLast ? 0 : folderEntries);
+  // Folders at the end wait for the items, or they would jump down the page.
+  const count = $derived(foldersLast && !ready ? 0 : folderEntries + total);
+  const entryShapes = $derived.by(() => {
+    if (folderEntries === 0) return shapes;
+    // Until every item's shape is here, folders at the end have no place yet.
+    if (foldersLast && shapes.length < total) return shapes;
+    const all = new Float32Array(folderEntries + shapes.length);
+    all.fill(FOLDER_SHAPE, folderStart, folderStart + folderEntries);
+    all.set(shapes, offset);
+    return all;
+  });
   const query = $derived<ItemQuery>({
     folderId: library.currentId,
     text: library.text,
@@ -155,13 +174,14 @@
 
   function onRange(start: number, end: number): void {
     const first = Math.max(0, start - offset);
-    const last = end - offset - 1;
-    if (last < 0) return;
+    const last = Math.min(total, end - offset) - 1;
+    if (last < first) return;
     for (let p = Math.floor(first / PAGE); p <= Math.floor(last / PAGE); p++) loadPage(p);
   }
 
   function entry(index: number): RowData {
-    if (index < offset) return { type: 'folder', folder: folders[index] };
+    const folder = index - folderStart;
+    if (folder >= 0 && folder < folderEntries) return { type: 'folder', folder: folders[folder] };
     const item = loaded[index - offset];
     return item ? { type: 'item', item } : { type: 'loading' };
   }
@@ -348,6 +368,9 @@
 
   function onEntryClick(event: MouseEvent, index: number): void {
     const id = idAt(index);
+    const plain = !event.shiftKey && !event.ctrlKey && !event.metaKey;
+    // A folder opens with one click, like in the sidebar.
+    if (inlineFolders && plain && entry(index).type === 'folder') return open(index);
     if (id && event.shiftKey) {
       if (selection.anchor === null) selection.anchor = active;
       selection.extendTo(index, idAt);
@@ -405,7 +428,7 @@
 
     <SelectionBar zone={selectionZone} />
 
-    {#if !rowsMode}
+    {#if !rowsMode && !inlineFolders}
       <FolderStrip
         {folders}
         onOpen={(f) => library.navigate(f.id)}
@@ -442,7 +465,7 @@
             bind:this={viewRef}
             bind:scroller
             {...common}
-            {shapes}
+            shapes={entryShapes}
             {look}
             {...containerAttrs}
           />

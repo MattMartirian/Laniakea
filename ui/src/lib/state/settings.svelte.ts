@@ -1,9 +1,11 @@
 /** Appearance and behavior settings. They hold no library data, so localStorage is fine. */
+import { SHOW_HIDDEN_ZONE_DEFAULT } from '../config';
 
 export type Theme = 'dark' | 'light';
 const STORAGE_KEY = 'laniakea.theme';
 const ASK_DELETE_KEY = 'laniakea.askBeforeDelete';
 const JOBS_POPUP_KEY = 'laniakea.showJobsPopup';
+const HIDDEN_ZONE_KEY = 'laniakea.showHiddenZone';
 
 /** Reads an on/off setting that defaults to on. */
 function readOn(key: string): boolean {
@@ -15,12 +17,20 @@ function writeOn(key: string, on: boolean): void {
   else localStorage.setItem(key, 'off');
 }
 
+/** Reads an on/off setting with the given default. */
+function readFlag(key: string, fallback: boolean): boolean {
+  const value = localStorage.getItem(key);
+  return value === null ? fallback : value === 'on';
+}
+
 class Settings {
   theme = $state<Theme>(localStorage.getItem(STORAGE_KEY) === 'light' ? 'light' : 'dark');
   /** Confirm before sending things to the trash. */
   askBeforeDelete = $state(readOn(ASK_DELETE_KEY));
   /** The pop-up that follows imports and deletes. The header icon always shows. */
   showJobsPopup = $state(readOn(JOBS_POPUP_KEY));
+  /** List Hidden, locked, in the folder tree (relaxes INV-S6; see config.ts). */
+  showHiddenZone = $state(readFlag(HIDDEN_ZONE_KEY, SHOW_HIDDEN_ZONE_DEFAULT));
 
   setTheme(theme: Theme): void {
     this.theme = theme;
@@ -35,6 +45,11 @@ class Settings {
   setShowJobsPopup(on: boolean): void {
     this.showJobsPopup = on;
     writeOn(JOBS_POPUP_KEY, on);
+  }
+
+  setShowHiddenZone(on: boolean): void {
+    this.showHiddenZone = on;
+    localStorage.setItem(HIDDEN_ZONE_KEY, on ? 'on' : 'off');
   }
 }
 

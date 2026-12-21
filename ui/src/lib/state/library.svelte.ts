@@ -2,6 +2,7 @@
 import { SvelteSet } from 'svelte/reactivity';
 import { api } from '../api';
 import type { FolderNode, TagFilter, ZoneKind } from '../api/types';
+import { settings } from './settings.svelte';
 
 export const ROOT_ID = 'root';
 
@@ -13,6 +14,16 @@ function findPath(nodes: FolderNode[], id: string, trail: FolderNode[] = []): Fo
     if (found) return found;
   }
   return null;
+}
+
+/**
+ * The service lists Hidden only once it is open (INV-S6). With the setting on,
+ * the UI lists it locked anyway, so it can be opened from the tree.
+ */
+function withHiddenPlaceholder(tree: FolderNode[]): FolderNode[] {
+  if (!settings.showHiddenZone || tree.some((z) => z.zone === 'hidden')) return tree;
+  const hidden: FolderNode = { id: 'zone-hidden', name: '', zone: 'hidden', zoneRoot: true, locked: true, children: [] };
+  return [...tree, hidden];
 }
 
 class Library {
@@ -31,7 +42,7 @@ class Library {
   filtering = $derived(this.text.trim() !== '' || this.tags.length > 0);
 
   async refresh(): Promise<void> {
-    this.tree = await api.getTree();
+    this.tree = withHiddenPlaceholder(await api.getTree());
     this.hasMaster = await api.hasMaster();
     if (this.currentId !== ROOT_ID && !findPath(this.tree, this.currentId)) {
       this.currentId = ROOT_ID;

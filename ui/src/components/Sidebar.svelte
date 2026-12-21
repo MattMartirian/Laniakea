@@ -7,7 +7,7 @@
   import { formatCount } from '../lib/format';
   import { library, ROOT_ID } from '../lib/state/library.svelte';
   import { mFade } from '../lib/motion/transitions';
-  import { SHOW_HIDDEN_ZONE_IN_SIDEBAR } from '../lib/config';
+  import { settings } from '../lib/state/settings.svelte';
   import { contextMenu } from '../lib/state/contextmenu.svelte';
   import type { MenuContext } from '../lib/menu-actions';
 
@@ -234,7 +234,7 @@
         <Icon name="key" />
         {t('master.unlockAll')}
       </button>
-      {#if !SHOW_HIDDEN_ZONE_IN_SIDEBAR}
+      {#if !settings.showHiddenZone}
         <button class="btn ghost reveal" type="button" onclick={onRevealHidden}>
           <Icon name="hidden" />
           {t('hidden.show')}

@@ -10,6 +10,8 @@
   import { menus } from '../lib/state/menus.svelte';
   import { mFade } from '../lib/motion/transitions';
 
+  const ITEMS = '[role^="menuitem"]';
+
   let menu = $state<HTMLUListElement>();
   let width = $state(0);
   let height = $state(0);
@@ -30,11 +32,11 @@
   const top = $derived(current ? Math.max(8, Math.min(current.y, window.innerHeight - height - 8)) : 0);
 
   $effect(() => {
-    if (current && menu) menu.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    if (current && menu) menu.querySelector<HTMLElement>(ITEMS)?.focus();
   });
 
   function onKeydown(event: KeyboardEvent): void {
-    const items = [...(menu?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
+    const items = [...(menu?.querySelectorAll<HTMLElement>(ITEMS) ?? [])];
     const index = items.indexOf(document.activeElement as HTMLElement);
     if (event.key === 'ArrowDown') items[(index + 1) % items.length]?.focus();
     else if (event.key === 'ArrowUp') items[(index - 1 + items.length) % items.length]?.focus();
@@ -80,13 +82,15 @@
       <li role="none">
         <button
           type="button"
-          role="menuitem"
+          role={action.checked ? 'menuitemcheckbox' : 'menuitem'}
+          aria-checked={action.checked ? action.checked(current.ctx) : undefined}
           tabindex="-1"
           class={{ danger: action.danger }}
           onclick={() => run(i)}
         >
           <Icon name={action.icon} size={16} />
           {action.label(current.ctx)}
+          {#if action.checked?.(current.ctx)}<span class="tick"><Icon name="check" size={14} /></span>{/if}
         </button>
       </li>
     {/each}
@@ -121,6 +125,12 @@
     border-radius: var(--radius-s);
     background: none;
     text-align: left;
+  }
+  .tick {
+    display: inline-flex;
+    margin-left: auto;
+    padding-left: 16px;
+    color: var(--accent);
   }
   button:hover,
   button:focus-visible {

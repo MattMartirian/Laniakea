@@ -331,7 +331,12 @@
   }
 
   function backgroundContext(): MenuContext {
-    return { zone, selectAll: () => void selectAll(), refresh: () => void library.refresh() };
+    return {
+      zone,
+      folder: library.current,
+      selectAll: () => void selectAll(),
+      refresh: () => void library.refresh(),
+    };
   }
 
   function openEntryMenu(index: number, x: number, y: number): void {

@@ -91,7 +91,7 @@
   }
 
   function menuContext(node: FolderNode | null): MenuContext {
-    if (!node) return { zone: 'public', folder: library.find('zone-public'), open: () => select(ROOT_ID) };
+    if (!node) return { zone: 'public', root: true, folder: library.find('zone-public'), open: () => select(ROOT_ID) };
     const protectedOpen = node.zone !== 'public' && !node.locked;
     return {
       zone: node.zone,

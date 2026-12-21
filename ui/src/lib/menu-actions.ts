@@ -15,6 +15,7 @@ import {
   renameFolder,
 } from './library-actions';
 import { toasts } from './state/toasts.svelte';
+import { view } from './state/view.svelte';
 
 export type MenuTarget = 'item' | 'folder' | 'background';
 
@@ -27,6 +28,8 @@ export interface MenuContext {
   toggleSelect?: () => void;
   selectAll?: () => void;
   refresh?: () => void;
+  /** The menu is the library root's, which has no views of its own to toggle. */
+  root?: boolean;
   /** Present when the folder belongs to an unlocked protected zone. */
   lockZone?: () => void;
   /** Folder the menu is about: the clicked one, or the open one for the background. */
@@ -43,6 +46,8 @@ export interface MenuAction {
   danger?: boolean;
   label: (ctx: MenuContext) => string;
   available?: (ctx: MenuContext) => boolean;
+  /** Draws a check box, ticked or not. */
+  checked?: (ctx: MenuContext) => boolean;
   run: (ctx: MenuContext) => void;
 }
 
@@ -59,6 +64,26 @@ function plain(id: string, icon: IconName, danger = false): MenuAction {
     run: (ctx) => notYet(id, ctx.count),
   };
 }
+
+function viewable(ctx: MenuContext): boolean {
+  return !ctx.root && ctx.folder !== undefined && ctx.folder !== null && !ctx.folder.locked;
+}
+
+/** Quick toggles for how a folder is shown; the sort menu has the same. */
+const viewToggles: MenuAction[] = [
+  {
+    ...plain('showFolders', 'folder'),
+    available: (ctx) => viewable(ctx),
+    checked: (ctx) => view.showsFolders(ctx.folder?.id ?? ''),
+    run: (ctx) => ctx.folder && view.toggleFor(ctx.folder.id, 'folders'),
+  },
+  {
+    ...plain('showSubitems', 'image'),
+    available: (ctx) => viewable(ctx),
+    checked: (ctx) => view.showsSubitems(ctx.folder?.id ?? ''),
+    run: (ctx) => ctx.folder && view.toggleFor(ctx.folder.id, 'subitems'),
+  },
+];
 
 export const MENU_ACTIONS: Record<MenuTarget, MenuAction[]> = {
   item: [
@@ -83,6 +108,7 @@ export const MENU_ACTIONS: Record<MenuTarget, MenuAction[]> = {
         if (ctx.folder) renameFolder(ctx.folder);
       },
     },
+    ...viewToggles,
     {
       ...plain('lock', 'lock'),
       available: (ctx) => ctx.lockZone !== undefined,
@@ -98,6 +124,7 @@ export const MENU_ACTIONS: Record<MenuTarget, MenuAction[]> = {
   background: [
     { ...plain('newFolder', 'plus'), run: (ctx) => newFolder(ctx.folder ?? currentTarget()) },
     { ...plain('import', 'upload'), run: (ctx) => void importInto(ctx.folder ?? currentTarget()) },
+    ...viewToggles,
     { ...plain('selectAll', 'select'), available: (ctx) => ctx.selectAll !== undefined, run: (ctx) => ctx.selectAll?.() },
     { ...plain('refresh', 'refresh'), run: (ctx) => ctx.refresh?.() },
   ],

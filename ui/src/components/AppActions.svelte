@@ -5,10 +5,17 @@
   import { t } from '../lib/i18n/index.svelte';
   import { library } from '../lib/state/library.svelte';
 
-  let { onOpenSettings }: { onOpenSettings: () => void } = $props();
+  let {
+    onOpenSettings,
+    caption = false,
+  }: {
+    onOpenSettings: () => void;
+    /** Flat, full-height buttons that sit next to the window's own controls. */
+    caption?: boolean;
+  } = $props();
 </script>
 
-<div class="app-actions">
+<div class={['app-actions', { caption }]}>
   <button
     class="btn icon"
     type="button"
@@ -26,6 +33,23 @@
 </div>
 
 <style>
+  .caption {
+    align-self: stretch;
+    gap: 0;
+  }
+  .caption :global(.btn.icon) {
+    width: 46px;
+    height: auto;
+    min-height: 0;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    color: var(--text-2);
+  }
+  .caption :global(.btn.icon:hover) {
+    background: var(--surface-3);
+    color: var(--text);
+  }
   .app-actions {
     display: flex;
     gap: 8px;

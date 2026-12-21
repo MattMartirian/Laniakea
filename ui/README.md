@@ -1,7 +1,10 @@
 # Laniakea UI (preview)
 
-Svelte + Vite interface. For now it runs against an in-memory **mock** of the
-service (`src/lib/api/mock-api.ts`), so it can be tried without the Rust side.
+Svelte + Vite interface. In the desktop app it is served by the Laniakea
+service and talks to it over HTTP (`src/lib/api/http-api.ts`). `npm run dev`
+runs it in a browser against an in-memory **mock** of the service
+(`src/lib/api/mock-api.ts`), so the design can be tried without the Rust side.
+To run the real app, see the main README.
 
 ## Run it
 
@@ -19,7 +22,7 @@ Then open http://127.0.0.1:5173 in a browser. Stop the server with Ctrl+C.
 ```
 npm run check        # type check (svelte-check)
 npm run check:i18n   # every key in en.json exists in es.json and vice versa
-npm run build        # production build into dist/
+npm run build        # production build into dist/ (served by the service)
 ```
 
 ## Mock test values

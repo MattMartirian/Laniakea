@@ -356,13 +356,20 @@
       if (id) snapshot.set(id, el.getBoundingClientRect());
     }
     if (known) {
-      const taken = loaded.filter((i) => i && moving.has(i.id));
-      const rest = loaded.filter((i) => !(i && moving.has(i.id)));
-      const at = before === null ? rest.length : rest.findIndex((i) => i?.id === before);
+      // The cards slide on their own below; the slots must not glide as well.
+      if (scroller) scroller.dataset.reordering = '';
+      // The same permutation for the items and their shapes, so masonry stays true.
+      const slots = loaded.map((_, i) => i);
+      const isMoving = (i: number) => !!loaded[i] && moving.has(loaded[i]!.id);
+      const taken = slots.filter(isMoving);
+      const rest = slots.filter((i) => !isMoving(i));
+      const at = before === null ? rest.length : rest.findIndex((i) => loaded[i]?.id === before);
       rest.splice(at < 0 ? rest.length : at, 0, ...taken);
-      loaded = rest;
+      if (shapes.length === loaded.length) shapes = Float32Array.from(rest, (i) => shapes[i]);
+      loaded = rest.map((i) => loaded[i]);
       await tick();
       const duration = motion.duration('view');
+      setTimeout(() => scroller && delete scroller.dataset.reordering, duration + 50);
       if (duration > 0) {
         for (const el of visible()) {
           const id = idAt(Number(el.id.slice(4)));

@@ -15,12 +15,9 @@
   let {
     onHome,
     onNavigate,
-    shown = true,
   }: {
     onHome: () => void;
     onNavigate: () => void;
-    /** False while the full sidebar is the one in view. */
-    shown?: boolean;
   } = $props();
 
   interface Cell {
@@ -45,7 +42,7 @@
   }
 </script>
 
-<nav class={['rail', { shown }]} aria-label={t('sidebar.label')}>
+<nav class="rail" aria-label={t('sidebar.label')}>
   <button
     class={['logo', { on: library.home }]}
     type="button"
@@ -94,6 +91,7 @@
 
 <style>
   .rail {
+    --line: color-mix(in srgb, var(--border) calc(var(--rail-in, 1) * 100%), transparent);
     display: flex;
     flex-direction: column;
     height: 100%;
@@ -125,7 +123,7 @@
     padding: 0;
     list-style: none;
     isolation: isolate;
-    border-top: 1px solid var(--border);
+    border-top: 1px solid var(--line);
   }
   .cells li:not(.marker) {
     position: relative;
@@ -134,8 +132,7 @@
     box-sizing: border-box;
   }
   .cells li:not(.marker) + li:not(.marker) {
-    border-top: 1px solid var(--border);
-    transition: border-color var(--m-micro) ease-out var(--m-view);
+    border-top: 1px solid var(--line);
   }
   .glyph {
     display: inline-flex;
@@ -144,7 +141,8 @@
   .version {
     flex: none;
     padding: 8px 0;
-    border-top: 1px solid var(--border);
+    border-top: 1px solid var(--line);
+    opacity: var(--rail-in, 1);
     color: var(--text-3);
     font-size: 11px;
     text-align: center;
@@ -152,16 +150,6 @@
   /* The logo keeps its size however narrow the rail is. */
   .logo :global(svg) {
     flex: none;
-  }
-  /* Out of view, the lines and marker are gone; they come back once the icons have moved. */
-  .rail:not(.shown) .cells,
-  .rail:not(.shown) .cells li {
-    border-color: transparent;
-    transition-delay: 0s;
-  }
-  .rail:not(.shown) .marker {
-    opacity: 0;
-    transition-delay: 0s;
   }
   /* One marker slides between the cells; the cells stay see-through. */
   .cells .marker {
@@ -174,15 +162,13 @@
     background: color-mix(in srgb, var(--accent) 16%, var(--surface-1));
     opacity: 0;
     transform: translateY(calc(var(--index) * 100%));
-    transition: opacity var(--m-micro) ease-out var(--m-view);
   }
-  .cells .marker.shown {
+  /* While the layout animates, its own travelling bar stands in for the marker. */
+  :global([data-phase='rail']) .cells .marker.shown {
     opacity: 1;
   }
   :global([data-motion='full']) .cells .marker {
-    transition:
-      transform var(--m-view) cubic-bezier(0.3, 0, 0, 1),
-      opacity var(--m-micro) ease-out;
+    transition: transform var(--m-view) cubic-bezier(0.3, 0, 0, 1);
   }
   .cell {
     display: flex;

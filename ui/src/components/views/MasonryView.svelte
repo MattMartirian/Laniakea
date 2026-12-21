@@ -12,9 +12,12 @@
   import { itemOf, type NavKey, type ViewProps } from './types';
 
   const OVERSCAN = 600;
-  /** Keeps extreme panoramas and very tall images readable. */
-  const MIN_RATIO = 0.35;
-  const MAX_RATIO = 2.2;
+  /**
+   * Cards keep each image's real shape. Only absurd ones are held back: a
+   * strip 10 times wider than tall, or 8 times taller than wide.
+   */
+  const MIN_RATIO = 0.1;
+  const MAX_RATIO = 8;
 
   let {
     count,
@@ -179,9 +182,17 @@
   .canvas {
     position: relative;
   }
+  :global([data-reordering]) .slot {
+    transition: none;
+  }
   .slot {
     position: absolute;
     top: 0;
     left: 0;
+    /* When the width changes the columns stretch, and cards glide to their new places. */
+    transition:
+      transform var(--m-view) cubic-bezier(0.22, 1, 0.36, 1),
+      width var(--m-view) cubic-bezier(0.22, 1, 0.36, 1),
+      height var(--m-view) cubic-bezier(0.22, 1, 0.36, 1);
   }
 </style>

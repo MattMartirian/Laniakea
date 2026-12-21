@@ -13,6 +13,7 @@ mod library;
 mod media;
 mod model;
 mod names;
+mod query;
 
 pub use error::{Error, Result};
 pub use ids::{PRIVATE_ROOT, PUBLIC_ROOT};

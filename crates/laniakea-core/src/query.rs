@@ -1,0 +1,210 @@
+//! Listing items: one folder's direct items, or its whole subtree when the
+//! user filters by text or tags (GDD 7.1). Pages come straight from SQLite;
+//! nothing is loaded whole into memory.
+
+use rusqlite::types::Value;
+use rusqlite::{Connection, Row, params_from_iter};
+
+use crate::error::{Error, Result};
+use crate::ids::PUBLIC_ROOT;
+use crate::library::{Library, ROOT};
+use crate::model::{Item, ItemKind, ItemPage, ItemQuery, SortKey, TagCount};
+
+/// Separates tag names inside one SQL value; tags never contain it.
+const TAG_SEP: char = '\u{1f}';
+
+const ITEM_COLUMNS: &str = "i.id, i.title, i.file_name, i.kind, i.size, i.modified, i.width, i.height, i.missing,
+    (SELECT group_concat(t.name, char(31)) FROM item_tags it JOIN tags t ON t.id = it.tag_id
+     WHERE it.item_id = i.id)";
+
+const SUBTREE: &str = "WITH RECURSIVE sub(id) AS (
+    SELECT ?1 UNION ALL SELECT f.id FROM folders f JOIN sub ON f.parent_id = sub.id)";
+
+fn escape_like(text: &str) -> String {
+    let mut out = String::with_capacity(text.len() + 2);
+    out.push('%');
+    for c in text.chars() {
+        if matches!(c, '%' | '_' | '\\') {
+            out.push('\\');
+        }
+        out.push(c);
+    }
+    out.push('%');
+    out
+}
+
+/// `WITH` prefix, `WHERE` clause and parameters for a query. `None` when the
+/// query can match nothing (root without filters).
+fn filter(conn: &Connection, query: &ItemQuery) -> Result<Option<(String, String, Vec<Value>)>> {
+    let text = query.text.trim();
+    let filtering = !text.is_empty() || !query.tags.is_empty();
+    let at_root = query.folder_id == ROOT;
+    if !at_root {
+        Library::require_folder(conn, &query.folder_id)?;
+    }
+    let mut params: Vec<Value> = Vec::new();
+    let mut with = String::new();
+    let mut clauses: Vec<String> = Vec::new();
+    match (at_root, filtering) {
+        (true, false) => return Ok(None),
+        (true, true) => {
+            // Every visible zone; today that is Public only.
+            params.push(Value::Text(PUBLIC_ROOT.to_owned()));
+            with.push_str(SUBTREE);
+            clauses.push("i.folder_id IN (SELECT id FROM sub)".into());
+        }
+        (false, false) => {
+            params.push(Value::Text(query.folder_id.clone()));
+            clauses.push("i.folder_id = ?1".into());
+        }
+        (false, true) => {
+            params.push(Value::Text(query.folder_id.clone()));
+            with.push_str(SUBTREE);
+            clauses.push("i.folder_id IN (SELECT id FROM sub)".into());
+        }
+    }
+    if !text.is_empty() {
+        params.push(Value::Text(escape_like(text)));
+        let n = params.len();
+        clauses.push(format!("(i.title LIKE ?{n} ESCAPE '\\' OR i.file_name LIKE ?{n} ESCAPE '\\')"));
+    }
+    for tag in &query.tags {
+        params.push(Value::Text(tag.tag.clone()));
+        let n = params.len();
+        let not = if tag.exclude { "NOT " } else { "" };
+        clauses.push(format!(
+            "{not}EXISTS (SELECT 1 FROM item_tags it JOIN tags t ON t.id = it.tag_id
+             WHERE it.item_id = i.id AND t.name = ?{n})"
+        ));
+    }
+    Ok(Some((with, clauses.join(" AND "), params)))
+}
+
+fn order_by(sort: SortKey) -> &'static str {
+    match sort {
+        SortKey::Newest => "i.modified DESC, i.id",
+        SortKey::Oldest => "i.modified ASC, i.id",
+        SortKey::Name => "i.title COLLATE NOCASE, i.id",
+        SortKey::Size => "i.size DESC, i.id",
+    }
+}
+
+fn item_from_row(row: &Row<'_>) -> rusqlite::Result<Item> {
+    let kind: String = row.get(3)?;
+    let tags: Option<String> = row.get(9)?;
+    let mut tags: Vec<String> = tags
+        .map(|t| t.split(TAG_SEP).map(str::to_owned).collect())
+        .unwrap_or_default();
+    tags.sort();
+    Ok(Item {
+        id: row.get(0)?,
+        title: row.get(1)?,
+        name: row.get(2)?,
+        kind: ItemKind::parse(&kind).unwrap_or(ItemKind::Image),
+        size: row.get::<_, i64>(4)?.max(0) as u64,
+        modified: row.get(5)?,
+        tags,
+        width: row.get(6)?,
+        height: row.get(7)?,
+        missing: row.get::<_, i64>(8)? != 0,
+    })
+}
+
+impl Library {
+    /// One page of matching items, plus how many match in total.
+    pub fn list_items(&self, query: &ItemQuery, offset: u64, limit: u64) -> Result<ItemPage> {
+        let conn = self.db();
+        let Some((with, clause, mut params)) = filter(&conn, query)? else {
+            return Ok(ItemPage { items: Vec::new(), total: 0 });
+        };
+        let total: i64 = conn.query_row(
+            &format!("{with} SELECT COUNT(*) FROM items i WHERE {clause}"),
+            params_from_iter(params.iter()),
+            |r| r.get(0),
+        )?;
+        params.push(Value::Integer(limit.min(1000) as i64));
+        params.push(Value::Integer(offset.min(i64::MAX as u64) as i64));
+        let (l, o) = (params.len() - 1, params.len());
+        let sql = format!(
+            "{with} SELECT {ITEM_COLUMNS} FROM items i WHERE {clause} ORDER BY {} LIMIT ?{l} OFFSET ?{o}",
+            order_by(query.sort)
+        );
+        let mut stmt = conn.prepare(&sql)?;
+        let items = stmt
+            .query_map(params_from_iter(params.iter()), item_from_row)?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(ItemPage { items, total: total.max(0) as u64 })
+    }
+
+    /// Ids of every matching item, in order (for select all).
+    pub fn list_item_ids(&self, query: &ItemQuery) -> Result<Vec<String>> {
+        self.list_column(query, "i.id", |r| r.get(0))
+    }
+
+    /// Height / width of every matching item, in order (masonry layout).
+    pub fn list_shapes(&self, query: &ItemQuery) -> Result<Vec<f32>> {
+        self.list_column(query, "i.width, i.height", |r| {
+            let (w, h): (i64, i64) = (r.get(0)?, r.get(1)?);
+            Ok(if w > 0 { h as f32 / w as f32 } else { 1.0 })
+        })
+    }
+
+    fn list_column<T>(
+        &self,
+        query: &ItemQuery,
+        columns: &str,
+        map: impl FnMut(&Row<'_>) -> rusqlite::Result<T>,
+    ) -> Result<Vec<T>> {
+        let conn = self.db();
+        let Some((with, clause, params)) = filter(&conn, query)? else {
+            return Ok(Vec::new());
+        };
+        let sql = format!("{with} SELECT {columns} FROM items i WHERE {clause} ORDER BY {}", order_by(query.sort));
+        let mut stmt = conn.prepare(&sql)?;
+        let out = stmt
+            .query_map(params_from_iter(params.iter()), map)?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(out)
+    }
+
+    /// Tags used in a folder and its subfolders, most used first.
+    pub fn list_tags(&self, folder_id: &str) -> Result<Vec<TagCount>> {
+        let conn = self.db();
+        let start = if folder_id == ROOT { PUBLIC_ROOT } else { folder_id };
+        Self::require_folder(&conn, start)?;
+        let mut stmt = conn.prepare(&format!(
+            "{SUBTREE} SELECT t.name, COUNT(*) AS n FROM items i
+             JOIN item_tags it ON it.item_id = i.id JOIN tags t ON t.id = it.tag_id
+             WHERE i.folder_id IN (SELECT id FROM sub)
+             GROUP BY t.id ORDER BY n DESC, t.name"
+        ))?;
+        let tags = stmt
+            .query_map([start], |r| Ok(TagCount { tag: r.get(0)?, count: r.get::<_, i64>(1)? as u64 }))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(tags)
+    }
+
+    /// Path and content type of an item's original file.
+    pub fn item_file(&self, id: &str) -> Result<(std::path::PathBuf, &'static str)> {
+        let path = {
+            let conn = self.db();
+            self.item_path(&conn, id)?
+        };
+        let mut head = [0u8; 16];
+        let n = std::io::Read::read(&mut std::fs::File::open(&path)?, &mut head)?;
+        Ok((path, sniff_mime(&head[..n]).ok_or(Error::Unsupported)?))
+    }
+}
+
+/// Content type from the first bytes; only formats the viewer shows.
+fn sniff_mime(head: &[u8]) -> Option<&'static str> {
+    Some(match head {
+        [0xff, 0xd8, 0xff, ..] => "image/jpeg",
+        [0x89, b'P', b'N', b'G', ..] => "image/png",
+        [b'G', b'I', b'F', b'8', ..] => "image/gif",
+        [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P', ..] => "image/webp",
+        [b'B', b'M', ..] => "image/bmp",
+        [b'I', b'I', 0x2a, 0x00, ..] | [b'M', b'M', 0x00, 0x2a, ..] => "image/tiff",
+        _ => return None,
+    })
+}

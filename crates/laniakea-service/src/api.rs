@@ -1,0 +1,269 @@
+//! JSON API under `/api`. Mirrors `ui/src/lib/api/types.ts`. Every library
+//! call is blocking, so it runs on Tokio's blocking pool.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
+
+use axum::body::Body;
+use axum::extract::{Path, Query, State};
+use axum::http::{StatusCode, header};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, post};
+use axum::{Json, Router};
+use laniakea_core::{Error, ImportMode, ItemQuery, Library};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use tokio_util::io::ReaderStream;
+
+use crate::config::library_location;
+use crate::state::Shared;
+
+/// Every unlock attempt takes this long, right or wrong (OD-16, INV-S6).
+const UNLOCK_TIME: Duration = Duration::from_millis(700);
+
+pub fn routes() -> Router<Shared> {
+    Router::new()
+        .route("/status", get(status))
+        .route("/library", post(choose_library))
+        .route("/scan", post(scan))
+        .route("/tree", get(tree))
+        .route("/tags", get(tags))
+        .route("/items/list", post(list_items))
+        .route("/items/ids", post(list_ids))
+        .route("/items/shapes", post(list_shapes))
+        .route("/items/move", post(move_items))
+        .route("/items/{id}/thumb", get(thumb))
+        .route("/items/{id}/file", get(file))
+        .route("/folders", post(create_folder))
+        .route("/folders/{id}/rename", post(rename_folder))
+        .route("/import", post(import))
+        .route("/unlock", post(unlock))
+        .route("/lock", post(lock))
+}
+
+pub struct ApiError(StatusCode, &'static str);
+
+impl IntoResponse for ApiError {
+    fn into_response(self) -> Response {
+        (self.0, Json(json!({ "error": self.1 }))).into_response()
+    }
+}
+
+impl From<Error> for ApiError {
+    fn from(err: Error) -> Self {
+        let status = match err {
+            Error::NotFound => StatusCode::NOT_FOUND,
+            Error::InvalidName | Error::Unsupported | Error::InvalidRequest => StatusCode::BAD_REQUEST,
+            Error::NameTaken | Error::FormatTooNew => StatusCode::CONFLICT,
+            _ => StatusCode::INTERNAL_SERVER_ERROR,
+        };
+        let code = match err {
+            Error::NotFound => "not_found",
+            Error::InvalidName => "invalid_name",
+            Error::NameTaken => "name_taken",
+            Error::Unsupported => "unsupported",
+            Error::InvalidRequest => "invalid_request",
+            Error::FormatTooNew => "format_too_new",
+            Error::VerifyFailed => "verify_failed",
+            Error::Io(_) => "io",
+            Error::Database => "database",
+            Error::Image => "image",
+        };
+        ApiError(status, code)
+    }
+}
+
+type ApiResult<T> = Result<T, ApiError>;
+
+fn library(state: &Shared) -> ApiResult<Arc<Library>> {
+    state.library().ok_or(ApiError(StatusCode::CONFLICT, "no_library"))
+}
+
+/// Runs a blocking library call off the async threads.
+async fn blocking<T: Send + 'static>(
+    state: &Shared,
+    work: impl FnOnce(&Library) -> laniakea_core::Result<T> + Send + 'static,
+) -> ApiResult<T> {
+    let library = library(state)?;
+    tokio::task::spawn_blocking(move || work(&library))
+        .await
+        .map_err(|_| ApiError(StatusCode::INTERNAL_SERVER_ERROR, "panic"))?
+        .map_err(ApiError::from)
+}
+
+async fn status(State(state): State<Shared>) -> Json<Value> {
+    let current = state.library().map(|l| l.root().to_owned());
+    Json(json!({
+        "library": current,
+        "defaultLibrary": state.default_library,
+        "format": laniakea_core::FORMAT,
+    }))
+}
+
+#[derive(Deserialize)]
+struct ChooseLibrary {
+    path: PathBuf,
+}
+
+/// Opens (or creates) the library in the chosen folder and remembers it.
+async fn choose_library(State(state): State<Shared>, Json(body): Json<ChooseLibrary>) -> ApiResult<Json<Value>> {
+    let config_path = state.config_path.clone();
+    let opened = tokio::task::spawn_blocking(move || {
+        let root = library_location(&body.path).map_err(|err| match err.kind() {
+            std::io::ErrorKind::InvalidInput => ApiError(StatusCode::BAD_REQUEST, "invalid_path"),
+            std::io::ErrorKind::AlreadyExists => ApiError(StatusCode::CONFLICT, "folder_in_use"),
+            _ => ApiError(StatusCode::BAD_REQUEST, "unreadable_path"),
+        })?;
+        let library = Library::open(&root)?;
+        let mut config = crate::config::Config::load(&config_path);
+        config.library = Some(root);
+        config.save(&config_path).map_err(|_| ApiError(StatusCode::INTERNAL_SERVER_ERROR, "config"))?;
+        Ok::<_, ApiError>(library)
+    })
+    .await
+    .map_err(|_| ApiError(StatusCode::INTERNAL_SERVER_ERROR, "panic"))??;
+    let root = opened.root().to_owned();
+    state.set_library(opened);
+    Ok(Json(json!({ "library": root })))
+}
+
+async fn scan(State(state): State<Shared>) -> ApiResult<Json<Value>> {
+    let report = blocking(&state, |l| l.scan()).await?;
+    Ok(Json(json!(report)))
+}
+
+async fn tree(State(state): State<Shared>) -> ApiResult<Json<Value>> {
+    Ok(Json(json!(blocking(&state, |l| l.tree()).await?)))
+}
+
+#[derive(Deserialize)]
+struct FolderParam {
+    folder: String,
+}
+
+async fn tags(State(state): State<Shared>, Query(q): Query<FolderParam>) -> ApiResult<Json<Value>> {
+    Ok(Json(json!(blocking(&state, move |l| l.list_tags(&q.folder)).await?)))
+}
+
+#[derive(Deserialize)]
+struct ListBody {
+    query: ItemQuery,
+    #[serde(default)]
+    offset: u64,
+    #[serde(default = "default_limit")]
+    limit: u64,
+}
+
+fn default_limit() -> u64 {
+    100
+}
+
+async fn list_items(State(state): State<Shared>, Json(body): Json<ListBody>) -> ApiResult<Json<Value>> {
+    let page = blocking(&state, move |l| l.list_items(&body.query, body.offset, body.limit)).await?;
+    Ok(Json(json!(page)))
+}
+
+#[derive(Deserialize)]
+struct QueryBody {
+    query: ItemQuery,
+}
+
+async fn list_ids(State(state): State<Shared>, Json(body): Json<QueryBody>) -> ApiResult<Json<Value>> {
+    Ok(Json(json!(blocking(&state, move |l| l.list_item_ids(&body.query)).await?)))
+}
+
+async fn list_shapes(State(state): State<Shared>, Json(body): Json<QueryBody>) -> ApiResult<Json<Value>> {
+    Ok(Json(json!(blocking(&state, move |l| l.list_shapes(&body.query)).await?)))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct MoveBody {
+    ids: Vec<String>,
+    folder_id: String,
+}
+
+async fn move_items(State(state): State<Shared>, Json(body): Json<MoveBody>) -> ApiResult<Json<Value>> {
+    let moved = blocking(&state, move |l| l.move_items(&body.ids, &body.folder_id)).await?;
+    Ok(Json(json!({ "moved": moved })))
+}
+
+/// Streams a file from disk with the given type and cache policy.
+async fn send_file(path: PathBuf, mime: &'static str, cache: &'static str) -> ApiResult<Response> {
+    let file = tokio::fs::File::open(&path).await.map_err(|_| ApiError(StatusCode::NOT_FOUND, "not_found"))?;
+    let len = file.metadata().await.map(|m| m.len()).ok();
+    let mut response = Body::from_stream(ReaderStream::with_capacity(file, 256 * 1024)).into_response();
+    let headers = response.headers_mut();
+    headers.insert(header::CONTENT_TYPE, mime.parse().expect("static mime"));
+    headers.insert(header::CACHE_CONTROL, cache.parse().expect("static value"));
+    if let Some(len) = len {
+        headers.insert(header::CONTENT_LENGTH, len.into());
+    }
+    Ok(response)
+}
+
+async fn thumb(State(state): State<Shared>, Path(id): Path<String>) -> ApiResult<Response> {
+    // Bounded: rendering many thumbnails at once would starve the rest.
+    let _slot = state.thumb_jobs.acquire().await.map_err(|_| ApiError(StatusCode::SERVICE_UNAVAILABLE, "busy"))?;
+    let (path, mime) = blocking(&state, move |l| l.thumbnail(&id)).await?;
+    send_file(path, mime, "private, max-age=604800").await
+}
+
+async fn file(State(state): State<Shared>, Path(id): Path<String>) -> ApiResult<Response> {
+    let (path, mime) = blocking(&state, move |l| l.item_file(&id)).await?;
+    send_file(path, mime, "private, max-age=60").await
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CreateFolder {
+    parent_id: String,
+    name: String,
+}
+
+async fn create_folder(State(state): State<Shared>, Json(body): Json<CreateFolder>) -> ApiResult<Json<Value>> {
+    let id = blocking(&state, move |l| l.create_folder(&body.parent_id, &body.name)).await?;
+    Ok(Json(json!({ "id": id })))
+}
+
+#[derive(Deserialize)]
+struct Rename {
+    name: String,
+}
+
+async fn rename_folder(
+    State(state): State<Shared>,
+    Path(id): Path<String>,
+    Json(body): Json<Rename>,
+) -> ApiResult<Json<Value>> {
+    blocking(&state, move |l| l.rename_folder(&id, &body.name)).await?;
+    Ok(Json(json!({})))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ImportBody {
+    folder_id: String,
+    paths: Vec<PathBuf>,
+    mode: ImportMode,
+}
+
+/// Imports files picked in the desktop shell's file dialog. Paths are local,
+/// which is fine: only the local desktop window holds a session today.
+async fn import(State(state): State<Shared>, Json(body): Json<ImportBody>) -> ApiResult<Json<Value>> {
+    let paths: Vec<PathBuf> = body.paths.into_iter().filter(|p| p.is_absolute()).collect();
+    let report = blocking(&state, move |l| l.import(&body.folder_id, &paths, body.mode)).await?;
+    Ok(Json(json!(report)))
+}
+
+/// Private and Hidden zones arrive with encryption (0.2, 0.3). Until then
+/// every unlock fails, after the same fixed time as a real attempt.
+async fn unlock() -> Json<Value> {
+    tokio::time::sleep(UNLOCK_TIME).await;
+    Json(json!({ "ok": false }))
+}
+
+async fn lock() -> Json<Value> {
+    Json(json!({}))
+}

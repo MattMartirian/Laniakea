@@ -42,6 +42,7 @@
   let width = $state(clamp(Number(localStorage.getItem(WIDTH_KEY)) || 260));
   let railed = $state(localStorage.getItem(RAIL_KEY) === '1');
   let dragging = $state(false);
+  let slot = $state<HTMLElement>();
   let tagsOpen = $state(false);
 
   // This layout draws its own title bar; the native one comes back on leaving.
@@ -53,34 +54,67 @@
   /** The narrow-window drawer always shows the full sidebar. */
   const rail = $derived(railed && !narrow.current);
   let wasRail = untrack(() => rail);
+  const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
+
   /**
-   * Choreography when the sidebar trades the tree for the icon rail: the
-   * four icons slide (transform only) between their tree row and their rail
-   * cell while the labels fade; the reverse on the way back.
+   * Choreography between the tree and the icon rail. The rail's four icons
+   * are the movers both ways (transform only, never hidden on the way), and
+   * a bar travels from the selected row to the selected cell, or back.
    */
   $effect(() => {
     const now = rail;
     if (now === wasRail) return;
     wasRail = now;
     const duration = motion.duration('view');
-    if (duration <= 0) return;
-    const centre = (el: Element) => {
-      const r = el.getBoundingClientRect();
-      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-    };
+    if (duration <= 0 || !slot) return;
+    const slotBox = slot.getBoundingClientRect();
+    const centre = (r: DOMRect) => ({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
+    const timing = { duration, easing: EASE } as const;
+    const treeIcons: HTMLElement[] = [];
+
     for (const glyph of document.querySelectorAll<HTMLElement>('.glyph[data-cell]')) {
-      const id = glyph.dataset.cell ?? ROOT_ID;
-      const row = document.getElementById(`tree-${id}`)?.querySelector<HTMLElement>('.icon');
-      if (!row) continue;
-      const a = centre(row);
-      const b = centre(glyph);
-      // Entering the rail the glyph starts on the tree icon; leaving, the tree icon starts on the glyph.
-      const [mover, dx, dy] = now ? [glyph, a.x - b.x, a.y - b.y] : [row, b.x - a.x, b.y - a.y];
-      mover.animate(
-        [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'translate(0, 0)' }],
-        { duration, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'backwards' },
+      const icon = document
+        .getElementById(`tree-${glyph.dataset.cell ?? ROOT_ID}`)
+        ?.querySelector<HTMLElement>('.icon');
+      if (!icon) continue;
+      const a = centre(icon.getBoundingClientRect());
+      const b = centre(glyph.getBoundingClientRect());
+      const off = `translate(${a.x - b.x}px, ${a.y - b.y}px)`;
+      // The tree's own copy stays out of sight while the rail's one travels.
+      icon.style.opacity = '0';
+      treeIcons.push(icon);
+      glyph.animate(
+        now ? [{ transform: off }, { transform: 'none' }] : [{ transform: 'none' }, { transform: off }],
+        { ...timing, fill: 'both' },
       );
     }
+
+    // The selection bar: from the open row to the open cell, or back.
+    const row = document.querySelector<HTMLElement>('.layer.full .row.current');
+    const cell = document.querySelector<HTMLElement>('.layer.icons .marker');
+    let bar: HTMLElement | undefined;
+    if (row && cell && !library.home) {
+      const [from, to] = [row, cell].map((el) => el.getBoundingClientRect());
+      const [start, end] = now ? [from, to] : [to, from];
+      bar = document.createElement('div');
+      bar.className = 'travel';
+      Object.assign(bar.style, {
+        left: `${end.left - slotBox.left}px`,
+        top: `${end.top - slotBox.top}px`,
+        width: `${end.width}px`,
+        height: `${end.height}px`,
+      });
+      slot.prepend(bar);
+      const move = `translate(${start.left - end.left}px, ${start.top - end.top}px) scale(${start.width / end.width}, ${start.height / end.height})`;
+      bar.animate([{ transform: move }, { transform: 'none' }], timing);
+    }
+
+    window.setTimeout(() => {
+      bar?.remove();
+      for (const icon of treeIcons) icon.style.opacity = '';
+      for (const glyph of document.querySelectorAll<HTMLElement>('.glyph[data-cell]'))
+        for (const animation of glyph.getAnimations()) animation.cancel();
+    }, duration + 30);
   });
 
   const locked = $derived(library.current?.locked ?? false);
@@ -150,6 +184,7 @@
 
 <div class={['v2', { dragging }]}>
   <div
+    bind:this={slot}
     class={['sidebar-slot', { open: drawerOpen, folded }]}
     style:--slot-width="{rail ? RAIL_WIDTH : width}px"
     style:--full-width="{width}px"
@@ -289,7 +324,19 @@
     opacity: 1;
   }
   .icons.off {
-    transition: visibility 0s linear var(--m-view);
+    transition: visibility 0s linear calc(var(--m-view) + 40ms);
+  }
+  /* The tree's backdrop is the slot's, so the travelling bar shows through. */
+  .full :global(.sidebar) {
+    background: transparent;
+  }
+  .sidebar-slot :global(.travel) {
+    position: absolute;
+    z-index: 0;
+    transform-origin: 0 0;
+    background: color-mix(in srgb, var(--accent) 16%, var(--surface-1));
+    pointer-events: none;
+    will-change: transform;
   }
   .full {
     width: var(--full-width);

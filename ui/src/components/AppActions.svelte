@@ -5,10 +5,10 @@
   import { t } from '../lib/i18n/index.svelte';
   import { library } from '../lib/state/library.svelte';
 
-  let { onOpenSettings, small = false }: { onOpenSettings: () => void; small?: boolean } = $props();
+  let { onOpenSettings }: { onOpenSettings: () => void } = $props();
 </script>
 
-<div class={['app-actions', { small }]}>
+<div class="app-actions">
   <button
     class="btn icon"
     type="button"
@@ -17,11 +17,11 @@
     aria-keyshortcuts="Control+Shift+L"
     onclick={() => library.lockAll()}
   >
-    <Icon name="shield" size={small ? 16 : 18} />
+    <Icon name="shield" />
   </button>
   <JobsIndicator />
   <button class="btn icon" type="button" aria-label={t('settings.open')} onclick={onOpenSettings}>
-    <Icon name="gear" size={small ? 16 : 18} />
+    <Icon name="gear" />
   </button>
 </div>
 
@@ -29,13 +29,5 @@
   .app-actions {
     display: flex;
     gap: 8px;
-  }
-  .small {
-    gap: 4px;
-  }
-  .small :global(.btn.icon) {
-    width: 28px;
-    height: 28px;
-    min-height: 28px;
   }
 </style>

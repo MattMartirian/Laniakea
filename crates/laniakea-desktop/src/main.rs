@@ -23,7 +23,10 @@ fn main() {
                 CapabilityBuilder::new("service-ui")
                     .remote(format!("{origin}/*"))
                     .window("main")
-                    .permission("dialog:allow-open"),
+                    .permission("dialog:allow-open")
+                    // Files dropped on the window arrive as events.
+                    .permission("core:event:allow-listen")
+                    .permission("core:event:allow-unlisten"),
             )?;
 
             let launch: Url = running.launch_url.parse()?;

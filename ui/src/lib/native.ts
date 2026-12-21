@@ -71,6 +71,32 @@ export async function windowCommand(command: WindowCommand): Promise<void> {
   await getCurrentWindow()[command]();
 }
 
+const DRAG_START_PX = 4;
+
+/**
+ * For a pointer-down on something that is also clickable: moves the window
+ * once the pointer has travelled a few pixels, and leaves a plain click alone.
+ */
+export function startWindowDragOnMove(event: PointerEvent): void {
+  if (event.button !== 0 || !hasNativeDialogs()) return;
+  const target = event.currentTarget as HTMLElement;
+  const { clientX, clientY, pointerId } = event;
+  const stop = new AbortController();
+  const { signal } = stop;
+  target.setPointerCapture(pointerId);
+  target.addEventListener(
+    'pointermove',
+    (e) => {
+      if (Math.hypot(e.clientX - clientX, e.clientY - clientY) < DRAG_START_PX) return;
+      stop.abort();
+      void windowCommand('startDragging');
+    },
+    { signal },
+  );
+  target.addEventListener('pointerup', () => stop.abort(), { signal });
+  target.addEventListener('pointercancel', () => stop.abort(), { signal });
+}
+
 /** Calls back with whether the window is maximized, now and on every resize. */
 export async function onMaximizedChange(callback: (maximized: boolean) => void): Promise<() => void> {
   if (!hasNativeDialogs()) return () => {};

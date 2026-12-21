@@ -77,6 +77,13 @@
         ? library.current.children
         : library.tree,
   );
+  /**
+   * "This folder is empty" is wrong for a folder whose items sit in
+   * subfolders, even when this view does not list those subfolders.
+   */
+  const hasSubfolders = $derived(
+    (library.current ? library.current.children : library.tree).length > 0,
+  );
   /** Folders are entries only in the list views; grid views show them in a strip. */
   const offset = $derived(rowsMode ? folders.length : 0);
   const count = $derived(offset + total);
@@ -418,7 +425,7 @@
             {t('empty.clearFilters')}
           </button>
         </EmptyState>
-      {:else}
+      {:else if !hasSubfolders}
         <EmptyState icon="folder" title={t('empty.folder')} body={t('empty.folderBody')} />
       {/if}
     {:else if count > 0}

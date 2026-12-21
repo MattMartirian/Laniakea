@@ -6,8 +6,8 @@
    */
   import { onDestroy, onMount } from 'svelte';
   import Icon from './Icon.svelte';
+  import ImageView from './ImageView.svelte';
   import ItemDetails from './ItemDetails.svelte';
-  import Preview from './Preview.svelte';
   import { t } from '../lib/i18n/index.svelte';
   import { listing } from '../lib/state/listing.svelte';
   import { mFade } from '../lib/motion/transitions';
@@ -18,6 +18,12 @@
   let closeButton = $state<HTMLButtonElement>();
   let showInfo = $state(true);
   let returnTo: Element | null = null;
+  let imageView = $state<ImageView>();
+  let zoom = $state(1);
+  let rotation = $state(0);
+  /** Pixel art mode: no smoothing when enlarged (GDD 7.2). Kept while browsing. */
+  let pixelArt = $state(false);
+  const ZOOM_STEP = 1.25;
 
   const source = $derived(listing.source);
   const count = $derived(source?.count ?? 0);
@@ -47,6 +53,17 @@
     index = Math.max(0, Math.min(count - 1, index + delta));
   }
 
+  // Every item starts fitted and upright.
+  $effect(() => {
+    void item?.id;
+    zoom = 1;
+    rotation = 0;
+  });
+
+  function zoomBy(factor: number): void {
+    imageView?.zoomTo(zoom * factor);
+  }
+
   /** Keeps Tab inside the viewer while it is open (modal dialog). */
   function trapTab(event: KeyboardEvent): void {
     const focusable = [...(dialog?.querySelectorAll<HTMLElement>('button') ?? [])];
@@ -67,6 +84,11 @@
     else if (event.key === 'ArrowLeft') go(-1);
     else if (event.key === 'ArrowRight') go(1);
     else if (event.key === 'i') showInfo = !showInfo;
+    else if (event.key === '+' || event.key === '=') zoomBy(ZOOM_STEP);
+    else if (event.key === '-') zoomBy(1 / ZOOM_STEP);
+    else if (event.key === '0') imageView?.zoomTo(1);
+    else if (event.key === 'r') rotation += 90;
+    else if (event.key === 'p') pixelArt = !pixelArt;
     else if (event.key === 'Tab') return trapTab(event);
     else return;
     event.preventDefault();
@@ -87,6 +109,30 @@
   <header class="bar">
     <span class="position">{t('viewer.position', { index: index + 1, count })}</span>
     <span class="title">{item?.title ?? ''}</span>
+    <div class="tools" role="toolbar" aria-label={t('viewer.tools')}>
+      <button class="btn icon ghost" type="button" aria-label={t('viewer.zoomOut')} onclick={() => zoomBy(1 / ZOOM_STEP)}>
+        <Icon name="minus" />
+      </button>
+      <span class="zoom" aria-live="polite">{Math.round(zoom * 100)}%</span>
+      <button class="btn icon ghost" type="button" aria-label={t('viewer.zoomIn')} onclick={() => zoomBy(ZOOM_STEP)}>
+        <Icon name="plus" />
+      </button>
+      <button class="btn icon ghost" type="button" aria-label={t('viewer.fit')} onclick={() => imageView?.zoomTo(1)}>
+        <Icon name="fit" />
+      </button>
+      <button class="btn icon ghost" type="button" aria-label={t('viewer.rotate')} onclick={() => (rotation += 90)}>
+        <Icon name="refresh" />
+      </button>
+      <button
+        class="btn icon ghost"
+        type="button"
+        aria-label={t('viewer.pixelArt')}
+        aria-pressed={pixelArt}
+        onclick={() => (pixelArt = !pixelArt)}
+      >
+        <Icon name="pixels" />
+      </button>
+    </div>
     <button
       class="btn icon ghost"
       type="button"
@@ -121,12 +167,8 @@
       <div class="fit">
         {#if item}
           {#key item.id}
-            <div
-              class="frame"
-              style:--ratio={item.width / item.height}
-              in:mFade={{ kind: 'micro' }}
-            >
-              <Preview id={item.id} kind={item.kind} iconSize={48} />
+            <div class="frame" in:mFade={{ kind: 'micro' }}>
+              <ImageView bind:this={imageView} {item} bind:zoom bind:rotation {pixelArt} />
             </div>
           {/key}
         {/if}
@@ -206,11 +248,23 @@
     container-type: size;
   }
   .frame {
-    width: min(100cqw, 100cqh * var(--ratio));
-    aspect-ratio: var(--ratio);
-    border-radius: var(--radius-m);
-    overflow: hidden;
-    box-shadow: 0 20px 60px rgb(0 0 0 / 0.5);
+    width: 100%;
+    height: 100%;
+  }
+  .tools {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+  }
+  .tools [aria-pressed='true'] {
+    background: rgb(255 255 255 / 0.16);
+  }
+  .zoom {
+    min-width: 48px;
+    font-size: 12px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+    color: rgb(255 255 255 / 0.7);
   }
   .nav {
     position: absolute;

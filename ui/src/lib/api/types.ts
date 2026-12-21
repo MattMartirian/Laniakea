@@ -91,11 +91,16 @@ export interface Job {
 
 export type ViewMode = 'masonry' | 'cards' | 'list' | 'headlines';
 
-/** A folder's own sort order and view mode; a missing one is inherited. */
+/**
+ * A folder's own sort order and view mode; a missing one is inherited. A
+ * choice marked `below` also holds for the folders under it.
+ */
 export interface FolderView {
   folderId: string;
   sort?: SortKey | null;
+  sortBelow?: boolean;
   mode?: ViewMode | null;
+  modeBelow?: boolean;
 }
 
 /** Sets a folder's choice, or clears it (null) so the folder inherits again. */
@@ -103,6 +108,8 @@ export interface ViewChange {
   folderId: string;
   field: 'sort' | 'mode';
   value: string | null;
+  /** The choice also holds for the folders under this one. */
+  below: boolean;
 }
 
 /** Error codes the service answers with; the UI translates them. */

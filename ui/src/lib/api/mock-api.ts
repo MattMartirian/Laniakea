@@ -210,9 +210,9 @@ export class MockApi implements LibraryApi {
   }
 
   async setViews(changes: ViewChange[]): Promise<void> {
-    for (const { folderId, field, value } of changes) {
+    for (const { folderId, field, value, below } of changes) {
       const view = this.views.get(folderId) ?? { folderId };
-      this.views.set(folderId, { ...view, [field]: value });
+      this.views.set(folderId, { ...view, [field]: value, [`${field}Below`]: below && value !== null });
     }
   }
 

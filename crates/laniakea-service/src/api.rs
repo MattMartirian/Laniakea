@@ -11,7 +11,7 @@ use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use laniakea_core::{Error, ImportMode, ItemPage, ItemQuery, Library, ZoneKind};
+use laniakea_core::{Error, ImportMode, ItemPage, ItemQuery, Library, ViewChange, ViewField, ZoneKind};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio_util::io::ReaderStream;
@@ -39,6 +39,7 @@ pub fn routes() -> Router<Shared> {
         .route("/items/{id}/file", get(file))
         .route("/folders", post(create_folder))
         .route("/folders/{id}/rename", post(rename_folder))
+        .route("/views", get(views).post(set_views))
         .route("/jobs", get(jobs))
         .route("/jobs/import", post(import_job))
         .route("/jobs/delete", post(delete_job))
@@ -275,6 +276,50 @@ struct ImportBody {
     folder_id: String,
     paths: Vec<PathBuf>,
     mode: ImportMode,
+}
+
+/// Sort order and view mode chosen per folder.
+async fn views(State(state): State<Shared>) -> ApiResult<Json<Value>> {
+    Ok(Json(json!(blocking(&state, |l| l.folder_views()).await?)))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum FieldBody {
+    Sort,
+    Mode,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ViewChangeBody {
+    folder_id: String,
+    field: FieldBody,
+    value: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct ViewsBody {
+    changes: Vec<ViewChangeBody>,
+}
+
+/// Stores choices for the root and Public folders only; protected zones keep
+/// theirs in the window, so the unencrypted index never names their folders.
+async fn set_views(State(state): State<Shared>, Json(body): Json<ViewsBody>) -> ApiResult<Json<Value>> {
+    let changes: Vec<ViewChange> = body
+        .changes
+        .into_iter()
+        .map(|c| ViewChange {
+            folder_id: c.folder_id,
+            field: match c.field {
+                FieldBody::Sort => ViewField::Sort,
+                FieldBody::Mode => ViewField::Mode,
+            },
+            value: c.value,
+        })
+        .collect();
+    blocking(&state, move |l| l.set_folder_views(&changes)).await?;
+    Ok(Json(json!({})))
 }
 
 /// Running and recently finished jobs.

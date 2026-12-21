@@ -60,6 +60,8 @@
   "actions.mock.other": "{action}: not available yet in this preview ({count} items).",
   "empty.folder": "This folder is empty",
   "empty.folderBody": "Files you import or save here will show up in this list.",
+  "empty.root": "Nothing here yet",
+  "empty.rootBody": "Everything in Public, and in the zones you unlock, will show up here.",
   "empty.noResults": "Nothing matches",
   "empty.noResultsBody": "No item in this folder or its subfolders matches the search and tag filters.",
   "empty.clearFilters": "Clear search and filters",

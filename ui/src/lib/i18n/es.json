@@ -60,6 +60,8 @@
   "actions.mock.other": "{action}: todavía no disponible en esta vista previa ({count} elementos).",
   "empty.folder": "Esta carpeta está vacía",
   "empty.folderBody": "Los archivos que se importen o guarden aquí aparecerán en esta lista.",
+  "empty.root": "Todavía no hay nada",
+  "empty.rootBody": "Aquí verás todo lo de Pública y lo de las zonas que desbloquees.",
   "empty.noResults": "Sin coincidencias",
   "empty.noResultsBody": "Ningún elemento de esta carpeta o sus subcarpetas coincide con la búsqueda y los filtros.",
   "empty.clearFilters": "Quitar búsqueda y filtros",

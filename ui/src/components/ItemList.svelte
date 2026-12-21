@@ -430,6 +430,8 @@
             {t('empty.clearFilters')}
           </button>
         </EmptyState>
+      {:else if !library.current}
+        <EmptyState icon="folder" title={t('empty.root')} body={t('empty.rootBody')} />
       {:else if !hasSubfolders}
         <EmptyState icon="folder" title={t('empty.folder')} body={t('empty.folderBody')} />
       {/if}

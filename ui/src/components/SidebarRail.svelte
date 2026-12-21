@@ -102,8 +102,8 @@
     align-items: center;
     flex: none;
     height: 52px;
-    /* The same place the full sidebar draws it, so the swap shows no move. */
-    padding: 0 16px;
+    justify-content: center;
+    padding: 0;
     border: 0;
     background: none;
     cursor: pointer;

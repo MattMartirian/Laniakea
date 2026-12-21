@@ -65,6 +65,14 @@ class Library {
     this.tags = this.tags.filter((f) => f.tag !== tag);
   }
 
+  /** Neutral, then included, then excluded, then neutral again. */
+  cycleTag(tag: string): void {
+    const current = this.tags.find((f) => f.tag === tag);
+    if (!current) this.addTag(tag);
+    else if (!current.exclude) this.tags = this.tags.map((f) => (f.tag === tag ? { tag, exclude: true } : f));
+    else this.removeTag(tag);
+  }
+
   async unlockPrivate(password: string): Promise<boolean> {
     const ok = await api.unlockZone('private', password);
     if (ok) {

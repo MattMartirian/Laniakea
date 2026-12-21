@@ -6,6 +6,7 @@
    * it, and the items sit straight on the page, without a box or counter.
    */
   import { onMount } from 'svelte';
+  import { MediaQuery } from 'svelte/reactivity';
   import AppActions from '../../components/AppActions.svelte';
   import Icon from '../../components/Icon.svelte';
   import ItemList from '../../components/ItemList.svelte';
@@ -26,13 +27,18 @@
 
   const WIDTH_KEY = 'laniakea.v2.sidebarWidth';
   const FOLDED_KEY = 'laniakea.v2.sidebarFolded';
+  const RAIL_KEY = 'laniakea.v2.sidebarRail';
   const MIN_WIDTH = 200;
   const MAX_WIDTH = 480;
-  const NARROW = '(max-width: 760px)';
+  const RAIL_WIDTH = 56;
+  /** Dragging the edge further left than this leaves only the icons. */
+  const RAIL_SNAP = 130;
+  const narrow = new MediaQuery('(max-width: 760px)');
 
   let drawerOpen = $state(false);
   let folded = $state(localStorage.getItem(FOLDED_KEY) === '1');
   let width = $state(clamp(Number(localStorage.getItem(WIDTH_KEY)) || 260));
+  let railed = $state(localStorage.getItem(RAIL_KEY) === '1');
   let dragging = $state(false);
   let tagsOpen = $state(false);
 
@@ -42,6 +48,8 @@
     return () => void setNativeFrame(true);
   });
 
+  /** The narrow-window drawer always shows the full sidebar. */
+  const rail = $derived(railed && !narrow.current);
   const locked = $derived(library.current?.locked ?? false);
 
   function label(node: FolderNode): string {
@@ -53,7 +61,7 @@
   }
 
   function toggleSidebar(): void {
-    if (window.matchMedia(NARROW).matches) {
+    if (narrow.current) {
       drawerOpen = !drawerOpen;
       return;
     }
@@ -61,16 +69,27 @@
     localStorage.setItem(FOLDED_KEY, folded ? '1' : '0');
   }
 
+  /** Follows the edge: below the snap point only icons stay, never a cut-off tree. */
+  function resizeTo(value: number): void {
+    railed = value < RAIL_SNAP;
+    if (!railed) width = clamp(value);
+  }
+
+  function saveSize(): void {
+    localStorage.setItem(WIDTH_KEY, String(width));
+    localStorage.setItem(RAIL_KEY, railed ? '1' : '0');
+  }
+
   function startResize(event: PointerEvent): void {
     const handle = event.currentTarget as HTMLElement;
     handle.setPointerCapture(event.pointerId);
     const startX = event.clientX;
-    const startWidth = width;
+    const startWidth = railed ? RAIL_WIDTH : width;
     dragging = true;
-    const move = (e: PointerEvent) => (width = clamp(startWidth + e.clientX - startX));
+    const move = (e: PointerEvent) => resizeTo(startWidth + e.clientX - startX);
     const up = () => {
       dragging = false;
-      localStorage.setItem(WIDTH_KEY, String(width));
+      saveSize();
       handle.removeEventListener('pointermove', move);
       handle.removeEventListener('pointerup', up);
       handle.removeEventListener('pointercancel', up);
@@ -82,11 +101,11 @@
 
   function resizeByKey(event: KeyboardEvent): void {
     const step = event.shiftKey ? 40 : 10;
-    if (event.key === 'ArrowLeft') width = clamp(width - step);
-    else if (event.key === 'ArrowRight') width = clamp(width + step);
+    if (event.key === 'ArrowLeft') resizeTo(railed || width === MIN_WIDTH ? RAIL_WIDTH : clamp(width - step));
+    else if (event.key === 'ArrowRight') resizeTo(railed ? MIN_WIDTH : width + step);
     else return;
     event.preventDefault();
-    localStorage.setItem(WIDTH_KEY, String(width));
+    saveSize();
   }
 </script>
 
@@ -99,7 +118,7 @@
 <div class={['v2', { dragging }]}>
   <div
     class={['sidebar-slot', { open: drawerOpen, folded }]}
-    style:--slot-width="{width}px"
+    style:--slot-width="{rail ? RAIL_WIDTH : width}px"
     inert={folded && !drawerOpen ? true : undefined}
   >
     <Sidebar
@@ -108,6 +127,7 @@
       onNavigate={() => (drawerOpen = false)}
       onHome={() => library.goHome()}
       dragLogo
+      {rail}
     />
     {#if !folded}
       <!-- A focusable separator is the ARIA window-splitter pattern. -->
@@ -118,9 +138,9 @@
         tabindex="0"
         aria-orientation="vertical"
         aria-label={t('sidebar.resize')}
-        aria-valuemin={MIN_WIDTH}
+        aria-valuemin={RAIL_WIDTH}
         aria-valuemax={MAX_WIDTH}
-        aria-valuenow={width}
+        aria-valuenow={rail ? RAIL_WIDTH : width}
         onpointerdown={startResize}
         onkeydown={resizeByKey}
       ></div>

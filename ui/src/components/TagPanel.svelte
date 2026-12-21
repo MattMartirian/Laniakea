@@ -12,13 +12,17 @@
   import { t } from '../lib/i18n/index.svelte';
   import { library } from '../lib/state/library.svelte';
 
+  /** Without it the panel has no fold button: its layout shows or hides it. */
+  let { foldable = true }: { foldable?: boolean } = $props();
+
   const PAGE = 16;
   const FOLDED_KEY = 'laniakea.tagPanelFolded';
 
   let tags = $state<TagCount[]>([]);
   let needle = $state('');
   let page = $state(0);
-  let folded = $state(localStorage.getItem(FOLDED_KEY) === '1');
+  let storedFold = $state(localStorage.getItem(FOLDED_KEY) === '1');
+  const folded = $derived(foldable && storedFold);
 
   // Tags of the current folder and its subfolders only (GDD 7.1).
   $effect(() => {
@@ -50,7 +54,7 @@
   });
 
   function setFolded(value: boolean): void {
-    folded = value;
+    storedFold = value;
     localStorage.setItem(FOLDED_KEY, value ? '1' : '0');
   }
 </script>
@@ -77,17 +81,19 @@
         {t('tags.clear')}
       </button>
     {/if}
-    <button
-      class={['btn icon ghost fold', { folded }]}
-      type="button"
-      aria-expanded={!folded}
-      aria-controls="tag-chips"
-      aria-label={t(folded ? 'tags.panel.expand' : 'tags.panel.collapse')}
-      title={t(folded ? 'tags.panel.expand' : 'tags.panel.collapse')}
-      onclick={() => setFolded(!folded)}
-    >
-      <Icon name="chevron" size={16} />
-    </button>
+    {#if foldable}
+      <button
+        class={['btn icon ghost fold', { folded }]}
+        type="button"
+        aria-expanded={!folded}
+        aria-controls="tag-chips"
+        aria-label={t(folded ? 'tags.panel.expand' : 'tags.panel.collapse')}
+        title={t(folded ? 'tags.panel.expand' : 'tags.panel.collapse')}
+        onclick={() => setFolded(!folded)}
+      >
+        <Icon name="chevron" size={16} />
+      </button>
+    {/if}
   </div>
 
   {#if !folded}

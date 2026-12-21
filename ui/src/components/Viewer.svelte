@@ -9,6 +9,9 @@
   import ImageView from './ImageView.svelte';
   import ItemDetails from './ItemDetails.svelte';
   import { t } from '../lib/i18n/index.svelte';
+  import { api } from '../lib/api';
+  import { errorText } from '../lib/library-actions';
+  import { library } from '../lib/state/library.svelte';
   import { listing } from '../lib/state/listing.svelte';
   import { mFade } from '../lib/motion/transitions';
 
@@ -28,6 +31,48 @@
   const source = $derived(listing.source);
   const count = $derived(source?.count ?? 0);
   const item = $derived(source?.at(index));
+
+  // The title can be edited in the panel; the list catches up after a refresh.
+  let edited = $state<{ id: string; title: string } | null>(null);
+  let editing = $state(false);
+  let draft = $state('');
+  let titleError = $state('');
+  const shownTitle = $derived(item && edited?.id === item.id ? edited.title : (item?.title ?? ''));
+
+  function startEdit(): void {
+    draft = shownTitle;
+    titleError = '';
+    editing = true;
+  }
+
+  async function saveTitle(): Promise<void> {
+    if (!item) return;
+    try {
+      const title = await api.setItemTitle(item.id, draft);
+      edited = { id: item.id, title };
+      editing = false;
+      void library.refresh();
+    } catch (err) {
+      titleError = errorText(err);
+    }
+  }
+
+  function onTitleKey(event: KeyboardEvent): void {
+    // The viewer's own keys (arrows, Escape) must not fire while typing.
+    event.stopPropagation();
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      void saveTitle();
+    } else if (event.key === 'Escape') {
+      editing = false;
+    }
+  }
+
+  // Leaving the item drops an unfinished edit.
+  $effect(() => {
+    void item?.id;
+    editing = false;
+  });
 
   // Make sure the shown item and its neighbors are loaded.
   $effect(() => {
@@ -108,7 +153,7 @@
 >
   <header class="bar">
     <span class="position">{t('viewer.position', { index: index + 1, count })}</span>
-    <span class="title">{item?.title ?? ''}</span>
+    <span class="title">{shownTitle}</span>
     <div class="tools" role="toolbar" aria-label={t('viewer.tools')}>
       <button class="btn icon ghost" type="button" aria-label={t('viewer.zoomOut')} onclick={() => zoomBy(1 / ZOOM_STEP)}>
         <Icon name="minus" />
@@ -185,7 +230,39 @@
     </div>
     {#if showInfo && item}
       <aside class="info" aria-label={t('detail.label')} transition:mFade>
-        <h2>{item.title}</h2>
+        {#if editing}
+          <!-- svelte-ignore a11y_autofocus -->
+          <input
+            class="input title-input"
+            type="text"
+            maxlength="200"
+            autocomplete="off"
+            spellcheck="false"
+            autofocus
+            aria-label={t('item.title.label')}
+            aria-invalid={titleError !== ''}
+            bind:value={draft}
+            onkeydown={onTitleKey}
+            onblur={() => (editing = false)}
+          />
+          <small class="hint">{t('item.title.hint', { file: item.name })}</small>
+          {#if titleError}<p class="error" role="alert">{titleError}</p>{/if}
+        {:else}
+          <div class="title-row">
+            <h2>{shownTitle}</h2>
+            {#if item.zone === 'public'}
+              <button
+                class="btn icon ghost"
+                type="button"
+                title={t('item.title.title')}
+                aria-label={t('item.title.title')}
+                onclick={startEdit}
+              >
+                <Icon name="edit" size={16} />
+              </button>
+            {/if}
+          </div>
+        {/if}
         <ItemDetails {item} />
       </aside>
     {/if}
@@ -302,6 +379,19 @@
     border-left: 1px solid rgb(255 255 255 / 0.08);
     background: var(--surface-1);
     color: var(--text);
+  }
+  .title-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 4px;
+  }
+  .title-row h2 {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .title-input {
+    width: 100%;
   }
   .info h2 {
     margin: 4px 0 16px;

@@ -3,6 +3,7 @@
 //! Only the Public zone exists so far. Its files are real files under
 //! `Public/`, indexed in SQLite. Encrypted zones come in 0.2.
 
+mod db;
 mod error;
 mod ids;
 mod layout;

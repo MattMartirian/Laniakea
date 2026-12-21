@@ -472,7 +472,7 @@
     let decidedAt = 0;
     let frame = 0;
     // The copy's own motion: position, velocity, lean and size, each on a spring.
-    const body = { x: box.left, y: box.top, vx: 0, vy: 0, lean: 0, scale: 1, scaleV: 0 };
+    const body = { x: box.left, y: box.top, vx: 0, vy: 0, lean: 0, scale: 1, scaleV: 0, fade: 1 };
     // Cards shrink to a small chip under the pointer, so the gap they leave stays in view; rows only lift a touch.
     const lifted = rowsMode ? 1 : 0.45;
     let aim = { x: box.left, y: box.top, scale: lifted, fade: 1 };
@@ -490,11 +490,30 @@
     };
     const unmark = () => cards().forEach((el) => el.removeAttribute('data-moving'));
 
+    /** Where the dragged card's own place is right now, ignoring any slide it is still doing (its holder has none). */
+    const landing = () => {
+      const card = cards().find((el) => idAt(Number(el.id.slice(4))) === sourceId);
+      return card?.parentElement?.getBoundingClientRect() ?? null;
+    };
+    let settleTo: 'slot' | 'folder' = 'slot';
+    let lastRect = { x: box.left, y: box.top };
+
     const spring = (now: number) => {
       const dt = Math.min(0.032, (now - last) / 1000);
       last = now;
       if (!ghost) return;
       if (!settling) aim = { ...aim, x: point.x - grab.x, y: point.y - grab.y };
+      else {
+        // Re-aimed every frame at the place as it is now, so a reflow retargets the landing instead of cutting it short.
+        if (settleTo === 'folder' && folderEl?.isConnected) {
+          const r = folderEl.getBoundingClientRect();
+          lastRect = { x: r.left + r.width / 2 - box.width / 2, y: r.top + r.height / 2 - box.height / 2 };
+        } else if (settleTo === 'slot') {
+          const r = landing();
+          if (r) lastRect = { x: r.left, y: r.top };
+        }
+        aim = { ...aim, ...lastRect };
+      }
       if (rowsMode) {
         // Rows are not lifted: they follow the pointer, and on a drop just glide to their place.
         if (!settling) Object.assign(body, { x: aim.x, y: aim.y });
@@ -525,7 +544,8 @@
         Object.assign(body, { x: aim.x, y: aim.y, scale: aim.scale, lean: 0, vx: 0, vy: 0 });
       }
       ghost.style.transform = `translate3d(${body.x}px, ${body.y}px, 0) rotate(${body.lean}deg) scale(${body.scale})`;
-      ghost.style.opacity = String(aim.fade);
+      body.fade += (aim.fade - body.fade) * (lively ? Math.min(1, dt * 12) : 1);
+      ghost.style.opacity = String(body.fade);
     };
 
     const place = () => {
@@ -556,9 +576,14 @@
       }
       spring(now);
       mark();
-      const done =
-        settling &&
-        (now > settleUntil || (Math.hypot(aim.x - body.x, aim.y - body.y) < 1.5 && (rowsMode || Math.abs(body.vx) + Math.abs(body.vy) < 40)));
+      // Done only on arrival: in place, at rest, at its own size and upright. The time limit is a safety net, not a cut.
+      const arrived =
+        Math.hypot(aim.x - body.x, aim.y - body.y) < 0.6 &&
+        Math.abs(body.vx) + Math.abs(body.vy) < 12 &&
+        (rowsMode || Math.abs(aim.scale - body.scale) < 0.01) &&
+        Math.abs(aim.fade - body.fade) < 0.03 &&
+        Math.abs(body.lean) < 0.15;
+      const done = settling && (arrived || now > settleUntil);
       if (done) return finish();
       frame = requestAnimationFrame(loop);
     };
@@ -609,7 +634,7 @@
     const settle = (kind: 'drop' | 'cancel', to: { x: number; y: number }, fade = 1, scale = 1) => {
       settling = kind;
       aim = { x: to.x, y: to.y, scale, fade };
-      settleUntil = performance.now() + (rowsMode ? 400 : 500);
+      settleUntil = performance.now() + 4000;
     };
 
     const stop = () => {
@@ -632,6 +657,7 @@
       setTimeout(() => window.removeEventListener('click', swallow, true), 0);
       const folder = folderEl?.getAttribute('data-drop-folder');
       if (folder) {
+        settleTo = 'folder';
         const rect = folderEl!.getBoundingClientRect();
         settle('drop', { x: rect.left + rect.width / 2 - box.width / 2, y: rect.top + rect.height / 2 - box.height / 2 }, 0, 0.25);
         void moveInto(ids, folder);
@@ -641,8 +667,7 @@
       const after = placedBefore(moving);
       const unchanged = original && original.loaded.every((item, i) => item?.id === loaded[i]?.id);
       if (reorderable && !unchanged) void saveOrder(inListOrder(ids), after);
-      const slot = cards().find((el) => idAt(Number(el.id.slice(4))) === sourceId);
-      const rect = slot?.getBoundingClientRect() ?? box;
+      const rect = landing() ?? box;
       settle('drop', { x: rect.left, y: rect.top });
     };
 

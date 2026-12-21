@@ -33,10 +33,6 @@
 </div>
 
 <style>
-  .caption {
-    align-self: stretch;
-    gap: 0;
-  }
   .caption :global(.btn.icon) {
     width: 46px;
     height: auto;
@@ -53,5 +49,9 @@
   .app-actions {
     display: flex;
     gap: 8px;
+  }
+  .app-actions.caption {
+    align-self: stretch;
+    gap: 0;
   }
 </style>

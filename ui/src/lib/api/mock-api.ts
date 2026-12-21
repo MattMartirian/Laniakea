@@ -265,7 +265,7 @@ export class MockApi implements LibraryApi {
     const out: Item[] = [];
     const walk = (f: FolderRecord) => {
       if (!this.canEnter(f)) return;
-      out.push(...this.items(f));
+      for (const item of this.items(f)) out.push(item);
       f.children.forEach(walk);
     };
     if (folder === 'root') this.zones.forEach(walk);
@@ -287,7 +287,8 @@ export class MockApi implements LibraryApi {
     const text = query.text.trim().toLowerCase();
     const filtering = text !== '' || query.tags.length > 0;
     let items: Item[];
-    if (!filtering) items = folder === 'root' ? [] : [...this.items(folder)];
+    // The root shows everything open; subtreeItems skips what is locked.
+    if (!filtering) items = folder === 'root' ? this.subtreeItems(folder) : [...this.items(folder)];
     else {
       items = this.subtreeItems(folder).filter(
         (item) =>

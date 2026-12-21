@@ -613,10 +613,17 @@
     };
 
     const finish = () => {
+      // Hand over in one frame: the real card appears fully, with no fade, outline or shadow change of its own.
+      const real = cards().find((el) => idAt(Number(el.id.slice(4))) === sourceId);
+      if (real && settling === 'drop') real.style.transition = 'none';
       ripple();
       ghost?.remove();
       ghost = null;
       unmark();
+      if (real) {
+        void real.offsetWidth;
+        real.style.transition = '';
+      }
       folderEl?.removeAttribute('data-drop-active');
       document.body.classList.remove('dragging-items');
       dragging = false;
@@ -658,6 +665,8 @@
 
     const settle = (kind: 'drop' | 'cancel', to: { x: number; y: number }, fade = 1, scale = 1) => {
       settling = kind;
+      // The lift shadow melts away on the way down, so the copy matches the card it lands on.
+      ghost?.classList.add('settling');
       aim = { ...aim, x: to.x, y: to.y, scale, fade };
       settleUntil = performance.now() + 4000;
     };

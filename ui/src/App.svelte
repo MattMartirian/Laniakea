@@ -6,6 +6,9 @@
   import SettingsDialog from './components/SettingsDialog.svelte';
   import Toasts from './components/Toasts.svelte';
   import ContextMenu from './components/ContextMenu.svelte';
+  import DeleteDialog from './components/DeleteDialog.svelte';
+  import DropOverlay from './components/DropOverlay.svelte';
+  import JobsWidget from './components/JobsWidget.svelte';
   import MasterDialog from './components/MasterDialog.svelte';
   import ImportDialog from './components/ImportDialog.svelte';
   import LibrarySetup from './components/LibrarySetup.svelte';
@@ -115,9 +118,14 @@
 <NameDialog />
 <ImportDialog />
 <MoveDialog />
+<DeleteDialog />
 <ContextMenu />
+<JobsWidget />
 <Toasts />
-{#if phase === 'ready'}<LayoutSwitcher {available} />{/if}
+{#if phase === 'ready'}
+  <LayoutSwitcher {available} />
+  <DropOverlay />
+{/if}
 
 <style>
   .skip {

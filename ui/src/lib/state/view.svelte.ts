@@ -12,7 +12,7 @@ import { library, ROOT_ID } from './library.svelte';
 export type Subitems = 'on' | 'off';
 export type { FolderPlacement, ViewMode };
 
-export const VIEW_MODES: ViewMode[] = ['masonry', 'cards', 'list', 'headlines'];
+export const VIEW_MODES: ViewMode[] = ['masonry', 'cards', 'list', 'headlines', 'galaxy'];
 export const SORT_KEYS: SortKey[] = ['newest', 'oldest', 'name', 'size', 'manual'];
 
 export type Field = 'sort' | 'mode' | 'folders' | 'subitems';

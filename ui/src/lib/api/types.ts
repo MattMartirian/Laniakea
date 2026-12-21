@@ -93,7 +93,7 @@ export interface Job {
   finished: boolean;
 }
 
-export type ViewMode = 'masonry' | 'cards' | 'list' | 'headlines';
+export type ViewMode = 'masonry' | 'cards' | 'list' | 'headlines' | 'galaxy';
 
 /** Subfolders before the items, after them, or not listed. */
 export type FolderPlacement = 'first' | 'last' | 'none';

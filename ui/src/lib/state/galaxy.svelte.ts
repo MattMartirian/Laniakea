@@ -1,6 +1,6 @@
-/** Which galaxy is open: made up of example stars, or of the open folder's files. */
+/** The galaxy view of the open folder is a view mode; the example galaxy is a switch beside the modes. */
 class GalaxyState {
-  open = $state<'demo' | 'folder' | null>(null);
+  demo = $state(false);
 }
 
 export const galaxy = new GalaxyState();

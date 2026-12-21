@@ -3,6 +3,7 @@
 //! It listens on loopback only. The desktop shell starts it, then opens the
 //! single-use launch URL in its window; see `guard` for the access rules.
 
+mod assets;
 mod config;
 mod guard;
 mod state;

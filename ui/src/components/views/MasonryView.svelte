@@ -165,6 +165,9 @@
     position: relative;
     height: 100%;
     overflow-y: auto;
+    /* Room for the scrollbar from the start: when it appeared later the
+       columns, sized before it, overflowed sideways. */
+    scrollbar-gutter: stable;
     contain: strict;
   }
   .canvas {

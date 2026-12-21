@@ -77,7 +77,7 @@
 />
 
 <div class={['classic', { dragging }]}>
-  <TitleBar {onOpenSettings} />
+  <TitleBar />
   <div class="body">
     <div
       class={['sidebar-slot', { open: sidebarOpen, folded }]}
@@ -106,7 +106,7 @@
       <div class="scrim" role="presentation" onclick={() => (sidebarOpen = false)}></div>
     {/if}
     <main id="main" class="main">
-      <Header {onOpenSettings} onToggleSidebar={toggleSidebar} toolbar appActions={false} alwaysShowMenu />
+      <Header {onOpenSettings} onToggleSidebar={toggleSidebar} toolbar alwaysShowMenu />
       <div class="workspace">
         <SearchBox />
         <TagPanel />

@@ -17,7 +17,7 @@
     onToggleSidebar: () => void;
     /** Sort order and view mode next to the title. */
     toolbar?: boolean;
-    /** Lock all, jobs and settings (off when the title bar holds them). */
+    /** Lock all, jobs and settings. */
     appActions?: boolean;
     /** Sidebar button on wide screens too (collapsible sidebar). */
     alwaysShowMenu?: boolean;
@@ -71,6 +71,7 @@
       </button>
     {/if}
     {#if toolbar}<ViewBar />{/if}
+    {#if toolbar && appActions}<span class="divider" aria-hidden="true"></span>{/if}
     {#if appActions}<AppActions {onOpenSettings} />{/if}
   </div>
 </header>
@@ -128,6 +129,12 @@
     display: flex;
     align-items: center;
     gap: 8px;
+  }
+  .divider {
+    width: 1px;
+    height: 20px;
+    margin: 0 4px;
+    background: var(--border);
   }
   @media (max-width: 760px) {
     .menu {

@@ -1,7 +1,7 @@
 /**
  * How the item list is shown and ordered, chosen per folder. A folder without
- * its own choice uses the nearest folder above it that has one, then the
- * defaults. Choices for the root and Public folders are stored with the
+ * its own choice uses the nearest folder above it whose choice was applied
+ * to all its subfolders, then the defaults. Choices for the root and Public folders are stored with the
  * library; choices inside protected zones last for this window only, so the
  * unencrypted index never names their folders.
  */
@@ -15,7 +15,7 @@ export const VIEW_MODES: ViewMode[] = ['masonry', 'cards', 'list', 'headlines'];
 export const SORT_KEYS: SortKey[] = ['newest', 'oldest', 'name', 'size'];
 
 type Field = 'sort' | 'mode';
-type Choices = { sort?: SortKey; mode?: ViewMode };
+type Choices = { sort?: SortKey; sortBelow?: boolean; mode?: ViewMode; modeBelow?: boolean };
 
 /** The choice made before per-folder views, kept as the default. */
 function stored<T extends string>(key: string, allowed: readonly T[], fallback: T): T {
@@ -47,9 +47,12 @@ class View {
   sort = $derived(this.resolve('sort') as SortKey);
 
   private resolve(field: Field): string {
-    for (const id of this.chain) {
-      const value = this.own[id]?.[field];
-      if (value) return value;
+    const [here, ...above] = this.chain;
+    const own = here ? this.own[here]?.[field] : undefined;
+    if (own) return own;
+    for (const id of above) {
+      const choice = this.own[id];
+      if (choice?.[field] && choice[`${field}Below`]) return choice[field];
     }
     return this.fallback[field];
   }
@@ -57,7 +60,14 @@ class View {
   async load(): Promise<void> {
     const list: FolderView[] = await api.listViews().catch(() => []);
     const own: Record<string, Choices> = {};
-    for (const v of list) own[v.folderId] = { sort: v.sort ?? undefined, mode: v.mode ?? undefined };
+    for (const v of list) {
+      own[v.folderId] = {
+        sort: v.sort ?? undefined,
+        sortBelow: v.sortBelow ?? false,
+        mode: v.mode ?? undefined,
+        modeBelow: v.modeBelow ?? false,
+      };
+    }
     this.own = own;
   }
 
@@ -70,22 +80,27 @@ class View {
   }
 
   /**
-   * Sets a choice on the open folder. With `below`, every folder under it
-   * drops its own choice, so the whole subtree follows this one.
+   * Sets a choice on the open folder only. With `below`, it also holds for
+   * every folder under it: those drop their own choice and follow this one,
+   * and so will subfolders made later.
    */
   apply(field: Field, value: SortKey | ViewMode, below: boolean): void {
     const here = library.currentId;
-    const changes: ViewChange[] = [{ folderId: here, field, value }];
+    const changes: ViewChange[] = [{ folderId: here, field, value, below }];
     if (below) {
       const nodes = library.current
         ? descendants(library.current)
         : library.tree.flatMap((zone) => [zone, ...descendants(zone)]);
       for (const node of nodes) {
-        if (this.own[node.id]?.[field]) changes.push({ folderId: node.id, field, value: null });
+        if (this.own[node.id]?.[field]) {
+          changes.push({ folderId: node.id, field, value: null, below: false });
+        }
       }
     }
     const own = { ...this.own };
-    for (const c of changes) own[c.folderId] = { ...own[c.folderId], [field]: c.value ?? undefined };
+    for (const c of changes) {
+      own[c.folderId] = { ...own[c.folderId], [field]: c.value ?? undefined, [`${field}Below`]: c.below };
+    }
     this.own = own;
     const toStore = changes.filter((c) => storable(c.folderId));
     if (toStore.length > 0) api.setViews(toStore).catch(() => {});

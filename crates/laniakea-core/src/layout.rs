@@ -6,6 +6,7 @@
 //!   Public/            real folders and files, readable from the Explorer
 //!   index/public.db    index of the Public zone (SQLite)
 //!   index/thumbs/      generated thumbnails of Public items
+//!   trash/<id>/        deleted files and folders, until purged (GDD 5.6)
 //! ```
 //!
 //! Private and Hidden zones arrive in 0.2 and 0.3 as randomly named folders.
@@ -52,6 +53,11 @@ impl Layout {
 
     pub fn public_db(&self) -> PathBuf {
         self.index_dir().join("public.db")
+    }
+
+    /// Where one deleted file or folder waits until it is purged.
+    pub fn trash_dir(&self, entry_id: &str) -> PathBuf {
+        self.root.join("trash").join(entry_id)
     }
 
     /// Thumbnails are spread over 256 subfolders by the first id byte.

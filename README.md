@@ -54,12 +54,27 @@ For a faster, optimized build use `cargo build --release -p laniakea-desktop`
 and run `target\release\laniakea.exe`. Release builds carry the UI inside the
 executable, so run `npm run build` first.
 
+### While developing
+
+One command runs the app with fast reloads:
+
+```
+cd ui
+npm run desktop
+```
+
+It starts the Vite dev server and the desktop app in debug. Changes under
+`ui/` show up in the window at once (hot reload). Changes to the Rust crates
+rebuild only what changed and restart the app on their own, in a few
+seconds. Stop it with Ctrl+C. It needs port 47820 free, so close any other
+Laniakea first.
+
 ### How the pieces fit
 
 - `crates/laniakea-core`: the library on disk (folders, index, import, thumbnails). No HTTP.
 - `crates/laniakea-service`: the Axum API over the core, plus the web UI it serves. Loopback only.
 - `crates/laniakea-desktop`: the Tauri window. It starts the service and opens its single-use launch address, which turns into a session cookie.
-- `ui`: the Svelte interface. `npm run dev` still runs it in a browser against an in-memory mock.
+- `ui`: the Svelte interface. `npm run dev` still runs it in a browser against an in-memory mock; `npm run desktop` runs it in the app against the real service.
 
 ## License
 

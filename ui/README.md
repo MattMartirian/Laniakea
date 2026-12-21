@@ -25,9 +25,15 @@ npm run check:i18n   # every key in en.json exists in es.json and vice versa
 npm run build        # production build into dist/ (served by the service)
 ```
 
+`npm run desktop` runs the real desktop app with hot reload instead: Vite in
+"desktop" mode passes `/api` calls to the service (see the root README).
+
 ## Mock test values
 
-These passwords exist only in the mock (`src/lib/mock/fixtures.ts`):
+These passwords exist in the mock (`src/lib/mock/fixtures.ts`). Until encryption
+arrives in 0.2, the real service also opens Private and Hidden with them, always
+empty (`crates/laniakea-service/src/prototype_zones.rs`); folder passwords
+and the master password work in the mock only:
 
 | What | Password |
 |---|---|

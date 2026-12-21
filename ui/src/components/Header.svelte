@@ -1,6 +1,7 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
-  import JobsIndicator from './JobsIndicator.svelte';
+  import AppActions from './AppActions.svelte';
+  import ViewBar from './ViewBar.svelte';
   import type { FolderNode } from '../lib/api/types';
   import { t } from '../lib/i18n/index.svelte';
   import { library, ROOT_ID } from '../lib/state/library.svelte';
@@ -8,7 +9,19 @@
   let {
     onOpenSettings,
     onToggleSidebar,
-  }: { onOpenSettings: () => void; onToggleSidebar: () => void } = $props();
+    toolbar = false,
+    appActions = true,
+    alwaysShowMenu = false,
+  }: {
+    onOpenSettings: () => void;
+    onToggleSidebar: () => void;
+    /** Sort order and view mode next to the title. */
+    toolbar?: boolean;
+    /** Lock all, jobs and settings (off when the title bar holds them). */
+    appActions?: boolean;
+    /** Sidebar button on wide screens too (collapsible sidebar). */
+    alwaysShowMenu?: boolean;
+  } = $props();
 
   function label(node: FolderNode): string {
     return node.zoneRoot ? t(`zone.${node.zone}`) : node.name;
@@ -21,7 +34,7 @@
 
 <header class="header">
   <button
-    class="btn icon ghost menu"
+    class={['btn icon ghost menu', { always: alwaysShowMenu }]}
     type="button"
     aria-label={t('sidebar.toggle')}
     onclick={onToggleSidebar}
@@ -57,25 +70,8 @@
         {t('header.lockZone', { zone: t(`zone.${zone}`) })}
       </button>
     {/if}
-    <button
-      class="btn icon"
-      type="button"
-      title={t('header.lockAll.hint')}
-      aria-label={t('header.lockAll')}
-      aria-keyshortcuts="Control+Shift+L"
-      onclick={() => library.lockAll()}
-    >
-      <Icon name="shield" />
-    </button>
-    <JobsIndicator />
-    <button
-      class="btn icon"
-      type="button"
-      aria-label={t('settings.open')}
-      onclick={onOpenSettings}
-    >
-      <Icon name="gear" />
-    </button>
+    {#if toolbar}<ViewBar />{/if}
+    {#if appActions}<AppActions {onOpenSettings} />{/if}
   </div>
 </header>
 
@@ -124,8 +120,13 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  .menu.always {
+    display: inline-flex;
+    align-self: center;
+  }
   .actions {
     display: flex;
+    align-items: center;
     gap: 8px;
   }
   @media (max-width: 760px) {

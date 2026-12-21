@@ -3,8 +3,9 @@
  * decide which ones appear and in what order (see state/menus).
  */
 import type { IconName } from '../components/Icon.svelte';
-import type { ZoneKind } from './api/types';
+import type { FolderNode, ZoneKind } from './api/types';
 import { t } from './i18n/index.svelte';
+import { currentTarget, importInto, moveItems, newFolder, renameFolder } from './library-actions';
 import { toasts } from './state/toasts.svelte';
 
 export type MenuTarget = 'item' | 'folder' | 'background';
@@ -20,6 +21,10 @@ export interface MenuContext {
   refresh?: () => void;
   /** Present when the folder belongs to an unlocked protected zone. */
   lockZone?: () => void;
+  /** Folder the menu is about: the clicked one, or the open one for the background. */
+  folder?: FolderNode | null;
+  /** Ids of the items an item action applies to. */
+  itemIds?: () => string[];
 }
 
 export interface MenuAction {
@@ -55,14 +60,19 @@ export const MENU_ACTIONS: Record<MenuTarget, MenuAction[]> = {
       label: (ctx) => t(ctx.zone === 'public' ? 'menu.action.download' : 'actions.export'),
     },
     plain('tag', 'tag'),
-    plain('move', 'move'),
+    { ...plain('move', 'move'), run: (ctx) => moveItems(ctx.itemIds?.() ?? []) },
     plain('rename', 'edit'),
     plain('delete', 'trash', true),
   ],
   folder: [
     { ...plain('open', 'folder'), run: (ctx) => ctx.open?.() },
-    plain('newFolder', 'plus'),
-    plain('rename', 'edit'),
+    { ...plain('newFolder', 'plus'), run: (ctx) => newFolder(ctx.folder ?? null) },
+    {
+      ...plain('rename', 'edit'),
+      run: (ctx) => {
+        if (ctx.folder) renameFolder(ctx.folder);
+      },
+    },
     {
       ...plain('lock', 'lock'),
       available: (ctx) => ctx.lockZone !== undefined,
@@ -71,8 +81,8 @@ export const MENU_ACTIONS: Record<MenuTarget, MenuAction[]> = {
     plain('delete', 'trash', true),
   ],
   background: [
-    plain('newFolder', 'plus'),
-    plain('import', 'upload'),
+    { ...plain('newFolder', 'plus'), run: (ctx) => newFolder(ctx.folder ?? currentTarget()) },
+    { ...plain('import', 'upload'), run: (ctx) => void importInto(ctx.folder ?? currentTarget()) },
     { ...plain('selectAll', 'select'), available: (ctx) => ctx.selectAll !== undefined, run: (ctx) => ctx.selectAll?.() },
     { ...plain('refresh', 'refresh'), run: (ctx) => ctx.refresh?.() },
   ],

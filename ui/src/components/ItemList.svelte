@@ -210,6 +210,7 @@
     const protectedOpen = folder.zone !== 'public' && !folder.locked;
     return {
       zone: folder.zone,
+      folder,
       open: () => library.navigate(folder.id),
       lockZone: protectedOpen ? () => library.lockZone(folder.zone) : undefined,
     };
@@ -221,6 +222,7 @@
     return {
       zone,
       count: inSelection ? selection.size : 1,
+      itemIds: () => (inSelection ? [...selection.ids] : id ? [id] : []),
       open: () => open(index),
       toggleSelect: () => toggle(index),
     };

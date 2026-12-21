@@ -4,12 +4,15 @@
    * search, tag chips, then items. The tree folds away and its width can be
    * dragged; both are remembered.
    */
+  import AppActions from '../../components/AppActions.svelte';
+  import Icon from '../../components/Icon.svelte';
   import Header from '../../components/Header.svelte';
   import ItemList from '../../components/ItemList.svelte';
   import SearchBox from '../../components/SearchBox.svelte';
   import Sidebar from '../../components/Sidebar.svelte';
   import TagPanel from '../../components/TagPanel.svelte';
   import TitleBar from '../../components/TitleBar.svelte';
+  import Welcome from '../../components/Welcome.svelte';
   import { t } from '../../lib/i18n/index.svelte';
   import { library } from '../../lib/state/library.svelte';
   import type { LayoutProps } from '../types';
@@ -85,7 +88,12 @@
       style:--slot-width="{width}px"
       inert={folded && !sidebarOpen ? true : undefined}
     >
-      <Sidebar {onRevealHidden} {onUnlockAll} onNavigate={() => (sidebarOpen = false)} />
+      <Sidebar
+        {onRevealHidden}
+        {onUnlockAll}
+        onNavigate={() => (sidebarOpen = false)}
+        onHome={() => library.goHome()}
+      />
       {#if !folded}
         <!-- A focusable separator is the ARIA window-splitter pattern. -->
         <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
@@ -107,14 +115,29 @@
       <div class="scrim" role="presentation" onclick={() => (sidebarOpen = false)}></div>
     {/if}
     <main id="main" class="main">
-      <Header {onOpenSettings} onToggleSidebar={toggleSidebar} toolbar alwaysShowMenu />
-      <div class="workspace">
-        {#if !library.current?.locked}
-          <SearchBox />
-          <TagPanel />
-        {/if}
-        <div class="list"><ItemList showViewBar={false} showFolders={false} /></div>
-      </div>
+      {#if library.home}
+        <div class="home-bar">
+          <button
+            class="btn icon ghost"
+            type="button"
+            aria-label={t('sidebar.toggle')}
+            onclick={toggleSidebar}
+          >
+            <Icon name="menu" />
+          </button>
+          <AppActions {onOpenSettings} />
+        </div>
+        <div class="home"><Welcome /></div>
+      {:else}
+        <Header {onOpenSettings} onToggleSidebar={toggleSidebar} toolbar alwaysShowMenu />
+        <div class="workspace">
+          {#if !library.current?.locked}
+            <SearchBox />
+            <TagPanel />
+          {/if}
+          <div class="list"><ItemList showViewBar={false} showFolders={false} /></div>
+        </div>
+      {/if}
     </main>
   </div>
 </div>
@@ -178,6 +201,18 @@
   .list {
     flex: 1;
     min-height: 0;
+  }
+  .home-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 14px 20px 12px;
+  }
+  .home {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
   }
   .scrim {
     display: none;

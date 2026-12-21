@@ -18,6 +18,7 @@
     compact = false,
     showLogo = true,
     showFooter = true,
+    onHome,
   }: {
     onRevealHidden: () => void;
     onUnlockAll: () => void;
@@ -27,7 +28,12 @@
     showLogo?: boolean;
     /** Unlock-everything and reveal buttons at the bottom. */
     showFooter?: boolean;
+    /** Makes the logo a button that opens the welcome screen. */
+    onHome?: () => void;
   } = $props();
+
+  /** On the welcome screen the logo is the current place, not Root. */
+  const rootCurrent = $derived(library.currentId === ROOT_ID && !(onHome && library.home));
 
   let focusedId = $state(ROOT_ID);
 
@@ -199,10 +205,26 @@
 
 <nav class={['sidebar', { compact }]} aria-label={t('sidebar.label')}>
   {#if showLogo}
-    <div class="logo">
-      <Logo />
-      <span>Laniakea</span>
-    </div>
+    {#if onHome}
+      <button
+        class={['logo', 'home', { on: library.home }]}
+        type="button"
+        aria-current={library.home ? 'page' : undefined}
+        title={t('welcome.open')}
+        onclick={() => {
+          onHome();
+          onNavigate();
+        }}
+      >
+        <Logo />
+        <span>Laniakea</span>
+      </button>
+    {:else}
+      <div class="logo">
+        <Logo />
+        <span>Laniakea</span>
+      </div>
+    {/if}
   {/if}
 
   <!-- One keyboard handler for the whole tree; items only take focus. -->
@@ -212,12 +234,12 @@
       id={`tree-${ROOT_ID}`}
       role="treeitem"
       aria-level={1}
-      aria-selected={library.currentId === ROOT_ID}
+      aria-selected={rootCurrent}
       tabindex={focusedId === ROOT_ID ? 0 : -1}
       onclick={() => select(ROOT_ID)}
       oncontextmenu={(e) => onNodeContext(e, null)}
     >
-      <div class={['row', { current: library.currentId === ROOT_ID }]} style:--level={1}>
+      <div class={['row', { current: rootCurrent }]} style:--level={1}>
         <span class="twisty empty" aria-hidden="true"></span>
         <span class="icon"><Icon name="home" /></span>
         <span class="name">{t('zone.root')}</span>
@@ -259,6 +281,22 @@
     padding: 16px 16px 12px;
     font-weight: 650;
     font-size: 16px;
+  }
+  .home {
+    width: calc(100% - 16px);
+    margin: 8px 8px 4px;
+    padding: 8px;
+    border: 0;
+    border-radius: var(--radius-s);
+    background: none;
+    color: var(--text);
+    font-family: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .home:hover,
+  .home.on {
+    background: var(--surface-2);
   }
   .tree {
     flex: 1;

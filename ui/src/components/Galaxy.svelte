@@ -1,0 +1,358 @@
+<script lang="ts">
+  /**
+   * A galaxy of the files: every file is a star, placed from its id, the whole
+   * slowly turning. Drag to turn it, scroll to come closer, point at a star to
+   * see the file. A prototype for looks, not for work: the canvas draws every
+   * star each frame, fine for thousands, not yet for a hundred thousand.
+   */
+  import { onMount, tick } from 'svelte';
+  import Icon from './Icon.svelte';
+  import { api } from '../lib/api';
+  import type { Item, ItemKind, ItemQuery } from '../lib/api/types';
+  import { starFor, type Star } from '../lib/galaxy-layout';
+  import { t } from '../lib/i18n/index.svelte';
+  import { motion } from '../lib/motion/index.svelte';
+  import { galaxy } from '../lib/state/galaxy.svelte';
+  import { library } from '../lib/state/library.svelte';
+  import { view } from '../lib/state/view.svelte';
+  import { viewer } from '../lib/state/viewer.svelte';
+
+  /** Most stars drawn for a real folder. */
+  const LIMIT = 4000;
+  const KIND_COLOR: Record<string, string> = {
+    image: '#aeb8ff',
+    video: '#ffadc1',
+    audio: '#8fe6d3',
+    link: '#f5d590',
+  };
+
+  interface Entry {
+    item: Item;
+    star: Star;
+    /** Position among the folder's items, for opening it in the viewer. */
+    index: number;
+  }
+
+  let canvas = $state<HTMLCanvasElement>();
+  let box = $state<HTMLDivElement>();
+  let entries = $state.raw<Entry[]>([]);
+  let loading = $state(true);
+  let hovered = $state<Entry | null>(null);
+  let tip = $state({ x: 0, y: 0 });
+
+  const mode = $derived(galaxy.open);
+  const title = $derived(
+    mode === 'demo' ? t('galaxy.demo') : (library.current?.name ?? t('zone.root')),
+  );
+
+  // --- the made-up galaxy ----------------------------------------------------
+  const WORDS = ['ember', 'orbit', 'fox', 'lantern', 'moss', 'cloud', 'stone', 'tide', 'window', 'meadow', 'copper', 'signal', 'quiet', 'harbor', 'knight', 'garden'];
+  const KINDS: ItemKind[] = ['image', 'image', 'image', 'image', 'video', 'audio', 'link', 'note'];
+  function demoEntries(count: number): Entry[] {
+    const out: Entry[] = [];
+    for (let i = 0; i < count; i++) {
+      const id = `demo-${i}`;
+      const a = WORDS[(i * 7) % WORDS.length];
+      const b = WORDS[(i * 13 + 5) % WORDS.length];
+      const kind = KINDS[i % KINDS.length];
+      const item = { id, zone: 'public', title: `${a} ${b}`, name: `${a}-${b}`, kind, size: 0, modified: 0, tags: [], width: 4, height: 3 } as Item;
+      out.push({ item, star: starFor(id), index: i });
+    }
+    return out;
+  }
+
+  // --- the folder's own galaxy -----------------------------------------------
+  async function folderEntries(): Promise<Entry[]> {
+    const query: ItemQuery = {
+      folderId: library.currentId,
+      text: library.text,
+      tags: library.tags.map((f) => ({ ...f })),
+      sort: view.sort,
+      deep: view.subitems === 'on',
+    };
+    const page = await api.listItems(query, 0, LIMIT);
+    return page.items.map((item, index) => ({ item, star: starFor(item.id), index }));
+  }
+
+  // --- turning ---------------------------------------------------------------
+  let yaw = 0.4;
+  let pitch = 0.9;
+  let zoom = 1;
+  let drag: { x: number; y: number } | null = null;
+  let speed = 1;
+  let pointer: { x: number; y: number } | null = null;
+  let projected: { e: Entry; x: number; y: number; r: number; depth: number }[] = [];
+
+  function close(): void {
+    galaxy.open = null;
+  }
+
+  function frame(now: number, last: number): void {
+    const cv = canvas;
+    if (!cv) return;
+    const dt = Math.min(0.05, (now - last) / 1000);
+    const ctx = cv.getContext('2d');
+    if (!ctx) return;
+    const dpr = window.devicePixelRatio || 1;
+    const w = cv.clientWidth;
+    const h = cv.clientHeight;
+    if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) {
+      cv.width = Math.round(w * dpr);
+      cv.height = Math.round(h * dpr);
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+
+    // A slow turn that stops while you hold the galaxy or point at a star.
+    const wants = motion.allowsMovement && !drag && !hovered ? 1 : 0;
+    speed += (wants - speed) * Math.min(1, dt * 4);
+    yaw += 0.045 * dt * speed;
+
+    const scale = (Math.min(w, h) / 2.3) * zoom;
+    const cy = Math.cos(yaw);
+    const sy = Math.sin(yaw);
+    const cp = Math.cos(pitch);
+    const sp = Math.sin(pitch);
+
+    // The bright core.
+    const glow = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, scale * 0.5);
+    glow.addColorStop(0, 'rgba(160, 175, 255, 0.28)');
+    glow.addColorStop(1, 'rgba(160, 175, 255, 0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, w, h);
+
+    projected = [];
+    for (const e of entries) {
+      const { x, y, z } = e.star;
+      const x1 = x * cy - z * sy;
+      const z1 = x * sy + z * cy;
+      const y2 = y * cp - z1 * sp;
+      const z2 = y * sp + z1 * cp;
+      const persp = 1 / (1 - z2 * 0.35);
+      projected.push({
+        e,
+        x: w / 2 + x1 * scale * persp,
+        y: h / 2 + y2 * scale * persp,
+        r: persp,
+        depth: z2,
+      });
+    }
+    projected.sort((a, b) => a.depth - b.depth);
+
+    // Few stars get bigger, so a small folder still reads as a galaxy.
+    const base = entries.length < 60 ? 8 : entries.length < 600 ? 3.2 : 1.8;
+    let over: (typeof projected)[number] | null = null;
+    let best = 1e9;
+    ctx.globalCompositeOperation = 'lighter';
+    for (const p of projected) {
+      const size = base * p.r * (0.7 + (1 - p.e.star.radius) * 0.6);
+      const color = KIND_COLOR[p.e.item.kind] ?? '#cfd3df';
+      ctx.globalAlpha = Math.max(0.25, Math.min(1, 0.55 + p.depth * 0.5));
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, size, 0, Math.PI * 2);
+      ctx.fill();
+      if (pointer) {
+        const d = Math.hypot(pointer.x - p.x, pointer.y - p.y);
+        if (d < Math.max(9, size + 5) && d < best) {
+          best = d;
+          over = p;
+        }
+      }
+    }
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+    if (over) {
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(over.x, over.y, base * over.r * 1.6 + 3, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    const next = over?.e ?? null;
+    if (next !== hovered) hovered = next;
+    if (over) tip = { x: over.x, y: over.y };
+
+    requestAnimationFrame((n) => frame(n, now));
+  }
+
+  function onMove(event: PointerEvent): void {
+    const rect = canvas!.getBoundingClientRect();
+    pointer = { x: event.clientX - rect.left, y: event.clientY - rect.top };
+    if (drag) {
+      yaw += (event.clientX - drag.x) * 0.006;
+      pitch = Math.max(0.2, Math.min(1.5, pitch + (event.clientY - drag.y) * 0.004));
+      drag = { x: event.clientX, y: event.clientY };
+    }
+  }
+
+  let moved = 0;
+  function onDown(event: PointerEvent): void {
+    drag = { x: event.clientX, y: event.clientY };
+    moved = 0;
+    canvas?.setPointerCapture(event.pointerId);
+  }
+  function onUp(): void {
+    drag = null;
+  }
+  function onClick(): void {
+    if (!hovered || mode !== 'folder') return;
+    const index = hovered.index;
+    close();
+    void tick().then(() => (viewer.index = index));
+  }
+  function onWheel(event: WheelEvent): void {
+    event.preventDefault();
+    zoom = Math.max(0.5, Math.min(4, zoom * Math.exp(-event.deltaY * 0.0012)));
+  }
+  function onKey(event: KeyboardEvent): void {
+    if (event.key !== 'Escape') return;
+    event.stopPropagation();
+    close();
+  }
+
+  onMount(() => {
+    let cancelled = false;
+    void (async () => {
+      const list = mode === 'demo' ? demoEntries(1500) : await folderEntries();
+      if (cancelled) return;
+      entries = list;
+      loading = false;
+    })();
+    box?.focus();
+    const start = performance.now();
+    requestAnimationFrame((n) => frame(n, start));
+    return () => {
+      cancelled = true;
+    };
+  });
+
+  const src = $derived(hovered && mode === 'folder' ? api.thumbUrl(hovered.item) : null);
+  const tipLeft = $derived(Math.min(tip.x + 18, (canvas?.clientWidth ?? 600) - 220));
+  const tipTop = $derived(Math.max(8, Math.min(tip.y - 30, (canvas?.clientHeight ?? 400) - 190)));
+</script>
+
+<div
+  bind:this={box}
+  class="galaxy"
+  role="dialog"
+  aria-modal="true"
+  aria-label={title}
+  tabindex="-1"
+  onkeydown={onKey}
+>
+  <header>
+    <span class="title">{title}</span>
+    <span class="hint">{t('galaxy.hint')}</span>
+    <button class="btn icon" type="button" aria-label={t('galaxy.close')} onclick={close}>
+      <Icon name="close" />
+    </button>
+  </header>
+  <canvas
+    bind:this={canvas}
+    onpointermove={onMove}
+    onpointerdown={onDown}
+    onpointerup={onUp}
+    onpointerleave={() => (pointer = null)}
+    onclick={onClick}
+    onwheel={onWheel}
+  ></canvas>
+  {#if !loading && entries.length === 0}
+    <p class="empty">{t('galaxy.empty')}</p>
+  {/if}
+  {#if hovered}
+    <div class="tip" style:left={`${tipLeft}px`} style:top={`${tipTop + 48}px`}>
+      <span class={['tile', hovered.item.kind]}>
+        {#if src}<img {src} alt="" />{:else}<Icon name={hovered.item.kind} size={30} />{/if}
+      </span>
+      <span class="label">{hovered.item.title}</span>
+      <span class="kind">{hovered.item.kind}</span>
+    </div>
+  {/if}
+</div>
+
+<style>
+  .galaxy {
+    position: fixed;
+    inset: 0;
+    z-index: 70;
+    display: flex;
+    flex-direction: column;
+    background: radial-gradient(ellipse at center, #10131c 0%, #07080d 75%);
+    color: var(--text);
+    outline: none;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    height: 48px;
+    padding: 0 12px 0 20px;
+    flex: none;
+  }
+  .title {
+    font-weight: 600;
+  }
+  .hint {
+    margin-left: auto;
+    font-size: 12px;
+    color: var(--text-3);
+  }
+  canvas {
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    cursor: grab;
+    touch-action: none;
+  }
+  canvas:active {
+    cursor: grabbing;
+  }
+  .empty {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    color: var(--text-3);
+  }
+  .tip {
+    position: absolute;
+    width: 200px;
+    padding: 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-m);
+    pointer-events: none;
+  }
+  .tile {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 110px;
+    border-radius: var(--radius-s);
+    overflow: hidden;
+    background: var(--surface-3);
+    color: var(--text-2);
+  }
+  .tile img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .label {
+    font-size: 13px;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .kind {
+    font-size: 12px;
+    color: var(--text-3);
+  }
+</style>

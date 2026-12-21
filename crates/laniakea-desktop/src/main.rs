@@ -60,6 +60,8 @@ fn main() {
                     .permission("core:window:allow-start-dragging")
                     .permission("core:window:allow-minimize")
                     .permission("core:window:allow-toggle-maximize")
+                    // Double-click on a drag region.
+                    .permission("core:window:allow-internal-toggle-maximize")
                     .permission("core:window:allow-is-maximized")
                     .permission("core:window:allow-close"),
             )?;

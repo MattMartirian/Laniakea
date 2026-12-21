@@ -25,6 +25,42 @@ Everything in the library lives in one of three zones:
 - **Interface:** Svelte
 - **Desktop shell:** Tauri
 
+## Run it on Windows
+
+Laniakea is not packaged yet, so you build it from source. You need:
+
+- [Rust](https://rustup.rs) (stable) and the Visual Studio C++ build tools
+- [Node.js](https://nodejs.org) 20 or newer
+- [Strawberry Perl](https://strawberryperl.com) and [NASM](https://nasm.us), for the SQLite build
+  (SQLCipher). Strawberry Perl must come before Git's perl on `PATH`, so build
+  from PowerShell, not Git Bash.
+- WebView2, which Windows 11 already has
+
+From the repository folder, in PowerShell:
+
+```
+cd ui
+npm install
+npm run build
+cd ..
+cargo run -p laniakea-desktop
+```
+
+The first build takes several minutes. On first run, Laniakea asks where to
+keep the library; any folder on any drive works. The choice is saved in
+`%LOCALAPPDATA%\Laniakea\service\config.json`.
+
+For a faster, optimized build use `cargo build --release -p laniakea-desktop`
+and run `target\release\laniakea.exe`. Release builds carry the UI inside the
+executable, so run `npm run build` first.
+
+### How the pieces fit
+
+- `crates/laniakea-core`: the library on disk (folders, index, import, thumbnails). No HTTP.
+- `crates/laniakea-service`: the Axum API over the core, plus the web UI it serves. Loopback only.
+- `crates/laniakea-desktop`: the Tauri window. It starts the service and opens its single-use launch address, which turns into a session cookie.
+- `ui`: the Svelte interface. `npm run dev` still runs it in a browser against an in-memory mock.
+
 ## License
 
 Laniakea is **source-available**, not open source. It is released under the [PolyForm Noncommercial License 1.0.0](https://polyformproject.org/licenses/noncommercial/1.0.0); the full text is in [LICENSE](LICENSE).

@@ -5,7 +5,7 @@
    * see the file. A prototype for looks, not for work: the canvas draws every
    * star each frame, fine for thousands, not yet for a hundred thousand.
    */
-  import { onMount, tick } from 'svelte';
+  import { onMount } from 'svelte';
   import Icon from './Icon.svelte';
   import { api } from '../lib/api';
   import type { Item, ItemKind, ItemQuery } from '../lib/api/types';
@@ -16,6 +16,8 @@
   import { library } from '../lib/state/library.svelte';
   import { view } from '../lib/state/view.svelte';
   import { viewer } from '../lib/state/viewer.svelte';
+
+  let { demo = false }: { demo?: boolean } = $props();
 
   /** Most stars drawn for a real folder. */
   const LIMIT = 4000;
@@ -40,10 +42,7 @@
   let hovered = $state<Entry | null>(null);
   let tip = $state({ x: 0, y: 0 });
 
-  const mode = $derived(galaxy.open);
-  const title = $derived(
-    mode === 'demo' ? t('galaxy.demo') : (library.current?.name ?? t('zone.root')),
-  );
+  const title = $derived(demo ? t('galaxy.demo') : (library.current?.name ?? t('zone.root')));
 
   // --- the made-up galaxy ----------------------------------------------------
   const WORDS = ['ember', 'orbit', 'fox', 'lantern', 'moss', 'cloud', 'stone', 'tide', 'window', 'meadow', 'copper', 'signal', 'quiet', 'harbor', 'knight', 'garden'];
@@ -93,8 +92,9 @@
   let pointer: { x: number; y: number } | null = null;
   let projected: { e: Entry; x: number; y: number; r: number; depth: number }[] = [];
 
+  /** The example galaxy is a switch; the folder's galaxy is a view and is left by choosing another. */
   function close(): void {
-    galaxy.open = null;
+    galaxy.demo = false;
   }
 
   function frame(now: number, last: number): void {
@@ -239,17 +239,15 @@
     drag = null;
   }
   function onClick(): void {
-    if (!hovered || mode !== 'folder') return;
-    const index = hovered.index;
-    close();
-    void tick().then(() => (viewer.index = index));
+    // The file opens in the viewer over the galaxy, which stays as it was underneath.
+    if (hovered && !demo) viewer.index = hovered.index;
   }
   function onWheel(event: WheelEvent): void {
     event.preventDefault();
     zoom = Math.max(0.5, Math.min(4, zoom * Math.exp(-event.deltaY * 0.0012)));
   }
   function onKey(event: KeyboardEvent): void {
-    if (event.key !== 'Escape') return;
+    if (event.key !== 'Escape' || !demo) return;
     event.stopPropagation();
     close();
   }
@@ -257,10 +255,10 @@
   // The folder's galaxy follows the folder, the search and the sort.
   $effect(() => {
     void [library.currentId, library.text, library.tags, view.sort, view.subitems, library.version];
-    const kind = mode;
+    const isDemo = demo;
     let cancelled = false;
     void (async () => {
-      const list = kind === 'demo' ? demoEntries(1500) : await folderEntries();
+      const list = isDemo ? demoEntries(1500) : await folderEntries();
       if (cancelled) return;
       entries = list;
       loading = false;
@@ -276,7 +274,7 @@
     requestAnimationFrame((n) => frame(n, start));
   });
 
-  const src = $derived(hovered && mode === 'folder' ? api.thumbUrl(hovered.item) : null);
+  const src = $derived(hovered && !demo ? api.thumbUrl(hovered.item) : null);
   const tipLeft = $derived(Math.min(tip.x + 18, (canvas?.clientWidth ?? 600) - 220));
   const tipTop = $derived(Math.max(8, Math.min(tip.y - 30, (canvas?.clientHeight ?? 400) - 190)));
 </script>
@@ -293,9 +291,11 @@
   <header>
     <span class="title">{title}</span>
     <span class="hint">{t('galaxy.hint')}</span>
-    <button class="btn icon" type="button" aria-label={t('galaxy.close')} onclick={close}>
-      <Icon name="close" />
-    </button>
+    {#if demo}
+      <button class="btn icon" type="button" aria-label={t('galaxy.close')} onclick={close}>
+        <Icon name="close" />
+      </button>
+    {/if}
   </header>
   <canvas
     bind:this={canvas}

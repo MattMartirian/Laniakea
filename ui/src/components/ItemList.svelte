@@ -110,6 +110,8 @@
   /** Otherwise folders are entries only in the list views; grid views show them in a strip. */
   const folderEntries = $derived(inlineFolders || rowsMode ? folders.length : 0);
   const foldersLast = $derived(inlineFolders && view.folders === 'last');
+  /** The galaxy view, or the example galaxy, takes the place of the list. */
+  const galaxyOn = $derived(mode === 'galaxy' || galaxy.demo);
   /** The root with only its folders showing gets a screen of its own in the card views. */
   const orbit = $derived(
     !library.current && !library.filtering && !rowsMode && folders.length > 0 && ready && total === 0,
@@ -959,8 +961,8 @@
 
     <SelectionBar zone={selectionZone} />
 
-    {#if galaxy.open}
-      <Galaxy />
+    {#if galaxyOn}
+      <Galaxy demo={galaxy.demo} />
     {:else if orbit}
       <RootOrbit
         {folders}
@@ -981,7 +983,7 @@
       />
     {/if}
 
-    {#if orbit || galaxy.open}
+    {#if orbit || galaxyOn}
       <!-- The galaxy or the orbit screen above is the whole view. -->
     {:else if ready && count === 0 && (rowsMode || folders.length === 0)}
       <div class="middle">

@@ -214,10 +214,14 @@
   </div>
 
   <div class="modes">
-    <button class="mode" type="button" title={t('galaxy.folder')} aria-label={t('galaxy.folder')} onclick={() => (galaxy.open = 'folder')}>
-      <Icon name="galaxy" size={16} />
-    </button>
-    <button class="mode" type="button" title={t('galaxy.demo')} aria-label={t('galaxy.demo')} onclick={() => (galaxy.open = 'demo')}>
+    <button
+      class={['mode', { on: galaxy.demo }]}
+      type="button"
+      aria-pressed={galaxy.demo}
+      title={t('galaxy.demo')}
+      aria-label={t('galaxy.demo')}
+      onclick={() => (galaxy.demo = !galaxy.demo)}
+    >
       <Icon name="sparkles" size={16} />
     </button>
   </div>
@@ -231,7 +235,10 @@
         aria-checked={view.mode === mode}
         title={t(`view.mode.${mode}`)}
         aria-label={t(`view.mode.${mode}`)}
-        onclick={() => view.setMode(mode)}
+        onclick={() => {
+          galaxy.demo = false;
+          view.setMode(mode);
+        }}
         oncontextmenu={(e) => onMenu(e, 'mode', mode)}
         onkeydown={(e) => {
           if (menuKey(e)) {

@@ -45,7 +45,7 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    height: 30px;
+    height: 32px;
     padding: 0 8px;
     border: 1px solid var(--border);
     border-radius: var(--radius-s);
@@ -61,13 +61,17 @@
   }
   .modes {
     display: inline-flex;
+    align-items: center;
+    height: 32px;
     padding: 2px;
     border: 1px solid var(--border);
     border-radius: var(--radius-s);
   }
   .mode {
     display: inline-flex;
-    padding: 5px 7px;
+    align-items: center;
+    height: 26px;
+    padding: 0 7px;
     border: 0;
     border-radius: 4px;
     background: none;

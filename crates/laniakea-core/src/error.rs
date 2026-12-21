@@ -1,0 +1,63 @@
+//! Library errors. Messages carry codes and opaque ids only, never file names,
+//! paths or tags (INV-S15): they may end up in logs or HTTP responses.
+
+/// Everything that can go wrong in the library.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// The folder or item does not exist (or is not visible to the caller).
+    #[error("not_found")]
+    NotFound,
+    /// A folder or file name the library refuses (empty, reserved, too long...).
+    #[error("invalid_name")]
+    InvalidName,
+    /// A folder with the same name already exists next to it.
+    #[error("name_taken")]
+    NameTaken,
+    /// The file is not a supported image.
+    #[error("unsupported")]
+    Unsupported,
+    /// The request does not make sense (moving a zone root, for example).
+    #[error("invalid_request")]
+    InvalidRequest,
+    /// The library folder was written by a newer version of Laniakea (INV-D3).
+    #[error("format_too_new")]
+    FormatTooNew,
+    /// A copied file did not match its original, so the original was kept.
+    #[error("verify_failed")]
+    VerifyFailed,
+    #[error("io: {0}")]
+    Io(std::io::ErrorKind),
+    #[error("database")]
+    Database,
+    #[error("image")]
+    Image,
+}
+
+impl From<std::io::Error> for Error {
+    fn from(err: std::io::Error) -> Self {
+        // Keep only the kind: the full error may include a path.
+        Error::Io(err.kind())
+    }
+}
+
+impl From<rusqlite::Error> for Error {
+    fn from(err: rusqlite::Error) -> Self {
+        match err {
+            rusqlite::Error::QueryReturnedNoRows => Error::NotFound,
+            // Constraint messages can quote values, so they are dropped.
+            _ => Error::Database,
+        }
+    }
+}
+
+impl From<image::ImageError> for Error {
+    fn from(err: image::ImageError) -> Self {
+        match err {
+            image::ImageError::Unsupported(_) => Error::Unsupported,
+            image::ImageError::IoError(io) => io.into(),
+            _ => Error::Image,
+        }
+    }
+}
+
+pub type Result<T> = std::result::Result<T, Error>;

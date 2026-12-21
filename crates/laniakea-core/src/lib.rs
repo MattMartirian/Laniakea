@@ -1,0 +1,8 @@
+//! Laniakea core: the library on disk, with no HTTP and no UI (GDD 6.2).
+//!
+//! Only the Public zone exists so far. Its files are real files under
+//! `Public/`, indexed in SQLite. Encrypted zones come in 0.2.
+
+mod error;
+
+pub use error::{Error, Result};

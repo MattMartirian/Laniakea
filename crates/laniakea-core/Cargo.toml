@@ -1,0 +1,21 @@
+[package]
+name = "laniakea-core"
+version = "0.0.0"
+edition.workspace = true
+publish.workspace = true
+description = "Laniakea library model: storage layout, index, folders, items and thumbnails (no HTTP)"
+
+[dependencies]
+# Same SQLite build as the encrypted zones will use (one SQLite per process).
+# Building it on Windows needs Strawberry Perl (first on PATH) and NASM.
+rusqlite = { version = "0.44", features = ["bundled-sqlcipher-vendored-openssl"] }
+getrandom = "0.4"
+blake3 = "1"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp", "bmp", "tiff", "rayon"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+
+[dev-dependencies]
+tempfile = "3"
+image = { version = "0.25", default-features = false, features = ["png"] }

@@ -334,6 +334,7 @@
     return {
       zone,
       folder: library.current,
+      viewId: library.currentId,
       selectAll: () => void selectAll(),
       refresh: () => void library.refresh(),
     };

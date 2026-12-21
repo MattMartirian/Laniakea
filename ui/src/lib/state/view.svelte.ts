@@ -78,11 +78,19 @@ class View {
     const [here, ...above] = this.chainOf(folderId);
     const own = here ? this.own[here]?.[field] : undefined;
     if (own) return own;
+    // The root has no items of its own: until told otherwise it shows what is under it.
+    const inherited = this.inherited(field, above);
+    if (inherited) return inherited;
+    if (field === 'subitems' && here === ROOT_ID) return 'on';
+    return this.fallback[field];
+  }
+
+  private inherited(field: Field, above: string[]): string | undefined {
     for (const id of above) {
       const choice = this.own[id];
       if (choice?.[field] && choice[`${field}Below`]) return choice[field];
     }
-    return this.fallback[field];
+    return undefined;
   }
 
   async load(): Promise<void> {

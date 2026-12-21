@@ -28,8 +28,8 @@ export interface MenuContext {
   toggleSelect?: () => void;
   selectAll?: () => void;
   refresh?: () => void;
-  /** The menu is the library root's, which has no views of its own to toggle. */
-  root?: boolean;
+  /** Whose view the toggles change, when it is not `folder` (the root has no folder). */
+  viewId?: string;
   /** Present when the folder belongs to an unlocked protected zone. */
   lockZone?: () => void;
   /** Folder the menu is about: the clicked one, or the open one for the background. */
@@ -65,8 +65,13 @@ function plain(id: string, icon: IconName, danger = false): MenuAction {
   };
 }
 
+/** The folder whose view the toggles change; the root counts as one. */
+function viewOf(ctx: MenuContext): string | undefined {
+  return ctx.viewId ?? ctx.folder?.id;
+}
+
 function viewable(ctx: MenuContext): boolean {
-  return !ctx.root && ctx.folder !== undefined && ctx.folder !== null && !ctx.folder.locked;
+  return viewOf(ctx) !== undefined && !ctx.folder?.locked;
 }
 
 /** Quick toggles for how a folder is shown; the sort menu has the same. */
@@ -74,14 +79,14 @@ const viewToggles: MenuAction[] = [
   {
     ...plain('showFolders', 'folder'),
     available: (ctx) => viewable(ctx),
-    checked: (ctx) => view.showsFolders(ctx.folder?.id ?? ''),
-    run: (ctx) => ctx.folder && view.toggleFor(ctx.folder.id, 'folders'),
+    checked: (ctx) => view.showsFolders(viewOf(ctx) ?? ''),
+    run: (ctx) => view.toggleFor(viewOf(ctx) ?? '', 'folders'),
   },
   {
     ...plain('showSubitems', 'image'),
     available: (ctx) => viewable(ctx),
-    checked: (ctx) => view.showsSubitems(ctx.folder?.id ?? ''),
-    run: (ctx) => ctx.folder && view.toggleFor(ctx.folder.id, 'subitems'),
+    checked: (ctx) => view.showsSubitems(viewOf(ctx) ?? ''),
+    run: (ctx) => view.toggleFor(viewOf(ctx) ?? '', 'subitems'),
   },
 ];
 

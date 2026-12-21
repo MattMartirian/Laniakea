@@ -19,7 +19,7 @@
   import type { FolderNode } from '../../lib/api/types';
   import { t } from '../../lib/i18n/index.svelte';
   import { setNativeFrame } from '../../lib/native';
-  import { library, ROOT_ID } from '../../lib/state/library.svelte';
+  import { library } from '../../lib/state/library.svelte';
   import type { LayoutProps } from '../types';
 
   let { onOpenSettings, onRevealHidden, onUnlockAll }: LayoutProps = $props();
@@ -142,21 +142,9 @@
       </button>
 
       {#if !library.home}
-        <nav class="where" aria-label={t('header.breadcrumb')} data-tauri-drag-region>
-          {#if library.path.length > 0}
-            <button type="button" class="crumb" onclick={() => library.navigate(ROOT_ID)}>
-              {t('zone.root')}
-            </button>
-            {#each library.path.slice(0, -1) as node (node.id)}
-              <span class="sep" aria-hidden="true">/</span>
-              <button type="button" class="crumb" onclick={() => library.navigate(node.id)}>
-                {label(node)}
-              </button>
-            {/each}
-            <span class="sep" aria-hidden="true">/</span>
-          {/if}
-          <h1>{library.current ? label(library.current) : t('zone.root')}</h1>
-        </nav>
+        <h1 class="where" data-tauri-drag-region>
+          {library.current ? label(library.current) : t('zone.root')}
+        </h1>
 
         {#if !locked}
           <div class="search"><SearchBox /></div>
@@ -254,33 +242,12 @@
     user-select: none;
   }
   .where {
-    display: flex;
-    align-items: baseline;
-    gap: 6px;
     flex: 0 1 auto;
     min-width: 48px;
-    white-space: nowrap;
-    overflow: hidden;
-  }
-  .crumb {
-    padding: 0;
-    border: 0;
-    background: none;
-    color: var(--text-3);
-    font-size: 13px;
-  }
-  .crumb:hover {
-    color: var(--text);
-    text-decoration: underline;
-  }
-  .sep {
-    color: var(--text-3);
-    font-size: 13px;
-  }
-  h1 {
     margin: 0;
     font-size: 16px;
     font-weight: 650;
+    white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
@@ -351,12 +318,6 @@
       display: none;
     }
   }
-  @container (max-width: 840px) {
-    .where .crumb,
-    .where .sep {
-      display: none;
-    }
-  }
 
   @media (max-width: 760px) {
     .sidebar-slot,
@@ -382,10 +343,6 @@
       inset: 0;
       z-index: 39;
       background: rgb(0 0 0 / 0.5);
-    }
-    .where .crumb,
-    .where .sep {
-      display: none;
     }
   }
 </style>

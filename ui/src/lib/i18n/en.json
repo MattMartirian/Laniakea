@@ -34,7 +34,6 @@
   "tags.remove": "Remove filter {tag}",
   "tags.clear": "Clear filters",
   "list.label": "Folder contents",
-  "list.dragging": "Moving {count}",
   "list.help": "Use the arrow keys to move, Space to select, Shift with arrows to select a range, Enter to open, and Shift+F10 for actions.",
   "list.loading": "Loading",
   "list.folder": "Folder",

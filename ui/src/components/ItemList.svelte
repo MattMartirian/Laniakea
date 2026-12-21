@@ -298,6 +298,7 @@
 
   const DRAG_START = 6;
   const EDGE = 48;
+  const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
   /** Dragging may reorder only where the order is the user's own and the list is the folder's own. */
   const reorderable = $derived(
     view.sort === 'manual' &&
@@ -307,7 +308,6 @@
       zone === 'public' &&
       !locked,
   );
-  let dropLine = $state<{ x: number; y: number; w: number; h: number } | null>(null);
 
   /** The first item entry after `index` that is not being moved, as an id; null when none (the end). */
   function nextStayingId(index: number, moving: Set<string>): string | null | undefined {
@@ -319,22 +319,16 @@
     return null;
   }
 
-  /** Where a drop at the pointer would put the items: before which item, and where to draw the line. */
-  function reorderTarget(el: Element | null, x: number, y: number, moving: Set<string>) {
+  /** Before which item a drop at the pointer would place the moving ones; undefined when not over a card. */
+  function reorderTarget(el: Element | null, x: number, y: number, moving: Set<string>): string | null | undefined {
     const hit = el?.closest('[id^="row-"]');
-    if (!hit || !scroller?.contains(hit)) return null;
+    if (!hit || !scroller?.contains(hit)) return undefined;
     const index = Number(hit.id.slice(4));
     const data = entry(index);
-    if (data.type !== 'item' || moving.has(data.item.id)) return null;
+    if (data.type !== 'item' || moving.has(data.item.id)) return undefined;
     const box = hit.getBoundingClientRect();
     const first = rowsMode ? y < box.top + box.height / 2 : x < box.left + box.width / 2;
-    const before = first ? data.item.id : nextStayingId(index, moving);
-    if (before === undefined) return null;
-    const gap = rowsMode ? 0 : sized.gap / 2;
-    const line = rowsMode
-      ? { x: box.left, y: (first ? box.top : box.bottom) - 1, w: box.width, h: 2 }
-      : { x: (first ? box.left - gap : box.right + gap) - 1, y: box.top, w: 2, h: box.height };
-    return { before, line };
+    return first ? data.item.id : nextStayingId(index, moving);
   }
 
   /** Items in their listed order, whichever order the selection was made in. */
@@ -343,56 +337,86 @@
     return loaded.flatMap((item) => (item && wanted.has(item.id) ? [item.id] : []));
   }
 
-  /** Reorders in place, slides the cards to their new places, then tells the library. */
-  async function reorder(ids: string[], before: string | null): Promise<void> {
-    const moving = new Set(ids);
-    const ordered = inListOrder(ids);
-    const folderId = library.currentId;
-    const known = ordered.length === moving.size && (before === null || loaded.some((i) => i?.id === before));
-    const snapshot = new Map<string, DOMRect>();
-    const visible = () => [...(scroller?.querySelectorAll<HTMLElement>('[id^="row-"]') ?? [])];
-    for (const el of visible()) {
+  const cards = () => [...(scroller?.querySelectorAll<HTMLElement>('[id^="row-"]') ?? [])];
+
+  /**
+   * Changes the list and slides every visible card from where it was to where
+   * it now is (FLIP, transform only). Safe to call again mid-slide: cards
+   * start from where they are drawn, not from where they were going.
+   */
+  async function slide(change: () => void): Promise<void> {
+    const before = new Map<string, DOMRect>();
+    for (const el of cards()) {
       const id = idAt(Number(el.id.slice(4)));
-      if (id) snapshot.set(id, el.getBoundingClientRect());
+      if (id) before.set(id, el.getBoundingClientRect());
     }
-    if (known) {
-      // The cards slide on their own below; the slots must not glide as well.
-      if (scroller) scroller.dataset.reordering = '';
-      // The same permutation for the items and their shapes, so masonry stays true.
-      const slots = loaded.map((_, i) => i);
-      const isMoving = (i: number) => !!loaded[i] && moving.has(loaded[i]!.id);
-      const taken = slots.filter(isMoving);
-      const rest = slots.filter((i) => !isMoving(i));
-      const at = before === null ? rest.length : rest.findIndex((i) => loaded[i]?.id === before);
-      rest.splice(at < 0 ? rest.length : at, 0, ...taken);
-      if (shapes.length === loaded.length) shapes = Float32Array.from(rest, (i) => shapes[i]);
-      loaded = rest.map((i) => loaded[i]);
-      await tick();
-      const duration = motion.duration('view');
-      setTimeout(() => scroller && delete scroller.dataset.reordering, duration + 50);
-      if (duration > 0) {
-        for (const el of visible()) {
-          const id = idAt(Number(el.id.slice(4)));
-          const old = id ? snapshot.get(id) : undefined;
-          if (!old) continue;
-          const now = el.getBoundingClientRect();
-          const dx = old.left - now.left;
-          const dy = old.top - now.top;
-          if (dx === 0 && dy === 0) continue;
-          el.animate(
-            [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }],
-            { duration, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
-          );
-        }
+    for (const el of cards()) for (const a of el.getAnimations()) a.cancel();
+    // The cards slide on their own; the masonry slots must not glide as well.
+    if (scroller) scroller.dataset.reordering = '';
+    change();
+    await tick();
+    const duration = motion.duration('view');
+    if (duration > 0) {
+      for (const el of cards()) {
+        const id = idAt(Number(el.id.slice(4)));
+        const old = id ? before.get(id) : undefined;
+        if (!old) continue;
+        const now = el.getBoundingClientRect();
+        const dx = old.left - now.left;
+        const dy = old.top - now.top;
+        if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) continue;
+        el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], {
+          duration,
+          easing: EASE,
+        });
       }
     }
+    setTimeout(() => scroller && !dragging && delete scroller.dataset.reordering, duration + 60);
+  }
+
+  /** Puts the moving items right before `before` in the loaded list and shapes. Returns false when some are not loaded. */
+  function placeLocally(moving: Set<string>, before: string | null): boolean {
+    const slots = loaded.map((_, i) => i);
+    const isMoving = (i: number) => !!loaded[i] && moving.has(loaded[i]!.id);
+    const taken = slots.filter(isMoving);
+    if (taken.length !== moving.size) return false;
+    if (before !== null && !loaded.some((i) => i?.id === before)) return false;
+    const rest = slots.filter((i) => !isMoving(i));
+    const at = before === null ? rest.length : rest.findIndex((i) => loaded[i]?.id === before);
+    rest.splice(at < 0 ? rest.length : at, 0, ...taken);
+    if (shapes.length === loaded.length) shapes = Float32Array.from(rest, (i) => shapes[i]);
+    loaded = rest.map((i) => loaded[i]);
+    return true;
+  }
+
+  /** The id right after the last of `moving` in the list now: where they were put. */
+  function placedBefore(moving: Set<string>): string | null | undefined {
+    let last = -1;
+    loaded.forEach((item, i) => {
+      if (item && moving.has(item.id)) last = i;
+    });
+    if (last < 0) return undefined;
+    if (last + 1 >= loaded.length) return null;
+    return loaded[last + 1]?.id;
+  }
+
+  async function saveOrder(ids: string[], before: string | null | undefined): Promise<void> {
     try {
-      await api.reorderItems(folderId, ordered.length > 0 ? ordered : ids, before);
-      if (!known) await library.refresh();
+      if (before === undefined) await library.refresh();
+      else await api.reorderItems(library.currentId, ids, before);
     } catch (err) {
       toasts.show(errorText(err));
       await library.refresh();
     }
+  }
+
+  /** Keyboard move (Alt + arrows): in place, slid, then saved. */
+  async function reorder(ids: string[], before: string | null): Promise<void> {
+    const ordered = inListOrder(ids);
+    const moving = new Set(ids);
+    let known = false;
+    await slide(() => (known = placeLocally(moving, before)));
+    await saveOrder(ordered.length > 0 ? ordered : ids, known ? before : undefined);
   }
 
   /** Alt + arrows: one place earlier or later, the keyboard way of dragging. */
@@ -404,99 +428,224 @@
     const places = ids.map((id) => loaded.findIndex((i) => i?.id === id) + offset);
     let before: string | null | undefined;
     if (delta === -1) {
-      const prev = Math.min(...places) - 1;
-      const data = entry(prev);
+      const data = entry(Math.min(...places) - 1);
       if (data.type !== 'item') return;
       before = data.item.id;
     } else {
-      before = nextStayingId(Math.max(...places) + 1, moving);
-      if (before === undefined || Math.max(...places) + 1 >= count) return;
-      if (entry(Math.max(...places) + 1).type !== 'item') return;
+      const next = Math.max(...places) + 1;
+      if (next >= count || entry(next).type !== 'item') return;
+      before = nextStayingId(next, moving);
+      if (before === undefined) return;
     }
     void reorder(ids, before);
     active = Math.max(0, Math.min(count - 1, active + delta));
     void tick().then(() => viewRef?.ensureVisible(active));
   }
 
+  let dragging = false;
+
+  /**
+   * Press, hold and move on a card: a lifted copy follows the pointer on a
+   * spring (a little late, leaning into the motion) while the others make
+   * room where it would land, so a drop needs no further reshuffle. Nothing
+   * is selected by dragging.
+   */
   function startDrag(event: PointerEvent): void {
-    if (event.button !== 0 || event.pointerType === 'touch') return;
-    const source = (event.target as Element).closest('[id^="row-"]');
-    if (!source || !scroller?.contains(source) || (event.target as Element).closest('button, input, a')) return;
-    const sourceIndex = Number(source.id.slice(4));
-    const sourceId = idAt(sourceIndex);
+    if (event.button !== 0 || event.pointerType === 'touch' || dragging) return;
+    const target = event.target as Element;
+    const source = target.closest<HTMLElement>('[id^="row-"]');
+    if (!source || !scroller?.contains(source) || target.closest('button, input, a')) return;
+    const sourceId = idAt(Number(source.id.slice(4)));
     if (!sourceId) return;
     const [startX, startY] = [event.clientX, event.clientY];
+    const box = source.getBoundingClientRect();
+    const grab = { x: startX - box.left, y: startY - box.top };
+    const lively = motion.duration('view') > 0;
+
     let ghost: HTMLElement | null = null;
     let ids: string[] = [];
-    let folderEl: Element | null = null;
-    let target: { before: string | null; line: { x: number; y: number; w: number; h: number } } | null = null;
+    let moving = new Set<string>();
+    let original: { loaded: typeof loaded; shapes: typeof shapes } | null = null;
     let point = { x: startX, y: startY };
+    let folderEl: Element | null = null;
+    let placed: string | null | undefined;
+    let decidedAt = 0;
     let frame = 0;
+    // The copy's own motion: position, velocity, lean and size, each on a spring.
+    const body = { x: box.left, y: box.top, vx: 0, vy: 0, lean: 0, scale: 1, scaleV: 0 };
+    let aim = { x: box.left, y: box.top, scale: 1.05, fade: 1 };
+    let last = performance.now();
+    let settling: 'drop' | 'cancel' | null = null;
+    let settleUntil = 0;
+
+    const mark = () => {
+      for (const el of cards()) {
+        const id = idAt(Number(el.id.slice(4)));
+        if (id && moving.has(id)) el.setAttribute('data-moving', '');
+        else el.removeAttribute('data-moving');
+      }
+    };
+    const unmark = () => cards().forEach((el) => el.removeAttribute('data-moving'));
+
+    const spring = (now: number) => {
+      const dt = Math.min(0.032, (now - last) / 1000);
+      last = now;
+      if (!ghost) return;
+      if (!settling) aim = { ...aim, x: point.x - grab.x, y: point.y - grab.y };
+      if (lively) {
+        // Slightly under-damped: a little overshoot and lag, like something with weight.
+        const k = settling ? 260 : 420;
+        const c = settling ? 28 : 30;
+        for (let t = 0; t < dt; t += 0.004) {
+          const h = Math.min(0.004, dt - t);
+          body.vx += (k * (aim.x - body.x) - c * body.vx) * h;
+          body.vy += (k * (aim.y - body.y) - c * body.vy) * h;
+          body.x += body.vx * h;
+          body.y += body.vy * h;
+          body.scaleV += (300 * (aim.scale - body.scale) - 24 * body.scaleV) * h;
+          body.scale += body.scaleV * h;
+        }
+        const lean = Math.max(-16, Math.min(16, body.vx * 0.014));
+        body.lean += (lean - body.lean) * Math.min(1, dt * 12);
+      } else {
+        Object.assign(body, { x: aim.x, y: aim.y, scale: aim.scale, lean: 0, vx: 0, vy: 0 });
+      }
+      ghost.style.transform = `translate3d(${body.x}px, ${body.y}px, 0) rotate(${body.lean}deg) scale(${body.scale})`;
+      ghost.style.opacity = String(aim.fade);
+    };
 
     const place = () => {
-      if (!ghost) return;
-      ghost.style.transform = `translate(${point.x + 14}px, ${point.y + 14}px)`;
       const under = document.elementFromPoint(point.x, point.y);
       const next = under?.closest('[data-drop-folder]') ?? null;
-      const folderId = next?.getAttribute('data-drop-folder');
-      const usable = next && folderId !== library.currentId ? next : null;
+      const usable = next && next.getAttribute('data-drop-folder') !== library.currentId ? next : null;
       if (usable !== folderEl) {
         folderEl?.removeAttribute('data-drop-active');
         usable?.setAttribute('data-drop-active', '');
         folderEl = usable;
       }
-      target = usable || !reorderable ? null : reorderTarget(under, point.x, point.y, new Set(ids));
-      dropLine = target?.line ?? null;
+      const now = performance.now();
+      if (usable || !reorderable || now - decidedAt < 70) return;
+      const before = reorderTarget(under, point.x, point.y, moving);
+      if (before === undefined || before === placed) return;
+      decidedAt = now;
+      placed = before;
+      void slide(() => void placeLocally(moving, before));
     };
-    const scrollLoop = () => {
-      if (!ghost || !scroller) return;
-      const box = scroller.getBoundingClientRect();
-      if (point.y < box.top + EDGE) scroller.scrollTop -= 14;
-      else if (point.y > box.bottom - EDGE) scroller.scrollTop += 14;
-      place();
-      frame = requestAnimationFrame(scrollLoop);
-    };
-    const move = (e: PointerEvent) => {
-      point = { x: e.clientX, y: e.clientY };
-      if (!ghost) {
-        if (Math.hypot(point.x - startX, point.y - startY) < DRAG_START) return;
-        ids = selection.ids.has(sourceId) ? inListOrder([...selection.ids]) : [sourceId];
-        if (!selection.ids.has(sourceId)) selection.replace([sourceId]);
-        ghost = document.createElement('div');
-        ghost.className = 'drag-ghost';
-        ghost.textContent = t('list.dragging', { count: ids.length });
-        document.body.append(ghost);
-        document.body.classList.add('dragging-items');
-        scrollLoop();
-      }
-    };
-    const end = (e: PointerEvent | null) => {
-      cancelAnimationFrame(frame);
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', end);
-      window.removeEventListener('keydown', key, true);
+
+    const loop = (now: number) => {
       if (!ghost) return;
-      const folder = folderEl?.getAttribute('data-drop-folder');
-      const drop = target;
-      ghost.remove();
+      if (!settling && scroller) {
+        const view = scroller.getBoundingClientRect();
+        if (point.y < view.top + EDGE) scroller.scrollTop -= 14;
+        else if (point.y > view.bottom - EDGE) scroller.scrollTop += 14;
+        place();
+      }
+      spring(now);
+      mark();
+      const done = settling && (now > settleUntil || (Math.hypot(aim.x - body.x, aim.y - body.y) < 1.5 && Math.abs(body.vx) + Math.abs(body.vy) < 40));
+      if (done) return finish();
+      frame = requestAnimationFrame(loop);
+    };
+
+    const finish = () => {
+      ghost?.remove();
+      ghost = null;
+      unmark();
       folderEl?.removeAttribute('data-drop-active');
       document.body.classList.remove('dragging-items');
-      dropLine = null;
+      dragging = false;
+      if (scroller) delete scroller.dataset.reordering;
+    };
+
+    const begin = () => {
+      dragging = true;
+      // The whole selection travels when the grabbed card is in it; otherwise just the card. The selection itself stays as it was.
+      ids = selection.ids.has(sourceId) ? inListOrder([...selection.ids]) : [sourceId];
+      moving = new Set(ids);
+      original = { loaded, shapes };
+      placed = placedBefore(moving);
+      const copy = source.cloneNode(true) as HTMLElement;
+      copy.removeAttribute('id');
+      copy.querySelectorAll('[id]').forEach((el) => el.removeAttribute('id'));
+      copy.removeAttribute('data-moving');
+      ghost = document.createElement('div');
+      ghost.className = 'drag-ghost-card';
+      Object.assign(ghost.style, { width: `${box.width}px`, height: `${box.height}px` });
+      ghost.append(copy);
+      if (ids.length > 1) {
+        const badge = document.createElement('span');
+        badge.className = 'drag-badge';
+        badge.textContent = String(ids.length);
+        ghost.append(badge);
+      }
+      document.body.append(ghost);
+      document.body.classList.add('dragging-items');
+      if (scroller) scroller.dataset.reordering = '';
+      last = performance.now();
+      frame = requestAnimationFrame(loop);
+    };
+
+    const settle = (kind: 'drop' | 'cancel', to: { x: number; y: number }, fade = 1, scale = 1) => {
+      settling = kind;
+      aim = { x: to.x, y: to.y, scale, fade };
+      settleUntil = performance.now() + 700;
+    };
+
+    const stop = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('keydown', key, true);
+    };
+
+    const move = (e: PointerEvent) => {
+      point = { x: e.clientX, y: e.clientY };
+      if (!ghost && Math.hypot(point.x - startX, point.y - startY) >= DRAG_START) begin();
+    };
+
+    const up = () => {
+      stop();
+      if (!ghost) return;
       // The click that ends a drag must not select or open anything.
       const swallow = (c: Event) => c.stopPropagation();
       window.addEventListener('click', swallow, { capture: true, once: true });
       setTimeout(() => window.removeEventListener('click', swallow, true), 0);
-      if (!e) return;
-      if (folder) void moveInto(ids, folder);
-      else if (drop) void reorder(ids, drop.before);
+      const folder = folderEl?.getAttribute('data-drop-folder');
+      if (folder) {
+        const rect = folderEl!.getBoundingClientRect();
+        settle('drop', { x: rect.left + rect.width / 2 - box.width / 2, y: rect.top + rect.height / 2 - box.height / 2 }, 0, 0.25);
+        void moveInto(ids, folder);
+        return;
+      }
+      // Already in place: just settle into the gap.
+      const after = placedBefore(moving);
+      const unchanged = original && original.loaded.every((item, i) => item?.id === loaded[i]?.id);
+      if (reorderable && !unchanged) void saveOrder(inListOrder(ids), after);
+      const slot = cards().find((el) => idAt(Number(el.id.slice(4))) === sourceId);
+      const rect = slot?.getBoundingClientRect() ?? box;
+      settle('drop', { x: rect.left, y: rect.top });
     };
+
     const key = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       e.stopPropagation();
-      end(null);
+      stop();
+      if (!ghost) return;
+      const swallow = (c: Event) => c.stopPropagation();
+      window.addEventListener('click', swallow, { capture: true, once: true });
+      setTimeout(() => window.removeEventListener('click', swallow, true), 0);
+      // Everything goes back where it was, the copy included.
+      if (original && original.loaded.some((item, i) => item?.id !== loaded[i]?.id)) {
+        const back = original;
+        void slide(() => {
+          loaded = back.loaded;
+          shapes = back.shapes;
+        });
+      }
+      settle('cancel', { x: box.left, y: box.top });
     };
+
     window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', end);
+    window.addEventListener('pointerup', up);
     window.addEventListener('keydown', key, true);
   }
 
@@ -684,6 +833,7 @@
     'aria-activedescendant': count > 0 ? `row-${active}` : undefined,
     onkeydown: onKeydown,
     onpointerdown: startDrag,
+    ondragstart: (e: DragEvent) => e.preventDefault(),
   });
 </script>
 
@@ -768,28 +918,9 @@
   </div>
 {/if}
 
-{#if dropLine}
-  <div
-    class="drop-line"
-    style:left={`${dropLine.x}px`}
-    style:top={`${dropLine.y}px`}
-    style:width={`${dropLine.w}px`}
-    style:height={`${dropLine.h}px`}
-  ></div>
-{/if}
-
 <p class="visually-hidden" id="grid-help">{t('list.help')}</p>
 
 <style>
-  .drop-line {
-    position: fixed;
-    z-index: 70;
-    border-radius: 1px;
-    background: var(--accent);
-    box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent);
-    pointer-events: none;
-    transition: left var(--m-micro) ease-out, top var(--m-micro) ease-out;
-  }
   .content {
     display: flex;
     flex-direction: column;

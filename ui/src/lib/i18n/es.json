@@ -34,7 +34,6 @@
   "tags.remove": "Quitar el filtro {tag}",
   "tags.clear": "Quitar filtros",
   "list.label": "Contenido de la carpeta",
-  "list.dragging": "Moviendo {count}",
   "list.help": "Flechas para moverse, Espacio para seleccionar, Mayús con flechas para seleccionar un rango, Intro para abrir y Mayús+F10 para ver acciones.",
   "list.loading": "Cargando",
   "list.folder": "Carpeta",

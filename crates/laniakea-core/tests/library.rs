@@ -1,0 +1,160 @@
+//! Library behavior on a real temporary folder: folders, import, listing,
+//! moves, thumbnails and the Explorer scan.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use image::{ImageBuffer, Rgb, Rgba};
+use laniakea_core::{Error, ImportMode, ItemQuery, Library, PUBLIC_ROOT, ROOT, SortKey, ZoneKind};
+
+fn png(path: &Path, w: u32, h: u32) -> PathBuf {
+    ImageBuffer::from_pixel(w, h, Rgb([200u8, 40, 90])).save(path).unwrap();
+    path.to_owned()
+}
+
+fn query(folder: &str, text: &str) -> ItemQuery {
+    ItemQuery { folder_id: folder.into(), text: text.into(), tags: vec![], sort: SortKey::Name }
+}
+
+fn setup() -> (tempfile::TempDir, Library, PathBuf) {
+    let tmp = tempfile::tempdir().unwrap();
+    let outside = tmp.path().join("outside");
+    fs::create_dir(&outside).unwrap();
+    let library = Library::open(&tmp.path().join("lib")).unwrap();
+    (tmp, library, outside)
+}
+
+#[test]
+fn new_library_has_public_and_a_locked_private_zone() {
+    let (tmp, library, _) = setup();
+    assert!(tmp.path().join("lib/Public").is_dir());
+    assert!(tmp.path().join("lib/laniakea.json").is_file());
+    let tree = library.tree().unwrap();
+    assert_eq!(tree.len(), 2, "Hidden is never listed");
+    assert_eq!(tree[0].id, PUBLIC_ROOT);
+    assert_eq!(tree[1].zone, ZoneKind::Private);
+    assert!(tree[1].locked && tree[1].count.is_none());
+}
+
+#[test]
+fn folders_are_real_directories() {
+    let (tmp, library, _) = setup();
+    let trips = library.create_folder(PUBLIC_ROOT, "Trips").unwrap();
+    let inner = library.create_folder(&trips, "2026").unwrap();
+    assert!(tmp.path().join("lib/Public/Trips/2026").is_dir());
+    assert!(matches!(library.create_folder(PUBLIC_ROOT, "trips"), Err(Error::NameTaken)));
+    assert!(matches!(library.create_folder(&trips, ".."), Err(Error::InvalidName)));
+    assert!(matches!(library.create_folder("nope", "x"), Err(Error::NotFound)));
+
+    library.rename_folder(&trips, "Travel").unwrap();
+    assert!(tmp.path().join("lib/Public/Travel/2026").is_dir());
+    let tree = library.tree().unwrap();
+    assert_eq!(tree[0].children[0].name, "Travel");
+    assert_eq!(tree[0].children[0].children[0].id, inner);
+    assert!(matches!(library.rename_folder(PUBLIC_ROOT, "x"), Err(Error::InvalidRequest)));
+}
+
+#[test]
+fn import_copies_or_moves_and_skips_non_images() {
+    let (tmp, library, outside) = setup();
+    let a = png(&outside.join("a.png"), 40, 20);
+    let b = png(&outside.join("b.png"), 10, 30);
+    let text = outside.join("notes.png");
+    fs::write(&text, b"not an image").unwrap();
+
+    let report = library.import(PUBLIC_ROOT, &[&a, &text], ImportMode::Copy).unwrap();
+    assert_eq!((report.imported, report.skipped + report.failed), (1, 1));
+    assert!(a.exists(), "copy keeps the original");
+
+    let report = library.import(PUBLIC_ROOT, &[&b], ImportMode::Move).unwrap();
+    assert_eq!(report.imported, 1);
+    assert!(!b.exists(), "move removes the original");
+    assert!(tmp.path().join("lib/Public/b.png").is_file());
+
+    // Same name again: a numbered copy, never an overwrite.
+    library.import(PUBLIC_ROOT, &[&a], ImportMode::Copy).unwrap();
+    let page = library.list_items(&query(PUBLIC_ROOT, ""), 0, 10).unwrap();
+    let names: Vec<_> = page.items.iter().map(|i| i.name.as_str()).collect();
+    assert_eq!(names, ["a.png", "a (2).png", "b.png"]);
+    let item = page.items.iter().find(|i| i.name == "a.png").unwrap();
+    assert_eq!((item.width, item.height, item.title.as_str()), (40, 20, "a"));
+}
+
+#[test]
+fn listing_filters_the_subtree_only_when_searching() {
+    let (_tmp, library, outside) = setup();
+    let sub = library.create_folder(PUBLIC_ROOT, "Sub").unwrap();
+    library.import(PUBLIC_ROOT, &[png(&outside.join("cat.png"), 4, 4)], ImportMode::Copy).unwrap();
+    library.import(&sub, &[png(&outside.join("cat_100%.png"), 4, 4)], ImportMode::Copy).unwrap();
+
+    assert_eq!(library.list_items(&query(PUBLIC_ROOT, ""), 0, 10).unwrap().total, 1);
+    assert_eq!(library.list_items(&query(PUBLIC_ROOT, "cat"), 0, 10).unwrap().total, 2);
+    assert_eq!(library.list_items(&query(ROOT, ""), 0, 10).unwrap().total, 0);
+    assert_eq!(library.list_items(&query(ROOT, "CAT"), 0, 10).unwrap().total, 2);
+    // `%` is matched literally, not as a wildcard.
+    assert_eq!(library.list_items(&query(ROOT, "100%"), 0, 10).unwrap().total, 1);
+    assert_eq!(library.list_item_ids(&query(ROOT, "cat")).unwrap().len(), 2);
+    assert_eq!(library.list_shapes(&query(&sub, "")).unwrap(), [1.0]);
+    assert!(matches!(library.list_items(&query("zone-private", ""), 0, 10), Err(Error::NotFound)));
+}
+
+#[test]
+fn moving_items_moves_their_files() {
+    let (tmp, library, outside) = setup();
+    let dest = library.create_folder(PUBLIC_ROOT, "Dest").unwrap();
+    library.import(PUBLIC_ROOT, &[png(&outside.join("x.png"), 4, 4)], ImportMode::Copy).unwrap();
+    let id = library.list_item_ids(&query(PUBLIC_ROOT, "")).unwrap().remove(0);
+
+    assert_eq!(library.move_items(&[id.clone()], &dest).unwrap(), 1);
+    assert!(tmp.path().join("lib/Public/Dest/x.png").is_file());
+    assert!(!tmp.path().join("lib/Public/x.png").exists());
+    assert_eq!(library.list_item_ids(&query(&dest, "")).unwrap(), [id]);
+}
+
+#[test]
+fn thumbnails_are_made_once_and_keep_transparency() {
+    let (_tmp, library, outside) = setup();
+    let alpha = outside.join("alpha.png");
+    ImageBuffer::from_pixel(1600, 800, Rgba([0u8, 0, 0, 0])).save(&alpha).unwrap();
+    library.import(PUBLIC_ROOT, &[png(&outside.join("big.png"), 2000, 1000), alpha], ImportMode::Copy).unwrap();
+
+    for item in library.list_items(&query(PUBLIC_ROOT, ""), 0, 10).unwrap().items {
+        let (path, mime) = library.thumbnail(&item.id).unwrap();
+        let thumb = image::ImageReader::open(&path).unwrap().with_guessed_format().unwrap().decode().unwrap();
+        assert_eq!((thumb.width(), thumb.height()), (640, 320));
+        assert_eq!(mime, if item.title == "alpha" { "image/png" } else { "image/jpeg" });
+        let (_, file_mime) = library.item_file(&item.id).unwrap();
+        assert_eq!(file_mime, "image/png");
+    }
+    assert!(matches!(library.thumbnail("../../x"), Err(Error::NotFound)));
+}
+
+#[test]
+fn scan_adopts_explorer_changes_and_flags_missing_files() {
+    let (tmp, library, outside) = setup();
+    library.import(PUBLIC_ROOT, &[png(&outside.join("kept.png"), 4, 4)], ImportMode::Copy).unwrap();
+    let public = tmp.path().join("lib/Public");
+    fs::create_dir(public.join("From Explorer")).unwrap();
+    png(&public.join("From Explorer/new.png"), 8, 4);
+    fs::write(public.join(".half.png.part"), b"partial copy").unwrap();
+    fs::remove_file(public.join("kept.png")).unwrap();
+
+    let report = library.scan().unwrap();
+    assert_eq!((report.folders_added, report.items_added, report.missing), (1, 1, 1));
+    let found = library.list_items(&query(ROOT, "new"), 0, 10).unwrap();
+    assert_eq!(found.items[0].width, 8);
+    assert!(library.list_items(&query(PUBLIC_ROOT, ""), 0, 10).unwrap().items[0].missing);
+
+    // Running it again changes nothing.
+    let again = library.scan().unwrap();
+    assert_eq!((again.folders_added, again.items_added), (0, 0));
+}
+
+#[test]
+fn reopening_keeps_everything() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("lib");
+    let id = Library::open(&root).unwrap().create_folder(PUBLIC_ROOT, "Kept").unwrap();
+    let tree = Library::open(&root).unwrap().tree().unwrap();
+    assert_eq!(tree[0].children[0].id, id);
+}

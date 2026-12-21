@@ -11,6 +11,7 @@
   import TagPanel from '../../components/TagPanel.svelte';
   import TitleBar from '../../components/TitleBar.svelte';
   import { t } from '../../lib/i18n/index.svelte';
+  import { library } from '../../lib/state/library.svelte';
   import type { LayoutProps } from '../types';
 
   let { onOpenSettings, onRevealHidden, onUnlockAll }: LayoutProps = $props();
@@ -108,8 +109,10 @@
     <main id="main" class="main">
       <Header {onOpenSettings} onToggleSidebar={toggleSidebar} toolbar alwaysShowMenu />
       <div class="workspace">
-        <SearchBox />
-        <TagPanel />
+        {#if !library.current?.locked}
+          <SearchBox />
+          <TagPanel />
+        {/if}
         <div class="list"><ItemList showViewBar={false} showFolders={false} /></div>
       </div>
     </main>

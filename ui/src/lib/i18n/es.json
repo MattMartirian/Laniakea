@@ -1,6 +1,10 @@
 {
   "app.tagline": "Tu supercúmulo privado",
   "app.skip": "Saltar al contenido",
+  "window.minimize": "Minimizar",
+  "window.maximize": "Maximizar",
+  "window.restore": "Restaurar",
+  "window.close": "Cerrar",
   "welcome.open": "Inicio",
   "welcome.title": "Bienvenido a Laniakea",
   "welcome.lead": "Tu supercúmulo privado: fotos, videos, música y documentos juntos, en tu propio equipo.",

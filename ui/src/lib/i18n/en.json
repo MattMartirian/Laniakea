@@ -1,6 +1,10 @@
 {
   "app.tagline": "Your private Supercluster",
   "app.skip": "Skip to content",
+  "window.minimize": "Minimize",
+  "window.maximize": "Maximize",
+  "window.restore": "Restore",
+  "window.close": "Close",
   "welcome.open": "Home",
   "welcome.title": "Welcome to Laniakea",
   "welcome.lead": "Your private supercluster: photos, video, music and documents together, on your own computer.",

@@ -1,0 +1,290 @@
+<script lang="ts">
+  /**
+   * Tag filters as chips under the search box. A search narrows the chips;
+   * a click cycles a tag through included (green), excluded (red) and
+   * unused. Tags in use come first. The chips fold away and page through
+   * when there are many.
+   */
+  import Icon from './Icon.svelte';
+  import { api } from '../lib/api';
+  import type { TagCount } from '../lib/api/types';
+  import { formatCount } from '../lib/format';
+  import { t } from '../lib/i18n/index.svelte';
+  import { library } from '../lib/state/library.svelte';
+
+  const PAGE = 16;
+  const FOLDED_KEY = 'laniakea.tagPanelFolded';
+
+  let tags = $state<TagCount[]>([]);
+  let needle = $state('');
+  let page = $state(0);
+  let folded = $state(localStorage.getItem(FOLDED_KEY) === '1');
+
+  // Tags of the current folder and its subfolders only (GDD 7.1).
+  $effect(() => {
+    const id = library.currentId;
+    void library.version;
+    api.listTags(id).then(
+      (list) => (tags = [...list].sort((a, b) => b.count - a.count)),
+      () => (tags = []),
+    );
+  });
+
+  function stateOf(tag: string): 'off' | 'include' | 'exclude' {
+    const filter = library.tags.find((f) => f.tag === tag);
+    return filter ? (filter.exclude ? 'exclude' : 'include') : 'off';
+  }
+
+  const shown = $derived.by(() => {
+    const q = needle.trim().toLowerCase();
+    const list = tags.filter((x) => q === '' || x.tag.includes(q));
+    // Tags in use first, so they never hide on a later page.
+    const used = (x: TagCount) => (library.tags.some((f) => f.tag === x.tag) ? 0 : 1);
+    return [...list].sort((a, b) => used(a) - used(b));
+  });
+  const pages = $derived(Math.max(1, Math.ceil(shown.length / PAGE)));
+  const visible = $derived(shown.slice(page * PAGE, (page + 1) * PAGE));
+
+  $effect(() => {
+    if (page > pages - 1) page = pages - 1;
+  });
+
+  function setFolded(value: boolean): void {
+    folded = value;
+    localStorage.setItem(FOLDED_KEY, value ? '1' : '0');
+  }
+</script>
+
+<section class="panel" aria-label={t('tags.label')}>
+  <div class="top">
+    <label class="search">
+      <span class="visually-hidden">{t('tags.filter')}</span>
+      <Icon name="tag" size={16} />
+      <input
+        type="search"
+        autocomplete="off"
+        spellcheck="false"
+        placeholder={t('tags.filter')}
+        bind:value={needle}
+        oninput={() => {
+          page = 0;
+          if (folded) setFolded(false);
+        }}
+      />
+    </label>
+    {#if library.tags.length > 0}
+      <button class="btn ghost clear" type="button" onclick={() => (library.tags = [])}>
+        {t('tags.clear')}
+      </button>
+    {/if}
+    <button
+      class={['btn icon ghost fold', { folded }]}
+      type="button"
+      aria-expanded={!folded}
+      aria-controls="tag-chips"
+      aria-label={t(folded ? 'tags.panel.expand' : 'tags.panel.collapse')}
+      title={t(folded ? 'tags.panel.expand' : 'tags.panel.collapse')}
+      onclick={() => setFolded(!folded)}
+    >
+      <Icon name="chevron" size={16} />
+    </button>
+  </div>
+
+  {#if !folded}
+    <div id="tag-chips" class="body">
+      {#if visible.length === 0}
+        <p class="empty">{t('tags.none')}</p>
+      {:else}
+        <ul title={t('tags.help')}>
+          {#each visible as { tag, count } (tag)}
+            {const state = $derived(stateOf(tag))}
+            <li>
+              <button
+                type="button"
+                class={['chip', state]}
+                aria-label={t(`tags.state.${state}`, { tag })}
+                onclick={() => library.cycleTag(tag)}
+              >
+                <span class="mark" aria-hidden="true">
+                  {#if state === 'include'}<Icon name="check" size={12} />{/if}
+                  {#if state === 'exclude'}<Icon name="close" size={12} />{/if}
+                </span>
+                <span class="name">{tag}</span>
+                <span class="count">{formatCount(count)}</span>
+              </button>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+      {#if pages > 1}
+        <nav class="pager" aria-label={t('tags.panel.pages')}>
+          <button
+            class="btn icon ghost"
+            type="button"
+            aria-label={t('tags.panel.prev')}
+            disabled={page === 0}
+            onclick={() => page--}
+          >
+            <Icon name="chevron" size={14} />
+          </button>
+          <span>{page + 1}/{pages}</span>
+          <button
+            class="btn icon ghost next"
+            type="button"
+            aria-label={t('tags.panel.next')}
+            disabled={page >= pages - 1}
+            onclick={() => page++}
+          >
+            <Icon name="chevron" size={14} />
+          </button>
+        </nav>
+      {/if}
+    </div>
+  {/if}
+</section>
+
+<style>
+  .panel {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 10px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-m);
+    background: var(--surface-1);
+  }
+  .top {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .search {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 0 1 360px;
+    height: 32px;
+    padding: 0 10px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-s);
+    color: var(--text-3);
+    background: var(--bg);
+  }
+  .search:focus-within {
+    border-color: var(--accent);
+  }
+  .search input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    background: none;
+    color: var(--text);
+    font: inherit;
+    font-size: 13px;
+    outline: none;
+  }
+  .clear {
+    font-size: 13px;
+  }
+  .fold {
+    margin-left: auto;
+  }
+  /* The chevron points down when open, sideways when folded. */
+  .fold :global(svg) {
+    rotate: 90deg;
+    transition: rotate var(--m-micro) ease-out;
+  }
+  .fold.folded :global(svg) {
+    rotate: 0deg;
+  }
+  .body {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .empty {
+    margin: 0;
+    font-size: 13px;
+    color: var(--text-3);
+  }
+  ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 28px;
+    padding: 0 10px 0 6px;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: var(--surface-2);
+    color: var(--text-2);
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+    transition:
+      background var(--m-micro) ease-out,
+      border-color var(--m-micro) ease-out;
+  }
+  .chip:hover {
+    color: var(--text);
+    border-color: var(--text-3);
+  }
+  .mark {
+    display: grid;
+    place-items: center;
+    width: 16px;
+    height: 16px;
+    border: 1px solid var(--text-3);
+    border-radius: 4px;
+  }
+  .include {
+    color: var(--text);
+    border-color: var(--success);
+    background: color-mix(in srgb, var(--success) 16%, transparent);
+  }
+  .include .mark {
+    border-color: var(--success);
+    background: var(--success);
+    color: var(--bg);
+  }
+  .exclude {
+    color: var(--text);
+    border-color: var(--danger);
+    background: color-mix(in srgb, var(--danger) 14%, transparent);
+  }
+  .exclude .mark {
+    border-color: var(--danger);
+    background: var(--danger);
+    color: var(--bg);
+  }
+  .exclude .name {
+    text-decoration: line-through;
+  }
+  .count {
+    font-size: 11px;
+    color: var(--text-3);
+    font-variant-numeric: tabular-nums;
+  }
+  .pager {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 4px;
+    font-size: 12px;
+    color: var(--text-2);
+    font-variant-numeric: tabular-nums;
+  }
+  .pager :global(svg) {
+    rotate: 180deg;
+  }
+  .pager .next :global(svg) {
+    rotate: 0deg;
+  }
+</style>

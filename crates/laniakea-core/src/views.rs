@@ -44,7 +44,7 @@ impl ViewField {
     fn allows(self, value: &str) -> bool {
         match self {
             ViewField::Sort => matches!(value, "newest" | "oldest" | "name" | "size" | "manual"),
-            ViewField::Mode => matches!(value, "masonry" | "cards" | "list" | "headlines"),
+            ViewField::Mode => matches!(value, "masonry" | "cards" | "list" | "headlines" | "galaxy"),
             ViewField::Folders => matches!(value, "first" | "last" | "none"),
             ViewField::Subitems => matches!(value, "on" | "off"),
         }

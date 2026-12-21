@@ -490,10 +490,11 @@
     };
     const unmark = () => cards().forEach((el) => el.removeAttribute('data-moving'));
 
-    /** Where the dragged card's own place is right now, ignoring any slide it is still doing (its holder has none). */
+    /** Where the dragged card is drawn right now, slide included. */
     const landing = () => {
       const card = cards().find((el) => idAt(Number(el.id.slice(4))) === sourceId);
-      return card?.parentElement?.getBoundingClientRect() ?? null;
+      // The card itself, as drawn: still sliding into place if a reorder is under way.
+      return card?.getBoundingClientRect() ?? null;
     };
     let settleTo: 'slot' | 'folder' = 'slot';
     let lastRect = { x: box.left, y: box.top, w: box.width, h: box.height };
@@ -527,8 +528,8 @@
         Object.assign(body, { scale: 1, lean: 0, vx: 0, vy: 0 });
       } else if (lively) {
         // Close to critically damped: weight and lag, hardly any bounce.
-        const k = settling ? 300 : 420;
-        const c = settling ? 34 : 38;
+        const k = settling ? 460 : 420;
+        const c = settling ? 42 : 38;
         for (let t = 0; t < dt; t += 0.004) {
           const h = Math.min(0.004, dt - t);
           body.vx += (k * (aim.x - body.x) - c * body.vx) * h;
@@ -584,13 +585,15 @@
       mark();
       // Done only on arrival: in place, at rest, at its own size and upright. The time limit is a safety net, not a cut.
       const arrived =
-        Math.hypot(aim.x - body.x, aim.y - body.y) < 0.6 &&
-        Math.abs(body.vx) + Math.abs(body.vy) < 12 &&
+        Math.hypot(aim.x - body.x, aim.y - body.y) < 0.2 &&
+        Math.abs(body.vx) + Math.abs(body.vy) < 6 &&
         (rowsMode || Math.abs(aim.scale - body.scale) < 0.01) &&
         Math.abs(aim.fade - body.fade) < 0.03 &&
         Math.abs(aim.w - body.w) + Math.abs(aim.h - body.h) < 1 &&
-        Math.abs(body.lean) < 0.15;
-      const done = settling && (arrived || now > settleUntil);
+        Math.abs(body.lean) < 0.05;
+      // Never hand over while the real card is still sliding: it would jump when the copy goes.
+      const sliding = cards().some((el) => idAt(Number(el.id.slice(4))) === sourceId && el.getAnimations().some((a) => !(a instanceof CSSTransition)));
+      const done = settling && ((arrived && !sliding) || now > settleUntil);
       if (done) return finish();
       frame = requestAnimationFrame(loop);
     };
@@ -608,7 +611,7 @@
           { opacity: 0.45, transform: 'scale(1)' },
           { opacity: 0, transform: `scale(${1 + 14 / Math.max(rect.width, 80)}, ${1 + 14 / Math.max(rect.height, 80)})` },
         ],
-        { duration: 380, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+        { duration: 560, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
       ).finished.then(() => ring.remove(), () => ring.remove());
     };
 

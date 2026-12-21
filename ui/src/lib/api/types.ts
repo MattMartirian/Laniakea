@@ -43,7 +43,7 @@ export interface TagFilter {
   exclude: boolean;
 }
 
-export type SortKey = 'newest' | 'oldest' | 'name' | 'size';
+export type SortKey = 'newest' | 'oldest' | 'name' | 'size' | 'manual';
 
 export interface ItemQuery {
   folderId: string;
@@ -159,6 +159,8 @@ export interface LibraryApi {
   moveItems(ids: string[], folderId: string): Promise<number>;
   /** Sets the title shown for an item; empty goes back to the file name. Returns the title now shown. */
   setItemTitle(id: string, title: string): Promise<string>;
+  /** Puts items right before `before` (or last) in the folder's manual order. */
+  reorderItems(folderId: string, ids: string[], before: string | null): Promise<void>;
   /** Zones visible to this session: Public always, Private (maybe locked), Hidden only when open. */
   getTree(): Promise<FolderNode[]>;
   /** Items of a folder (direct) or of its subtree when text or tags are set. */

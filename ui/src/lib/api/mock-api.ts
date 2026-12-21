@@ -41,7 +41,7 @@ const JOB_STEP_MS = 350;
 const KEEP_FINISHED_MS = 60_000;
 const LIST_DELAY_MS = 40;
 
-const COMPARE: Record<SortKey, (a: Item, b: Item) => number> = {
+const COMPARE: Record<Exclude<SortKey, 'manual'>, (a: Item, b: Item) => number> = {
   newest: (a, b) => b.modified - a.modified,
   oldest: (a, b) => a.modified - b.modified,
   name: (a, b) => a.title.localeCompare(b.title),
@@ -216,8 +216,42 @@ export class MockApi implements LibraryApi {
     }
   }
 
-  async moveItems(_ids: string[], _folderId: string): Promise<number> {
-    return 0;
+  async moveItems(ids: string[], folderId: string): Promise<number> {
+    const dest = this.find(folderId);
+    if (!dest) throw new ApiError('not_found');
+    const wanted = new Set(ids);
+    let moved = 0;
+    for (const [from, items] of this.itemCache) {
+      if (from === folderId) continue;
+      const taken = items.filter((i) => wanted.has(i.id));
+      if (taken.length === 0) continue;
+      this.itemCache.set(from, items.filter((i) => !wanted.has(i.id)));
+      const source = this.find(from);
+      if (source) source.count -= taken.length;
+      for (const item of taken) this.positions.delete(item.id);
+      this.items(dest).push(...taken);
+      dest.count += taken.length;
+      moved += taken.length;
+    }
+    this.lastQuery = null;
+    return moved;
+  }
+
+  /** Manual order: position of each placed item in its folder. */
+  private positions = new Map<string, number>();
+
+  async reorderItems(folderId: string, ids: string[], before: string | null): Promise<void> {
+    const folder = this.find(folderId);
+    if (!folder) throw new ApiError('not_found');
+    const place = (i: Item) => this.positions.get(i.id) ?? -1;
+    const all = [...this.items(folder)].sort((a, b) => place(a) - place(b) || b.modified - a.modified);
+    const moving = new Set(ids);
+    const rest = all.filter((i) => !moving.has(i.id));
+    const at = before === null ? rest.length : rest.findIndex((i) => i.id === before);
+    if (at < 0 || all.length - rest.length !== moving.size) throw new ApiError('invalid_request');
+    rest.splice(at, 0, ...all.filter((i) => moving.has(i.id)));
+    rest.forEach((item, position) => this.positions.set(item.id, position));
+    this.lastQuery = null;
   }
 
   async setItemTitle(id: string, title: string): Promise<string> {
@@ -309,7 +343,13 @@ export class MockApi implements LibraryApi {
           query.tags.every((f) => item.tags.includes(f.tag) !== f.exclude),
       );
     }
-    items.sort(COMPARE[query.sort]);
+    if (query.sort === 'manual') {
+      // Unplaced items first (newest first), then the user's own order.
+      const place = (i: Item) => this.positions.get(i.id) ?? -1;
+      items.sort((a, b) => place(a) - place(b) || b.modified - a.modified);
+    } else {
+      items.sort(COMPARE[query.sort]);
+    }
     this.lastQuery = { key, items };
     return items;
   }

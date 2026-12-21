@@ -104,6 +104,7 @@
   "view.sort.newest": "Newest first",
   "view.sort.oldest": "Oldest first",
   "view.sort.name": "Title",
+  "view.sort.manual": "Manual order",
   "view.sort.size": "Size",
   "view.mode": "View",
   "view.mode.masonry": "Masonry",

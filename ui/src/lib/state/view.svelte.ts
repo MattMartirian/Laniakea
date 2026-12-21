@@ -13,7 +13,7 @@ export type Subitems = 'on' | 'off';
 export type { FolderPlacement, ViewMode };
 
 export const VIEW_MODES: ViewMode[] = ['masonry', 'cards', 'list', 'headlines'];
-export const SORT_KEYS: SortKey[] = ['newest', 'oldest', 'name', 'size'];
+export const SORT_KEYS: SortKey[] = ['newest', 'oldest', 'name', 'size', 'manual'];
 
 export type Field = 'sort' | 'mode' | 'folders' | 'subitems';
 type Choices = {

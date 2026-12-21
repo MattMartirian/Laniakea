@@ -89,7 +89,10 @@ fn listing_filters_the_subtree_only_when_searching() {
 
     assert_eq!(library.list_items(&query(PUBLIC_ROOT, ""), 0, 10).unwrap().total, 1);
     assert_eq!(library.list_items(&query(PUBLIC_ROOT, "cat"), 0, 10).unwrap().total, 2);
-    assert_eq!(library.list_items(&query(ROOT, ""), 0, 10).unwrap().total, 0);
+    // The root shows everything at once, subfolders included.
+    let root = library.list_items(&query(ROOT, ""), 0, 10).unwrap();
+    assert_eq!((root.total, root.items.len()), (2, 2));
+    assert_eq!(library.list_shapes(&query(ROOT, "")).unwrap().len(), 2);
     assert_eq!(library.list_items(&query(ROOT, "CAT"), 0, 10).unwrap().total, 2);
     // `%` is matched literally, not as a wildcard.
     assert_eq!(library.list_items(&query(ROOT, "100%"), 0, 10).unwrap().total, 1);

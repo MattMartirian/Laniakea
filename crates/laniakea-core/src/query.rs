@@ -1,5 +1,5 @@
 //! Listing items: one folder's direct items, or its whole subtree when the
-//! user filters by text or tags (GDD 7.1). Pages come straight from SQLite;
+//! user filters by text or tags (GDD 7.1). The root always lists everything. Pages come straight from SQLite;
 //! nothing is loaded whole into memory.
 
 use rusqlite::types::Value;
@@ -33,9 +33,8 @@ fn escape_like(text: &str) -> String {
     out
 }
 
-/// `WITH` prefix, `WHERE` clause and parameters for a query. `None` when the
-/// query can match nothing (root without filters).
-fn filter(conn: &Connection, query: &ItemQuery) -> Result<Option<(String, String, Vec<Value>)>> {
+/// `WITH` prefix, `WHERE` clause and parameters for a query.
+fn filter(conn: &Connection, query: &ItemQuery) -> Result<(String, String, Vec<Value>)> {
     let text = query.text.trim();
     let filtering = !text.is_empty() || !query.tags.is_empty();
     let at_root = query.folder_id == ROOT;
@@ -46,13 +45,9 @@ fn filter(conn: &Connection, query: &ItemQuery) -> Result<Option<(String, String
     let mut with = String::new();
     let mut clauses: Vec<String> = Vec::new();
     match (at_root, filtering) {
-        (true, false) => return Ok(None),
-        (true, true) => {
-            // Every visible zone; today that is Public only.
-            params.push(Value::Text(PUBLIC_ROOT.to_owned()));
-            with.push_str(SUBTREE);
-            clauses.push("i.folder_id IN (SELECT id FROM sub)".into());
-        }
+        // This index holds the Public zone only, so the root is every row in
+        // it. Protected zones never reach it, open or not.
+        (true, _) => clauses.push("1".into()),
         (false, false) => {
             params.push(Value::Text(query.folder_id.clone()));
             clauses.push("i.folder_id = ?1".into());
@@ -77,7 +72,7 @@ fn filter(conn: &Connection, query: &ItemQuery) -> Result<Option<(String, String
              WHERE it.item_id = i.id AND t.name = ?{n})"
         ));
     }
-    Ok(Some((with, clauses.join(" AND "), params)))
+    Ok((with, clauses.join(" AND "), params))
 }
 
 fn order_by(sort: SortKey) -> &'static str {
@@ -114,9 +109,7 @@ impl Library {
     /// One page of matching items, plus how many match in total.
     pub fn list_items(&self, query: &ItemQuery, offset: u64, limit: u64) -> Result<ItemPage> {
         let conn = self.db();
-        let Some((with, clause, mut params)) = filter(&conn, query)? else {
-            return Ok(ItemPage { items: Vec::new(), total: 0 });
-        };
+        let (with, clause, mut params) = filter(&conn, query)?;
         let total: i64 = conn.query_row(
             &format!("{with} SELECT COUNT(*) FROM items i WHERE {clause}"),
             params_from_iter(params.iter()),
@@ -156,9 +149,7 @@ impl Library {
         map: impl FnMut(&Row<'_>) -> rusqlite::Result<T>,
     ) -> Result<Vec<T>> {
         let conn = self.db();
-        let Some((with, clause, params)) = filter(&conn, query)? else {
-            return Ok(Vec::new());
-        };
+        let (with, clause, params) = filter(&conn, query)?;
         let sql = format!("{with} SELECT {columns} FROM items i WHERE {clause} ORDER BY {}", order_by(query.sort));
         let mut stmt = conn.prepare(&sql)?;
         let out = stmt

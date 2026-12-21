@@ -47,6 +47,8 @@ export type SortKey = 'newest' | 'oldest' | 'name' | 'size';
 
 export interface ItemQuery {
   folderId: string;
+  /** Also list the items of the folders under this one. */
+  deep?: boolean;
   text: string;
   tags: TagFilter[];
   sort: SortKey;
@@ -108,12 +110,14 @@ export interface FolderView {
   modeBelow?: boolean;
   folders?: FolderPlacement | null;
   foldersBelow?: boolean;
+  subitems?: 'on' | 'off' | null;
+  subitemsBelow?: boolean;
 }
 
 /** Sets a folder's choice, or clears it (null) so the folder inherits again. */
 export interface ViewChange {
   folderId: string;
-  field: 'sort' | 'mode' | 'folders';
+  field: 'sort' | 'mode' | 'folders' | 'subitems';
   value: string | null;
   /** The choice also holds for the folders under this one. */
   below: boolean;

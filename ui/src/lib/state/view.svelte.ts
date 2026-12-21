@@ -9,12 +9,13 @@ import { api } from '../api';
 import type { FolderNode, FolderPlacement, FolderView, SortKey, ViewChange, ViewMode } from '../api/types';
 import { library, ROOT_ID } from './library.svelte';
 
+export type Subitems = 'on' | 'off';
 export type { FolderPlacement, ViewMode };
 
 export const VIEW_MODES: ViewMode[] = ['masonry', 'cards', 'list', 'headlines'];
 export const SORT_KEYS: SortKey[] = ['newest', 'oldest', 'name', 'size'];
 
-export type Field = 'sort' | 'mode' | 'folders';
+export type Field = 'sort' | 'mode' | 'folders' | 'subitems';
 type Choices = {
   sort?: SortKey;
   sortBelow?: boolean;
@@ -22,6 +23,8 @@ type Choices = {
   modeBelow?: boolean;
   folders?: FolderPlacement;
   foldersBelow?: boolean;
+  subitems?: Subitems;
+  subitemsBelow?: boolean;
 };
 
 /** The choice made before per-folder views, kept as the default. */
@@ -32,6 +35,15 @@ function stored<T extends string>(key: string, allowed: readonly T[], fallback: 
 
 function descendants(node: FolderNode): FolderNode[] {
   return node.children.flatMap((child) => [child, ...descendants(child)]);
+}
+
+function pathTo(nodes: FolderNode[], id: string, trail: string[] = []): string[] | null {
+  for (const node of nodes) {
+    if (node.id === id) return [...trail, node.id];
+    const found = pathTo(node.children, id, [...trail, node.id]);
+    if (found) return found;
+  }
+  return null;
 }
 
 /** Only these reach the library index. */
@@ -45,20 +57,25 @@ class View {
     mode: stored<ViewMode>('laniakea.view', VIEW_MODES, 'masonry'),
     sort: stored<SortKey>('laniakea.sort', SORT_KEYS, 'newest'),
     folders: 'first' as FolderPlacement,
+    subitems: 'off' as Subitems,
   };
   own = $state<Record<string, Choices>>({});
 
-  /** The open folder, then each folder above it, then the root. */
-  private chain = $derived([...library.path.map((n) => n.id).reverse(), ROOT_ID]);
+  /** A folder, then each folder above it, then the root. */
+  private chainOf(id: string): string[] {
+    const path = id === ROOT_ID ? [] : (pathTo(library.tree, id) ?? [id]);
+    return [...path.reverse(), ROOT_ID];
+  }
 
   mode = $derived(this.resolve('mode') as ViewMode);
   sort = $derived(this.resolve('sort') as SortKey);
   folders = $derived(this.resolve('folders') as FolderPlacement);
+  subitems = $derived(this.resolve('subitems') as Subitems);
   /** Where folders go when they are shown again. */
   private lastPlacement: FolderPlacement = 'first';
 
-  private resolve(field: Field): string {
-    const [here, ...above] = this.chain;
+  private resolve(field: Field, folderId = library.currentId): string {
+    const [here, ...above] = this.chainOf(folderId);
     const own = here ? this.own[here]?.[field] : undefined;
     if (own) return own;
     for (const id of above) {
@@ -79,6 +96,8 @@ class View {
         modeBelow: v.modeBelow ?? false,
         folders: v.folders ?? undefined,
         foldersBelow: v.foldersBelow ?? false,
+        subitems: v.subitems ?? undefined,
+        subitemsBelow: v.subitemsBelow ?? false,
       };
     }
     this.own = own;
@@ -101,17 +120,45 @@ class View {
     this.setFolders(this.folders === 'none' ? this.lastPlacement : 'none');
   }
 
+  toggleSubitems(): void {
+    this.apply('subitems', this.subitems === 'on' ? 'off' : 'on', false);
+  }
+
+  /** Whether a folder, not necessarily the open one, shows these. */
+  showsFolders(folderId: string): boolean {
+    return this.resolve('folders', folderId) !== 'none';
+  }
+
+  showsSubitems(folderId: string): boolean {
+    return this.resolve('subitems', folderId) === 'on';
+  }
+
+  /** The quick toggles of a folder's menu: this folder only. */
+  toggleFor(folderId: string, field: 'folders' | 'subitems'): void {
+    if (field === 'folders') {
+      const shown = this.showsFolders(folderId);
+      this.apply('folders', shown ? 'none' : 'first', false, folderId);
+    } else {
+      this.apply('subitems', this.showsSubitems(folderId) ? 'off' : 'on', false, folderId);
+    }
+  }
+
   /**
    * Sets a choice on the open folder only. With `below`, it also holds for
    * every folder under it: those drop their own choice and follow this one,
    * and so will subfolders made later.
    */
-  apply(field: Field, value: SortKey | ViewMode | FolderPlacement, below: boolean): void {
-    const here = library.currentId;
+  apply(
+    field: Field,
+    value: SortKey | ViewMode | FolderPlacement | Subitems,
+    below: boolean,
+    here = library.currentId,
+  ): void {
     const changes: ViewChange[] = [{ folderId: here, field, value, below }];
     if (below) {
-      const nodes = library.current
-        ? descendants(library.current)
+      const node = here === library.currentId ? library.current : library.find(here);
+      const nodes = node
+        ? descendants(node)
         : library.tree.flatMap((zone) => [zone, ...descendants(zone)]);
       for (const node of nodes) {
         if (this.own[node.id]?.[field]) {

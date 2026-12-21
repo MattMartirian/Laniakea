@@ -1,5 +1,5 @@
-//! How each folder is shown: sort order and view mode, chosen per folder in
-//! the UI. A choice made "for all subfolders" also holds for the folders
+//! How each folder is shown: sort order, view mode and where its
+//! subfolders go, chosen per folder in the UI. A choice made "for all subfolders" also holds for the folders
 //! under it that have none of their own; the UI resolves that. Only the library root and Public folders are stored here, since this
 //! index is unencrypted (GDD 6.4); protected zones keep theirs per session.
 
@@ -10,11 +10,13 @@ use crate::error::{Error, Result};
 use crate::ids;
 use crate::library::{Library, ROOT};
 
-/// The two per-folder choices.
+/// The per-folder choices.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ViewField {
     Sort,
     Mode,
+    /// Subfolders before the items, after them, or not listed.
+    Folders,
 }
 
 impl ViewField {
@@ -22,6 +24,7 @@ impl ViewField {
         match self {
             ViewField::Sort => "sort",
             ViewField::Mode => "mode",
+            ViewField::Folders => "folders",
         }
     }
 
@@ -29,6 +32,7 @@ impl ViewField {
         match self {
             ViewField::Sort => "sort_below",
             ViewField::Mode => "mode_below",
+            ViewField::Folders => "folders_below",
         }
     }
 
@@ -37,6 +41,7 @@ impl ViewField {
         match self {
             ViewField::Sort => matches!(value, "newest" | "oldest" | "name" | "size"),
             ViewField::Mode => matches!(value, "masonry" | "cards" | "list" | "headlines"),
+            ViewField::Folders => matches!(value, "first" | "last" | "none"),
         }
     }
 }
@@ -51,6 +56,8 @@ pub struct FolderView {
     pub sort_below: bool,
     pub mode: Option<String>,
     pub mode_below: bool,
+    pub folders: Option<String>,
+    pub folders_below: bool,
 }
 
 /// One change: set a folder's choice, or clear it (`None`) to inherit again.
@@ -68,7 +75,8 @@ impl Library {
     pub fn folder_views(&self) -> Result<Vec<FolderView>> {
         let conn = self.db();
         let mut stmt = conn.prepare(
-            "SELECT v.folder_id, v.sort, v.sort_below, v.mode, v.mode_below FROM folder_views v
+            "SELECT v.folder_id, v.sort, v.sort_below, v.mode, v.mode_below, v.folders, v.folders_below
+             FROM folder_views v
              WHERE v.folder_id = ?1 OR EXISTS (SELECT 1 FROM folders f WHERE f.id = v.folder_id)",
         )?;
         let rows = stmt.query_map([ROOT], |r| {
@@ -78,6 +86,8 @@ impl Library {
                 sort_below: r.get(2)?,
                 mode: r.get(3)?,
                 mode_below: r.get(4)?,
+                folders: r.get(5)?,
+                folders_below: r.get(6)?,
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
@@ -110,7 +120,7 @@ impl Library {
                 params![change.folder_id, change.value, below],
             )?;
         }
-        tx.execute("DELETE FROM folder_views WHERE sort IS NULL AND mode IS NULL", [])?;
+        tx.execute("DELETE FROM folder_views WHERE sort IS NULL AND mode IS NULL AND folders IS NULL", [])?;
         tx.commit()?;
         Ok(())
     }

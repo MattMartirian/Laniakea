@@ -221,6 +221,12 @@ fn folder_views_are_stored_cleared_and_checked() {
     assert_eq!(views.len(), 2);
     assert!(views.iter().any(|v| v.folder_id == ROOT && v.mode.as_deref() == Some("list") && v.mode_below && v.sort.is_none()));
 
+    // Where subfolders go is a choice of its own.
+    lib.set_folder_views(&[change(PUBLIC_ROOT, ViewField::Folders, Some("last"))]).unwrap();
+    let views = lib.folder_views().unwrap();
+    assert!(views.iter().any(|v| v.folder_id == PUBLIC_ROOT && v.folders.as_deref() == Some("last") && v.folders_below));
+    lib.set_folder_views(&[change(PUBLIC_ROOT, ViewField::Folders, None)]).unwrap();
+
     // Clearing the only choice drops the row; unknown folders and values are refused.
     lib.set_folder_views(&[change(&trips, ViewField::Sort, None)]).unwrap();
     assert_eq!(lib.folder_views().unwrap().len(), 1);

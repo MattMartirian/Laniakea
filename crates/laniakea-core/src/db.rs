@@ -8,7 +8,7 @@ use rusqlite::Connection;
 use crate::error::{Error, Result};
 use crate::ids::PUBLIC_ROOT;
 
-const SCHEMA_VERSION: i32 = 5;
+const SCHEMA_VERSION: i32 = 6;
 
 const SCHEMA_V1: &str = "
 CREATE TABLE folders (
@@ -81,6 +81,12 @@ CREATE INDEX items_all_by_title ON items (title COLLATE NOCASE);
 CREATE INDEX items_all_by_size ON items (size);
 ";
 
+/// Where a folder lists its subfolders among its items.
+const SCHEMA_V6: &str = "
+ALTER TABLE folder_views ADD COLUMN folders TEXT;
+ALTER TABLE folder_views ADD COLUMN folders_below INTEGER NOT NULL DEFAULT 0;
+";
+
 pub fn open(path: &Path) -> Result<Connection> {
     let conn = Connection::open(path)?;
     conn.execute_batch(
@@ -119,6 +125,9 @@ fn migrate(conn: &Connection) -> Result<()> {
     }
     if version < 5 {
         conn.execute_batch(&format!("BEGIN; {SCHEMA_V5} PRAGMA user_version = 5; COMMIT;"))?;
+    }
+    if version < 6 {
+        conn.execute_batch(&format!("BEGIN; {SCHEMA_V6} PRAGMA user_version = 6; COMMIT;"))?;
     }
     Ok(())
 }

@@ -1,0 +1,169 @@
+<script lang="ts">
+  /**
+   * The sidebar when only icons are left: the logo, Root and one cell per
+   * zone, stacked and full width. A marker slides to the open place.
+   */
+  import Icon from './Icon.svelte';
+  import LockIcon from './LockIcon.svelte';
+  import Logo from './Logo.svelte';
+  import type { FolderNode } from '../lib/api/types';
+  import { t } from '../lib/i18n/index.svelte';
+  import { startWindowDragOnMove } from '../lib/native';
+  import { library, ROOT_ID } from '../lib/state/library.svelte';
+
+  let {
+    onHome,
+    onNavigate,
+  }: {
+    onHome: () => void;
+    onNavigate: () => void;
+  } = $props();
+
+  interface Cell {
+    id: string;
+    label: string;
+    node: FolderNode | null;
+  }
+
+  const cells = $derived<Cell[]>([
+    { id: ROOT_ID, label: t('zone.root'), node: null },
+    ...library.tree.map((node) => ({ id: node.id, label: t(`zone.${node.zone}`), node })),
+  ]);
+
+  /** The open place, or the zone holding the open folder; none on the welcome screen. */
+  const currentId = $derived(library.home ? null : (library.path[0]?.id ?? ROOT_ID));
+  const index = $derived(cells.findIndex((c) => c.id === currentId));
+
+  function select(id: string): void {
+    library.navigate(id);
+    library.toggleExpanded(id, true);
+    onNavigate();
+  }
+</script>
+
+<nav class="rail" aria-label={t('sidebar.label')}>
+  <button
+    class={['logo', { on: library.home }]}
+    type="button"
+    aria-current={library.home ? 'page' : undefined}
+    aria-label="Laniakea"
+    title={t('welcome.open')}
+    onpointerdown={startWindowDragOnMove}
+    onclick={() => {
+      onHome();
+      onNavigate();
+    }}
+  >
+    <Logo />
+  </button>
+
+  <ul class="cells" style:--index={Math.max(0, index)}>
+    <li class={['marker', { shown: index >= 0 }]} aria-hidden="true"></li>
+    {#each cells as cell (cell.id)}
+      <li>
+        <button
+          class={['cell', { on: cell.id === currentId }]}
+          type="button"
+          title={cell.label}
+          aria-label={cell.label}
+          aria-current={cell.id === currentId ? 'page' : undefined}
+          onclick={() => select(cell.id)}
+        >
+          {#if !cell.node}
+            <Icon name="home" size={20} />
+          {:else if cell.node.zone === 'public'}
+            <Icon name="folder" size={20} />
+          {:else if cell.node.zone === 'hidden' && cell.node.zoneRoot}
+            <Icon name="hidden" size={20} />
+          {:else}
+            <LockIcon open={!cell.node.locked} />
+          {/if}
+        </button>
+      </li>
+    {/each}
+  </ul>
+</nav>
+
+<style>
+  .rail {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    background: var(--surface-1);
+    user-select: none;
+  }
+  .logo {
+    display: flex;
+    align-items: center;
+    flex: none;
+    height: 52px;
+    /* The same place the full sidebar draws it, so the swap shows no move. */
+    padding: 0 16px;
+    border: 0;
+    background: none;
+    cursor: pointer;
+  }
+  .logo:hover,
+  .logo.on {
+    background: var(--surface-2);
+  }
+  .cells {
+    --cell: 56px;
+    position: relative;
+    margin: 4px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .cells li {
+    position: relative;
+    height: var(--cell);
+    box-sizing: border-box;
+  }
+  .cells li + li {
+    border-top: 1px solid var(--border);
+  }
+  /* One marker slides between the cells; the cells stay see-through. */
+  .cells .marker {
+    position: absolute;
+    inset: 0 0 auto;
+    border: 0;
+    background: color-mix(in srgb, var(--accent) 16%, var(--surface-1));
+    opacity: 0;
+    transform: translateY(calc(var(--index) * var(--cell)));
+    transition: opacity var(--m-micro) ease-out;
+  }
+  .cells .marker.shown {
+    opacity: 1;
+  }
+  :global([data-motion='full']) .cells .marker {
+    transition:
+      transform var(--m-view) cubic-bezier(0.3, 0, 0, 1),
+      opacity var(--m-micro) ease-out;
+  }
+  .cell {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    background: none;
+    color: var(--text-3);
+    cursor: pointer;
+    transition:
+      color var(--m-micro) ease-out,
+      background-color var(--m-micro) ease-out;
+  }
+  .cell:hover {
+    color: var(--text);
+    background: color-mix(in srgb, var(--text) 5%, transparent);
+  }
+  .cell.on {
+    color: var(--text);
+  }
+  .cell:focus-visible,
+  .logo:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
+  }
+</style>

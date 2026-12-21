@@ -12,6 +12,7 @@
   import ItemList from '../../components/ItemList.svelte';
   import SearchBox from '../../components/SearchBox.svelte';
   import Sidebar from '../../components/Sidebar.svelte';
+  import SidebarRail from '../../components/SidebarRail.svelte';
   import TagPanel from '../../components/TagPanel.svelte';
   import ViewBar from '../../components/ViewBar.svelte';
   import Welcome from '../../components/Welcome.svelte';
@@ -30,7 +31,7 @@
   const RAIL_KEY = 'laniakea.v2.sidebarRail';
   const MIN_WIDTH = 200;
   const MAX_WIDTH = 480;
-  const RAIL_WIDTH = 56;
+  const RAIL_WIDTH = 56; // keep in step with --rail-width in the styles
   /** Dragging the edge further left than this leaves only the icons. */
   const RAIL_SNAP = 130;
   const narrow = new MediaQuery('(max-width: 760px)');
@@ -119,16 +120,22 @@
   <div
     class={['sidebar-slot', { open: drawerOpen, folded }]}
     style:--slot-width="{rail ? RAIL_WIDTH : width}px"
+    style:--full-width="{width}px"
     inert={folded && !drawerOpen ? true : undefined}
   >
-    <Sidebar
-      {onRevealHidden}
-      {onUnlockAll}
-      onNavigate={() => (drawerOpen = false)}
-      onHome={() => library.goHome()}
-      dragLogo
-      {rail}
-    />
+    <!-- Both stay in place at their own width and trade places by fading, so the tree never squeezes or pops while the slot resizes. -->
+    <div class={['layer', 'full', { off: rail }]} inert={rail ? true : undefined}>
+      <Sidebar
+        {onRevealHidden}
+        {onUnlockAll}
+        onNavigate={() => (drawerOpen = false)}
+        onHome={() => library.goHome()}
+        dragLogo
+      />
+    </div>
+    <div class={['layer', 'icons', { off: !rail }]} inert={rail ? undefined : true}>
+      <SidebarRail onHome={() => library.goHome()} onNavigate={() => (drawerOpen = false)} />
+    </div>
   </div>
   {#if !folded && !narrow.current}
     <!-- A focusable separator is the ARIA window-splitter pattern. -->
@@ -212,6 +219,7 @@
 
 <style>
   .v2 {
+    --rail-width: 56px;
     position: relative;
     display: flex;
     height: 100%;
@@ -224,6 +232,23 @@
     overflow: hidden;
     border-right: 1px solid var(--border);
     transition: width var(--m-view) ease-out;
+  }
+  .layer {
+    position: absolute;
+    inset: 0 auto 0 0;
+    transition:
+      opacity var(--m-micro) ease-out,
+      visibility var(--m-micro);
+  }
+  .layer.off {
+    opacity: 0;
+    visibility: hidden;
+  }
+  .full {
+    width: var(--full-width);
+  }
+  .icons {
+    width: var(--rail-width);
   }
   .sidebar-slot.folded {
     width: 0;
@@ -384,6 +409,9 @@
       transition:
         transform var(--m-view) ease-out,
         visibility var(--m-view);
+    }
+    .full {
+      width: 100%;
     }
     .sidebar-slot.open {
       transform: none;

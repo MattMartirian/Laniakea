@@ -33,7 +33,6 @@
     mode: fixedMode,
     showSummary = true,
     showViewBar = true,
-    resizableFolders = false,
     showFolders = true,
     onOpenItem,
   }: {
@@ -45,8 +44,6 @@
     showSummary?: boolean;
     /** Sort and view switcher in the summary row (off when the header has them). */
     showViewBar?: boolean;
-    /** Lets the user drag the subfolder strip's height. */
-    resizableFolders?: boolean;
     /** Subfolder strip (grid views) or folder rows (list views). */
     showFolders?: boolean;
     /** Opens an item, by its index among items; without it the shared viewer opens. */
@@ -402,7 +399,6 @@
     {#if !rowsMode}
       <FolderStrip
         {folders}
-        resizable={resizableFolders}
         onOpen={(f) => library.navigate(f.id)}
         onContext={(e, f) => {
           e.preventDefault();

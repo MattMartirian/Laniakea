@@ -267,7 +267,7 @@
           {t('hidden.show')}
         </button>
       {/if}
-      <small class="version">{t('about.version', { version: APP_VERSION })}</small>
+      <small class="version">v{APP_VERSION}</small>
     </div>
   {/if}
 </nav>
@@ -391,6 +391,7 @@
   .version {
     display: block;
     padding: 6px 8px 0;
+    text-align: center;
     color: var(--text-3);
     font-size: 12px;
   }

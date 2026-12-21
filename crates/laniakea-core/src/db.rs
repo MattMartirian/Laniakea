@@ -8,7 +8,7 @@ use rusqlite::Connection;
 use crate::error::{Error, Result};
 use crate::ids::PUBLIC_ROOT;
 
-const SCHEMA_VERSION: i32 = 1;
+const SCHEMA_VERSION: i32 = 2;
 
 const SCHEMA_V1: &str = "
 CREATE TABLE folders (
@@ -46,6 +46,18 @@ CREATE TABLE item_tags (
 CREATE INDEX item_tags_by_tag ON item_tags (tag_id);
 ";
 
+/// The app's own trash (GDD 5.6): what was deleted, from where and when.
+/// The files themselves wait under `trash/<id>/` until purged.
+const SCHEMA_V2: &str = "
+CREATE TABLE trash (
+    id        TEXT PRIMARY KEY,
+    kind      TEXT NOT NULL,
+    name      TEXT NOT NULL,
+    folder_id TEXT,
+    deleted   INTEGER NOT NULL
+);
+";
+
 pub fn open(path: &Path) -> Result<Connection> {
     let conn = Connection::open(path)?;
     conn.execute_batch(
@@ -72,6 +84,9 @@ fn migrate(conn: &Connection) -> Result<()> {
              PRAGMA user_version = 1;
              COMMIT;"
         ))?;
+    }
+    if version < 2 {
+        conn.execute_batch(&format!("BEGIN; {SCHEMA_V2} PRAGMA user_version = 2; COMMIT;"))?;
     }
     Ok(())
 }

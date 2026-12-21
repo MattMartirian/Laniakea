@@ -5,6 +5,7 @@
 
 mod db;
 mod error;
+mod folders;
 mod ids;
 mod layout;
 mod library;

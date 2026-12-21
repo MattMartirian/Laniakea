@@ -34,6 +34,7 @@
     showSummary = true,
     showViewBar = true,
     showFolders = true,
+    framed = true,
     onOpenItem,
   }: {
     /** Card size and style for the masonry and cards views. */
@@ -46,6 +47,8 @@
     showViewBar?: boolean;
     /** Subfolder strip (grid views) or folder rows (list views). */
     showFolders?: boolean;
+    /** A box around the items; without it they sit on the page. */
+    framed?: boolean;
     /** Opens an item, by its index among items; without it the shared viewer opens. */
     onOpenItem?: (index: number) => void;
   } = $props();
@@ -425,7 +428,7 @@
         <EmptyState icon="folder" title={t('empty.folder')} body={t('empty.folderBody')} />
       {/if}
     {:else if count > 0}
-      <div class="listbox">
+      <div class={['listbox', { framed }]}>
         {#if mode === 'masonry'}
           <MasonryView
             bind:this={viewRef}
@@ -476,10 +479,12 @@
   .listbox {
     flex: 1;
     min-height: 0;
+    overflow: hidden;
+  }
+  .framed {
     background: var(--surface-1);
     border: 1px solid var(--border);
     border-radius: var(--radius-l);
-    overflow: hidden;
   }
   .listbox :global([tabindex='0']:focus-visible) {
     outline: 2px solid var(--focus);

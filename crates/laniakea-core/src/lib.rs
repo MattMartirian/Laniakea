@@ -5,6 +5,7 @@
 
 mod error;
 mod ids;
+mod names;
 
 pub use error::{Error, Result};
 pub use ids::{PRIVATE_ROOT, PUBLIC_ROOT};

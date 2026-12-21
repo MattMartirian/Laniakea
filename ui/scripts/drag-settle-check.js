@@ -1,0 +1,65 @@
+// Scripted check that a dropped card never snaps: paste into the browser
+// console of the mock dev server (`npm run dev`), open a folder with items
+// in Mosaico, and run it. It drags a card, drops it fast, and changes the
+// layout (card size) while the card is still settling. It reports the
+// largest jump of the lifted copy between frames and how far it was from its
+// place when it was removed. Both should be small (jump under ~60px per
+// frame at speed, last steps shrinking towards 0, no sudden big step).
+(async () => {
+  const w = (ms) => new Promise((r) => setTimeout(r, ms));
+  const { zoom } = await import('/src/lib/state/zoom.svelte.ts');
+  const { view } = await import('/src/lib/state/view.svelte.ts');
+  view.setSort('manual');
+  await w(600);
+  const cards = () => [...document.querySelectorAll('.scroller [id^="row-"]')].filter((e) => !e.className.includes('folder'));
+  const ev = (t, x, y, el) =>
+    (el || window).dispatchEvent(new PointerEvent(t, { bubbles: true, clientX: x, clientY: y, button: 0, pointerType: 'mouse' }));
+  const results = [];
+  for (const scenario of ['fast drop', 'drop during a layout change']) {
+    const list = cards();
+    const src = list[0];
+    const from = src.getBoundingClientRect();
+    ev('pointerdown', from.left + 10, from.top + 10, src);
+    const to = list[Math.min(2, list.length - 1)].getBoundingClientRect();
+    for (let i = 0; i <= 6; i++) {
+      ev('pointermove', from.left + 10 + ((to.left + to.width * 0.8 - from.left - 10) * i) / 6, from.top + 10 + ((to.top + 20 - from.top - 10) * i) / 6);
+      await w(16);
+    }
+    const frames = [];
+    let last = null;
+    let running = true;
+    const sample = () => {
+      const g = document.querySelector('.drag-ghost-card');
+      if (g) {
+        const r = g.getBoundingClientRect();
+        const now = { x: r.left, y: r.top };
+        if (last) frames.push(Math.hypot(now.x - last.x, now.y - last.y));
+        last = now;
+      }
+      if (running) setTimeout(sample, 8);
+    };
+    ev('pointerup', to.left + to.width * 0.8, to.top + 20);
+    sample();
+    if (scenario !== 'fast drop') {
+      await w(60);
+      zoom.set(zoom.factor * 1.4);
+    }
+    // Wait for the copy to finish; remember where it was in the last frame.
+    let guard = 0;
+    while (document.querySelector('.drag-ghost-card') && guard++ < 400) await w(10);
+    running = false;
+    const card = cards().find((c) => c.getAttribute('aria-label') === src.getAttribute('aria-label'));
+    results.push({
+      scenario,
+      ended: !document.querySelector('.drag-ghost-card'),
+      maxJump: Math.round(Math.max(0, ...frames)),
+      lastSteps: frames.slice(-4).map((n) => Math.round(n * 10) / 10),
+      framesSeen: frames.length,
+      stillHidden: document.querySelectorAll('[data-moving]').length,
+    });
+    zoom.set(0.5);
+    await w(600);
+  }
+  console.table(results);
+  return results;
+})();

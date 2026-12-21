@@ -158,3 +158,43 @@ fn reopening_keeps_everything() {
     let tree = Library::open(&root).unwrap().tree().unwrap();
     assert_eq!(tree[0].children[0].id, id);
 }
+
+#[test]
+fn deleting_sends_items_and_folders_to_the_trash() {
+    let (tmp, library, outside) = setup();
+    let trips = library.create_folder(PUBLIC_ROOT, "Trips").unwrap();
+    let inner = library.create_folder(&trips, "2026").unwrap();
+    let a = png(&outside.join("a.png"), 30, 30);
+    let b = png(&outside.join("b.png"), 30, 30);
+    library.import(&trips, &[a], ImportMode::Copy).unwrap();
+    library.import(&inner, &[b], ImportMode::Copy).unwrap();
+    assert_eq!(library.list_item_ids(&query(&trips, "")).unwrap().len(), 1);
+
+    let first = library.list_item_ids(&query(&inner, "")).unwrap()[0].clone();
+    library.thumbnail(&first).unwrap();
+    library.delete_item(&first).unwrap();
+    assert!(!tmp.path().join("lib/Public/Trips/2026/b.png").exists());
+    assert!(library.list_item_ids(&query(&inner, "")).unwrap().is_empty());
+    assert!(matches!(library.thumbnail(&first), Err(Error::NotFound)));
+    library.delete_item(&first).unwrap(); // already gone: no error
+
+    assert!(matches!(library.delete_folder(PUBLIC_ROOT), Err(Error::InvalidRequest)));
+    assert_eq!(library.delete_folder(&trips).unwrap(), 1);
+    assert!(!tmp.path().join("lib/Public/Trips").exists());
+    assert!(library.tree().unwrap()[0].children.is_empty());
+    assert!(matches!(library.delete_folder(&inner), Err(Error::NotFound)));
+
+    // Both went to the trash, not away: two entries, files intact.
+    let trash: Vec<_> = fs::read_dir(tmp.path().join("lib/trash")).unwrap().flatten().collect();
+    assert_eq!(trash.len(), 2);
+    let names: Vec<String> = trash
+        .iter()
+        .flat_map(|e| fs::read_dir(e.path()).unwrap().flatten())
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
+    assert!(names.contains(&"b.png".to_owned()) && names.contains(&"Trips".to_owned()));
+
+    // Fresh entries survive a scan's purge.
+    library.scan().unwrap();
+    assert_eq!(fs::read_dir(tmp.path().join("lib/trash")).unwrap().count(), 2);
+}

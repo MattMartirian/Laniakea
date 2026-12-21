@@ -220,6 +220,16 @@ export class MockApi implements LibraryApi {
     return 0;
   }
 
+  async setItemTitle(id: string, title: string): Promise<string> {
+    for (const items of this.itemCache.values()) {
+      const item = items.find((i) => i.id === id);
+      if (!item) continue;
+      item.title = title.trim() || item.name.replace(/\.[^.]*$/, '');
+      return item.title;
+    }
+    throw new ApiError('not_found');
+  }
+
   private canEnter(folder: FolderRecord): boolean {
     return this.open.has(folder.zone) && (!folder.password || this.openFolders.has(folder.id));
   }

@@ -7,6 +7,12 @@ export interface NameRequest {
   title: string;
   submitLabel: string;
   initial: string;
+  /** Field label, when it is not "Name". */
+  label?: string;
+  /** A line under the field. */
+  hint?: string;
+  /** An empty value is a valid answer (it clears the field). */
+  allowEmpty?: boolean;
   /** Throws an ApiError when the name is refused; the dialog shows why. */
   submit: (name: string) => Promise<void>;
 }

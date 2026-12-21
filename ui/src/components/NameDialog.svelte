@@ -27,7 +27,7 @@
 
   async function submit(event: SubmitEvent): Promise<void> {
     event.preventDefault();
-    if (!request || busy || name.trim() === '') return;
+    if (!request || busy || (name.trim() === '' && !request.allowEmpty)) return;
     busy = true;
     error = '';
     try {
@@ -51,7 +51,7 @@
   {#if request}
     <form onsubmit={submit}>
       <h2 id="name-dialog-title">{request.title}</h2>
-      <label class="label" for="name-dialog-input">{t('folder.nameLabel')}</label>
+      <label class="label" for="name-dialog-input">{request.label ?? t('folder.nameLabel')}</label>
       <input
         bind:this={input}
         id="name-dialog-input"
@@ -65,10 +65,11 @@
         aria-describedby="name-dialog-error"
         bind:value={name}
       />
+      {#if request.hint}<small class="hint">{request.hint}</small>{/if}
       <p id="name-dialog-error" class="error" role="alert">{error}</p>
       <div class="footer">
         <button class="btn" type="button" onclick={close}>{t('common.cancel')}</button>
-        <button class="btn primary" type="submit" disabled={busy || name.trim() === ''}>
+        <button class="btn primary" type="submit" disabled={busy || (name.trim() === '' && !request.allowEmpty)}>
           {request.submitLabel}
         </button>
       </div>

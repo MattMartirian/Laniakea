@@ -96,6 +96,10 @@ export class HttpApi implements LibraryApi {
     return (await post<{ moved: number }>('/items/move', { ids, folderId })).moved;
   }
 
+  async setItemTitle(id: string, title: string): Promise<string> {
+    return (await post<{ title: string }>(`/items/${encodeURIComponent(id)}/title`, { title })).title;
+  }
+
   getTree(): Promise<FolderNode[]> {
     return get('/tree');
   }

@@ -28,3 +28,26 @@ export async function pickImages(title: string, filterName: string): Promise<str
   if (chosen === null) return [];
   return Array.isArray(chosen) ? chosen : [chosen];
 }
+
+export interface FileDropHandlers {
+  /** Files are being dragged over the window. */
+  hover: (dragging: boolean) => void;
+  drop: (paths: string[]) => void;
+}
+
+/**
+ * Follows files dragged onto the window from Explorer. Returns a function
+ * that stops listening. Does nothing outside the desktop window.
+ */
+export async function onFileDrop(handlers: FileDropHandlers): Promise<() => void> {
+  if (!hasNativeDialogs()) return () => {};
+  const { getCurrentWebview } = await import('@tauri-apps/api/webview');
+  return getCurrentWebview().onDragDropEvent(({ payload }) => {
+    if (payload.type === 'enter') handlers.hover(payload.paths.length > 0);
+    else if (payload.type === 'leave') handlers.hover(false);
+    else if (payload.type === 'drop') {
+      handlers.hover(false);
+      if (payload.paths.length > 0) handlers.drop(payload.paths);
+    }
+  });
+}

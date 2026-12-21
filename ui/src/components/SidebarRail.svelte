@@ -14,9 +14,12 @@
   let {
     onHome,
     onNavigate,
+    shown = true,
   }: {
     onHome: () => void;
     onNavigate: () => void;
+    /** False while the full sidebar is the one in view. */
+    shown?: boolean;
   } = $props();
 
   interface Cell {
@@ -41,7 +44,7 @@
   }
 </script>
 
-<nav class="rail" aria-label={t('sidebar.label')}>
+<nav class={['rail', { shown }]} aria-label={t('sidebar.label')}>
   <button
     class={['logo', { on: library.home }]}
     type="button"
@@ -68,15 +71,17 @@
           aria-current={cell.id === currentId ? 'page' : undefined}
           onclick={() => select(cell.id)}
         >
-          {#if !cell.node}
-            <Icon name="home" size={20} />
-          {:else if cell.node.zone === 'public'}
-            <Icon name="folder" size={20} />
-          {:else if cell.node.zone === 'hidden' && cell.node.zoneRoot}
-            <Icon name="hidden" size={20} />
-          {:else}
-            <LockIcon open={!cell.node.locked} />
-          {/if}
+          <span class="glyph" data-cell={cell.id}>
+            {#if !cell.node}
+              <Icon name="home" size={20} />
+            {:else if cell.node.zone === 'public'}
+              <Icon name="folder" size={20} />
+            {:else if cell.node.zone === 'hidden' && cell.node.zoneRoot}
+              <Icon name="hidden" size={20} />
+            {:else}
+              <LockIcon open={!cell.node.locked} />
+            {/if}
+          </span>
         </button>
       </li>
     {/each}
@@ -90,7 +95,6 @@
     display: flex;
     flex-direction: column;
     height: 100%;
-    background: var(--surface-1);
     user-select: none;
   }
   .logo {
@@ -129,6 +133,24 @@
   }
   .cells li:not(.marker) + li:not(.marker) {
     border-top: 1px solid var(--border);
+    transition: border-color var(--m-micro) ease-out 90ms;
+  }
+  .glyph {
+    display: inline-flex;
+    transition: opacity var(--m-micro) ease-out;
+    will-change: transform;
+  }
+  /* Out of view the icons leave at once, and the lines and marker are gone; they come in after the icons start moving. */
+  .rail:not(.shown) .glyph {
+    opacity: 0;
+  }
+  .rail:not(.shown) .cells,
+  .rail:not(.shown) .cells li {
+    border-color: transparent;
+    transition-delay: 0s;
+  }
+  .rail:not(.shown) .marker {
+    opacity: 0;
   }
   /* One marker slides between the cells; the cells stay see-through. */
   .cells .marker {
@@ -141,7 +163,7 @@
     background: color-mix(in srgb, var(--accent) 16%, var(--surface-1));
     opacity: 0;
     transform: translateY(calc(var(--index) * 100%));
-    transition: opacity var(--m-micro) ease-out;
+    transition: opacity var(--m-micro) ease-out 90ms;
   }
   .cells .marker.shown {
     opacity: 1;

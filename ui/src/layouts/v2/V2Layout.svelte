@@ -256,7 +256,8 @@
     text-overflow: ellipsis;
   }
   .search {
-    flex: 0 1 360px;
+    /* Gives way before the folder's name does. */
+    flex: 0 20 360px;
     min-width: 110px;
   }
   .tags-toggle {
@@ -311,7 +312,7 @@
   }
 
   /* A narrower window keeps the controls and drops their words first. */
-  @container (max-width: 1000px) {
+  @container (max-width: 1200px) {
     .tags-label,
     .bar :global(.sort-button > span:not(.caret)) {
       display: none;

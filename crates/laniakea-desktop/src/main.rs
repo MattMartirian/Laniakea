@@ -53,7 +53,15 @@ fn main() {
                     .permission("dialog:allow-open")
                     // Files dropped on the window arrive as events.
                     .permission("core:event:allow-listen")
-                    .permission("core:event:allow-unlisten"),
+                    .permission("core:event:allow-unlisten")
+                    // Layouts that draw their own title bar hide the native one
+                    // and drive the window from their buttons.
+                    .permission("core:window:allow-set-decorations")
+                    .permission("core:window:allow-start-dragging")
+                    .permission("core:window:allow-minimize")
+                    .permission("core:window:allow-toggle-maximize")
+                    .permission("core:window:allow-is-maximized")
+                    .permission("core:window:allow-close"),
             )?;
 
             let allowed = launch.origin();

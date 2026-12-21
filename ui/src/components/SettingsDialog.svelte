@@ -2,6 +2,8 @@
   import { i18n, LOCALES, t, type Locale } from '../lib/i18n/index.svelte';
   import { motion, type MotionPreference } from '../lib/motion/index.svelte';
   import { settings, type Theme } from '../lib/state/settings.svelte';
+  import { isLive } from '../lib/api';
+  import LibrarySettings from './LibrarySettings.svelte';
   import MasterSettings from './MasterSettings.svelte';
   import MenuSettings from './MenuSettings.svelte';
 
@@ -63,6 +65,10 @@
     {/each}
   </fieldset>
 
+  {#if isLive}
+    <hr />
+    <LibrarySettings />
+  {/if}
   <hr />
   <MasterSettings />
   <hr />

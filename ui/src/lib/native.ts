@@ -51,3 +51,31 @@ export async function onFileDrop(handlers: FileDropHandlers): Promise<() => void
     }
   });
 }
+
+/**
+ * Shows or hides the native title bar. Layouts that draw their own bar hide
+ * it while they are on screen. Does nothing outside the desktop window.
+ */
+export async function setNativeFrame(visible: boolean): Promise<void> {
+  if (!hasNativeDialogs()) return;
+  const { getCurrentWindow } = await import('@tauri-apps/api/window');
+  await getCurrentWindow().setDecorations(visible);
+}
+
+export type WindowCommand = 'minimize' | 'toggleMaximize' | 'close';
+
+/** Minimizes, maximizes or restores, or closes the window. */
+export async function windowCommand(command: WindowCommand): Promise<void> {
+  if (!hasNativeDialogs()) return;
+  const { getCurrentWindow } = await import('@tauri-apps/api/window');
+  await getCurrentWindow()[command]();
+}
+
+/** Calls back with whether the window is maximized, now and on every resize. */
+export async function onMaximizedChange(callback: (maximized: boolean) => void): Promise<() => void> {
+  if (!hasNativeDialogs()) return () => {};
+  const { getCurrentWindow } = await import('@tauri-apps/api/window');
+  const win = getCurrentWindow();
+  callback(await win.isMaximized());
+  return win.onResized(async () => callback(await win.isMaximized()));
+}

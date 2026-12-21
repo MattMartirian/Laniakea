@@ -5,9 +5,11 @@
 
 mod error;
 mod ids;
+mod layout;
 mod model;
 mod names;
 
 pub use error::{Error, Result};
 pub use ids::{PRIVATE_ROOT, PUBLIC_ROOT};
+pub use layout::{FORMAT, Layout};
 pub use model::*;

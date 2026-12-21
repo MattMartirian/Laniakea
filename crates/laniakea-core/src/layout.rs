@@ -1,0 +1,88 @@
+//! Where things live inside a library folder (GDD 5.5):
+//!
+//! ```text
+//! <root>/
+//!   laniakea.json      format version of this library
+//!   Public/            real folders and files, readable from the Explorer
+//!   index/public.db    index of the Public zone (SQLite)
+//!   index/thumbs/      generated thumbnails of Public items
+//! ```
+//!
+//! Private and Hidden zones arrive in 0.2 and 0.3 as randomly named folders.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use crate::error::{Error, Result};
+
+/// Library format this build writes. Older formats are migrated, newer ones
+/// are refused (INV-D1, INV-D3).
+pub const FORMAT: u32 = 1;
+
+const MARKER: &str = "laniakea.json";
+
+#[derive(Serialize, Deserialize)]
+struct Marker {
+    format: u32,
+}
+
+#[derive(Debug, Clone)]
+pub struct Layout {
+    root: PathBuf,
+}
+
+impl Layout {
+    pub fn new(root: impl Into<PathBuf>) -> Self {
+        Self { root: root.into() }
+    }
+
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
+    pub fn public_dir(&self) -> PathBuf {
+        self.root.join("Public")
+    }
+
+    pub fn index_dir(&self) -> PathBuf {
+        self.root.join("index")
+    }
+
+    pub fn public_db(&self) -> PathBuf {
+        self.index_dir().join("public.db")
+    }
+
+    /// Thumbnails are spread over 256 subfolders by the first id byte.
+    pub fn thumb_path(&self, item_id: &str) -> PathBuf {
+        self.index_dir().join("thumbs").join(&item_id[..2]).join(item_id)
+    }
+
+    /// True when `root` already holds a Laniakea library.
+    pub fn exists(root: &Path) -> bool {
+        root.join(MARKER).is_file()
+    }
+
+    /// Creates the folders and the format marker if missing, and refuses a
+    /// library written by a newer version.
+    pub fn prepare(&self) -> Result<()> {
+        fs::create_dir_all(self.public_dir())?;
+        fs::create_dir_all(self.index_dir().join("thumbs"))?;
+        let marker = self.root.join(MARKER);
+        match fs::read(&marker) {
+            Ok(bytes) => {
+                let found: Marker = serde_json::from_slice(&bytes).map_err(|_| Error::InvalidRequest)?;
+                if found.format > FORMAT {
+                    return Err(Error::FormatTooNew);
+                }
+            }
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+                let json = serde_json::to_vec_pretty(&Marker { format: FORMAT }).expect("plain struct");
+                fs::write(&marker, json)?;
+            }
+            Err(err) => return Err(err.into()),
+        }
+        Ok(())
+    }
+}

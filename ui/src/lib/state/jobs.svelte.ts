@@ -1,0 +1,154 @@
+/**
+ * Background jobs the user started (import, delete): what the header icon
+ * and the jobs pop-up show. Polls the service only while a job runs, and
+ * refreshes the library as their results land.
+ */
+import { api } from '../api';
+import type { Job, JobKind } from '../api/types';
+import { library } from './library.svelte';
+
+const POLL_MS = 250;
+/** A finished job stays in the pop-up this long. */
+const LINGER_MS = 4500;
+/** The header icon shows its green check this long after the last job ends. */
+const DONE_MS = 2500;
+/** Refresh the open folder at most this often while files keep arriving. */
+const REFRESH_MS = 1500;
+
+export interface TrackedJob extends Job {
+  /** What the job is about: a file or folder name, or a count. Never sent anywhere. */
+  subject: string;
+  /** Destination folder name of an import. */
+  folderLabel: string;
+  /** Hidden from the pop-up (lingered long enough, or closed). */
+  dismissed: boolean;
+  /** Counts toward the header icon's ring (the current batch). */
+  inBatch: boolean;
+}
+
+class Jobs {
+  list = $state<TrackedJob[]>([]);
+  /** Briefly true when the last running job ends: the icon turns green. */
+  justFinished = $state(false);
+  /** Shows the pop-up once even when it is turned off (the header icon was clicked). */
+  peek = $state(false);
+  /** Height of the pop-up on screen, so toasts can sit above it. */
+  popupHeight = $state(0);
+
+  running = $derived(this.list.filter((j) => !j.finished));
+  /** Jobs the pop-up shows. */
+  visible = $derived(this.list.filter((j) => !j.dismissed));
+  /** Share of the current batch that is done, 0 to 1. */
+  progress = $derived.by(() => {
+    const batch = this.list.filter((j) => j.inBatch);
+    const total = batch.reduce((sum, j) => sum + j.total, 0);
+    const done = batch.reduce((sum, j) => sum + processed(j), 0);
+    return total === 0 ? 1 : done / total;
+  });
+
+  private timer: ReturnType<typeof setTimeout> | null = null;
+  private doneTimer: ReturnType<typeof setTimeout> | null = null;
+  private lastRefresh = 0;
+
+  /** Follows a job the service just started. */
+  track(id: string, kind: JobKind, subject: string, folderLabel = ''): void {
+    const job: TrackedJob = {
+      id,
+      kind,
+      folderId: null,
+      total: 1,
+      done: 0,
+      skipped: 0,
+      failed: 0,
+      finished: false,
+      subject,
+      folderLabel,
+      dismissed: false,
+      inBatch: true,
+    };
+    // Once the icon is back at rest, a new job starts a new batch.
+    if (this.running.length === 0 && !this.justFinished) {
+      for (const old of this.list) old.inBatch = false;
+    }
+    this.justFinished = false;
+    if (this.doneTimer) clearTimeout(this.doneTimer);
+    this.list = [...this.list, job];
+    this.schedule(0);
+  }
+
+  /** Hides a finished job from the pop-up. */
+  dismiss(id: string): void {
+    const job = this.list.find((j) => j.id === id);
+    if (job && job.finished) job.dismissed = true;
+    this.prune();
+  }
+
+  /** Forgets jobs that neither the pop-up nor the icon shows any more. */
+  private prune(): void {
+    this.list = this.list.filter((j) => !j.finished || !j.dismissed || (j.inBatch && !this.atRest));
+  }
+
+  private get atRest(): boolean {
+    return this.running.length === 0 && !this.justFinished;
+  }
+
+  private ended(job: TrackedJob): void {
+    job.finished = true;
+    setTimeout(() => this.dismiss(job.id), LINGER_MS);
+  }
+
+  private schedule(delay: number): void {
+    if (this.timer === null) this.timer = setTimeout(() => void this.poll(), delay);
+  }
+
+  private async poll(): Promise<void> {
+    this.timer = null;
+    let fresh: Job[];
+    try {
+      fresh = await api.listJobs();
+    } catch {
+      this.schedule(POLL_MS * 4);
+      return;
+    }
+    let ended = false;
+    let progressed = false;
+    for (const job of this.list) {
+      const update = fresh.find((f) => f.id === job.id);
+      // Gone from the service (restarted, or pruned): treat it as over.
+      if (job.finished) continue;
+      if (!update) {
+        ended = true;
+        this.ended(job);
+        continue;
+      }
+      if (processed(update) !== processed(job)) progressed = true;
+      Object.assign(job, { total: update.total, done: update.done, skipped: update.skipped, failed: update.failed });
+      job.folderId = update.folderId;
+      if (update.finished) {
+        ended = true;
+        this.ended(job);
+      }
+    }
+    const now = Date.now();
+    if (ended || (progressed && now - this.lastRefresh > REFRESH_MS)) {
+      this.lastRefresh = now;
+      void library.refresh();
+    }
+    if (this.running.length > 0) {
+      this.schedule(POLL_MS);
+    } else if (ended) {
+      this.justFinished = true;
+      this.doneTimer = setTimeout(() => {
+        this.justFinished = false;
+        this.prune();
+      }, DONE_MS);
+    }
+  }
+}
+
+/** Files or entries the job has gone through, whatever the outcome. */
+export function processed(job: Job): number {
+  return job.done + job.skipped + job.failed;
+}
+
+export const jobs = new Jobs();

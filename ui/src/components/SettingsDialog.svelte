@@ -2,6 +2,7 @@
   import { i18n, LOCALES, t, type Locale } from '../lib/i18n/index.svelte';
   import { motion, type MotionPreference } from '../lib/motion/index.svelte';
   import { settings, type Theme } from '../lib/state/settings.svelte';
+  import { library } from '../lib/state/library.svelte';
   import { isLive } from '../lib/api';
   import LibrarySettings from './LibrarySettings.svelte';
   import MasterSettings from './MasterSettings.svelte';
@@ -84,6 +85,18 @@
       {t('settings.showJobsPopup')}
     </label>
     <small class="hint">{t('settings.showJobsPopup.hint')}</small>
+    <label class="radio">
+      <input
+        type="checkbox"
+        checked={settings.showHiddenZone}
+        onchange={(e) => {
+          settings.setShowHiddenZone(e.currentTarget.checked);
+          void library.refresh();
+        }}
+      />
+      {t('settings.showHiddenZone')}
+    </label>
+    <small class="hint">{t('settings.showHiddenZone.hint')}</small>
   </fieldset>
 
   {#if isLive}

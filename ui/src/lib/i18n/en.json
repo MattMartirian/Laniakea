@@ -78,6 +78,8 @@
   "settings.askBeforeDelete": "Ask before deleting",
   "settings.showJobsPopup": "Show the progress pop-up for imports and deletes",
   "settings.showJobsPopup.hint": "The icon at the top always shows tasks in progress.",
+  "settings.showHiddenZone": "Show the Hidden zone in the folder list",
+  "settings.showHiddenZone.hint": "Anyone looking at the screen will see that it exists. While it is off, open it from “Show hidden folder…”.",
   "common.cancel": "Cancel",
   "common.done": "Done",
   "common.ok": "OK",

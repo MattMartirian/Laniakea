@@ -7,6 +7,8 @@ use std::sync::{Arc, Mutex, RwLock};
 use laniakea_core::Library;
 use tokio::sync::Semaphore;
 
+use crate::jobs::Jobs;
+
 
 pub struct State {
     pub origin: String,
@@ -22,6 +24,8 @@ pub struct State {
     /// Bounds how many thumbnails render at once, so scrolling a big folder
     /// cannot take every core.
     pub thumb_jobs: Semaphore,
+    /// Imports and deletes running in the background.
+    pub jobs: Jobs,
 }
 
 pub type Shared = Arc<State>;

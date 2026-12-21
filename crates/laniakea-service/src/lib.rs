@@ -7,6 +7,7 @@ mod api;
 mod assets;
 mod config;
 mod guard;
+mod jobs;
 mod state;
 
 use std::collections::HashSet;
@@ -79,6 +80,7 @@ pub async fn start(options: Options) -> io::Result<Running> {
         launch_token: Mutex::new(Some(token.clone())),
         sessions: Mutex::new(HashSet::new()),
         thumb_jobs: Semaphore::new(jobs),
+        jobs: Default::default(),
     });
 
     // A library that fails to open (moved drive, newer format) leaves the

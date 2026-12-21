@@ -180,7 +180,7 @@
 
       <div class="end" data-tauri-drag-region>
         <AppActions {onOpenSettings} />
-        <WindowControls />
+        <div class="window"><WindowControls /></div>
       </div>
     </header>
 
@@ -248,8 +248,9 @@
     align-items: center;
     gap: 10px;
     flex: none;
-    height: 52px;
-    padding-left: 10px;
+    height: 62px;
+    /* An empty strip above the controls to grab the window by. */
+    padding: 10px 0 0 10px;
     user-select: none;
   }
   .where {
@@ -316,6 +317,13 @@
     align-self: stretch;
     gap: 8px;
     margin-left: auto;
+  }
+  /* The window buttons sit at the top edge, like the native ones. */
+  .window {
+    display: flex;
+    align-self: flex-start;
+    height: 36px;
+    margin-top: -10px;
   }
   .tags {
     flex: none;

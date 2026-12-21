@@ -26,7 +26,8 @@ const CSP: &str = "default-src 'self'; script-src 'self'; style-src 'self' 'unsa
     img-src 'self' blob: data:; connect-src 'self' ipc: http://ipc.localhost; object-src 'none'; \
     base-uri 'none'; frame-ancestors 'none'; form-action 'none'";
 
-fn session_of(headers: &HeaderMap) -> Option<&str> {
+/// The session id the request's cookie carries (not yet checked).
+pub fn session_of(headers: &HeaderMap) -> Option<&str> {
     headers
         .get_all(header::COOKIE)
         .iter()

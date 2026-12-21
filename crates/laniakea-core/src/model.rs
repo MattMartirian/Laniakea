@@ -1,0 +1,140 @@
+//! Shapes shared with the service API. Field names follow the UI contract
+//! (`ui/src/lib/api/types.ts`), so they serialize in camelCase.
+
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ZoneKind {
+    Public,
+    Private,
+    Hidden,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ItemKind {
+    Image,
+    Video,
+    Audio,
+    Link,
+    Note,
+    Pdf,
+}
+
+impl ItemKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            ItemKind::Image => "image",
+            ItemKind::Video => "video",
+            ItemKind::Audio => "audio",
+            ItemKind::Link => "link",
+            ItemKind::Note => "note",
+            ItemKind::Pdf => "pdf",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Self> {
+        Some(match s {
+            "image" => ItemKind::Image,
+            "video" => ItemKind::Video,
+            "audio" => ItemKind::Audio,
+            "link" => ItemKind::Link,
+            "note" => ItemKind::Note,
+            "pdf" => ItemKind::Pdf,
+            _ => return None,
+        })
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FolderNode {
+    pub id: String,
+    /// Empty for zone roots: the UI labels them from its translations.
+    pub name: String,
+    pub zone: ZoneKind,
+    pub zone_root: bool,
+    /// Direct items. Absent while the folder is locked (never leak counts).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub count: Option<u64>,
+    pub locked: bool,
+    pub children: Vec<FolderNode>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Item {
+    pub id: String,
+    pub title: String,
+    pub name: String,
+    pub kind: ItemKind,
+    pub size: u64,
+    /// Unix time in milliseconds.
+    pub modified: i64,
+    pub tags: Vec<String>,
+    pub width: u32,
+    pub height: u32,
+    /// The file is gone from disk (shown in red, GDD 5.5).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub missing: bool,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct TagFilter {
+    pub tag: String,
+    pub exclude: bool,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SortKey {
+    #[default]
+    Newest,
+    Oldest,
+    Name,
+    Size,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ItemQuery {
+    pub folder_id: String,
+    #[serde(default)]
+    pub text: String,
+    #[serde(default)]
+    pub tags: Vec<TagFilter>,
+    #[serde(default)]
+    pub sort: SortKey,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct ItemPage {
+    pub items: Vec<Item>,
+    pub total: u64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct TagCount {
+    pub tag: String,
+    pub count: u64,
+}
+
+/// What to do with the originals when importing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ImportMode {
+    /// Leave the originals where they are.
+    Copy,
+    /// Remove each original once its copy is verified (INV-D4).
+    Move,
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct ImportReport {
+    pub imported: u64,
+    /// Not a supported image.
+    pub skipped: u64,
+    /// Could not be read or written.
+    pub failed: u64,
+}

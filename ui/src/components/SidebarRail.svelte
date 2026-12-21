@@ -10,6 +10,7 @@
   import { t } from '../lib/i18n/index.svelte';
   import { startWindowDragOnMove } from '../lib/native';
   import { library, ROOT_ID } from '../lib/state/library.svelte';
+  import { APP_VERSION, SHORT_VERSION } from '../lib/version';
 
   let {
     onHome,
@@ -88,6 +89,7 @@
     <!-- Last, so it never counts as the first cell; drawn behind them. -->
     <li class={['marker', { shown: index >= 0 }]} aria-hidden="true"></li>
   </ul>
+  <small class="version" title={t('about.version', { version: APP_VERSION })}>{SHORT_VERSION}</small>
 </nav>
 
 <style>
@@ -133,17 +135,25 @@
   }
   .cells li:not(.marker) + li:not(.marker) {
     border-top: 1px solid var(--border);
-    transition: border-color var(--m-micro) ease-out 90ms;
+    transition: border-color var(--m-micro) ease-out var(--m-view);
   }
   .glyph {
     display: inline-flex;
-    transition: opacity var(--m-micro) ease-out;
     will-change: transform;
   }
-  /* Out of view the icons leave at once, and the lines and marker are gone; they come in after the icons start moving. */
-  .rail:not(.shown) .glyph {
-    opacity: 0;
+  .version {
+    flex: none;
+    padding: 8px 0;
+    border-top: 1px solid var(--border);
+    color: var(--text-3);
+    font-size: 11px;
+    text-align: center;
   }
+  /* The logo keeps its size however narrow the rail is. */
+  .logo :global(svg) {
+    flex: none;
+  }
+  /* Out of view, the lines and marker are gone; they come back once the icons have moved. */
   .rail:not(.shown) .cells,
   .rail:not(.shown) .cells li {
     border-color: transparent;
@@ -151,6 +161,7 @@
   }
   .rail:not(.shown) .marker {
     opacity: 0;
+    transition-delay: 0s;
   }
   /* One marker slides between the cells; the cells stay see-through. */
   .cells .marker {
@@ -163,7 +174,7 @@
     background: color-mix(in srgb, var(--accent) 16%, var(--surface-1));
     opacity: 0;
     transform: translateY(calc(var(--index) * 100%));
-    transition: opacity var(--m-micro) ease-out 90ms;
+    transition: opacity var(--m-micro) ease-out var(--m-view);
   }
   .cells .marker.shown {
     opacity: 1;

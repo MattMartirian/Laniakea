@@ -207,6 +207,7 @@ fn folder_views_are_stored_cleared_and_checked() {
         folder_id: folder.to_owned(),
         field,
         value: value.map(str::to_owned),
+        below: true,
     };
     lib.set_folder_views(&[
         change(ROOT, ViewField::Mode, Some("list")),
@@ -215,7 +216,7 @@ fn folder_views_are_stored_cleared_and_checked() {
     .unwrap();
     let views = lib.folder_views().unwrap();
     assert_eq!(views.len(), 2);
-    assert!(views.iter().any(|v| v.folder_id == ROOT && v.mode.as_deref() == Some("list") && v.sort.is_none()));
+    assert!(views.iter().any(|v| v.folder_id == ROOT && v.mode.as_deref() == Some("list") && v.mode_below && v.sort.is_none()));
 
     // Clearing the only choice drops the row; unknown folders and values are refused.
     lib.set_folder_views(&[change(&trips, ViewField::Sort, None)]).unwrap();

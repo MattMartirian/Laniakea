@@ -1,6 +1,6 @@
 //! How each folder is shown: sort order and view mode, chosen per folder in
-//! the UI. A folder without a choice inherits its parent's; the UI resolves
-//! that. Only the library root and Public folders are stored here, since this
+//! the UI. A choice made "for all subfolders" also holds for the folders
+//! under it that have none of their own; the UI resolves that. Only the library root and Public folders are stored here, since this
 //! index is unencrypted (GDD 6.4); protected zones keep theirs per session.
 
 use rusqlite::{OptionalExtension, params};
@@ -25,6 +25,13 @@ impl ViewField {
         }
     }
 
+    fn below_column(self) -> &'static str {
+        match self {
+            ViewField::Sort => "sort_below",
+            ViewField::Mode => "mode_below",
+        }
+    }
+
     /// Values the UI may store; anything else is refused.
     fn allows(self, value: &str) -> bool {
         match self {
@@ -34,13 +41,16 @@ impl ViewField {
     }
 }
 
-/// A folder's own choices; `None` means inherited.
+/// A folder's own choices; `None` means inherited. `*_below` marks a choice
+/// that also holds for the folders under it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FolderView {
     pub folder_id: String,
     pub sort: Option<String>,
+    pub sort_below: bool,
     pub mode: Option<String>,
+    pub mode_below: bool,
 }
 
 /// One change: set a folder's choice, or clear it (`None`) to inherit again.
@@ -49,6 +59,8 @@ pub struct ViewChange {
     pub folder_id: String,
     pub field: ViewField,
     pub value: Option<String>,
+    /// The choice also holds for the folders under this one.
+    pub below: bool,
 }
 
 impl Library {
@@ -56,11 +68,17 @@ impl Library {
     pub fn folder_views(&self) -> Result<Vec<FolderView>> {
         let conn = self.db();
         let mut stmt = conn.prepare(
-            "SELECT v.folder_id, v.sort, v.mode FROM folder_views v
+            "SELECT v.folder_id, v.sort, v.sort_below, v.mode, v.mode_below FROM folder_views v
              WHERE v.folder_id = ?1 OR EXISTS (SELECT 1 FROM folders f WHERE f.id = v.folder_id)",
         )?;
         let rows = stmt.query_map([ROOT], |r| {
-            Ok(FolderView { folder_id: r.get(0)?, sort: r.get(1)?, mode: r.get(2)? })
+            Ok(FolderView {
+                folder_id: r.get(0)?,
+                sort: r.get(1)?,
+                sort_below: r.get(2)?,
+                mode: r.get(3)?,
+                mode_below: r.get(4)?,
+            })
         })?;
         Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
     }
@@ -81,12 +99,15 @@ impl Library {
                 return Err(Error::InvalidRequest);
             }
             let column = change.field.column();
+            let below_column = change.field.below_column();
+            let below = change.below && change.value.is_some();
             tx.execute(
                 &format!(
-                    "INSERT INTO folder_views (folder_id, {column}) VALUES (?1, ?2)
-                     ON CONFLICT (folder_id) DO UPDATE SET {column} = excluded.{column}"
+                    "INSERT INTO folder_views (folder_id, {column}, {below_column}) VALUES (?1, ?2, ?3)
+                     ON CONFLICT (folder_id) DO UPDATE
+                     SET {column} = excluded.{column}, {below_column} = excluded.{below_column}"
                 ),
-                params![change.folder_id, change.value],
+                params![change.folder_id, change.value, below],
             )?;
         }
         tx.execute("DELETE FROM folder_views WHERE sort IS NULL AND mode IS NULL", [])?;

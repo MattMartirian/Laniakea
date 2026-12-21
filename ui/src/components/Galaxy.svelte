@@ -193,7 +193,7 @@
       // Turns without end, in any direction; the speed of the hand is remembered for the release.
       const dtMs = Math.max(8, event.timeStamp - drag.at);
       const dYaw = (event.clientX - drag.x) * -0.006;
-      const dPitch = (event.clientY - drag.y) * 0.004;
+      const dPitch = (event.clientY - drag.y) * -0.004;
       yaw += dYaw;
       pitch += dPitch;
       spinYaw += ((dYaw / dtMs) * 1000 - spinYaw) * 0.5;

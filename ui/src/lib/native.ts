@@ -62,9 +62,9 @@ export async function setNativeFrame(visible: boolean): Promise<void> {
   await getCurrentWindow().setDecorations(visible);
 }
 
-export type WindowCommand = 'minimize' | 'toggleMaximize' | 'close';
+export type WindowCommand = 'minimize' | 'toggleMaximize' | 'close' | 'startDragging';
 
-/** Minimizes, maximizes or restores, or closes the window. */
+/** Minimizes, maximizes or restores, closes, or starts moving the window. */
 export async function windowCommand(command: WindowCommand): Promise<void> {
   if (!hasNativeDialogs()) return;
   const { getCurrentWindow } = await import('@tauri-apps/api/window');

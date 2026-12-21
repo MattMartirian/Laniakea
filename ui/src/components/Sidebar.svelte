@@ -6,6 +6,7 @@
   import { t } from '../lib/i18n/index.svelte';
   import { formatCount } from '../lib/format';
   import { library, ROOT_ID } from '../lib/state/library.svelte';
+  import { windowCommand } from '../lib/native';
   import { mFade } from '../lib/motion/transitions';
   import { settings } from '../lib/state/settings.svelte';
   import { contextMenu } from '../lib/state/contextmenu.svelte';
@@ -31,7 +32,7 @@
     showFooter?: boolean;
     /** Makes the logo a button that opens the welcome screen. */
     onHome?: () => void;
-    /** The free space beside the logo moves the window. */
+    /** The logo fills the top strip, and dragging it moves the window. */
     dragLogo?: boolean;
   } = $props();
 
@@ -63,6 +64,29 @@
   $effect(() => {
     if (!rows.some((r) => r.id === focusedId)) focusedId = library.currentId;
   });
+
+  const DRAG_START_PX = 4;
+
+  /** A click on the logo still opens the welcome screen; only a drag moves the window. */
+  function onLogoPointerDown(event: PointerEvent): void {
+    if (!dragLogo || event.button !== 0) return;
+    const logo = event.currentTarget as HTMLElement;
+    const { clientX, clientY } = event;
+    const stop = new AbortController();
+    const { signal } = stop;
+    logo.setPointerCapture(event.pointerId);
+    logo.addEventListener(
+      'pointermove',
+      (e) => {
+        if (Math.hypot(e.clientX - clientX, e.clientY - clientY) < DRAG_START_PX) return;
+        stop.abort();
+        void windowCommand('startDragging');
+      },
+      { signal },
+    );
+    logo.addEventListener('pointerup', () => stop.abort(), { signal });
+    logo.addEventListener('pointercancel', () => stop.abort(), { signal });
+  }
 
   function label(node: FolderNode): string {
     return node.zoneRoot ? t(`zone.${node.zone}`) : node.name;
@@ -209,21 +233,20 @@
 <nav class={['sidebar', { compact }]} aria-label={t('sidebar.label')}>
   {#if showLogo}
     {#if onHome}
-      <div class={['logo-row', { fit: dragLogo }]} data-tauri-drag-region={dragLogo ? '' : undefined}>
-        <button
-          class={['logo', 'home', { on: library.home }]}
-          type="button"
-          aria-current={library.home ? 'page' : undefined}
-          title={t('welcome.open')}
-          onclick={() => {
-            onHome();
-            onNavigate();
-          }}
-        >
-          <Logo />
-          <span>Laniakea</span>
-        </button>
-      </div>
+      <button
+        class={['logo', 'home', { on: library.home, strip: dragLogo }]}
+        type="button"
+        aria-current={library.home ? 'page' : undefined}
+        title={t('welcome.open')}
+        onpointerdown={onLogoPointerDown}
+        onclick={() => {
+          onHome();
+          onNavigate();
+        }}
+      >
+        <Logo />
+        <span>Laniakea</span>
+      </button>
     {:else}
       <div class="logo">
         <Logo />
@@ -299,13 +322,14 @@
     text-align: left;
     cursor: pointer;
   }
-  .logo-row {
-    display: flex;
+  /* Edge to edge, as tall as the bar beside it. */
+  .strip {
     flex: none;
-  }
-  .fit .home {
-    width: auto;
-    padding-right: 14px;
+    width: 100%;
+    height: 52px;
+    margin: 0 0 4px;
+    padding: 0 16px;
+    border-radius: 0;
   }
   .home:hover,
   .home.on {

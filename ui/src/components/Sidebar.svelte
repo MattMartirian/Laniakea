@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { APP_VERSION } from '../lib/version';
   import Icon from './Icon.svelte';
   import LockIcon from './LockIcon.svelte';
   import Logo from './Logo.svelte';
@@ -14,7 +15,6 @@
 
   let {
     onRevealHidden,
-    onUnlockAll,
     onNavigate,
     compact = false,
     showLogo = true,
@@ -23,7 +23,6 @@
     dragLogo = false,
   }: {
     onRevealHidden: () => void;
-    onUnlockAll: () => void;
     onNavigate: () => void;
     /** Denser rows for layouts that show more at once. */
     compact?: boolean;
@@ -262,16 +261,13 @@
 
   {#if showFooter}
     <div class="footer">
-      <button class="btn ghost reveal" type="button" onclick={onUnlockAll}>
-        <Icon name="key" />
-        {t('master.unlockAll')}
-      </button>
       {#if !settings.showHiddenZone}
         <button class="btn ghost reveal" type="button" onclick={onRevealHidden}>
           <Icon name="hidden" />
           {t('hidden.show')}
         </button>
       {/if}
+      <small class="version">{t('about.version', { version: APP_VERSION })}</small>
     </div>
   {/if}
 </nav>
@@ -391,6 +387,12 @@
   .footer {
     padding: 8px;
     border-top: 1px solid var(--border);
+  }
+  .version {
+    display: block;
+    padding: 6px 8px 0;
+    color: var(--text-3);
+    font-size: 12px;
   }
   .reveal {
     width: 100%;

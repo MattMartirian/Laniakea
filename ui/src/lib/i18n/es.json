@@ -87,6 +87,8 @@
   "settings.theme": "Tema",
   "settings.theme.dark": "Oscuro",
   "settings.theme.light": "Claro",
+  "about.version": "Versión {version}",
+  "settings.zones": "Zonas protegidas",
   "settings.behavior": "Comportamiento",
   "settings.askBeforeDelete": "Preguntar antes de borrar",
   "settings.showJobsPopup": "Mostrar la ventanita de progreso al importar y borrar",

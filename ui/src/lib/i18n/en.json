@@ -87,6 +87,8 @@
   "settings.theme": "Theme",
   "settings.theme.dark": "Dark",
   "settings.theme.light": "Light",
+  "about.version": "Version {version}",
+  "settings.zones": "Protected zones",
   "settings.behavior": "Behavior",
   "settings.askBeforeDelete": "Ask before deleting",
   "settings.showJobsPopup": "Show the progress pop-up for imports and deletes",

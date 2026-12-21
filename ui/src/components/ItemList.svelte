@@ -24,8 +24,8 @@
   import { library } from '../lib/state/library.svelte';
   import { selection } from '../lib/state/selection.svelte';
   import { listing } from '../lib/state/listing.svelte';
-  import { toasts } from '../lib/state/toasts.svelte';
   import { view, type ViewMode } from '../lib/state/view.svelte';
+  import { viewer } from '../lib/state/viewer.svelte';
 
   let {
     look = LOOKS.standard,
@@ -42,7 +42,7 @@
     showSummary?: boolean;
     /** Subfolder strip (grid views) or folder rows (list views). */
     showFolders?: boolean;
-    /** Opens an item, by its index among items; without it a note is shown. */
+    /** Opens an item, by its index among items; without it the shared viewer opens. */
     onOpenItem?: (index: number) => void;
   } = $props();
 
@@ -155,7 +155,7 @@
     const data = entry(index);
     if (data.type === 'folder') library.navigate(data.folder.id);
     else if (data.type === 'item' && onOpenItem) onOpenItem(index - offset);
-    else if (data.type === 'item') toasts.show(t('viewer.notYet', { name: data.item.title }));
+    else if (data.type === 'item') viewer.index = index - offset;
   }
 
   function moveTo(index: number, extend: boolean): void {

@@ -129,23 +129,23 @@
       dragLogo
       {rail}
     />
-    {#if !folded}
-      <!-- A focusable separator is the ARIA window-splitter pattern. -->
-      <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-      <div
-        class="resizer"
-        role="separator"
-        tabindex="0"
-        aria-orientation="vertical"
-        aria-label={t('sidebar.resize')}
-        aria-valuemin={RAIL_WIDTH}
-        aria-valuemax={MAX_WIDTH}
-        aria-valuenow={rail ? RAIL_WIDTH : width}
-        onpointerdown={startResize}
-        onkeydown={resizeByKey}
-      ></div>
-    {/if}
   </div>
+  {#if !folded && !narrow.current}
+    <!-- A focusable separator is the ARIA window-splitter pattern. -->
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+    <div
+      class="resizer"
+      role="separator"
+      tabindex="0"
+      aria-orientation="vertical"
+      aria-label={t('sidebar.resize')}
+      aria-valuemin={RAIL_WIDTH}
+      aria-valuemax={MAX_WIDTH}
+      aria-valuenow={rail ? RAIL_WIDTH : width}
+      onpointerdown={startResize}
+      onkeydown={resizeByKey}
+    ></div>
+  {/if}
   {#if drawerOpen}
     <div class="scrim" role="presentation" onclick={() => (drawerOpen = false)}></div>
   {/if}
@@ -237,9 +237,12 @@
     user-select: none;
   }
   .resizer {
-    position: absolute;
-    inset: 0 -3px 0 auto;
-    width: 7px;
+    /* Over the edge, reaching a little into both sides. */
+    position: relative;
+    z-index: 5;
+    flex: none;
+    width: 9px;
+    margin: 0 -4px 0 -5px;
     cursor: col-resize;
     touch-action: none;
   }

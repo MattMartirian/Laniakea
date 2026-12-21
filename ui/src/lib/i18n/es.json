@@ -80,6 +80,7 @@
   "settings.showJobsPopup.hint": "El icono de arriba siempre muestra las tareas en curso.",
   "settings.showHiddenZone": "Mostrar la zona Oculta en la lista de carpetas",
   "settings.showHiddenZone.hint": "Cualquiera que mire la pantalla verá que existe. Si está apagada, se abre desde “Mostrar carpeta oculta…”.",
+  "sidebar.resize": "Cambiar el ancho del panel de carpetas",
   "common.cancel": "Cancelar",
   "common.done": "Listo",
   "common.ok": "Aceptar",

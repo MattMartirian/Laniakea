@@ -1,17 +1,73 @@
 <script lang="ts">
-  /** The first layout: folder tree, header with path, filters, then items. */
-  import FilterChips from '../../components/FilterChips.svelte';
+  /**
+   * The first layout: folder tree, header with path and view controls,
+   * search, tag chips, then items. The tree folds away and its width can be
+   * dragged; both are remembered.
+   */
   import Header from '../../components/Header.svelte';
   import ItemList from '../../components/ItemList.svelte';
   import SearchBox from '../../components/SearchBox.svelte';
   import Sidebar from '../../components/Sidebar.svelte';
-  import TagFilter from '../../components/TagFilter.svelte';
+  import TagPanel from '../../components/TagPanel.svelte';
   import TitleBar from '../../components/TitleBar.svelte';
+  import { t } from '../../lib/i18n/index.svelte';
   import type { LayoutProps } from '../types';
 
   let { onOpenSettings, onRevealHidden, onUnlockAll }: LayoutProps = $props();
 
+  const WIDTH_KEY = 'laniakea.sidebarWidth';
+  const FOLDED_KEY = 'laniakea.sidebarFolded';
+  const MIN_WIDTH = 200;
+  const MAX_WIDTH = 520;
+  const NARROW = '(max-width: 760px)';
+
+  /** Drawer state on narrow screens. */
   let sidebarOpen = $state(false);
+  /** Folded on wide screens. */
+  let folded = $state(localStorage.getItem(FOLDED_KEY) === '1');
+  let width = $state(clamp(Number(localStorage.getItem(WIDTH_KEY)) || 272));
+  let dragging = $state(false);
+
+  function clamp(value: number): number {
+    return Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, Math.round(value)));
+  }
+
+  function toggleSidebar(): void {
+    if (window.matchMedia(NARROW).matches) {
+      sidebarOpen = !sidebarOpen;
+      return;
+    }
+    folded = !folded;
+    localStorage.setItem(FOLDED_KEY, folded ? '1' : '0');
+  }
+
+  function startResize(event: PointerEvent): void {
+    const handle = event.currentTarget as HTMLElement;
+    handle.setPointerCapture(event.pointerId);
+    const startX = event.clientX;
+    const startWidth = width;
+    dragging = true;
+    const move = (e: PointerEvent) => (width = clamp(startWidth + e.clientX - startX));
+    const up = () => {
+      dragging = false;
+      localStorage.setItem(WIDTH_KEY, String(width));
+      handle.removeEventListener('pointermove', move);
+      handle.removeEventListener('pointerup', up);
+      handle.removeEventListener('pointercancel', up);
+    };
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('pointerup', up);
+    handle.addEventListener('pointercancel', up);
+  }
+
+  function resizeByKey(event: KeyboardEvent): void {
+    const step = event.shiftKey ? 40 : 10;
+    if (event.key === 'ArrowLeft') width = clamp(width - step);
+    else if (event.key === 'ArrowRight') width = clamp(width + step);
+    else return;
+    event.preventDefault();
+    localStorage.setItem(WIDTH_KEY, String(width));
+  }
 </script>
 
 <svelte:window
@@ -20,24 +76,41 @@
   }}
 />
 
-<div class="classic">
-  <TitleBar />
+<div class={['classic', { dragging }]}>
+  <TitleBar {onOpenSettings} />
   <div class="body">
-    <div class={['sidebar-slot', { open: sidebarOpen }]}>
+    <div
+      class={['sidebar-slot', { open: sidebarOpen, folded }]}
+      style:--slot-width="{width}px"
+      inert={folded && !sidebarOpen ? true : undefined}
+    >
       <Sidebar {onRevealHidden} {onUnlockAll} onNavigate={() => (sidebarOpen = false)} />
+      {#if !folded}
+        <!-- A focusable separator is the ARIA window-splitter pattern. -->
+        <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+        <div
+          class="resizer"
+          role="separator"
+          tabindex="0"
+          aria-orientation="vertical"
+          aria-label={t('sidebar.resize')}
+          aria-valuemin={MIN_WIDTH}
+          aria-valuemax={MAX_WIDTH}
+          aria-valuenow={width}
+          onpointerdown={startResize}
+          onkeydown={resizeByKey}
+        ></div>
+      {/if}
     </div>
     {#if sidebarOpen}
       <div class="scrim" role="presentation" onclick={() => (sidebarOpen = false)}></div>
     {/if}
     <main id="main" class="main">
-      <Header {onOpenSettings} onToggleSidebar={() => (sidebarOpen = !sidebarOpen)} />
+      <Header {onOpenSettings} onToggleSidebar={toggleSidebar} toolbar appActions={false} alwaysShowMenu />
       <div class="workspace">
-        <div class="filters">
-          <SearchBox />
-          <TagFilter />
-        </div>
-        <FilterChips />
-        <div class="list"><ItemList /></div>
+        <SearchBox />
+        <TagPanel />
+        <div class="list"><ItemList showViewBar={false} resizableFolders /></div>
       </div>
     </main>
   </div>
@@ -56,8 +129,34 @@
     min-height: 0;
   }
   .sidebar-slot {
+    position: relative;
     flex: none;
-    width: var(--sidebar-width);
+    width: var(--slot-width);
+    overflow: hidden;
+    transition: width var(--m-view) ease-out;
+  }
+  .sidebar-slot.folded {
+    width: 0;
+  }
+  .dragging .sidebar-slot {
+    transition: none;
+  }
+  .dragging {
+    cursor: col-resize;
+    user-select: none;
+  }
+  .resizer {
+    position: absolute;
+    inset: 0 -3px 0 auto;
+    width: 7px;
+    cursor: col-resize;
+    touch-action: none;
+  }
+  .resizer:hover,
+  .resizer:focus-visible,
+  .dragging .resizer {
+    background: color-mix(in srgb, var(--accent) 45%, transparent);
+    outline: none;
   }
   .main {
     display: flex;
@@ -73,11 +172,6 @@
     min-height: 0;
     padding: 14px 20px 20px;
   }
-  .filters {
-    display: grid;
-    grid-template-columns: 3fr 2fr;
-    gap: 10px;
-  }
   .list {
     flex: 1;
     min-height: 0;
@@ -88,9 +182,11 @@
 
   /* Narrow screens: the tree becomes a drawer (base for the mobile view, 0.4). */
   @media (max-width: 760px) {
-    .sidebar-slot {
+    .sidebar-slot,
+    .sidebar-slot.folded {
       position: absolute;
       inset: 0 auto 0 0;
+      width: var(--sidebar-width);
       z-index: 40;
       transform: translateX(-100%);
       visibility: hidden;
@@ -108,9 +204,6 @@
       inset: 0;
       z-index: 39;
       background: rgb(0 0 0 / 0.5);
-    }
-    .filters {
-      grid-template-columns: 1fr;
     }
     .workspace {
       padding: 10px 12px 12px;

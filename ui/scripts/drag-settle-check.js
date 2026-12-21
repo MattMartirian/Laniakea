@@ -26,6 +26,8 @@
       await w(16);
     }
     const frames = [];
+    const sizes = [];
+    let lastSize = null;
     let last = null;
     let running = true;
     const sample = () => {
@@ -35,6 +37,8 @@
         const now = { x: r.left, y: r.top };
         if (last) frames.push(Math.hypot(now.x - last.x, now.y - last.y));
         last = now;
+        if (lastSize) sizes.push(Math.abs(r.width - lastSize.w) + Math.abs(r.height - lastSize.h));
+        lastSize = { w: r.width, h: r.height };
       }
       if (running) setTimeout(sample, 8);
     };
@@ -53,6 +57,7 @@
       scenario,
       ended: !document.querySelector('.drag-ghost-card'),
       maxJump: Math.round(Math.max(0, ...frames)),
+      lastSizeSteps: sizes.slice(-4).map((n) => Math.round(n * 10) / 10),
       lastSteps: frames.slice(-4).map((n) => Math.round(n * 10) / 10),
       framesSeen: frames.length,
       stillHidden: document.querySelectorAll('[data-moving]').length,
@@ -60,6 +65,23 @@
     zoom.set(0.5);
     await w(600);
   }
+  // Zoom while idle: card sizes must be transitions that pass through in-between
+  // values. The pane may not tick animations, so step their clock by hand.
+  const probe = cards()[0];
+  const slot = probe.closest('.slot') || probe.parentElement;
+  const widths = [];
+  zoom.set(1.5);
+  await w(30);
+  const running = slot.getAnimations();
+  for (let t = 0; t <= 260; t += 20) {
+    running.forEach((a) => (a.currentTime = t));
+    widths.push(Math.round(slot.getBoundingClientRect().width));
+  }
+  running.forEach((a) => a.finish());
+  let worst = Math.max(...widths.slice(1).map((n, i) => Math.abs(n - widths[i])));
+  let worstSize = Math.abs(widths[widths.length - 1] - widths[0]);
+  results.push({ scenario: 'zoom while idle', widths, largestStepOfTotal: `${Math.round(worst)} of ${Math.round(worstSize)}` });
+  zoom.set(0.5);
   console.table(results);
   return results;
 })();

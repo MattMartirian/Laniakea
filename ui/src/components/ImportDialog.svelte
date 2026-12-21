@@ -1,15 +1,14 @@
 <script lang="ts">
   /**
    * Confirms an import and asks what happens to the originals. "Remove the
-   * original" is always asked, never assumed (GDD 5.6).
+   * original" is always asked, never assumed (GDD 5.6). The import itself
+   * runs in the background, so the dialog closes as soon as it starts.
    */
-  import { api } from '../lib/api';
-  import type { ImportMode } from '../lib/api/types';
+  import { ApiError, type ImportMode } from '../lib/api/types';
   import { t } from '../lib/i18n/index.svelte';
-  import { errorText } from '../lib/library-actions';
+  import { errorText, startImport } from '../lib/library-actions';
   import { dialogs } from '../lib/state/dialogs.svelte';
   import { library } from '../lib/state/library.svelte';
-  import { toasts } from '../lib/state/toasts.svelte';
 
   let dialog = $state<HTMLDialogElement>();
   let mode = $state<ImportMode>('copy');
@@ -37,13 +36,11 @@
     busy = true;
     error = '';
     try {
-      const report = await api.importFiles(request.folderId, request.paths, mode);
+      const folder = library.find(request.folderId);
+      if (!folder) throw new ApiError('not_found');
+      await startImport(folder, request.paths, mode);
       busy = false;
       dialog?.close();
-      toasts.show(t('import.done', { count: report.imported, total: count }));
-      if (report.skipped > 0) toasts.show(t('import.skipped', { count: report.skipped }));
-      if (report.failed > 0) toasts.show(t('import.failed', { count: report.failed }));
-      await library.refresh();
     } catch (err) {
       busy = false;
       error = errorText(err);

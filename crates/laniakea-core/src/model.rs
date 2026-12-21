@@ -108,6 +108,10 @@ pub struct ItemQuery {
     pub tags: Vec<TagFilter>,
     #[serde(default)]
     pub sort: SortKey,
+    /// Also list the items of every folder under `folder_id`, like a flat
+    /// file explorer. Filters already do, and the root always does.
+    #[serde(default)]
+    pub deep: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]

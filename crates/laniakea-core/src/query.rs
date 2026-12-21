@@ -48,11 +48,11 @@ fn filter(conn: &Connection, query: &ItemQuery) -> Result<(String, String, Vec<V
         // This index holds the Public zone only, so the root is every row in
         // it. Protected zones never reach it, open or not.
         (true, _) => clauses.push("1".into()),
-        (false, false) => {
+        (false, false) if !query.deep => {
             params.push(Value::Text(query.folder_id.clone()));
             clauses.push("i.folder_id = ?1".into());
         }
-        (false, true) => {
+        (false, _) => {
             params.push(Value::Text(query.folder_id.clone()));
             with.push_str(SUBTREE);
             clauses.push("i.folder_id IN (SELECT id FROM sub)".into());

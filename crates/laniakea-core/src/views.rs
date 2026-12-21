@@ -17,6 +17,8 @@ pub enum ViewField {
     Mode,
     /// Subfolders before the items, after them, or not listed.
     Folders,
+    /// Items of the subfolders listed too ("on"), or only the folder's own.
+    Subitems,
 }
 
 impl ViewField {
@@ -25,6 +27,7 @@ impl ViewField {
             ViewField::Sort => "sort",
             ViewField::Mode => "mode",
             ViewField::Folders => "folders",
+            ViewField::Subitems => "subitems",
         }
     }
 
@@ -33,6 +36,7 @@ impl ViewField {
             ViewField::Sort => "sort_below",
             ViewField::Mode => "mode_below",
             ViewField::Folders => "folders_below",
+            ViewField::Subitems => "subitems_below",
         }
     }
 
@@ -42,6 +46,7 @@ impl ViewField {
             ViewField::Sort => matches!(value, "newest" | "oldest" | "name" | "size"),
             ViewField::Mode => matches!(value, "masonry" | "cards" | "list" | "headlines"),
             ViewField::Folders => matches!(value, "first" | "last" | "none"),
+            ViewField::Subitems => matches!(value, "on" | "off"),
         }
     }
 }
@@ -58,6 +63,8 @@ pub struct FolderView {
     pub mode_below: bool,
     pub folders: Option<String>,
     pub folders_below: bool,
+    pub subitems: Option<String>,
+    pub subitems_below: bool,
 }
 
 /// One change: set a folder's choice, or clear it (`None`) to inherit again.
@@ -75,7 +82,7 @@ impl Library {
     pub fn folder_views(&self) -> Result<Vec<FolderView>> {
         let conn = self.db();
         let mut stmt = conn.prepare(
-            "SELECT v.folder_id, v.sort, v.sort_below, v.mode, v.mode_below, v.folders, v.folders_below
+            "SELECT v.folder_id, v.sort, v.sort_below, v.mode, v.mode_below, v.folders, v.folders_below, v.subitems, v.subitems_below
              FROM folder_views v
              WHERE v.folder_id = ?1 OR EXISTS (SELECT 1 FROM folders f WHERE f.id = v.folder_id)",
         )?;
@@ -88,6 +95,8 @@ impl Library {
                 mode_below: r.get(4)?,
                 folders: r.get(5)?,
                 folders_below: r.get(6)?,
+                subitems: r.get(7)?,
+                subitems_below: r.get(8)?,
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
@@ -120,7 +129,7 @@ impl Library {
                 params![change.folder_id, change.value, below],
             )?;
         }
-        tx.execute("DELETE FROM folder_views WHERE sort IS NULL AND mode IS NULL AND folders IS NULL", [])?;
+        tx.execute("DELETE FROM folder_views WHERE sort IS NULL AND mode IS NULL AND folders IS NULL AND subitems IS NULL", [])?;
         tx.commit()?;
         Ok(())
     }

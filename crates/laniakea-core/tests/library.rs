@@ -13,7 +13,7 @@ fn png(path: &Path, w: u32, h: u32) -> PathBuf {
 }
 
 fn query(folder: &str, text: &str) -> ItemQuery {
-    ItemQuery { folder_id: folder.into(), text: text.into(), tags: vec![], sort: SortKey::Name }
+    ItemQuery { folder_id: folder.into(), text: text.into(), tags: vec![], sort: SortKey::Name, deep: false }
 }
 
 fn setup() -> (tempfile::TempDir, Library, PathBuf) {
@@ -93,6 +93,11 @@ fn listing_filters_the_subtree_only_when_searching() {
     let root = library.list_items(&query(ROOT, ""), 0, 10).unwrap();
     assert_eq!((root.total, root.items.len()), (2, 2));
     assert_eq!(library.list_shapes(&query(ROOT, "")).unwrap().len(), 2);
+    // A folder lists its subfolders' items too when asked to.
+    let mut deep = query(PUBLIC_ROOT, "");
+    deep.deep = true;
+    assert_eq!(library.list_items(&deep, 0, 10).unwrap().total, 2);
+    assert_eq!(library.list_item_ids(&deep).unwrap().len(), 2);
     assert_eq!(library.list_items(&query(ROOT, "CAT"), 0, 10).unwrap().total, 2);
     // `%` is matched literally, not as a wildcard.
     assert_eq!(library.list_items(&query(ROOT, "100%"), 0, 10).unwrap().total, 1);
@@ -226,6 +231,11 @@ fn folder_views_are_stored_cleared_and_checked() {
     let views = lib.folder_views().unwrap();
     assert!(views.iter().any(|v| v.folder_id == PUBLIC_ROOT && v.folders.as_deref() == Some("last") && v.folders_below));
     lib.set_folder_views(&[change(PUBLIC_ROOT, ViewField::Folders, None)]).unwrap();
+
+    lib.set_folder_views(&[change(&trips, ViewField::Subitems, Some("on"))]).unwrap();
+    assert!(lib.folder_views().unwrap().iter().any(|v| v.folder_id == trips && v.subitems.as_deref() == Some("on")));
+    assert!(lib.set_folder_views(&[change(&trips, ViewField::Subitems, Some("yes"))]).is_err());
+    lib.set_folder_views(&[change(&trips, ViewField::Subitems, None)]).unwrap();
 
     // Clearing the only choice drops the row; unknown folders and values are refused.
     lib.set_folder_views(&[change(&trips, ViewField::Sort, None)]).unwrap();

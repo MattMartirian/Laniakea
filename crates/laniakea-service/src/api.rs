@@ -296,6 +296,8 @@ struct ViewChangeBody {
     folder_id: String,
     field: FieldBody,
     value: Option<String>,
+    #[serde(default)]
+    below: bool,
 }
 
 #[derive(Deserialize)]
@@ -316,6 +318,7 @@ async fn set_views(State(state): State<Shared>, Json(body): Json<ViewsBody>) -> 
                 FieldBody::Mode => ViewField::Mode,
             },
             value: c.value,
+            below: c.below,
         })
         .collect();
     blocking(&state, move |l| l.set_folder_views(&changes)).await?;

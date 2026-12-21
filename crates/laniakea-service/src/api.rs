@@ -7,16 +7,17 @@ use std::time::Duration;
 
 use axum::body::Body;
 use axum::extract::{Path, Query, State};
-use axum::http::{StatusCode, header};
+use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use laniakea_core::{Error, ImportMode, ItemQuery, Library};
+use laniakea_core::{Error, ImportMode, ItemPage, ItemQuery, Library, ZoneKind};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio_util::io::ReaderStream;
 
 use crate::config::library_location;
+use crate::guard::session_of;
 use crate::jobs::JobKind;
 use crate::state::Shared;
 
@@ -136,8 +137,20 @@ async fn scan(State(state): State<Shared>) -> ApiResult<Json<Value>> {
     Ok(Json(json!(report)))
 }
 
-async fn tree(State(state): State<Shared>) -> ApiResult<Json<Value>> {
-    Ok(Json(json!(blocking(&state, |l| l.tree()).await?)))
+/// The request's session id; the guard already checked it exists.
+fn session(headers: &HeaderMap) -> String {
+    session_of(headers).unwrap_or_default().to_owned()
+}
+
+/// An open protected zone root: always empty in the prototype.
+fn open_zone_root(state: &Shared, headers: &HeaderMap, folder: &str) -> bool {
+    state.open_zones.open_root(&session(headers), folder)
+}
+
+async fn tree(State(state): State<Shared>, headers: HeaderMap) -> ApiResult<Json<Value>> {
+    let mut tree = blocking(&state, |l| l.tree()).await?;
+    state.open_zones.apply(&session(&headers), &mut tree);
+    Ok(Json(json!(tree)))
 }
 
 #[derive(Deserialize)]
@@ -145,7 +158,10 @@ struct FolderParam {
     folder: String,
 }
 
-async fn tags(State(state): State<Shared>, Query(q): Query<FolderParam>) -> ApiResult<Json<Value>> {
+async fn tags(State(state): State<Shared>, headers: HeaderMap, Query(q): Query<FolderParam>) -> ApiResult<Json<Value>> {
+    if open_zone_root(&state, &headers, &q.folder) {
+        return Ok(Json(json!([])));
+    }
     Ok(Json(json!(blocking(&state, move |l| l.list_tags(&q.folder)).await?)))
 }
 
@@ -162,7 +178,10 @@ fn default_limit() -> u64 {
     100
 }
 
-async fn list_items(State(state): State<Shared>, Json(body): Json<ListBody>) -> ApiResult<Json<Value>> {
+async fn list_items(State(state): State<Shared>, headers: HeaderMap, Json(body): Json<ListBody>) -> ApiResult<Json<Value>> {
+    if open_zone_root(&state, &headers, &body.query.folder_id) {
+        return Ok(Json(json!(ItemPage { items: vec![], total: 0 })));
+    }
     let page = blocking(&state, move |l| l.list_items(&body.query, body.offset, body.limit)).await?;
     Ok(Json(json!(page)))
 }
@@ -172,11 +191,17 @@ struct QueryBody {
     query: ItemQuery,
 }
 
-async fn list_ids(State(state): State<Shared>, Json(body): Json<QueryBody>) -> ApiResult<Json<Value>> {
+async fn list_ids(State(state): State<Shared>, headers: HeaderMap, Json(body): Json<QueryBody>) -> ApiResult<Json<Value>> {
+    if open_zone_root(&state, &headers, &body.query.folder_id) {
+        return Ok(Json(json!([])));
+    }
     Ok(Json(json!(blocking(&state, move |l| l.list_item_ids(&body.query)).await?)))
 }
 
-async fn list_shapes(State(state): State<Shared>, Json(body): Json<QueryBody>) -> ApiResult<Json<Value>> {
+async fn list_shapes(State(state): State<Shared>, headers: HeaderMap, Json(body): Json<QueryBody>) -> ApiResult<Json<Value>> {
+    if open_zone_root(&state, &headers, &body.query.folder_id) {
+        return Ok(Json(json!([])));
+    }
     Ok(Json(json!(blocking(&state, move |l| l.list_shapes(&body.query)).await?)))
 }
 
@@ -310,13 +335,29 @@ async fn delete_job(State(state): State<Shared>, Json(body): Json<DeleteBody>) -
     Ok(Json(json!({ "id": id })))
 }
 
-/// Private and Hidden zones arrive with encryption (0.2, 0.3). Until then
-/// every unlock fails, after the same fixed time as a real attempt.
-async fn unlock() -> Json<Value> {
-    tokio::time::sleep(UNLOCK_TIME).await;
-    Json(json!({ "ok": false }))
+#[derive(Deserialize)]
+struct UnlockBody {
+    zone: ZoneKind,
+    password: String,
 }
 
-async fn lock() -> Json<Value> {
+/// Opens a protected zone for this session. Until encryption arrives (0.2)
+/// only the prototype test passwords work; see `prototype_zones`. Every
+/// attempt takes the same fixed time, right or wrong (OD-16, INV-S6).
+async fn unlock(State(state): State<Shared>, headers: HeaderMap, Json(body): Json<UnlockBody>) -> Json<Value> {
+    let ok = state.open_zones.unlock(&session(&headers), body.zone, &body.password);
+    tokio::time::sleep(UNLOCK_TIME).await;
+    Json(json!({ "ok": ok }))
+}
+
+#[derive(Deserialize)]
+struct LockBody {
+    #[serde(default)]
+    zone: Option<ZoneKind>,
+}
+
+/// Locks one zone, or all of them when no zone is given.
+async fn lock(State(state): State<Shared>, headers: HeaderMap, Json(body): Json<LockBody>) -> Json<Value> {
+    state.open_zones.lock(&session(&headers), body.zone);
     Json(json!({}))
 }

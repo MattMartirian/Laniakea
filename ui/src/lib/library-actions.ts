@@ -1,13 +1,17 @@
 /**
  * Library changes started from menus and buttons: new folder, rename,
- * import and move. They open the shared dialogs and refresh the views.
+ * import, move and delete. They open the shared dialogs and refresh the
+ * views; imports and deletes run as background jobs.
  */
 import { api } from './api';
-import { ApiError, type FolderNode } from './api/types';
+import { ApiError, type FolderNode, type ImportMode } from './api/types';
 import { t } from './i18n/index.svelte';
 import { hasNativeDialogs, pickImages } from './native';
 import { dialogs } from './state/dialogs.svelte';
+import { jobs } from './state/jobs.svelte';
 import { library } from './state/library.svelte';
+import { selection } from './state/selection.svelte';
+import { settings } from './state/settings.svelte';
 import { toasts } from './state/toasts.svelte';
 
 export const PUBLIC_ROOT = 'zone-public';
@@ -85,4 +89,57 @@ export async function importInto(folder: FolderNode | null = currentTarget()): P
 export function moveItems(ids: string[]): void {
   if (ids.length === 0) return;
   dialogs.moving = { ids };
+}
+
+/** Last part of a local path, for labels only. */
+function baseName(path: string): string {
+  return path.split(/[\\/]/).pop() ?? path;
+}
+
+/** Starts a background import; the jobs pop-up and header icon follow it. */
+export async function startImport(folder: FolderNode, paths: string[], mode: ImportMode): Promise<void> {
+  if (paths.length === 0) return;
+  const subject = paths.length === 1 ? baseName(paths[0]) : t('jobs.files', { count: paths.length });
+  const id = await api.startImport(folder.id, paths, mode);
+  jobs.track(id, 'import', subject, folderLabel(folder));
+}
+
+/** Files dropped on the window are copied into the open folder (or Public). */
+export function importDropped(paths: string[]): void {
+  const folder = currentTarget();
+  if (!folder || !canChange(folder)) {
+    toasts.show(t('folder.publicOnly'));
+    return;
+  }
+  startImport(folder, paths, 'copy').catch((err) => toasts.show(errorText(err)));
+}
+
+/** Asks first unless the user turned that off, then runs `work`. */
+function confirmDelete(subject: string, folder: boolean, work: () => Promise<void>): void {
+  const run = () => void work().catch((err) => toasts.show(errorText(err)));
+  if (settings.askBeforeDelete) dialogs.deleting = { subject, folder, confirm: run };
+  else run();
+}
+
+/** Sends items to the app trash. `name` labels a single item. */
+export function deleteItems(ids: string[], name?: string): void {
+  if (ids.length === 0) return;
+  const subject = ids.length === 1 && name ? name : t('jobs.items', { count: ids.length });
+  confirmDelete(subject, false, async () => {
+    const id = await api.startDelete(ids, []);
+    for (const item of ids) selection.ids.delete(item);
+    jobs.track(id, 'delete', subject);
+  });
+}
+
+/** Sends a folder, with everything in it, to the app trash. */
+export function deleteFolder(folder: FolderNode): void {
+  if (folder.zoneRoot || !canChange(folder)) {
+    toasts.show(t('folder.cannotDelete'));
+    return;
+  }
+  confirmDelete(folder.name, true, async () => {
+    const id = await api.startDelete([], [folder.id]);
+    jobs.track(id, 'delete', folder.name);
+  });
 }

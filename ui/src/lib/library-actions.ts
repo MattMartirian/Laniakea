@@ -71,6 +71,22 @@ export function renameFolder(folder: FolderNode): void {
   };
 }
 
+/** Asks for the title shown for a file; empty goes back to its file name. */
+export function editItemTitle(id: string, title: string, fileName: string): void {
+  dialogs.name = {
+    title: t('item.title.title'),
+    submitLabel: t('item.title.submit'),
+    label: t('item.title.label'),
+    hint: t('item.title.hint', { file: fileName }),
+    allowEmpty: true,
+    initial: title,
+    submit: async (value) => {
+      await api.setItemTitle(id, value);
+      await library.refresh();
+    },
+  };
+}
+
 /** Picks image files with the native dialog, then asks copy or move. */
 export async function importInto(folder: FolderNode | null = currentTarget()): Promise<void> {
   if (!folder || !canChange(folder)) {

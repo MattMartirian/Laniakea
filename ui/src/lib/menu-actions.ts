@@ -12,6 +12,7 @@ import {
   importInto,
   moveItems,
   newFolder,
+  editItemTitle,
   renameFolder,
 } from './library-actions';
 import { toasts } from './state/toasts.svelte';
@@ -38,6 +39,10 @@ export interface MenuContext {
   itemIds?: () => string[];
   /** Title of the item when the action applies to one item only. */
   itemName?: string;
+  /** The item's file name, for the title dialog. */
+  itemFile?: string;
+  /** Its id when exactly one item is meant. */
+  itemId?: string;
 }
 
 export interface MenuAction {
@@ -101,7 +106,14 @@ export const MENU_ACTIONS: Record<MenuTarget, MenuAction[]> = {
     },
     plain('tag', 'tag'),
     { ...plain('move', 'move'), run: (ctx) => moveItems(ctx.itemIds?.() ?? []) },
-    plain('rename', 'edit'),
+    {
+      ...plain('rename', 'edit'),
+      label: () => t('menu.action.title'),
+      available: (ctx) => ctx.zone === 'public' && ctx.itemId !== undefined,
+      run: (ctx) => {
+        if (ctx.itemId) editItemTitle(ctx.itemId, ctx.itemName ?? '', ctx.itemFile ?? '');
+      },
+    },
     { ...plain('delete', 'trash', true), run: (ctx) => deleteItems(ctx.itemIds?.() ?? [], ctx.itemName) },
   ],
   folder: [

@@ -19,7 +19,7 @@
   import { api } from '../lib/api';
   import type { FolderNode, Item, ItemQuery } from '../lib/api/types';
   import type { MenuContext } from '../lib/menu-actions';
-  import { deleteFolder, deleteItems } from '../lib/library-actions';
+  import { deleteFolder, deleteItems, editItemTitle } from '../lib/library-actions';
   import { t } from '../lib/i18n/index.svelte';
   import { contextMenu, wantsNativeMenu } from '../lib/state/contextmenu.svelte';
   import { library } from '../lib/state/library.svelte';
@@ -312,12 +312,26 @@
       count: inSelection ? selection.size : 1,
       itemIds: () => (inSelection ? [...selection.ids] : id ? [id] : []),
       itemName: !inSelection || selection.size === 1 ? itemAt(index)?.title : undefined,
+      itemFile: itemAt(index)?.name,
+      itemId: !inSelection || selection.size === 1 ? id : undefined,
       open: () => open(index),
       toggleSelect: () => toggle(index),
     };
   }
 
   /** Delete key: the selection, or else the focused item or folder. */
+  /** F2: edit the title of the one selected item, or else the focused one. */
+  function retitleFocused(): void {
+    const target =
+      selection.size === 1
+        ? loaded.find((item) => item?.id === [...selection.ids][0])
+        : (() => {
+            const data = entry(active);
+            return data.type === 'item' ? data.item : undefined;
+          })();
+    if (target && target.zone === 'public') editItemTitle(target.id, target.title, target.name);
+  }
+
   function deleteFocused(): void {
     if (selection.size > 0) {
       const ids = [...selection.ids];
@@ -397,6 +411,9 @@
         break;
       case 'Delete':
         deleteFocused();
+        break;
+      case 'F2':
+        retitleFocused();
         break;
       case 'a':
         if (!(event.ctrlKey || event.metaKey)) return;

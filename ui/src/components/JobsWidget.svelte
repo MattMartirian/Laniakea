@@ -1,0 +1,167 @@
+<script lang="ts">
+  /**
+   * Pop-up that slides in from the right while imports and deletes run, with
+   * a bar per job. A finished job says where its files went and leaves after
+   * a few seconds. Settings can turn it off; the header icon always stays.
+   */
+  import Icon from './Icon.svelte';
+  import { t } from '../lib/i18n/index.svelte';
+  import { mRise, mSlide } from '../lib/motion/transitions';
+  import { jobs, processed, type TrackedJob } from '../lib/state/jobs.svelte';
+  import { settings } from '../lib/state/settings.svelte';
+
+  const open = $derived(jobs.visible.length > 0 && (settings.showJobsPopup || jobs.peek));
+
+  $effect(() => {
+    if (jobs.visible.length === 0) jobs.peek = false;
+  });
+
+  $effect(() => {
+    if (!open) jobs.popupHeight = 0;
+  });
+
+  function title(job: TrackedJob): string {
+    const vars = { name: job.subject, folder: job.folderLabel, count: job.total };
+    if (!job.finished) return t(`jobs.${job.kind}.running`, vars);
+    if (job.done === 0 && job.total > 0) return t(`jobs.${job.kind}.none`, vars);
+    return t(`jobs.${job.kind}.done`, vars);
+  }
+
+  function share(job: TrackedJob): number {
+    return job.total === 0 ? 1 : processed(job) / job.total;
+  }
+
+  function notes(job: TrackedJob): string[] {
+    const out: string[] = [];
+    if (job.skipped > 0) out.push(t('jobs.skipped', { count: job.skipped }));
+    if (job.failed > 0) out.push(t(`jobs.${job.kind}.failed`, { count: job.failed }));
+    return out;
+  }
+</script>
+
+{#if open}
+  <section
+    class="jobs-popup"
+    aria-label={t('jobs.title')}
+    bind:clientHeight={jobs.popupHeight}
+    transition:mSlide
+  >
+    <ul role="status" aria-live="polite">
+      {#each jobs.visible as job (job.id)}
+        <li class={{ finished: job.finished }} transition:mRise>
+          <span class="icon" aria-hidden="true">
+            <Icon name={job.finished ? 'check' : job.kind === 'import' ? 'upload' : 'trash'} size={16} />
+          </span>
+          <div class="body">
+            <p class="title">{title(job)}</p>
+            {#each notes(job) as note (note)}
+              <p class="note">{note}</p>
+            {/each}
+            {#if !job.finished}
+              <div
+                class="bar"
+                role="progressbar"
+                aria-valuemin="0"
+                aria-valuemax={job.total}
+                aria-valuenow={processed(job)}
+              >
+                <span style:width="{share(job) * 100}%"></span>
+              </div>
+            {/if}
+          </div>
+          {#if job.finished}
+            <button
+              class="btn icon ghost close"
+              type="button"
+              aria-label={t('jobs.dismiss')}
+              onclick={() => jobs.dismiss(job.id)}
+            >
+              <Icon name="close" size={14} />
+            </button>
+          {/if}
+        </li>
+      {/each}
+    </ul>
+  </section>
+{/if}
+
+<style>
+  .jobs-popup {
+    position: fixed;
+    right: 16px;
+    bottom: 16px;
+    z-index: 49;
+    width: min(340px, calc(100vw - 32px));
+    padding: 6px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-l);
+    box-shadow: 0 12px 32px rgb(0 0 0 / 0.35);
+  }
+  ul {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  li {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 10px;
+    border-radius: var(--radius-m);
+  }
+  .icon {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 14%, transparent);
+    transition:
+      color var(--m-micro) ease-out,
+      background var(--m-micro) ease-out;
+  }
+  .finished .icon {
+    color: var(--success);
+    background: color-mix(in srgb, var(--success) 14%, transparent);
+  }
+  .body {
+    flex: 1;
+    min-width: 0;
+  }
+  .title {
+    margin: 4px 0 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .note {
+    margin: 2px 0 0;
+    font-size: 12px;
+    color: var(--text-2);
+  }
+  .bar {
+    height: 4px;
+    margin-top: 8px;
+    overflow: hidden;
+    border-radius: 2px;
+    background: var(--surface-3);
+  }
+  .bar span {
+    display: block;
+    height: 100%;
+    border-radius: inherit;
+    background: var(--accent);
+    transition: width var(--m-view) ease-out;
+  }
+  .close {
+    flex: none;
+    width: 28px;
+    height: 28px;
+  }
+</style>

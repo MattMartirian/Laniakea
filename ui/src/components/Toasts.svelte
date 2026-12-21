@@ -1,9 +1,13 @@
 <script lang="ts">
   import { toasts } from '../lib/state/toasts.svelte';
   import { mRise } from '../lib/motion/transitions';
+  import { jobs } from '../lib/state/jobs.svelte';
+
+  // Sit above the jobs pop-up when it is open.
+  const bottom = $derived(16 + (jobs.popupHeight > 0 ? jobs.popupHeight + 8 : 0));
 </script>
 
-<div class="toasts" role="status" aria-live="polite">
+<div class="toasts" role="status" aria-live="polite" style:bottom="{bottom}px">
   {#each toasts.list as toast (toast.id)}
     <div class="toast" transition:mRise={{ distance: 10 }}>{toast.text}</div>
   {/each}

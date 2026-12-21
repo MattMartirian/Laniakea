@@ -288,8 +288,9 @@ export class MockApi implements LibraryApi {
     const filtering = text !== '' || query.tags.length > 0;
     let items: Item[];
     // The root shows everything open; subtreeItems skips what is locked.
-    if (!filtering) items = folder === 'root' ? this.subtreeItems(folder) : [...this.items(folder)];
-    else {
+    if (!filtering && !query.deep) {
+      items = folder === 'root' ? this.subtreeItems(folder) : [...this.items(folder)];
+    } else {
       items = this.subtreeItems(folder).filter(
         (item) =>
           (text === '' ||

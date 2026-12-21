@@ -124,6 +124,7 @@
     text: library.text,
     tags: library.tags.map((f) => ({ ...f })),
     sort: view.sort,
+    deep: view.subitems === 'on',
   });
 
   // Reload from scratch when the folder, filters, sort or lock state change.

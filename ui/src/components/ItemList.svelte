@@ -7,6 +7,7 @@
   import { onDestroy, tick, untrack } from 'svelte';
   import EmptyState from './EmptyState.svelte';
   import FolderStrip from './FolderStrip.svelte';
+  import RootOrbit from './RootOrbit.svelte';
   import { type RowData } from './ItemRow.svelte';
   import SelectionBar from './SelectionBar.svelte';
   import UnlockPanel from './UnlockPanel.svelte';
@@ -107,6 +108,10 @@
   /** Otherwise folders are entries only in the list views; grid views show them in a strip. */
   const folderEntries = $derived(inlineFolders || rowsMode ? folders.length : 0);
   const foldersLast = $derived(inlineFolders && view.folders === 'last');
+  /** The root with only its folders showing gets a screen of its own in the card views. */
+  const orbit = $derived(
+    !library.current && !library.filtering && !rowsMode && folders.length > 0 && ready && total === 0,
+  );
   /** Index of the first folder and of the first item among the entries. */
   const folderStart = $derived(foldersLast ? total : 0);
   const offset = $derived(foldersLast ? 0 : folderEntries);
@@ -952,7 +957,16 @@
 
     <SelectionBar zone={selectionZone} />
 
-    {#if !rowsMode && !inlineFolders}
+    {#if orbit}
+      <RootOrbit
+        {folders}
+        onOpen={(f) => library.navigate(f.id)}
+        onContext={(e, f) => {
+          e.preventDefault();
+          contextMenu.open(e.clientX, e.clientY, 'folder', folderContext(f));
+        }}
+      />
+    {:else if !rowsMode && !inlineFolders}
       <FolderStrip
         {folders}
         onOpen={(f) => library.navigate(f.id)}
@@ -963,7 +977,9 @@
       />
     {/if}
 
-    {#if ready && count === 0 && (rowsMode || folders.length === 0)}
+    {#if orbit}
+      <!-- The orbit screen above is the whole view. -->
+    {:else if ready && count === 0 && (rowsMode || folders.length === 0)}
       <div class="middle">
         {#if library.filtering}
           <EmptyState icon="search" title={t('empty.noResults')} body={t('empty.noResultsBody')}>

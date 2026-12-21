@@ -145,7 +145,7 @@
       const seconds = motion.duration('view') / 1000;
       if (seconds <= 0) return settle(target);
       phase = 'moving';
-      step(performance.now(), target, 4.2 / seconds);
+      step(performance.now(), target, 6.2 / seconds);
     });
     return () => cancelAnimationFrame(frame);
   });

@@ -35,6 +35,7 @@ pub fn routes() -> Router<Shared> {
         .route("/items/ids", post(list_ids))
         .route("/items/shapes", post(list_shapes))
         .route("/items/move", post(move_items))
+        .route("/items/{id}/title", post(set_item_title))
         .route("/items/{id}/thumb", get(thumb))
         .route("/items/{id}/file", get(file))
         .route("/folders", post(create_folder))
@@ -216,6 +217,20 @@ struct MoveBody {
 async fn move_items(State(state): State<Shared>, Json(body): Json<MoveBody>) -> ApiResult<Json<Value>> {
     let moved = blocking(&state, move |l| l.move_items(&body.ids, &body.folder_id)).await?;
     Ok(Json(json!({ "moved": moved })))
+}
+
+#[derive(Deserialize)]
+struct TitleBody {
+    title: String,
+}
+
+async fn set_item_title(
+    State(state): State<Shared>,
+    Path(id): Path<String>,
+    Json(body): Json<TitleBody>,
+) -> ApiResult<Json<Value>> {
+    let title = blocking(&state, move |l| l.set_item_title(&id, &body.title)).await?;
+    Ok(Json(json!({ "title": title })))
 }
 
 /// Streams a file from disk with the given type and cache policy.

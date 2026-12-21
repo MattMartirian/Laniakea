@@ -17,6 +17,7 @@
     onUnlockAll,
     onNavigate,
     compact = false,
+    rail = false,
     showLogo = true,
     showFooter = true,
     onHome,
@@ -27,6 +28,8 @@
     onNavigate: () => void;
     /** Denser rows for layouts that show more at once. */
     compact?: boolean;
+    /** Only the logo and one icon per zone, without text. */
+    rail?: boolean;
     showLogo?: boolean;
     /** Unlock-everything and reveal buttons at the bottom. */
     showFooter?: boolean;
@@ -53,7 +56,7 @@
     const walk = (nodes: FolderNode[], parentId: string | null) => {
       for (const node of nodes) {
         out.push({ node, id: node.id, parentId });
-        if (library.expanded.has(node.id)) walk(node.children, node.id);
+        if (!rail && library.expanded.has(node.id)) walk(node.children, node.id);
       }
     };
     walk(library.tree, null);
@@ -62,7 +65,10 @@
 
   // Keep the roving focus target valid when the tree changes (e.g. after locking).
   $effect(() => {
-    if (!rows.some((r) => r.id === focusedId)) focusedId = library.currentId;
+    if (rows.some((r) => r.id === focusedId)) return;
+    // In the rail a nested folder has no row of its own: its zone stands for it.
+    const shown = rows.some((r) => r.id === library.currentId);
+    focusedId = shown ? library.currentId : (library.path[0]?.id ?? ROOT_ID);
   });
 
   const DRAG_START_PX = 4;
@@ -93,7 +99,12 @@
   }
 
   function expandable(node: FolderNode): boolean {
-    return node.children.length > 0;
+    return !rail && node.children.length > 0;
+  }
+
+  /** The open folder; in the rail, the zone it belongs to. */
+  function isCurrent(node: FolderNode): boolean {
+    return (rail ? library.path[0]?.id : library.currentId) === node.id;
   }
 
   function select(id: string): void {
@@ -181,7 +192,8 @@
     id={`tree-${node.id}`}
     role="treeitem"
     aria-level={level}
-    aria-selected={library.currentId === node.id}
+    aria-selected={isCurrent(node)}
+    title={rail ? label(node) : undefined}
     aria-expanded={expandable(node) ? isOpen : undefined}
     tabindex={focusedId === node.id ? 0 : -1}
     onclick={(e) => {
@@ -190,7 +202,7 @@
     }}
     oncontextmenu={(e) => onNodeContext(e, node)}
   >
-    <div class={['row', { current: library.currentId === node.id }]} style:--level={level}>
+    <div class={['row', { current: isCurrent(node) }]} style:--level={level}>
       <!-- Mouse shortcut only; keyboard users expand with the arrow keys. -->
       <span
         class={['twisty', { open: isOpen, empty: !expandable(node) }]}
@@ -230,7 +242,7 @@
   </li>
 {/snippet}
 
-<nav class={['sidebar', { compact }]} aria-label={t('sidebar.label')}>
+<nav class={['sidebar', { compact, rail }]} aria-label={t('sidebar.label')}>
   {#if showLogo}
     {#if onHome}
       <button
@@ -263,6 +275,7 @@
       role="treeitem"
       aria-level={1}
       aria-selected={rootCurrent}
+      title={rail ? t('zone.root') : undefined}
       tabindex={focusedId === ROOT_ID ? 0 : -1}
       onclick={() => select(ROOT_ID)}
       oncontextmenu={(e) => onNodeContext(e, null)}
@@ -278,7 +291,7 @@
     {/each}
   </ul>
 
-  {#if showFooter}
+  {#if showFooter && !rail}
     <div class="footer">
       <button class="btn ghost reveal" type="button" onclick={onUnlockAll}>
         <Icon name="key" />
@@ -404,6 +417,28 @@
   }
   .compact .tree {
     padding-top: 0;
+  }
+  /* The names stay for screen readers; only the icons are drawn. */
+  .rail .name,
+  .rail .logo span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .rail .twisty,
+  .rail .count {
+    display: none;
+  }
+  .rail .logo,
+  .rail .row {
+    position: relative;
+    justify-content: center;
+    padding: 0;
+  }
+  .rail .row {
+    height: 40px;
   }
   .footer {
     padding: 8px;

@@ -9,6 +9,8 @@ export interface Star {
   z: number;
   /** 0 (centre) to 1 (rim). */
   radius: number;
+  /** The star at the heart of a small cluster. */
+  core?: boolean;
 }
 
 /** A fast string hash (FNV-1a) turned into a sequence of numbers in [0, 1). */
@@ -49,40 +51,38 @@ export function starFor(id: string): Star {
 }
 
 /**
- * A handful of files should look like a small cluster, not a thin spiral:
- * scattered inside a soft ball, then pushed apart until none sits on another.
- * The same ids always give the same cluster.
+ * A handful of files should look like a small cluster: one file at the heart
+ * and the rest around it in loose shells, spread evenly over a flattened ball
+ * but never in a regular pattern. The same ids always give the same cluster,
+ * and the file with the lowest hash is the one in the middle.
  */
 export function clusterStars(ids: string[]): Star[] {
-  const n = ids.length;
-  const pts = ids.map((id) => {
-    const rnd = randoms(id);
-    return { x: gauss(rnd) * 1.2, y: gauss(rnd) * 0.9, z: gauss(rnd) * 1.2 };
-  });
-  const wish = 0.9 / Math.cbrt(Math.max(1, n));
-  for (let pass = 0; pass < 60; pass++) {
-    for (let i = 0; i < n; i++) {
-      let fx = -pts[i].x * 0.02;
-      let fy = -pts[i].y * 0.02;
-      let fz = -pts[i].z * 0.02;
-      for (let j = 0; j < n; j++) {
-        if (i === j) continue;
-        const dx = pts[i].x - pts[j].x;
-        const dy = pts[i].y - pts[j].y;
-        const dz = pts[i].z - pts[j].z;
-        const d = Math.hypot(dx, dy, dz) || 0.001;
-        if (d < wish) {
-          const push = ((wish - d) / d) * 0.25;
-          fx += dx * push;
-          fy += dy * push;
-          fz += dz * push;
-        }
-      }
-      pts[i].x += fx;
-      pts[i].y += fy;
-      pts[i].z += fz;
+  const order = ids
+    .map((id, index) => ({ index, rnd: randoms(id) }))
+    .map((e) => ({ ...e, key: e.rnd() }))
+    .sort((a, b) => a.key - b.key);
+  const out: Star[] = new Array(ids.length);
+  const others = order.length - 1;
+  order.forEach((entry, rank) => {
+    if (rank === 0) {
+      out[entry.index] = { x: 0, y: 0, z: 0, radius: 0, core: true };
+      return;
     }
-  }
-  const reach = Math.max(0.001, ...pts.map((p) => Math.hypot(p.x, p.y, p.z)));
-  return pts.map((p) => ({ x: (p.x / reach) * 0.9, y: (p.y / reach) * 0.9, z: (p.z / reach) * 0.9, radius: Math.hypot(p.x, p.z) / reach }));
+    const i = rank - 1;
+    const rnd = entry.rnd;
+    // Even directions over a sphere (golden angle), nudged so they do not look laid out.
+    const up = 1 - (2 * (i + 0.5)) / others;
+    const ring = Math.sqrt(Math.max(0, 1 - up * up));
+    const turn = i * 2.399963 + (rnd() - 0.5) * 0.7;
+    const jitter = (rnd() - 0.5) * 0.25;
+    // Nearer the middle more often than the edge, in no particular order.
+    const shell = 0.3 + 0.62 * Math.pow((i * 0.618034 + rnd() * 0.35) % 1, 0.8);
+    out[entry.index] = {
+      x: Math.cos(turn) * ring * shell,
+      y: (up + jitter) * shell * 0.7,
+      z: Math.sin(turn) * ring * shell,
+      radius: shell,
+    };
+  });
+  return out;
 }

@@ -36,6 +36,8 @@
     index: number;
     /** 0 (smallest file here) to 1 (largest), on a log scale: the star's size. */
     weight: number;
+    /** 0 (oldest file here) to 1 (newest): the star's brightness. */
+    fresh: number;
   }
 
   let canvas = $state<HTMLCanvasElement>();
@@ -57,8 +59,8 @@
       const a = WORDS[(i * 7) % WORDS.length];
       const b = WORDS[(i * 13 + 5) % WORDS.length];
       const kind = KINDS[i % KINDS.length];
-      const item = { id, zone: 'public', title: `${a} ${b}`, name: `${a}-${b}`, kind, size: Math.round(2000 * Math.pow(10, 4 * (((i * 2654435761) >>> 0) / 4294967296))), modified: 0, tags: [], width: 4, height: 3 } as Item;
-      out.push({ item, star: starFor(id), index: i, weight: 0 });
+      const item = { id, zone: 'public', title: `${a} ${b}`, name: `${a}-${b}`, kind, size: Math.round(2000 * Math.pow(10, 4 * (((i * 2654435761) >>> 0) / 4294967296))), modified: Date.now() - (((i * 40503) >>> 0) % 1000) * 0.73 * 86400000, tags: [], width: 4, height: 3 } as Item;
+      out.push({ item, star: starFor(id), index: i, weight: 0, fresh: 0 });
     }
     return weighed(out);
   }
@@ -68,7 +70,14 @@
     const logs = list.map((e) => Math.log(1 + e.item.size));
     const lo = Math.min(...logs);
     const hi = Math.max(...logs);
-    return list.map((e, i) => ({ ...e, weight: hi > lo ? (logs[i] - lo) / (hi - lo) : 0.5 }));
+    const times = list.map((e) => e.item.modified);
+    const oldest = Math.min(...times);
+    const newest = Math.max(...times);
+    return list.map((e, i) => ({
+      ...e,
+      weight: hi > lo ? (logs[i] - lo) / (hi - lo) : 0.5,
+      fresh: newest > oldest ? (times[i] - oldest) / (newest - oldest) : 1,
+    }));
   }
 
   // --- the folder's own galaxy -----------------------------------------------
@@ -84,7 +93,7 @@
     // A few files form a loose cluster; many form the spiral.
     const few = page.items.length < 60 ? clusterStars(page.items.map((i) => i.id)) : null;
     return weighed(
-      page.items.map((item, index) => ({ item, star: few ? few[index] : starFor(item.id), index, weight: 0 })),
+      page.items.map((item, index) => ({ item, star: few ? few[index] : starFor(item.id), index, weight: 0, fresh: 0 })),
     );
   }
 
@@ -179,8 +188,17 @@
       // A bigger file is a bigger star; the middle one of a small cluster gets a little extra.
       const size = base * p.r * (0.5 + 1.5 * p.e.weight) * (p.e.star.core ? 1.25 : 1);
       const color = KIND_COLOR[p.e.item.kind] ?? '#cfd3df';
-      ctx.globalAlpha = Math.max(0.25, Math.min(1, 0.55 + p.depth * 0.5));
+      // Newer files shine more and have a soft halo; older ones dim but never vanish.
+      const shine = 0.3 + 0.7 * p.e.fresh;
+      const depthAlpha = Math.max(0.25, Math.min(1, 0.55 + p.depth * 0.5));
       ctx.fillStyle = color;
+      if (p.e.fresh > 0.5) {
+        ctx.globalAlpha = depthAlpha * (p.e.fresh - 0.5) * 0.22;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, size * 2.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = depthAlpha * shine;
       ctx.beginPath();
       ctx.arc(p.x, p.y, size, 0, Math.PI * 2);
       ctx.fill();

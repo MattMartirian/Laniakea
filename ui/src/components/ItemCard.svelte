@@ -210,6 +210,28 @@
   .bare.selected .overlay {
     opacity: 1;
   }
+  /* Flush look: no frame, the preview sits on the page with a short caption. */
+  .flush {
+    border: 0;
+    border-radius: var(--radius-s);
+    background: var(--surface-1);
+  }
+  .flush:hover {
+    background: var(--surface-2);
+  }
+  .flush .footer {
+    justify-content: center;
+    padding: 0 12px;
+  }
+  .flush .title {
+    -webkit-line-clamp: 1;
+    line-clamp: 1;
+    font-size: 14px;
+    font-weight: 500;
+  }
+  .flush.selected {
+    box-shadow: 0 0 0 2px var(--accent);
+  }
   .meta {
     display: inline-flex;
     align-items: center;

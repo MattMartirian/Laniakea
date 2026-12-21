@@ -8,7 +8,7 @@ use rusqlite::Connection;
 use crate::error::{Error, Result};
 use crate::ids::PUBLIC_ROOT;
 
-const SCHEMA_VERSION: i32 = 4;
+const SCHEMA_VERSION: i32 = 5;
 
 const SCHEMA_V1: &str = "
 CREATE TABLE folders (
@@ -74,6 +74,13 @@ ALTER TABLE folder_views ADD COLUMN sort_below INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE folder_views ADD COLUMN mode_below INTEGER NOT NULL DEFAULT 0;
 ";
 
+/// Sorting the whole zone at once, for the root listing.
+const SCHEMA_V5: &str = "
+CREATE INDEX items_all_by_modified ON items (modified);
+CREATE INDEX items_all_by_title ON items (title COLLATE NOCASE);
+CREATE INDEX items_all_by_size ON items (size);
+";
+
 pub fn open(path: &Path) -> Result<Connection> {
     let conn = Connection::open(path)?;
     conn.execute_batch(
@@ -109,6 +116,9 @@ fn migrate(conn: &Connection) -> Result<()> {
     }
     if version < 4 {
         conn.execute_batch(&format!("BEGIN; {SCHEMA_V4} PRAGMA user_version = 4; COMMIT;"))?;
+    }
+    if version < 5 {
+        conn.execute_batch(&format!("BEGIN; {SCHEMA_V5} PRAGMA user_version = 5; COMMIT;"))?;
     }
     Ok(())
 }

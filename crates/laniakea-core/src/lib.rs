@@ -16,6 +16,7 @@ mod names;
 mod query;
 mod scan;
 mod thumbs;
+mod trash;
 
 pub use error::{Error, Result};
 pub use ids::{PRIVATE_ROOT, PUBLIC_ROOT};
@@ -23,3 +24,4 @@ pub use layout::{FORMAT, Layout};
 pub use library::{Library, ROOT};
 pub use model::*;
 pub use scan::ScanReport;
+pub use trash::TRASH_DAYS;

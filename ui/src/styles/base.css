@@ -173,6 +173,10 @@ body.dragging-items * {
   width: 100%;
   height: 100%;
 }
+.drag-ghost-card.settling {
+  box-shadow: 0 0 0 rgb(0 0 0 / 0);
+  transition: box-shadow 220ms ease-out;
+}
 .drag-badge {
   position: absolute;
   top: -8px;

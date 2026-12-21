@@ -9,7 +9,7 @@
   import Icon from './Icon.svelte';
   import { api } from '../lib/api';
   import type { Item, ItemKind, ItemQuery } from '../lib/api/types';
-  import { starFor, type Star } from '../lib/galaxy-layout';
+  import { clusterStars, starFor, type Star } from '../lib/galaxy-layout';
   import { t } from '../lib/i18n/index.svelte';
   import { motion } from '../lib/motion/index.svelte';
   import { galaxy } from '../lib/state/galaxy.svelte';
@@ -71,7 +71,9 @@
       deep: view.subitems === 'on',
     };
     const page = await api.listItems(query, 0, LIMIT);
-    return page.items.map((item, index) => ({ item, star: starFor(item.id), index }));
+    // A few files form a loose cluster; many form the spiral.
+    const few = page.items.length < 60 ? clusterStars(page.items.map((i) => i.id)) : null;
+    return page.items.map((item, index) => ({ item, star: few ? few[index] : starFor(item.id), index }));
   }
 
   // --- turning ---------------------------------------------------------------
@@ -84,6 +86,10 @@
   let spinPitch = 0;
   let dir = 1;
   const DRIFT = 0.045;
+  /** Where the middle of the galaxy sits, moved by dragging with the wheel pressed. */
+  let panX = 0;
+  let panY = 0;
+  let panning: { x: number; y: number } | null = null;
   let pointer: { x: number; y: number } | null = null;
   let projected: { e: Entry; x: number; y: number; r: number; depth: number }[] = [];
 
@@ -125,7 +131,9 @@
     const sp = Math.sin(pitch);
 
     // The bright core.
-    const glow = ctx.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, scale * 0.5);
+    const mx = w / 2 + panX;
+    const my = h / 2 + panY;
+    const glow = ctx.createRadialGradient(mx, my, 0, mx, my, scale * 0.5);
     glow.addColorStop(0, 'rgba(160, 175, 255, 0.28)');
     glow.addColorStop(1, 'rgba(160, 175, 255, 0)');
     ctx.fillStyle = glow;
@@ -141,8 +149,8 @@
       const persp = 1 / (1 - z2 * 0.35);
       projected.push({
         e,
-        x: w / 2 + x1 * scale * persp,
-        y: h / 2 + y2 * scale * persp,
+        x: mx + x1 * scale * persp,
+        y: my + y2 * scale * persp,
         r: persp,
         depth: z2,
       });
@@ -189,7 +197,11 @@
   function onMove(event: PointerEvent): void {
     const rect = canvas!.getBoundingClientRect();
     pointer = { x: event.clientX - rect.left, y: event.clientY - rect.top };
-    if (drag) {
+    if (panning) {
+      panX += event.clientX - panning.x;
+      panY += event.clientY - panning.y;
+      panning = { x: event.clientX, y: event.clientY };
+    } else if (drag) {
       // Turns without end, in any direction; the speed of the hand is remembered for the release.
       const dtMs = Math.max(8, event.timeStamp - drag.at);
       const dYaw = (event.clientX - drag.x) * -0.006;
@@ -204,12 +216,21 @@
   }
 
   function onDown(event: PointerEvent): void {
+    if (event.button === 1) {
+      // The wheel pressed and dragged moves the galaxy sideways and up or down.
+      event.preventDefault();
+      panning = { x: event.clientX, y: event.clientY };
+      canvas?.setPointerCapture(event.pointerId);
+      return;
+    }
+    if (event.button !== 0) return;
     drag = { x: event.clientX, y: event.clientY, at: event.timeStamp };
     spinYaw = 0;
     spinPitch = 0;
     canvas?.setPointerCapture(event.pointerId);
   }
   function onUp(event: PointerEvent): void {
+    panning = null;
     // Holding still before letting go means no flick.
     if (drag && event.timeStamp - drag.at > 90) {
       spinYaw = 0;
@@ -289,7 +310,7 @@
     <p class="empty">{t('galaxy.empty')}</p>
   {/if}
   {#if hovered}
-    <div class="tip" style:left={`${tipLeft}px`} style:top={`${tipTop + 48}px`}>
+    <div class="tip" style:left={`${tipLeft}px`} style:top={`${tipTop}px`}>
       <span class={['tile', hovered.item.kind]}>
         {#if src}<img {src} alt="" />{:else}<Icon name={hovered.item.kind} size={30} />{/if}
       </span>
@@ -306,17 +327,24 @@
     min-height: 0;
     display: flex;
     flex-direction: column;
-    background: radial-gradient(ellipse at center, #10131c 0%, #07080d 75%);
     color: var(--text);
     outline: none;
   }
   header {
+    position: absolute;
+    top: 4px;
+    left: 0;
+    right: 0;
+    z-index: 1;
     display: flex;
     align-items: center;
     gap: 16px;
-    height: 48px;
-    padding: 0 12px 0 20px;
-    flex: none;
+    height: 40px;
+    padding: 0 8px 0 12px;
+    pointer-events: none;
+  }
+  header button {
+    pointer-events: auto;
   }
   .title {
     font-weight: 600;

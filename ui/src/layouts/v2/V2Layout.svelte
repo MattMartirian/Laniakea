@@ -183,7 +183,7 @@
               <span class="badge">{library.tags.length}</span>
             {/if}
           </button>
-          <ViewBar />
+          <ViewBar folderOptions />
         {/if}
       {/if}
 
@@ -204,7 +204,7 @@
         <div id="v2-tags" class="tags"><TagPanel foldable={false} /></div>
       {/if}
       <div class="list">
-        <ItemList look={LOOKS.flush} showSummary={false} showFolders={false} framed={false} />
+        <ItemList look={LOOKS.flush} showSummary={false} inlineFolders framed={false} />
       </div>
     {/if}
   </main>

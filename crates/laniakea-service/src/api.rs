@@ -278,7 +278,7 @@ struct ImportBody {
     mode: ImportMode,
 }
 
-/// Sort order and view mode chosen per folder.
+/// Sort order, view mode and subfolder placement chosen per folder.
 async fn views(State(state): State<Shared>) -> ApiResult<Json<Value>> {
     Ok(Json(json!(blocking(&state, |l| l.folder_views()).await?)))
 }
@@ -288,6 +288,7 @@ async fn views(State(state): State<Shared>) -> ApiResult<Json<Value>> {
 enum FieldBody {
     Sort,
     Mode,
+    Folders,
 }
 
 #[derive(Deserialize)]
@@ -316,6 +317,7 @@ async fn set_views(State(state): State<Shared>, Json(body): Json<ViewsBody>) -> 
             field: match c.field {
                 FieldBody::Sort => ViewField::Sort,
                 FieldBody::Mode => ViewField::Mode,
+                FieldBody::Folders => ViewField::Folders,
             },
             value: c.value,
             below: c.below,

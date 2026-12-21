@@ -381,7 +381,7 @@
     {#if showSummary}
       <div class="summary">
         <span role="status">
-          {#if ready && (library.filtering || total > 0 || folders.length === 0)}
+          {#if ready && (library.filtering || total > 0 || !hasSubfolders)}
             {library.filtering
               ? t('list.results', { count: total })
               : t('list.itemCount', { count: total })}

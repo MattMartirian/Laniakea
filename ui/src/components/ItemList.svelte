@@ -70,6 +70,12 @@
   const rowsMode = $derived(mode === 'list' || mode === 'headlines');
   const locked = $derived(library.current?.locked ?? false);
   const zone = $derived(library.current?.zone ?? 'public');
+  /** Protected as soon as one selected item is, wherever it is listed. */
+  const selectionZone = $derived(
+    library.current
+      ? zone
+      : (loaded.find((i) => i && i.zone !== 'public' && selection.ids.has(i.id))?.zone ?? 'public'),
+  );
   const folders = $derived(
     library.filtering || !showFolders
       ? []
@@ -239,7 +245,7 @@
     const id = idAt(index);
     const inSelection = id !== undefined && selection.ids.has(id);
     return {
-      zone,
+      zone: inSelection ? selectionZone : (itemAt(index)?.zone ?? zone),
       count: inSelection ? selection.size : 1,
       itemIds: () => (inSelection ? [...selection.ids] : id ? [id] : []),
       itemName: !inSelection || selection.size === 1 ? itemAt(index)?.title : undefined,
@@ -397,7 +403,7 @@
       </div>
     {/if}
 
-    <SelectionBar {zone} />
+    <SelectionBar zone={selectionZone} />
 
     {#if !rowsMode}
       <FolderStrip

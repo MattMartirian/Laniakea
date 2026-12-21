@@ -112,3 +112,35 @@ button {
 .input::placeholder {
   color: var(--text-3);
 }
+
+/* Shared look for modal dialogs (<dialog class="panel-dialog">). */
+.panel-dialog {
+  width: min(460px, calc(100vw - 32px));
+  padding: 24px;
+  color: var(--text);
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-l);
+}
+.panel-dialog::backdrop {
+  background: rgb(0 0 0 / 0.55);
+}
+.panel-dialog h2 {
+  margin: 0 0 6px;
+  font-size: 18px;
+}
+.panel-dialog p {
+  margin: 0 0 16px;
+  color: var(--text-2);
+}
+.panel-dialog .footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+.panel-dialog .error {
+  min-height: 1.4em;
+  margin: 6px 0 0;
+  color: var(--danger);
+}

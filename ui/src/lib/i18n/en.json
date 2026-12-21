@@ -23,7 +23,7 @@
   "galaxy.folder": "Galaxy of this folder",
   "galaxy.demo": "Example galaxy",
   "galaxy.close": "Close",
-  "galaxy.hint": "Drag to turn · scroll to zoom · point at a star",
+  "galaxy.hint": "Drag to turn · scroll to zoom · wheel-drag to move",
   "galaxy.empty": "No files to show here.",
   "header.breadcrumb": "Folder path",
   "header.lockZone": "Lock {zone}",

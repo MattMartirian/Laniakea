@@ -22,7 +22,7 @@
   "galaxy.folder": "Galaxia de esta carpeta",
   "galaxy.demo": "Galaxia de ejemplo",
   "galaxy.close": "Cerrar",
-  "galaxy.hint": "Arrastra para girar · rueda para acercar · apunta a una estrella",
+  "galaxy.hint": "Arrastra para girar · rueda para acercar · rueda pulsada para mover",
   "galaxy.empty": "No hay archivos para mostrar aquí.",
   "tree.locked": "Bloqueada",
   "header.breadcrumb": "Ruta de la carpeta",

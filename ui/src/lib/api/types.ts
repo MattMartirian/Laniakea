@@ -93,8 +93,11 @@ export interface Job {
 
 export type ViewMode = 'masonry' | 'cards' | 'list' | 'headlines';
 
+/** Subfolders before the items, after them, or not listed. */
+export type FolderPlacement = 'first' | 'last' | 'none';
+
 /**
- * A folder's own sort order and view mode; a missing one is inherited. A
+ * A folder's own sort order, view mode and subfolder placement; a missing one is inherited. A
  * choice marked `below` also holds for the folders under it.
  */
 export interface FolderView {
@@ -103,12 +106,14 @@ export interface FolderView {
   sortBelow?: boolean;
   mode?: ViewMode | null;
   modeBelow?: boolean;
+  folders?: FolderPlacement | null;
+  foldersBelow?: boolean;
 }
 
 /** Sets a folder's choice, or clears it (null) so the folder inherits again. */
 export interface ViewChange {
   folderId: string;
-  field: 'sort' | 'mode';
+  field: 'sort' | 'mode' | 'folders';
   value: string | null;
   /** The choice also holds for the folders under this one. */
   below: boolean;

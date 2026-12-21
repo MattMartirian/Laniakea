@@ -6,16 +6,23 @@
  * unencrypted index never names their folders.
  */
 import { api } from '../api';
-import type { FolderNode, FolderView, SortKey, ViewChange, ViewMode } from '../api/types';
+import type { FolderNode, FolderPlacement, FolderView, SortKey, ViewChange, ViewMode } from '../api/types';
 import { library, ROOT_ID } from './library.svelte';
 
-export type { ViewMode };
+export type { FolderPlacement, ViewMode };
 
 export const VIEW_MODES: ViewMode[] = ['masonry', 'cards', 'list', 'headlines'];
 export const SORT_KEYS: SortKey[] = ['newest', 'oldest', 'name', 'size'];
 
-type Field = 'sort' | 'mode';
-type Choices = { sort?: SortKey; sortBelow?: boolean; mode?: ViewMode; modeBelow?: boolean };
+export type Field = 'sort' | 'mode' | 'folders';
+type Choices = {
+  sort?: SortKey;
+  sortBelow?: boolean;
+  mode?: ViewMode;
+  modeBelow?: boolean;
+  folders?: FolderPlacement;
+  foldersBelow?: boolean;
+};
 
 /** The choice made before per-folder views, kept as the default. */
 function stored<T extends string>(key: string, allowed: readonly T[], fallback: T): T {
@@ -37,6 +44,7 @@ class View {
   private readonly fallback = {
     mode: stored<ViewMode>('laniakea.view', VIEW_MODES, 'masonry'),
     sort: stored<SortKey>('laniakea.sort', SORT_KEYS, 'newest'),
+    folders: 'first' as FolderPlacement,
   };
   own = $state<Record<string, Choices>>({});
 
@@ -45,6 +53,9 @@ class View {
 
   mode = $derived(this.resolve('mode') as ViewMode);
   sort = $derived(this.resolve('sort') as SortKey);
+  folders = $derived(this.resolve('folders') as FolderPlacement);
+  /** Where folders go when they are shown again. */
+  private lastPlacement: FolderPlacement = 'first';
 
   private resolve(field: Field): string {
     const [here, ...above] = this.chain;
@@ -66,6 +77,8 @@ class View {
         sortBelow: v.sortBelow ?? false,
         mode: v.mode ?? undefined,
         modeBelow: v.modeBelow ?? false,
+        folders: v.folders ?? undefined,
+        foldersBelow: v.foldersBelow ?? false,
       };
     }
     this.own = own;
@@ -79,12 +92,21 @@ class View {
     this.apply('sort', sort, false);
   }
 
+  setFolders(placement: FolderPlacement): void {
+    this.apply('folders', placement, false);
+  }
+
+  toggleFolders(): void {
+    if (this.folders !== 'none') this.lastPlacement = this.folders;
+    this.setFolders(this.folders === 'none' ? this.lastPlacement : 'none');
+  }
+
   /**
    * Sets a choice on the open folder only. With `below`, it also holds for
    * every folder under it: those drop their own choice and follow this one,
    * and so will subfolders made later.
    */
-  apply(field: Field, value: SortKey | ViewMode, below: boolean): void {
+  apply(field: Field, value: SortKey | ViewMode | FolderPlacement, below: boolean): void {
     const here = library.currentId;
     const changes: ViewChange[] = [{ folderId: here, field, value, below }];
     if (below) {

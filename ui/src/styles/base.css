@@ -186,6 +186,9 @@ body.dragging-items * {
   font-weight: 700;
   text-align: center;
 }
+[id^='row-'] {
+  transition: opacity var(--m-micro) ease-out;
+}
 [data-moving] {
   opacity: 0.25;
   outline: 2px dashed var(--accent);

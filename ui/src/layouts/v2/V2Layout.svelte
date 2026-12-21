@@ -327,12 +327,12 @@
   }
   .tags {
     flex: none;
-    padding: 0 16px 10px;
+    padding: 10px 16px 0;
   }
   .list {
     flex: 1;
     min-height: 0;
-    padding: 0 6px 0 14px;
+    padding: 14px 6px 0 14px;
   }
   .home {
     display: flex;

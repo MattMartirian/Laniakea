@@ -474,11 +474,12 @@
     // The copy's own motion: position, velocity, lean and size, each on a spring.
     const body = { x: box.left, y: box.top, vx: 0, vy: 0, lean: 0, scale: 1, scaleV: 0 };
     // Cards shrink to a small chip under the pointer, so the gap they leave stays in view; rows only lift a touch.
-    const lifted = rowsMode ? 1.03 : 0.45;
+    const lifted = rowsMode ? 1 : 0.45;
     let aim = { x: box.left, y: box.top, scale: lifted, fade: 1 };
     let last = performance.now();
     let settling: 'drop' | 'cancel' | null = null;
     let settleUntil = 0;
+    let glide: { from: { x: number; y: number }; at: number } | null = null;
 
     const mark = () => {
       for (const el of cards()) {
@@ -494,20 +495,31 @@
       last = now;
       if (!ghost) return;
       if (!settling) aim = { ...aim, x: point.x - grab.x, y: point.y - grab.y };
-      if (lively) {
-        // Slightly under-damped: a little overshoot and lag, like something with weight.
-        const k = settling ? 260 : 420;
-        const c = settling ? 28 : 30;
+      if (rowsMode) {
+        // Rows are not lifted: they follow the pointer, and on a drop just glide to their place.
+        if (!settling) Object.assign(body, { x: aim.x, y: aim.y });
+        else {
+          if (!glide) glide = { from: { x: body.x, y: body.y }, at: now };
+          const p = lively ? Math.min(1, (now - glide.at) / 200) : 1;
+          const e = 1 - (1 - p) ** 3;
+          body.x = glide.from.x + (aim.x - glide.from.x) * e;
+          body.y = glide.from.y + (aim.y - glide.from.y) * e;
+        }
+        Object.assign(body, { scale: 1, lean: 0, vx: 0, vy: 0 });
+      } else if (lively) {
+        // Close to critically damped: weight and lag, hardly any bounce.
+        const k = settling ? 300 : 420;
+        const c = settling ? 34 : 38;
         for (let t = 0; t < dt; t += 0.004) {
           const h = Math.min(0.004, dt - t);
           body.vx += (k * (aim.x - body.x) - c * body.vx) * h;
           body.vy += (k * (aim.y - body.y) - c * body.vy) * h;
           body.x += body.vx * h;
           body.y += body.vy * h;
-          body.scaleV += (300 * (aim.scale - body.scale) - 24 * body.scaleV) * h;
+          body.scaleV += (300 * (aim.scale - body.scale) - 36 * body.scaleV) * h;
           body.scale += body.scaleV * h;
         }
-        const lean = Math.max(-16, Math.min(16, body.vx * 0.014));
+        const lean = Math.max(-6, Math.min(6, body.vx * 0.005));
         body.lean += (lean - body.lean) * Math.min(1, dt * 12);
       } else {
         Object.assign(body, { x: aim.x, y: aim.y, scale: aim.scale, lean: 0, vx: 0, vy: 0 });
@@ -544,7 +556,9 @@
       }
       spring(now);
       mark();
-      const done = settling && (now > settleUntil || (Math.hypot(aim.x - body.x, aim.y - body.y) < 1.5 && Math.abs(body.vx) + Math.abs(body.vy) < 40));
+      const done =
+        settling &&
+        (now > settleUntil || (Math.hypot(aim.x - body.x, aim.y - body.y) < 1.5 && (rowsMode || Math.abs(body.vx) + Math.abs(body.vy) < 40)));
       if (done) return finish();
       frame = requestAnimationFrame(loop);
     };
@@ -595,7 +609,7 @@
     const settle = (kind: 'drop' | 'cancel', to: { x: number; y: number }, fade = 1, scale = 1) => {
       settling = kind;
       aim = { x: to.x, y: to.y, scale, fade };
-      settleUntil = performance.now() + 700;
+      settleUntil = performance.now() + (rowsMode ? 400 : 500);
     };
 
     const stop = () => {

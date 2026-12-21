@@ -1,5 +1,5 @@
 /** The one custom context menu that can be open at a time. */
-import type { MenuContext, MenuTarget } from '../menu-actions';
+import type { MenuAction, MenuContext, MenuTarget } from '../menu-actions';
 
 interface OpenMenu {
   x: number;
@@ -8,6 +8,9 @@ interface OpenMenu {
   ctx: MenuContext;
   /** Element that gets focus back when the menu closes. */
   returnFocus: HTMLElement | null;
+  /** A one-off menu: these actions instead of the configured ones for the target. */
+  actions?: MenuAction[];
+  label?: string;
 }
 
 class ContextMenuState {
@@ -22,6 +25,12 @@ class ContextMenuState {
       ctx,
       returnFocus: focused instanceof HTMLElement ? focused : null,
     };
+  }
+
+  /** A one-off menu with its own actions, not part of the menu settings. */
+  openActions(x: number, y: number, label: string, actions: MenuAction[]): void {
+    this.open(x, y, 'background', { zone: 'public' });
+    if (this.current) this.current = { ...this.current, actions, label };
   }
 
   /** Opens under an element, for the keyboard (Shift+F10, Menu key) and the ⋮ buttons. */

@@ -17,6 +17,7 @@
   const current = $derived(contextMenu.current);
   const entries = $derived.by(() => {
     if (!current) return [];
+    if (current.actions) return current.actions;
     const byId = new Map(MENU_ACTIONS[current.target].map((a) => [a.id, a]));
     return menus.config[current.target]
       .filter((e) => e.enabled)
@@ -69,7 +70,7 @@
     bind:offsetHeight={height}
     class="menu"
     role="menu"
-    aria-label={t(`menu.target.${current.target}`)}
+    aria-label={current.label ?? t(`menu.target.${current.target}`)}
     style:left={`${left}px`}
     style:top={`${top}px`}
     onkeydown={onKeydown}

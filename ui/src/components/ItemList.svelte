@@ -909,11 +909,21 @@
     onEntryContext,
   });
 
+  /** A plain click on empty space clears the selection and the highlighted card. */
+  function onBackgroundClick(event: MouseEvent): void {
+    if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const target = event.target as Element;
+    if (target.closest('[id^="row-"], button, input, a, select, textarea, .summary')) return;
+    if (selection.size > 0) selection.clear();
+    // Nothing stays highlighted either; the arrow keys start again from the top.
+    active = -1;
+  }
+
   const containerAttrs = $derived({
     tabindex: 0,
     'aria-label': t('list.label'),
     'aria-describedby': 'grid-help',
-    'aria-activedescendant': count > 0 ? `row-${active}` : undefined,
+    'aria-activedescendant': count > 0 && active >= 0 ? `row-${active}` : undefined,
     onkeydown: onKeydown,
     onpointerdown: startDrag,
     ondragstart: (e: DragEvent) => e.preventDefault(),
@@ -923,7 +933,7 @@
 {#if locked && library.current}
   <div class="middle"><UnlockPanel folder={library.current} /></div>
 {:else}
-  <div class="content" role="presentation" oncontextmenu={onBackgroundContext}>
+  <div class="content" role="presentation" oncontextmenu={onBackgroundContext} onclick={onBackgroundClick}>
     {#if showSummary}
       <div class="summary">
         <span role="status">

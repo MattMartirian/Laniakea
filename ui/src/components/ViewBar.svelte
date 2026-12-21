@@ -11,6 +11,7 @@
   import { t } from '../lib/i18n/index.svelte';
   import type { MenuAction } from '../lib/menu-actions';
   import { contextMenu } from '../lib/state/contextmenu.svelte';
+  import { galaxy } from '../lib/state/galaxy.svelte';
   import { SORT_KEYS, VIEW_MODES, view, type Field, type FolderPlacement, type Subitems, type ViewMode } from '../lib/state/view.svelte';
   import { mFade } from '../lib/motion/transitions';
 
@@ -210,6 +211,15 @@
         {/each}
       </ul>
     {/if}
+  </div>
+
+  <div class="modes">
+    <button class="mode" type="button" title={t('galaxy.folder')} aria-label={t('galaxy.folder')} onclick={() => (galaxy.open = 'folder')}>
+      <Icon name="galaxy" size={16} />
+    </button>
+    <button class="mode" type="button" title={t('galaxy.demo')} aria-label={t('galaxy.demo')} onclick={() => (galaxy.open = 'demo')}>
+      <Icon name="sparkles" size={16} />
+    </button>
   </div>
 
   <div class="modes" role="radiogroup" aria-label={t('view.mode')}>

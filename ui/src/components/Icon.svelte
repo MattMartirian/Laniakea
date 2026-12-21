@@ -38,6 +38,9 @@
     up: 'M12 19V5M6 11l6-6 6 6',
     down: 'M12 5v14M6 13l6 6 6-6',
     check: 'M5 12.5l4.5 4.5L19 7.5',
+    minus: 'M5 12h14',
+    fit: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5',
+    pixels: 'M4 4h4v4H4zM12 4h4v4h-4zM8 8h4v4H8zM16 8h4v4h-4zM4 12h4v4H4zM12 12h4v4h-4zM8 16h4v4H8zM16 16h4v4h-4z',
   } as const;
 
   export type IconName = keyof typeof PATHS;

@@ -8,6 +8,7 @@ use laniakea_core::Library;
 use tokio::sync::Semaphore;
 
 use crate::jobs::Jobs;
+use crate::prototype_zones::OpenZones;
 
 
 pub struct State {
@@ -26,6 +27,8 @@ pub struct State {
     pub thumb_jobs: Semaphore,
     /// Imports and deletes running in the background.
     pub jobs: Jobs,
+    /// Protected zones each session opened (prototype test passwords).
+    pub open_zones: OpenZones,
 }
 
 pub type Shared = Arc<State>;

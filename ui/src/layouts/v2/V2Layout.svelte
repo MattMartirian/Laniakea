@@ -87,6 +87,15 @@
       const b = centre(tree);
       glyph.style.transform = `translate(${(b.x - a.x) * (1 - p)}px, ${(b.y - a.y) * (1 - p)}px)`;
     }
+    // The mark: from its centred place in the full header to the rail's.
+    const mark = slot.querySelector<SVGElement>('.layer.icons .logo svg');
+    const was = slot.querySelector<SVGElement>('.layer.full .logo svg');
+    if (mark && was) {
+      const a = centre(was.getBoundingClientRect());
+      // The rail's button is centred and never moves, so it gives the resting place.
+      const b = centre(mark.parentElement?.getBoundingClientRect() ?? mark.getBoundingClientRect());
+      mark.style.transform = `translate(${(a.x - b.x) * (1 - p)}px, 0)`;
+    }
     // The selection bar: from the open row to the open cell.
     const row = slot.querySelector<HTMLElement>('.layer.full .row.current');
     const cell = slot.querySelector<HTMLElement>('.layer.icons .marker');
@@ -345,6 +354,8 @@
     visibility: hidden;
   }
   /* The tree's own icons wait out the trip: the rail's ones stand in for them. */
+  [data-phase='moving'] .full :global(.logo svg),
+  [data-phase='rail'] .full :global(.logo svg),
   [data-phase='moving'] .full :global(.tree > li > .row .icon),
   [data-phase='rail'] .full :global(.tree > li > .row .icon) {
     opacity: 0;

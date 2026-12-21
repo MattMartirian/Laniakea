@@ -1,6 +1,13 @@
 {
   "app.tagline": "Your private Supercluster",
   "app.skip": "Skip to content",
+  "welcome.open": "Home",
+  "welcome.title": "Welcome to Laniakea",
+  "welcome.lead": "Your private supercluster: photos, video, music and documents together, on your own computer.",
+  "welcome.local": "Nothing leaves this machine. There is no account, no cloud and no tracking.",
+  "welcome.private": "Private opens with its password and stays open only in this window. The shield at the top locks everything again at once.",
+  "welcome.start": "Pick a folder on the left to begin, or drop files here to import them into Public.",
+  "welcome.browse": "Browse the library",
   "zone.root": "Root",
   "zone.public": "Public",
   "zone.private": "Private",

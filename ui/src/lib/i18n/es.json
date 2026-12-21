@@ -1,6 +1,13 @@
 {
   "app.tagline": "Tu supercúmulo privado",
   "app.skip": "Saltar al contenido",
+  "welcome.open": "Inicio",
+  "welcome.title": "Bienvenido a Laniakea",
+  "welcome.lead": "Tu supercúmulo privado: fotos, videos, música y documentos juntos, en tu propio equipo.",
+  "welcome.local": "Nada sale de esta computadora. No hay cuenta, ni nube, ni rastreo.",
+  "welcome.private": "Privada se abre con su contraseña y queda abierta solo en esta ventana. El escudo de arriba vuelve a cerrar todo de una vez.",
+  "welcome.start": "Elige una carpeta a la izquierda para empezar, o suelta archivos aquí para importarlos a Pública.",
+  "welcome.browse": "Ver la biblioteca",
   "zone.root": "Raíz",
   "zone.public": "Pública",
   "zone.private": "Privada",

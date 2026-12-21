@@ -289,6 +289,7 @@ enum FieldBody {
     Sort,
     Mode,
     Folders,
+    Subitems,
 }
 
 #[derive(Deserialize)]
@@ -318,6 +319,7 @@ async fn set_views(State(state): State<Shared>, Json(body): Json<ViewsBody>) -> 
                 FieldBody::Sort => ViewField::Sort,
                 FieldBody::Mode => ViewField::Mode,
                 FieldBody::Folders => ViewField::Folders,
+                FieldBody::Subitems => ViewField::Subitems,
             },
             value: c.value,
             below: c.below,

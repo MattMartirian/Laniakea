@@ -89,10 +89,13 @@ fn listing_filters_the_subtree_only_when_searching() {
 
     assert_eq!(library.list_items(&query(PUBLIC_ROOT, ""), 0, 10).unwrap().total, 1);
     assert_eq!(library.list_items(&query(PUBLIC_ROOT, "cat"), 0, 10).unwrap().total, 2);
-    // The root shows everything at once, subfolders included.
-    let root = library.list_items(&query(ROOT, ""), 0, 10).unwrap();
+    // The root is a folder with no items of its own; looking under it shows everything.
+    assert_eq!(library.list_items(&query(ROOT, ""), 0, 10).unwrap().total, 0);
+    let mut under_root = query(ROOT, "");
+    under_root.deep = true;
+    let root = library.list_items(&under_root, 0, 10).unwrap();
     assert_eq!((root.total, root.items.len()), (2, 2));
-    assert_eq!(library.list_shapes(&query(ROOT, "")).unwrap().len(), 2);
+    assert_eq!(library.list_shapes(&under_root).unwrap().len(), 2);
     // A folder lists its subfolders' items too when asked to.
     let mut deep = query(PUBLIC_ROOT, "");
     deep.deep = true;

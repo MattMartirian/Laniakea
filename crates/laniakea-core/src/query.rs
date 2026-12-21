@@ -1,5 +1,5 @@
 //! Listing items: one folder's direct items, or its whole subtree when the
-//! user filters by text or tags (GDD 7.1). The root always lists everything. Pages come straight from SQLite;
+//! user filters by text or tags (GDD 7.1), or asks to look under it. Pages come straight from SQLite;
 //! nothing is loaded whole into memory.
 
 use rusqlite::types::Value;
@@ -45,8 +45,11 @@ fn filter(conn: &Connection, query: &ItemQuery) -> Result<(String, String, Vec<V
     let mut with = String::new();
     let mut clauses: Vec<String> = Vec::new();
     match (at_root, filtering) {
-        // This index holds the Public zone only, so the root is every row in
-        // it. Protected zones never reach it, open or not.
+        // The root holds no items of its own, like any folder with only
+        // subfolders. Looking under it, or filtering, reaches every row of
+        // this index, which is the Public zone only: protected zones never
+        // get here, open or not.
+        (true, false) if !query.deep => clauses.push("0".into()),
         (true, _) => clauses.push("1".into()),
         (false, false) if !query.deep => {
             params.push(Value::Text(query.folder_id.clone()));

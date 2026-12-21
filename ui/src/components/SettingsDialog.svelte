@@ -65,6 +65,27 @@
     {/each}
   </fieldset>
 
+  <fieldset class="field">
+    <legend>{t('settings.behavior')}</legend>
+    <label class="radio">
+      <input
+        type="checkbox"
+        checked={settings.askBeforeDelete}
+        onchange={(e) => settings.setAskBeforeDelete(e.currentTarget.checked)}
+      />
+      {t('settings.askBeforeDelete')}
+    </label>
+    <label class="radio">
+      <input
+        type="checkbox"
+        checked={settings.showJobsPopup}
+        onchange={(e) => settings.setShowJobsPopup(e.currentTarget.checked)}
+      />
+      {t('settings.showJobsPopup')}
+    </label>
+    <small class="hint">{t('settings.showJobsPopup.hint')}</small>
+  </fieldset>
+
   {#if isLive}
     <hr />
     <LibrarySettings />
@@ -116,6 +137,10 @@
     display: flex;
     align-items: center;
     gap: 8px;
+  }
+  .hint {
+    margin-left: 26px;
+    color: var(--text-3);
   }
   hr {
     margin: 4px 0 16px;

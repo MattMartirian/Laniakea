@@ -16,6 +16,7 @@ mod names;
 mod query;
 mod scan;
 mod thumbs;
+mod titles;
 mod trash;
 mod views;
 

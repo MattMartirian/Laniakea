@@ -123,6 +123,28 @@ fn moving_items_moves_their_files() {
 }
 
 #[test]
+fn an_item_can_be_titled_apart_from_its_file() {
+    let (tmp, library, outside) = setup();
+    library.import(PUBLIC_ROOT, &[png(&outside.join("A.png"), 4, 4)], ImportMode::Copy).unwrap();
+    let id = library.list_item_ids(&query(PUBLIC_ROOT, "")).unwrap().remove(0);
+    let title = |lib: &Library| lib.list_items(&query(PUBLIC_ROOT, ""), 0, 10).unwrap().items[0].title.clone();
+    assert_eq!(title(&library), "A");
+
+    assert_eq!(library.set_item_title(&id, "  Archivo 1 ").unwrap(), "Archivo 1");
+    assert_eq!(title(&library), "Archivo 1");
+    assert!(tmp.path().join("lib/Public/A.png").is_file());
+    // Found by its title and by its file name; sorted by title.
+    assert_eq!(library.list_items(&query(PUBLIC_ROOT, "archivo"), 0, 10).unwrap().total, 1);
+    assert_eq!(library.list_items(&query(PUBLIC_ROOT, "a.png"), 0, 10).unwrap().total, 1);
+
+    assert!(matches!(library.set_item_title(&id, "bad\nname"), Err(Error::InvalidName)));
+    assert!(matches!(library.set_item_title("missing", "x"), Err(Error::NotFound)));
+    // Clearing it goes back to the file's name.
+    assert_eq!(library.set_item_title(&id, "").unwrap(), "A");
+    assert_eq!(title(&library), "A");
+}
+
+#[test]
 fn thumbnails_are_made_once_and_keep_transparency() {
     let (_tmp, library, outside) = setup();
     let alpha = outside.join("alpha.png");

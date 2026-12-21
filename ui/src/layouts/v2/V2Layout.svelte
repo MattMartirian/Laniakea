@@ -107,6 +107,7 @@
       {onUnlockAll}
       onNavigate={() => (drawerOpen = false)}
       onHome={() => library.goHome()}
+      dragLogo
     />
     {#if !folded}
       <!-- A focusable separator is the ARIA window-splitter pattern. -->

@@ -19,6 +19,7 @@
     showLogo = true,
     showFooter = true,
     onHome,
+    dragLogo = false,
   }: {
     onRevealHidden: () => void;
     onUnlockAll: () => void;
@@ -30,6 +31,8 @@
     showFooter?: boolean;
     /** Makes the logo a button that opens the welcome screen. */
     onHome?: () => void;
+    /** The free space beside the logo moves the window. */
+    dragLogo?: boolean;
   } = $props();
 
   /** On the welcome screen the logo is the current place, not Root. */
@@ -206,19 +209,21 @@
 <nav class={['sidebar', { compact }]} aria-label={t('sidebar.label')}>
   {#if showLogo}
     {#if onHome}
-      <button
-        class={['logo', 'home', { on: library.home }]}
-        type="button"
-        aria-current={library.home ? 'page' : undefined}
-        title={t('welcome.open')}
-        onclick={() => {
-          onHome();
-          onNavigate();
-        }}
-      >
-        <Logo />
-        <span>Laniakea</span>
-      </button>
+      <div class={['logo-row', { fit: dragLogo }]} data-tauri-drag-region={dragLogo ? '' : undefined}>
+        <button
+          class={['logo', 'home', { on: library.home }]}
+          type="button"
+          aria-current={library.home ? 'page' : undefined}
+          title={t('welcome.open')}
+          onclick={() => {
+            onHome();
+            onNavigate();
+          }}
+        >
+          <Logo />
+          <span>Laniakea</span>
+        </button>
+      </div>
     {:else}
       <div class="logo">
         <Logo />
@@ -293,6 +298,14 @@
     font-family: inherit;
     text-align: left;
     cursor: pointer;
+  }
+  .logo-row {
+    display: flex;
+    flex: none;
+  }
+  .fit .home {
+    width: auto;
+    padding-right: 14px;
   }
   .home:hover,
   .home.on {

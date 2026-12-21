@@ -6,8 +6,8 @@
    */
   import { onMount } from 'svelte';
   import Icon from './Icon.svelte';
+  import Logo from './Logo.svelte';
   import type { FolderNode } from '../lib/api/types';
-  import { formatCount } from '../lib/format';
   import { t } from '../lib/i18n/index.svelte';
   import { motion } from '../lib/motion/index.svelte';
 
@@ -22,8 +22,8 @@
   } = $props();
 
   /** Seconds for one turn: slow, but you can tell it moves. */
-  const TURN = 70;
-  const SIZE = 104;
+  const TURN = 100;
+  const SIZE = 136;
 
   let width = $state(0);
   let height = $state(0);
@@ -56,14 +56,6 @@
     return () => cancelAnimationFrame(frame);
   });
 
-  function describe(folder: FolderNode): string {
-    if (folder.locked || folder.count === undefined) return t('tree.locked');
-    if (folder.count > 0) return t('orbit.items', { count: formatCount(folder.count) });
-    // A zone whose files all sit in subfolders: say how many folders it holds.
-    return folder.children.length > 0
-      ? t('orbit.folders', { count: formatCount(folder.children.length) })
-      : t('orbit.empty');
-  }
   const label = (folder: FolderNode) => (folder.zoneRoot ? t(`zone.${folder.zone}`) : folder.name);
   const icon = (folder: FolderNode) =>
     folder.locked ? 'lock' : folder.zone === 'hidden' ? 'hidden' : 'folder';
@@ -79,6 +71,7 @@
   {#if !single && radius > 0}
     <span class="path" style:width={`${radius * 2}px`} style:height={`${radius * 2}px`}></span>
   {/if}
+  <span class="core" aria-hidden="true"><Logo size={64} /></span>
   {#each folders as folder, index (folder.id)}
     <button
       type="button"
@@ -92,9 +85,8 @@
       onfocus={() => (paused = true)}
       onblur={() => (paused = false)}
     >
-      <span class="disc"><Icon name={icon(folder)} size={36} /></span>
+      <span class="disc"><Icon name={icon(folder)} size={46} /></span>
       <span class="name">{label(folder)}</span>
-      <span class="hint">{describe(folder)}</span>
     </button>
   {/each}
 </div>
@@ -119,8 +111,8 @@
     position: absolute;
     left: 50%;
     top: 50%;
-    width: 150px;
-    margin: -60px 0 0 -75px;
+    width: 190px;
+    margin: -78px 0 0 -95px;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -136,8 +128,8 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 104px;
-    height: 104px;
+    width: 136px;
+    height: 136px;
     border-radius: 50%;
     background: var(--surface-1);
     border: 1px solid var(--border);
@@ -158,11 +150,16 @@
     outline: none;
   }
   .name {
-    margin-top: 6px;
+    margin-top: 8px;
+    font-size: 15px;
     font-weight: 600;
   }
-  .hint {
-    font-size: 12px;
-    color: var(--text-3);
+  .core {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    translate: -50% -50%;
+    opacity: 0.9;
+    pointer-events: none;
   }
 </style>

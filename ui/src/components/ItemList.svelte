@@ -473,7 +473,9 @@
     let frame = 0;
     // The copy's own motion: position, velocity, lean and size, each on a spring.
     const body = { x: box.left, y: box.top, vx: 0, vy: 0, lean: 0, scale: 1, scaleV: 0 };
-    let aim = { x: box.left, y: box.top, scale: 1.05, fade: 1 };
+    // Cards shrink to a small chip under the pointer, so the gap they leave stays in view; rows only lift a touch.
+    const lifted = rowsMode ? 1.03 : 0.45;
+    let aim = { x: box.left, y: box.top, scale: lifted, fade: 1 };
     let last = performance.now();
     let settling: 'drop' | 'cancel' | null = null;
     let settleUntil = 0;
@@ -570,7 +572,12 @@
       copy.removeAttribute('data-moving');
       ghost = document.createElement('div');
       ghost.className = 'drag-ghost-card';
-      Object.assign(ghost.style, { width: `${box.width}px`, height: `${box.height}px` });
+      Object.assign(ghost.style, {
+        width: `${box.width}px`,
+        height: `${box.height}px`,
+        // Shrinks and grows around the spot that was grabbed.
+        transformOrigin: `${grab.x}px ${grab.y}px`,
+      });
       ghost.append(copy);
       if (ids.length > 1) {
         const badge = document.createElement('span');

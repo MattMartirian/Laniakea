@@ -188,6 +188,7 @@
     color: var(--text-2);
     font: inherit;
     font-size: 13px;
+    white-space: nowrap;
     cursor: pointer;
   }
   .sort-button:hover,

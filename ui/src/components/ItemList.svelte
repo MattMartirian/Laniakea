@@ -26,6 +26,7 @@
   import { selection } from '../lib/state/selection.svelte';
   import { listing } from '../lib/state/listing.svelte';
   import { view, type ViewMode } from '../lib/state/view.svelte';
+  import { zoom } from '../lib/state/zoom.svelte';
   import { viewer } from '../lib/state/viewer.svelte';
 
   let {
@@ -59,6 +60,10 @@
   const PAGE = 100;
   /** Height / width of a folder card in masonry: low, so items keep the room. */
   const FOLDER_SHAPE = 0.4;
+  /** Narrowest card Ctrl + wheel can reach. */
+  const MIN_CARD = 110;
+  /** Wheel travel that counts as one step (a notch is 100). */
+  const WHEEL_STEP = 50;
   const NAV_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'PageUp', 'PageDown']);
 
   let total = $state(0);
@@ -71,6 +76,8 @@
   let requested = new Set<number>();
   let generation = 0;
 
+  /** The layout's look with the user's card size applied. */
+  const sized = $derived({ ...look, minColumn: Math.round(look.minColumn * zoom.factor) });
   const mode = $derived(fixedMode ?? view.mode);
   const rowsMode = $derived(mode === 'list' || mode === 'headlines');
   const locked = $derived(library.current?.locked ?? false);
@@ -158,6 +165,41 @@
     api.listShapes(q).then((s) => {
       if (gen === generation) shapes = s;
     });
+  });
+
+  /**
+   * Ctrl + wheel: one column fewer (bigger cards) or more (smaller) per step,
+   * so every step changes the size. The page itself never zooms.
+   */
+  function zoomBy(direction: 1 | -1): void {
+    if (!scroller) return;
+    const { gap, pad } = sized;
+    const inner = Math.max(1, scroller.clientWidth - pad * 2);
+    const cols = Math.max(1, Math.floor((inner + gap) / (sized.minColumn + gap)));
+    const wanted = Math.max(1, cols - direction);
+    // Just under an exact fit, so rounding never costs a column.
+    const column = Math.max(MIN_CARD, (inner + gap) / wanted - gap - 1);
+    // Already as small as it goes: stay put.
+    if (direction === -1 && Math.floor((inner + gap) / (column + gap)) <= cols) return;
+    zoom.set(column / look.minColumn);
+  }
+
+  $effect(() => {
+    const el = scroller;
+    if (!el) return;
+    let travelled = 0;
+    const onWheel = (event: WheelEvent) => {
+      if (!event.ctrlKey) return;
+      // Non-passive, so the webview's own page zoom can be stopped.
+      event.preventDefault();
+      if (rowsMode) return;
+      travelled += event.deltaY;
+      if (Math.abs(travelled) < WHEEL_STEP) return;
+      zoomBy(travelled < 0 ? 1 : -1);
+      travelled = 0;
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    return () => el.removeEventListener('wheel', onWheel);
   });
 
   function loadPage(page: number): void {
@@ -466,11 +508,11 @@
             bind:scroller
             {...common}
             shapes={entryShapes}
-            {look}
+            look={sized}
             {...containerAttrs}
           />
         {:else if mode === 'cards'}
-          <GridView bind:this={viewRef} bind:scroller {...common} {look} {...containerAttrs} />
+          <GridView bind:this={viewRef} bind:scroller {...common} look={sized} {...containerAttrs} />
         {:else}
           <RowsView
             bind:this={viewRef}

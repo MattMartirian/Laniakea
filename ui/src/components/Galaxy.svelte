@@ -133,7 +133,7 @@
     // The bright core.
     const mx = w / 2 + panX;
     const my = h / 2 + panY;
-    const glow = ctx.createRadialGradient(mx, my, 0, mx, my, scale * 0.5);
+    const glow = ctx.createRadialGradient(mx, my, 0, mx, my, scale * (entries.length < 60 ? 0.32 : 0.5));
     glow.addColorStop(0, 'rgba(160, 175, 255, 0.28)');
     glow.addColorStop(1, 'rgba(160, 175, 255, 0)');
     ctx.fillStyle = glow;
@@ -163,7 +163,7 @@
     let best = 1e9;
     ctx.globalCompositeOperation = 'lighter';
     for (const p of projected) {
-      const size = base * p.r * (0.7 + (1 - p.e.star.radius) * 0.6);
+      const size = base * p.r * (p.e.star.core ? 1.7 : 0.7 + (1 - p.e.star.radius) * 0.6);
       const color = KIND_COLOR[p.e.item.kind] ?? '#cfd3df';
       ctx.globalAlpha = Math.max(0.25, Math.min(1, 0.55 + p.depth * 0.5));
       ctx.fillStyle = color;

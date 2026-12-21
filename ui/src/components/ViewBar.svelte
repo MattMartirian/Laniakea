@@ -3,22 +3,76 @@
    * Sort order and view switcher. A click sets the choice for the open
    * folder; a right-click (or Shift+F10) on a choice offers to apply it to
    * this folder only or to every folder under it as well. The sort list is
-   * our own listbox so its options can take a right-click.
+   * our own menu so its options can take a right-click. In layouts that list
+   * subfolders among the items, it also says where they go.
    */
   import Icon from './Icon.svelte';
   import type { SortKey } from '../lib/api/types';
   import { t } from '../lib/i18n/index.svelte';
   import type { MenuAction } from '../lib/menu-actions';
   import { contextMenu } from '../lib/state/contextmenu.svelte';
-  import { SORT_KEYS, VIEW_MODES, view, type ViewMode } from '../lib/state/view.svelte';
+  import { SORT_KEYS, VIEW_MODES, view, type Field, type FolderPlacement, type ViewMode } from '../lib/state/view.svelte';
   import { mFade } from '../lib/motion/transitions';
+
+  /** Adds where subfolders go to the sort menu. */
+  let { folderOptions = false }: { folderOptions?: boolean } = $props();
+
+  type Value = SortKey | ViewMode | FolderPlacement;
+  interface Option {
+    id: string;
+    role: 'menuitemradio' | 'menuitemcheckbox';
+    label: string;
+    checked: boolean;
+    /** What a right-click applies to this folder or the ones under it. */
+    field: Field;
+    value: Value;
+    choose: () => void;
+  }
+
+  const sortOptions = $derived(
+    SORT_KEYS.map(
+      (key): Option => ({
+        id: key,
+        role: 'menuitemradio',
+        label: t(`view.sort.${key}`),
+        checked: view.sort === key,
+        field: 'sort',
+        value: key,
+        choose: () => choose(() => view.setSort(key)),
+      }),
+    ),
+  );
+  const placements = $derived(
+    (['first', 'last'] as const).map(
+      (value): Option => ({
+        id: value,
+        role: 'menuitemradio',
+        label: t(`view.folders.${value}`),
+        checked: view.folders === value,
+        field: 'folders',
+        value,
+        choose: () => choose(() => view.setFolders(value)),
+      }),
+    ),
+  );
+  const showFolders = $derived<Option>({
+    id: 'show-folders',
+    role: 'menuitemcheckbox',
+    label: t('view.folders.show'),
+    checked: view.folders !== 'none',
+    field: 'folders',
+    value: view.folders,
+    // Stays open, so the effect shows next to the box.
+    choose: () => view.toggleFolders(),
+  });
+  const options = $derived(folderOptions ? [...sortOptions, ...placements, showFolders] : sortOptions);
 
   let open = $state(false);
   let active = $state(0);
   let trigger = $state<HTMLButtonElement>();
   let list = $state<HTMLUListElement>();
 
-  function applyMenu(x: number, y: number, field: 'sort' | 'mode', value: SortKey | ViewMode): void {
+  function applyMenu(x: number, y: number, field: Field, value: Value): void {
     const choice = t(`view.${field}.${value}`);
     const action = (id: string, icon: MenuAction['icon'], below: boolean): MenuAction => ({
       id,
@@ -26,14 +80,16 @@
       label: () => t(`view.apply.${id}`),
       run: () => view.apply(field, value, below),
     });
-    contextMenu.openActions(x, y, t('view.apply.label', { choice }), [
+    // The folder choices already read as an instruction ("Show folders first").
+    const label = field === 'folders' ? choice : t('view.apply.label', { choice });
+    contextMenu.openActions(x, y, label, [
       action('here', 'folder', false),
       action('below', 'down', true),
     ]);
   }
 
   /** Right-click, or Shift+F10 / the Menu key from the keyboard. */
-  function onMenu(event: MouseEvent, field: 'sort' | 'mode', value: SortKey | ViewMode): void {
+  function onMenu(event: MouseEvent, field: Field, value: Value): void {
     event.preventDefault();
     event.stopPropagation();
     open = false;
@@ -44,7 +100,7 @@
     return event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10');
   }
 
-  function openAt(element: HTMLElement, field: 'sort' | 'mode', value: SortKey | ViewMode): void {
+  function openAt(element: HTMLElement, field: Field, value: Value): void {
     const rect = element.getBoundingClientRect();
     open = false;
     applyMenu(rect.left, rect.bottom, field, value);
@@ -55,8 +111,8 @@
     active = Math.max(0, SORT_KEYS.indexOf(view.sort));
   }
 
-  function choose(key: SortKey): void {
-    view.setSort(key);
+  function choose(set: () => void): void {
+    set();
     open = false;
     trigger?.focus();
   }
@@ -66,15 +122,15 @@
   });
 
   function onListKey(event: KeyboardEvent): void {
-    const key = SORT_KEYS[active];
-    if (menuKey(event) && key) {
-      const option = list?.querySelectorAll<HTMLElement>('[role="option"]')[active];
-      if (option) openAt(option, 'sort', key);
-    } else if (event.key === 'ArrowDown') active = Math.min(active + 1, SORT_KEYS.length - 1);
+    const option = options[active];
+    if (menuKey(event)) {
+      const element = document.getElementById(`sort-opt-${option.id}`);
+      if (element) openAt(element, option.field, option.value);
+    } else if (event.key === 'ArrowDown') active = Math.min(active + 1, options.length - 1);
     else if (event.key === 'ArrowUp') active = Math.max(active - 1, 0);
     else if (event.key === 'Home') active = 0;
-    else if (event.key === 'End') active = SORT_KEYS.length - 1;
-    else if ((event.key === 'Enter' || event.key === ' ') && key) choose(key);
+    else if (event.key === 'End') active = options.length - 1;
+    else if ((event.key === 'Enter' || event.key === ' ')) option.choose();
     else if (event.key === 'Escape' || event.key === 'Tab') {
       open = false;
       if (event.key === 'Escape') trigger?.focus();
@@ -90,7 +146,7 @@
       bind:this={trigger}
       class="sort-button"
       type="button"
-      aria-haspopup="listbox"
+      aria-haspopup="menu"
       aria-expanded={open}
       aria-controls="sort-list"
       aria-label={`${t('view.sort')}: ${t(`view.sort.${view.sort}`)}`}
@@ -116,26 +172,29 @@
         bind:this={list}
         id="sort-list"
         class="list"
-        role="listbox"
+        role="menu"
         tabindex="-1"
         aria-label={t('view.sort')}
-        aria-activedescendant={`sort-opt-${SORT_KEYS[active]}`}
+        aria-activedescendant={`sort-opt-${options[active].id}`}
         onkeydown={onListKey}
         transition:mFade
       >
-        {#each SORT_KEYS as key, i (key)}
-          <!-- svelte-ignore a11y_click_events_have_key_events (the listbox handles keys) -->
+        {#each options as option, i (option.id)}
+          {#if i === sortOptions.length}<li class="line" role="separator"></li>{/if}
+          <!-- svelte-ignore a11y_click_events_have_key_events (the menu handles keys) -->
           <li
-            id={`sort-opt-${key}`}
-            role="option"
-            aria-selected={view.sort === key}
-            class={{ active: i === active, on: view.sort === key }}
-            onclick={() => choose(key)}
+            id={`sort-opt-${option.id}`}
+            role={option.role}
+            aria-checked={option.checked}
+            class={{ active: i === active, on: option.checked }}
+            onclick={option.choose}
             onpointermove={() => (active = i)}
-            oncontextmenu={(e) => onMenu(e, 'sort', key)}
+            oncontextmenu={(e) => onMenu(e, option.field, option.value)}
           >
-            <span class="tick">{#if view.sort === key}<Icon name="check" size={14} />{/if}</span>
-            {t(`view.sort.${key}`)}
+            <span class={['tick', { box: option.role === 'menuitemcheckbox' }]}>
+              {#if option.checked}<Icon name="check" size={option.role === 'menuitemcheckbox' ? 12 : 14} />{/if}
+            </span>
+            {option.label}
           </li>
         {/each}
       </ul>
@@ -240,6 +299,21 @@
     display: inline-flex;
     width: 14px;
     color: var(--accent);
+  }
+  .box {
+    align-items: center;
+    justify-content: center;
+    height: 14px;
+    border: 1px solid var(--text-3);
+    border-radius: 3px;
+  }
+  .list .line {
+    height: 1px;
+    margin: 4px 6px;
+    padding: 0;
+    border-radius: 0;
+    background: var(--border);
+    cursor: default;
   }
   .modes {
     display: inline-flex;

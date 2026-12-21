@@ -472,10 +472,10 @@
     let decidedAt = 0;
     let frame = 0;
     // The copy's own motion: position, velocity, lean and size, each on a spring.
-    const body = { x: box.left, y: box.top, vx: 0, vy: 0, lean: 0, scale: 1, scaleV: 0, fade: 1 };
+    const body = { x: box.left, y: box.top, vx: 0, vy: 0, lean: 0, scale: 1, scaleV: 0, fade: 1, w: box.width, h: box.height };
     // Cards shrink to a small chip under the pointer, so the gap they leave stays in view; rows only lift a touch.
     const lifted = rowsMode ? 1 : 0.45;
-    let aim = { x: box.left, y: box.top, scale: lifted, fade: 1 };
+    let aim = { x: box.left, y: box.top, scale: lifted, fade: 1, w: box.width, h: box.height };
     let last = performance.now();
     let settling: 'drop' | 'cancel' | null = null;
     let settleUntil = 0;
@@ -496,7 +496,7 @@
       return card?.parentElement?.getBoundingClientRect() ?? null;
     };
     let settleTo: 'slot' | 'folder' = 'slot';
-    let lastRect = { x: box.left, y: box.top };
+    let lastRect = { x: box.left, y: box.top, w: box.width, h: box.height };
 
     const spring = (now: number) => {
       const dt = Math.min(0.032, (now - last) / 1000);
@@ -507,10 +507,10 @@
         // Re-aimed every frame at the place as it is now, so a reflow retargets the landing instead of cutting it short.
         if (settleTo === 'folder' && folderEl?.isConnected) {
           const r = folderEl.getBoundingClientRect();
-          lastRect = { x: r.left + r.width / 2 - box.width / 2, y: r.top + r.height / 2 - box.height / 2 };
+          lastRect = { x: r.left + r.width / 2 - box.width / 2, y: r.top + r.height / 2 - box.height / 2, w: box.width, h: box.height };
         } else if (settleTo === 'slot') {
           const r = landing();
-          if (r) lastRect = { x: r.left, y: r.top };
+          if (r) lastRect = { x: r.left, y: r.top, w: r.width, h: r.height };
         }
         aim = { ...aim, ...lastRect };
       }
@@ -543,6 +543,12 @@
       } else {
         Object.assign(body, { x: aim.x, y: aim.y, scale: aim.scale, lean: 0, vx: 0, vy: 0 });
       }
+      // Size follows the place it is going to, so a zoom or reflow never leaves a jump at the end.
+      const sizeStep = lively ? Math.min(1, dt * 11) : 1;
+      body.w += ((settling ? aim.w : box.width) - body.w) * sizeStep;
+      body.h += ((settling ? aim.h : box.height) - body.h) * sizeStep;
+      ghost.style.width = `${body.w}px`;
+      ghost.style.height = `${body.h}px`;
       ghost.style.transform = `translate3d(${body.x}px, ${body.y}px, 0) rotate(${body.lean}deg) scale(${body.scale})`;
       body.fade += (aim.fade - body.fade) * (lively ? Math.min(1, dt * 12) : 1);
       ghost.style.opacity = String(body.fade);
@@ -582,6 +588,7 @@
         Math.abs(body.vx) + Math.abs(body.vy) < 12 &&
         (rowsMode || Math.abs(aim.scale - body.scale) < 0.01) &&
         Math.abs(aim.fade - body.fade) < 0.03 &&
+        Math.abs(aim.w - body.w) + Math.abs(aim.h - body.h) < 1 &&
         Math.abs(body.lean) < 0.15;
       const done = settling && (arrived || now > settleUntil);
       if (done) return finish();
@@ -633,7 +640,7 @@
 
     const settle = (kind: 'drop' | 'cancel', to: { x: number; y: number }, fade = 1, scale = 1) => {
       settling = kind;
-      aim = { x: to.x, y: to.y, scale, fade };
+      aim = { ...aim, x: to.x, y: to.y, scale, fade };
       settleUntil = performance.now() + 4000;
     };
 

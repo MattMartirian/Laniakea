@@ -17,6 +17,7 @@ use serde_json::{Value, json};
 use tokio_util::io::ReaderStream;
 
 use crate::config::library_location;
+use crate::jobs::JobKind;
 use crate::state::Shared;
 
 /// Every unlock attempt takes this long, right or wrong (OD-16, INV-S6).
@@ -37,7 +38,9 @@ pub fn routes() -> Router<Shared> {
         .route("/items/{id}/file", get(file))
         .route("/folders", post(create_folder))
         .route("/folders/{id}/rename", post(rename_folder))
-        .route("/import", post(import))
+        .route("/jobs", get(jobs))
+        .route("/jobs/import", post(import_job))
+        .route("/jobs/delete", post(delete_job))
         .route("/unlock", post(unlock))
         .route("/lock", post(lock))
 }
@@ -249,12 +252,62 @@ struct ImportBody {
     mode: ImportMode,
 }
 
-/// Imports files picked in the desktop shell's file dialog. Paths are local,
-/// which is fine: only the local desktop window holds a session today.
-async fn import(State(state): State<Shared>, Json(body): Json<ImportBody>) -> ApiResult<Json<Value>> {
+/// Running and recently finished jobs.
+async fn jobs(State(state): State<Shared>) -> Json<Value> {
+    Json(json!(state.jobs.list()))
+}
+
+/// Starts importing files picked in the file dialog or dropped on the window.
+/// Paths are local, which is fine: only the local desktop window holds a
+/// session today. Returns at once with the job id.
+async fn import_job(State(state): State<Shared>, Json(body): Json<ImportBody>) -> ApiResult<Json<Value>> {
+    let library = library(&state)?;
     let paths: Vec<PathBuf> = body.paths.into_iter().filter(|p| p.is_absolute()).collect();
-    let report = blocking(&state, move |l| l.import(&body.folder_id, &paths, body.mode)).await?;
-    Ok(Json(json!(report)))
+    let id = state.jobs.add(JobKind::Import, Some(body.folder_id.clone()), paths.len() as u64);
+    let (job, jobs) = (id.clone(), state.clone());
+    tokio::task::spawn_blocking(move || {
+        for path in &paths {
+            match library.import(&body.folder_id, std::slice::from_ref(path), body.mode) {
+                Ok(r) => jobs.jobs.step(&job, r.imported, r.skipped, r.failed),
+                Err(_) => jobs.jobs.step(&job, 0, 0, 1),
+            }
+        }
+        jobs.jobs.finish(&job);
+    });
+    Ok(Json(json!({ "id": id })))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct DeleteBody {
+    #[serde(default)]
+    item_ids: Vec<String>,
+    #[serde(default)]
+    folder_ids: Vec<String>,
+}
+
+/// Starts sending items and folders to the app trash. Returns the job id.
+async fn delete_job(State(state): State<Shared>, Json(body): Json<DeleteBody>) -> ApiResult<Json<Value>> {
+    let library = library(&state)?;
+    let total = (body.item_ids.len() + body.folder_ids.len()) as u64;
+    let id = state.jobs.add(JobKind::Delete, None, total);
+    let (job, jobs) = (id.clone(), state.clone());
+    tokio::task::spawn_blocking(move || {
+        for item in &body.item_ids {
+            match library.delete_item(item) {
+                Ok(()) => jobs.jobs.step(&job, 1, 0, 0),
+                Err(_) => jobs.jobs.step(&job, 0, 0, 1),
+            }
+        }
+        for folder in &body.folder_ids {
+            match library.delete_folder(folder) {
+                Ok(_) => jobs.jobs.step(&job, 1, 0, 0),
+                Err(_) => jobs.jobs.step(&job, 0, 0, 1),
+            }
+        }
+        jobs.jobs.finish(&job);
+    });
+    Ok(Json(json!({ "id": id })))
 }
 
 /// Private and Hidden zones arrive with encryption (0.2, 0.3). Until then

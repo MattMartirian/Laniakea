@@ -42,7 +42,6 @@
   let width = $state(clamp(Number(localStorage.getItem(WIDTH_KEY)) || 260));
   let railed = $state(localStorage.getItem(RAIL_KEY) === '1');
   let dragging = $state(false);
-  let slot = $state<HTMLElement>();
   let tagsOpen = $state(false);
 
   // This layout draws its own title bar; the native one comes back on leaving.
@@ -53,68 +52,102 @@
 
   /** The narrow-window drawer always shows the full sidebar. */
   const rail = $derived(railed && !narrow.current);
-  let wasRail = untrack(() => rail);
-  const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
-
   /**
-   * Choreography between the tree and the icon rail. The rail's four icons
-   * are the movers both ways (transform only, never hidden on the way), and
-   * a bar travels from the selected row to the selected cell, or back.
+   * One progress value drives the whole trade between tree and icon rail:
+   * 0 is the full sidebar, 1 the rail. It is a critically damped spring, so
+   * a change of mind at any moment (even many in a row) carries on from the
+   * current position and speed: nothing ever jumps. Every moving part is a
+   * pure function of it, drawn with transform and opacity only.
    */
-  $effect(() => {
-    const now = rail;
-    if (now === wasRail) return;
-    wasRail = now;
-    const duration = motion.duration('view');
-    if (duration <= 0 || !slot) return;
-    const slotBox = slot.getBoundingClientRect();
-    const centre = (r: DOMRect) => ({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
-    const timing = { duration, easing: EASE } as const;
-    const treeIcons: HTMLElement[] = [];
+  type Phase = 'expanded' | 'moving' | 'rail';
+  let phase = $state<Phase>(untrack(() => (rail ? 'rail' : 'expanded')));
+  let slot = $state<HTMLElement>();
+  let bar = $state<HTMLElement>();
+  let progress = untrack(() => (rail ? 1 : 0));
+  let speed = 0;
+  let frame = 0;
 
-    for (const glyph of document.querySelectorAll<HTMLElement>('.glyph[data-cell]')) {
-      const icon = document
+  const centre = (r: DOMRect) => ({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
+  const unit = (v: number) => Math.min(1, Math.max(0, v));
+
+  function render(p: number): void {
+    if (!slot) return;
+    const full = slot.querySelector<HTMLElement>('.layer.full');
+    if (full) full.style.opacity = String(unit(1 - p * 4));
+    slot.style.setProperty('--rail-in', String(unit((p - 0.55) * 2.2)));
+    // The four icons: the rail's own ones travel from their tree row.
+    for (const glyph of slot.querySelectorAll<HTMLElement>('.glyph[data-cell]')) {
+      const home = glyph.parentElement?.getBoundingClientRect();
+      const tree = document
         .getElementById(`tree-${glyph.dataset.cell ?? ROOT_ID}`)
-        ?.querySelector<HTMLElement>('.icon');
-      if (!icon) continue;
-      const a = centre(icon.getBoundingClientRect());
-      const b = centre(glyph.getBoundingClientRect());
-      const off = `translate(${a.x - b.x}px, ${a.y - b.y}px)`;
-      // The tree's own copy stays out of sight while the rail's one travels.
-      icon.style.opacity = '0';
-      treeIcons.push(icon);
-      glyph.animate(
-        now ? [{ transform: off }, { transform: 'none' }] : [{ transform: 'none' }, { transform: off }],
-        { ...timing, fill: 'both' },
-      );
+        ?.querySelector<HTMLElement>('.icon')
+        ?.getBoundingClientRect();
+      if (!home || !tree) continue;
+      const a = centre(home);
+      const b = centre(tree);
+      glyph.style.transform = `translate(${(b.x - a.x) * (1 - p)}px, ${(b.y - a.y) * (1 - p)}px)`;
     }
-
-    // The selection bar: from the open row to the open cell, or back.
-    const row = document.querySelector<HTMLElement>('.layer.full .row.current');
-    const cell = document.querySelector<HTMLElement>('.layer.icons .marker');
-    let bar: HTMLElement | undefined;
-    if (row && cell && !library.home) {
-      const [from, to] = [row, cell].map((el) => el.getBoundingClientRect());
-      const [start, end] = now ? [from, to] : [to, from];
-      bar = document.createElement('div');
-      bar.className = 'travel';
-      Object.assign(bar.style, {
-        left: `${end.left - slotBox.left}px`,
-        top: `${end.top - slotBox.top}px`,
-        width: `${end.width}px`,
-        height: `${end.height}px`,
-      });
-      slot.prepend(bar);
-      const move = `translate(${start.left - end.left}px, ${start.top - end.top}px) scale(${start.width / end.width}, ${start.height / end.height})`;
-      bar.animate([{ transform: move }, { transform: 'none' }], timing);
+    // The selection bar: from the open row to the open cell.
+    const row = slot.querySelector<HTMLElement>('.layer.full .row.current');
+    const cell = slot.querySelector<HTMLElement>('.layer.icons .marker');
+    const cells = slot.querySelector<HTMLElement>('.layer.icons .cells');
+    if (!bar) return;
+    if (!row || !cell || !cells || library.home) {
+      bar.style.opacity = '0';
+      return;
     }
+    const slotBox = slot.getBoundingClientRect();
+    const to = cell.getBoundingClientRect();
+    const index = Number(cells.style.getPropertyValue('--index')) || 0;
+    const h = cells.getBoundingClientRect().height / (Number(cells.style.getPropertyValue('--count')) || 1);
+    const end = { left: to.left, top: cells.getBoundingClientRect().top + index * h, width: to.width, height: h };
+    const start = row.getBoundingClientRect();
+    const k = 1 - p;
+    Object.assign(bar.style, {
+      opacity: '1',
+      left: `${end.left - slotBox.left}px`,
+      top: `${end.top - slotBox.top}px`,
+      width: `${end.width}px`,
+      height: `${end.height}px`,
+      transform: `translate(${(start.left - end.left) * k}px, ${(start.top - end.top) * k}px) scale(${1 + (start.width / end.width - 1) * k}, ${1 + (start.height / end.height - 1) * k})`,
+    });
+  }
 
-    window.setTimeout(() => {
-      bar?.remove();
-      for (const icon of treeIcons) icon.style.opacity = '';
-      for (const glyph of document.querySelectorAll<HTMLElement>('.glyph[data-cell]'))
-        for (const animation of glyph.getAnimations()) animation.cancel();
-    }, duration + 30);
+  function settle(target: number): void {
+    progress = target;
+    speed = 0;
+    frame = 0;
+    phase = target === 1 ? 'rail' : 'expanded';
+    render(target);
+    if (bar) bar.style.opacity = '0';
+  }
+
+  function step(last: number, target: number, omega: number): void {
+    frame = requestAnimationFrame((now) => {
+      const dt = Math.min(0.032, (now - last) / 1000);
+      // Critically damped spring, integrated in small steps.
+      for (let t = 0; t < dt; t += 0.004) {
+        const h = Math.min(0.004, dt - t);
+        speed += (omega * omega * (target - progress) - 2 * omega * speed) * h;
+        progress += speed * h;
+      }
+      if (Math.abs(target - progress) < 0.0015 && Math.abs(speed) < 0.02) return settle(target);
+      render(progress);
+      step(now, target, omega);
+    });
+  }
+
+  $effect(() => {
+    const target = rail ? 1 : 0;
+    untrack(() => {
+      if (target === progress && frame === 0) return;
+      cancelAnimationFrame(frame);
+      const seconds = motion.duration('view') / 1000;
+      if (seconds <= 0) return settle(target);
+      phase = 'moving';
+      step(performance.now(), target, 4.2 / seconds);
+    });
+    return () => cancelAnimationFrame(frame);
   });
 
   const locked = $derived(library.current?.locked ?? false);
@@ -186,12 +219,14 @@
   <div
     bind:this={slot}
     class={['sidebar-slot', { open: drawerOpen, folded }]}
+    data-phase={phase}
     style:--slot-width="{rail ? RAIL_WIDTH : width}px"
     style:--full-width="{width}px"
     inert={folded && !drawerOpen ? true : undefined}
   >
     <!-- Both stay in place at their own width and trade places by fading, so the tree never squeezes or pops while the slot resizes. -->
-    <div class={['layer', 'full', { off: rail }]} inert={rail ? true : undefined}>
+    <div class="travel" bind:this={bar}></div>
+    <div class="layer full" inert={phase === 'rail' ? true : undefined}>
       <Sidebar
         {onRevealHidden}
         onNavigate={() => (drawerOpen = false)}
@@ -199,8 +234,8 @@
         dragLogo
       />
     </div>
-    <div class={['layer', 'icons', { off: !rail }]} inert={rail ? undefined : true}>
-      <SidebarRail shown={rail} onHome={() => library.goHome()} onNavigate={() => (drawerOpen = false)} />
+    <div class="layer icons" inert={phase === 'expanded' ? true : undefined}>
+      <SidebarRail onHome={() => library.goHome()} onNavigate={() => (drawerOpen = false)} />
     </div>
   </div>
   {#if !folded && !narrow.current}
@@ -303,40 +338,32 @@
   .layer {
     position: absolute;
     inset: 0 auto 0 0;
-    transition:
-      opacity var(--m-micro) ease-out,
-      visibility var(--m-micro);
   }
-  .layer.off {
-    opacity: 0;
+  /* Only the settled-away one is hidden; while moving both draw, faded by progress. */
+  [data-phase='rail'] .full,
+  [data-phase='expanded'] .icons {
     visibility: hidden;
   }
-  /* The tree's labels leave quickly, and return once the icons are on their way. */
-  .full.off {
-    transition-duration: calc(var(--m-micro) * 0.7), var(--m-micro);
-  }
-  .full:not(.off) {
-    transition-delay: 70ms, 0s;
-  }
-  /* The rail draws no fade of its own: its icons and lines handle that. */
-  .icons,
-  .icons.off {
-    opacity: 1;
-  }
-  .icons.off {
-    transition: visibility 0s linear calc(var(--m-view) + 40ms);
+  /* The tree's own icons wait out the trip: the rail's ones stand in for them. */
+  [data-phase='moving'] .full :global(.tree > li > .row .icon),
+  [data-phase='rail'] .full :global(.tree > li > .row .icon) {
+    opacity: 0;
   }
   /* The tree's backdrop is the slot's, so the travelling bar shows through. */
   .full :global(.sidebar) {
     background: transparent;
   }
-  .sidebar-slot :global(.travel) {
+  .travel {
     position: absolute;
     z-index: 0;
+    opacity: 0;
     transform-origin: 0 0;
     background: color-mix(in srgb, var(--accent) 16%, var(--surface-1));
     pointer-events: none;
     will-change: transform;
+  }
+  .sidebar-slot.folded .travel {
+    display: none;
   }
   .full {
     width: var(--full-width);

@@ -46,6 +46,9 @@
   let loading = $state(true);
   let hovered = $state<Entry | null>(null);
   let tip = $state({ x: 0, y: 0 });
+  /** Previews on screen: each grows towards 1 while pointed at and shrinks towards 0 after. */
+  type Card = { entry: Entry; x: number; y: number; s: number };
+  let cards = $state.raw<Card[]>([]);
 
   const title = $derived(demo ? t('galaxy.demo') : (library.current?.name ?? t('zone.root')));
 
@@ -117,6 +120,30 @@
   /** The example galaxy is a switch; the folder's galaxy is a view and is left by choosing another. */
   function close(): void {
     galaxy.demo = false;
+  }
+
+  /** Moves every preview a share of the way to its goal, so quick passes never jump. */
+  function stepCards(dt: number, over: { e: Entry; x: number; y: number } | null): void {
+    const k = motion.duration('micro') === 0 ? 1 : 1 - Math.exp(-dt * 14);
+    let list = cards;
+    if (over && !list.some((c) => c.entry === over.e)) list = [...list, { entry: over.e, x: over.x, y: over.y, s: 0 }];
+    let changed = list !== cards;
+    const next: Card[] = [];
+    for (const c of list) {
+      const goal = over && c.entry === over.e ? 1 : 0;
+      if (goal === 1) {
+        c.x = over!.x;
+        c.y = over!.y;
+      }
+      const s = c.s + (goal - c.s) * k;
+      if (Math.abs(s - c.s) > 0.0005) changed = true;
+      if (goal === 0 && s < 0.01) {
+        changed = true;
+        continue;
+      }
+      next.push({ ...c, s });
+    }
+    if (changed) cards = next;
   }
 
   function frame(now: number, last: number): void {
@@ -222,6 +249,7 @@
     const next = over?.e ?? null;
     if (next !== hovered) hovered = next;
     if (over) tip = { x: over.x, y: over.y };
+    stepCards(dt, over);
 
     requestAnimationFrame((n) => frame(n, now));
   }
@@ -306,9 +334,8 @@
     requestAnimationFrame((n) => frame(n, start));
   });
 
-  const src = $derived(hovered && !demo ? api.thumbUrl(hovered.item) : null);
-  const tipLeft = $derived(Math.min(tip.x + 18, (canvas?.clientWidth ?? 600) - 220));
-  const tipTop = $derived(Math.max(8, Math.min(tip.y - 30, (canvas?.clientHeight ?? 400) - 190)));
+  const tipLeft = (x: number) => Math.min(x + 18, (canvas?.clientWidth ?? 600) - 220);
+  const tipTop = (y: number) => Math.max(8, Math.min(y - 30, (canvas?.clientHeight ?? 400) - 190));
 </script>
 
 <div
@@ -341,15 +368,22 @@
   {#if !loading && entries.length === 0}
     <p class="empty">{t('galaxy.empty')}</p>
   {/if}
-  {#if hovered}
-    <div class="tip" style:left={`${tipLeft}px`} style:top={`${tipTop}px`}>
-      <span class={['tile', hovered.item.kind]}>
-        {#if src}<img {src} alt="" />{:else}<Icon name={hovered.item.kind} size={30} />{/if}
+  {#each cards as card (card.entry.item.id)}
+    <div
+      class="tip"
+      style:left={`${tipLeft(card.x)}px`}
+      style:top={`${tipTop(card.y)}px`}
+      style:opacity={Math.min(1, card.s * 1.4)}
+      style:transform={`scale(${card.s})`}
+      style:transform-origin={`${card.x - tipLeft(card.x)}px ${card.y - tipTop(card.y)}px`}
+    >
+      <span class={['tile', card.entry.item.kind]}>
+        {#if !demo}<img src={api.thumbUrl(card.entry.item)} alt="" />{:else}<Icon name={card.entry.item.kind} size={30} />{/if}
       </span>
-      <span class="label">{hovered.item.title}</span>
-      <span class="kind">{hovered.item.kind} · {formatSize(hovered.item.size)}</span>
+      <span class="label">{card.entry.item.title}</span>
+      <span class="kind">{card.entry.item.kind} · {formatSize(card.entry.item.size)}</span>
     </div>
-  {/if}
+  {/each}
 </div>
 
 <style>

@@ -449,7 +449,7 @@
 </script>
 
 {#if locked && library.current}
-  <UnlockPanel folder={library.current} />
+  <div class="middle"><UnlockPanel folder={library.current} /></div>
 {:else}
   <div class="content" role="presentation" oncontextmenu={onBackgroundContext}>
     {#if showSummary}
@@ -482,24 +482,26 @@
     {/if}
 
     {#if ready && count === 0 && (rowsMode || folders.length === 0)}
-      {#if library.filtering}
-        <EmptyState icon="search" title={t('empty.noResults')} body={t('empty.noResultsBody')}>
-          <button
-            class="btn"
-            type="button"
-            onclick={() => {
-              library.tags = [];
-              library.text = '';
-            }}
-          >
-            {t('empty.clearFilters')}
-          </button>
-        </EmptyState>
-      {:else if !library.current}
-        <EmptyState icon="folder" title={t('empty.root')} body={t('empty.rootBody')} />
-      {:else if !hasSubfolders}
-        <EmptyState icon="folder" title={t('empty.folder')} body={t('empty.folderBody')} />
-      {/if}
+      <div class="middle">
+        {#if library.filtering}
+          <EmptyState icon="search" title={t('empty.noResults')} body={t('empty.noResultsBody')}>
+            <button
+              class="btn"
+              type="button"
+              onclick={() => {
+                library.tags = [];
+                library.text = '';
+              }}
+            >
+              {t('empty.clearFilters')}
+            </button>
+          </EmptyState>
+        {:else if !library.current}
+          <EmptyState icon="folder" title={t('empty.root')} body={t('empty.rootBody')} />
+        {:else if !hasSubfolders}
+          <EmptyState icon="folder" title={t('empty.folder')} body={t('empty.folderBody')} />
+        {/if}
+      </div>
     {:else if count > 0}
       <div class={['listbox', { framed }]}>
         {#if mode === 'masonry'}
@@ -536,6 +538,17 @@
     gap: 10px;
     height: 100%;
     min-height: 0;
+  }
+  /* Fills what is left of the area, so a message in it sits in the middle. */
+  .middle {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    height: 100%;
+    overflow: auto;
+  }
+  .content > .middle {
+    height: auto;
   }
   .summary {
     display: flex;

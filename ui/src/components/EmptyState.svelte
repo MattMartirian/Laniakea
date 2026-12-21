@@ -24,8 +24,9 @@
     align-items: center;
     gap: 8px;
     max-width: 420px;
-    margin: 64px auto;
-    padding: 0 16px;
+    /* The parent centers it, in both directions, whatever the room. */
+    margin: auto;
+    padding: 32px 16px;
     text-align: center;
     color: var(--text-2);
   }

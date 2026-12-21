@@ -38,7 +38,7 @@
     align-items: center;
     gap: 8px;
     max-width: 420px;
-    margin: 64px auto;
+    margin: auto;
     padding: 28px;
     text-align: center;
     background: var(--surface-1);

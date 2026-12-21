@@ -8,7 +8,7 @@ use rusqlite::Connection;
 use crate::error::{Error, Result};
 use crate::ids::PUBLIC_ROOT;
 
-const SCHEMA_VERSION: i32 = 2;
+const SCHEMA_VERSION: i32 = 3;
 
 const SCHEMA_V1: &str = "
 CREATE TABLE folders (
@@ -58,6 +58,16 @@ CREATE TABLE trash (
 );
 ";
 
+/// Sort order and view mode chosen per folder (see views.rs). No foreign
+/// key: the library root has no row in `folders`.
+const SCHEMA_V3: &str = "
+CREATE TABLE folder_views (
+    folder_id TEXT PRIMARY KEY,
+    sort      TEXT,
+    mode      TEXT
+);
+";
+
 pub fn open(path: &Path) -> Result<Connection> {
     let conn = Connection::open(path)?;
     conn.execute_batch(
@@ -87,6 +97,9 @@ fn migrate(conn: &Connection) -> Result<()> {
     }
     if version < 2 {
         conn.execute_batch(&format!("BEGIN; {SCHEMA_V2} PRAGMA user_version = 2; COMMIT;"))?;
+    }
+    if version < 3 {
+        conn.execute_batch(&format!("BEGIN; {SCHEMA_V3} PRAGMA user_version = 3; COMMIT;"))?;
     }
     Ok(())
 }

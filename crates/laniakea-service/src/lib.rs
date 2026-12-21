@@ -4,6 +4,7 @@
 //! single-use launch URL in its window; see `guard` for the access rules.
 
 mod config;
+mod guard;
 mod state;
 
 pub use config::Config;

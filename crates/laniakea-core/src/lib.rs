@@ -14,6 +14,7 @@ mod media;
 mod model;
 mod names;
 mod query;
+mod scan;
 mod thumbs;
 
 pub use error::{Error, Result};
@@ -21,3 +22,4 @@ pub use ids::{PRIVATE_ROOT, PUBLIC_ROOT};
 pub use layout::{FORMAT, Layout};
 pub use library::{Library, ROOT};
 pub use model::*;
+pub use scan::ScanReport;

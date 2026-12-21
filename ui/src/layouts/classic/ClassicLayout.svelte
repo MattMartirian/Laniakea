@@ -110,7 +110,7 @@
       <div class="workspace">
         <SearchBox />
         <TagPanel />
-        <div class="list"><ItemList showViewBar={false} resizableFolders /></div>
+        <div class="list"><ItemList showViewBar={false} showFolders={false} /></div>
       </div>
     </main>
   </div>

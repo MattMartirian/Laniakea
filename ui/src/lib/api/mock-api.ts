@@ -8,8 +8,8 @@
 import {
   ApiError,
   type FolderNode,
+  type Job,
   type ImportMode,
-  type ImportReport,
   type Item,
   type ItemPage,
   type ItemQuery,
@@ -35,6 +35,9 @@ interface FolderRecord {
 }
 
 const UNLOCK_DELAY_MS = 700;
+/** Pretend work per file or folder, so job progress can be seen in dev. */
+const JOB_STEP_MS = 350;
+const KEEP_FINISHED_MS = 60_000;
 const LIST_DELAY_MS = 40;
 
 const COMPARE: Record<SortKey, (a: Item, b: Item) => number> = {
@@ -92,6 +95,33 @@ export class MockApi implements LibraryApi {
   private masterPassword: string | null = null;
   /** Last query result, so paging through 100k items does not re-sort each page. */
   private lastQuery: { key: string; items: Item[] } | null = null;
+  private jobs: { job: Job; finishedAt: number }[] = [];
+
+  /** Runs `steps` one after another in the background, like the service. */
+  private runJob(kind: Job['kind'], folderId: string | null, steps: (() => boolean)[]): string {
+    const job: Job = {
+      id: `j${Math.random().toString(36).slice(2)}`,
+      kind,
+      folderId,
+      total: steps.length,
+      done: 0,
+      skipped: 0,
+      failed: 0,
+      finished: false,
+    };
+    const entry = { job, finishedAt: 0 };
+    this.jobs.push(entry);
+    void (async () => {
+      for (const step of steps) {
+        await wait(JOB_STEP_MS);
+        if (step()) job.done++;
+        else job.failed++;
+      }
+      job.finished = true;
+      entry.finishedAt = Date.now();
+    })();
+    return job.id;
+  }
 
   async status(): Promise<LibraryStatus> {
     return { library: 'mock', defaultLibrary: 'mock' };
@@ -132,9 +162,45 @@ export class MockApi implements LibraryApi {
     folder.name = name.trim();
   }
 
-  /** Nothing to copy in the mock: every file counts as skipped. */
-  async importFiles(_folderId: string, paths: string[], _mode: ImportMode): Promise<ImportReport> {
-    return { imported: 0, skipped: paths.length, failed: 0 };
+  /** The mock has no files to copy: it only pretends, so progress shows. */
+  async startImport(folderId: string, paths: string[], _mode: ImportMode): Promise<string> {
+    if (!this.find(folderId)) throw new ApiError('not_found');
+    return this.runJob('import', folderId, paths.map(() => () => true));
+  }
+
+  async startDelete(itemIds: string[], folderIds: string[]): Promise<string> {
+    const dropItem = (id: string) => () => {
+      for (const [folderId, items] of this.itemCache) {
+        const at = items.findIndex((item) => item.id === id);
+        if (at >= 0) {
+          items.splice(at, 1);
+          const folder = this.find(folderId);
+          if (folder) folder.count--;
+          this.lastQuery = null;
+          return true;
+        }
+      }
+      return false;
+    };
+    const dropFolder = (id: string) => () => {
+      const remove = (list: FolderRecord[]): boolean => {
+        const at = list.findIndex((f) => f.id === id && !f.zoneRoot);
+        if (at >= 0) {
+          list.splice(at, 1);
+          return true;
+        }
+        return list.some((f) => remove(f.children));
+      };
+      this.lastQuery = null;
+      return remove(this.zones);
+    };
+    return this.runJob('delete', null, [...itemIds.map(dropItem), ...folderIds.map(dropFolder)]);
+  }
+
+  async listJobs(): Promise<Job[]> {
+    const now = Date.now();
+    this.jobs = this.jobs.filter((e) => !e.job.finished || now - e.finishedAt < KEEP_FINISHED_MS);
+    return this.jobs.map((e) => ({ ...e.job }));
   }
 
   async moveItems(_ids: string[], _folderId: string): Promise<number> {

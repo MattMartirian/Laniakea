@@ -69,12 +69,24 @@ export interface LibraryStatus {
 /** What to do with the original files when importing. */
 export type ImportMode = 'copy' | 'move';
 
-export interface ImportReport {
-  imported: number;
+export type JobKind = 'import' | 'delete';
+
+/**
+ * A long task the user started on purpose (import, delete), running in the
+ * background. It carries counts and ids only: the UI keeps the names.
+ */
+export interface Job {
+  id: string;
+  kind: JobKind;
+  /** Destination folder of an import. */
+  folderId: string | null;
+  total: number;
+  done: number;
   /** Not a supported image. */
   skipped: number;
-  /** Could not be read or written. */
+  /** Could not be read, written or deleted. */
   failed: number;
+  finished: boolean;
 }
 
 /** Error codes the service answers with; the UI translates them. */
@@ -99,7 +111,12 @@ export interface LibraryApi {
   fileUrl(item: Item): string | null;
   createFolder(parentId: string, name: string): Promise<string>;
   renameFolder(id: string, name: string): Promise<void>;
-  importFiles(folderId: string, paths: string[], mode: ImportMode): Promise<ImportReport>;
+  /** Starts importing files in the background; returns the job id. */
+  startImport(folderId: string, paths: string[], mode: ImportMode): Promise<string>;
+  /** Starts sending items and folders to the app trash; returns the job id. */
+  startDelete(itemIds: string[], folderIds: string[]): Promise<string>;
+  /** Running jobs and the ones that finished in the last minute. */
+  listJobs(): Promise<Job[]>;
   /** Returns how many items were moved. */
   moveItems(ids: string[], folderId: string): Promise<number>;
   /** Zones visible to this session: Public always, Private (maybe locked), Hidden only when open. */

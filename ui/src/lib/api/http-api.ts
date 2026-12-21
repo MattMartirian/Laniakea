@@ -6,8 +6,8 @@
 import {
   ApiError,
   type FolderNode,
+  type Job,
   type ImportMode,
-  type ImportReport,
   type Item,
   type ItemPage,
   type ItemQuery,
@@ -67,8 +67,16 @@ export class HttpApi implements LibraryApi {
     await post(`/folders/${encodeURIComponent(id)}/rename`, { name });
   }
 
-  importFiles(folderId: string, paths: string[], mode: ImportMode): Promise<ImportReport> {
-    return post('/import', { folderId, paths, mode });
+  async startImport(folderId: string, paths: string[], mode: ImportMode): Promise<string> {
+    return (await post<{ id: string }>('/jobs/import', { folderId, paths, mode })).id;
+  }
+
+  async startDelete(itemIds: string[], folderIds: string[]): Promise<string> {
+    return (await post<{ id: string }>('/jobs/delete', { itemIds, folderIds })).id;
+  }
+
+  listJobs(): Promise<Job[]> {
+    return get('/jobs');
   }
 
   async moveItems(ids: string[], folderId: string): Promise<number> {

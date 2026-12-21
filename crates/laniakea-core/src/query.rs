@@ -8,7 +8,7 @@ use rusqlite::{Connection, Row, params_from_iter};
 use crate::error::{Error, Result};
 use crate::ids::PUBLIC_ROOT;
 use crate::library::{Library, ROOT};
-use crate::model::{Item, ItemKind, ItemPage, ItemQuery, SortKey, TagCount};
+use crate::model::{Item, ItemKind, ItemPage, ItemQuery, SortKey, TagCount, ZoneKind};
 
 /// Separates tag names inside one SQL value; tags never contain it.
 const TAG_SEP: char = '\u{1f}';
@@ -93,6 +93,7 @@ fn item_from_row(row: &Row<'_>) -> rusqlite::Result<Item> {
     tags.sort();
     Ok(Item {
         id: row.get(0)?,
+        zone: ZoneKind::Public,
         title: row.get(1)?,
         name: row.get(2)?,
         kind: ItemKind::parse(&kind).unwrap_or(ItemKind::Image),

@@ -1,5 +1,5 @@
 /** Generates stable fake items for a folder. */
-import type { Item, ItemKind } from '../api/types';
+import type { Item, ItemKind, ZoneKind } from '../api/types';
 import { SOURCES, TAG_POOL, TITLE_WORDS } from './fixtures';
 import { hashString, pick, seeded } from './random';
 
@@ -40,7 +40,7 @@ function makeTitle(rand: () => number): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-export function generateItems(folderId: string, folderName: string, count: number): Item[] {
+export function generateItems(folderId: string, folderName: string, zone: ZoneKind, count: number): Item[] {
   const items: Item[] = new Array(count);
   const ownTag = folderTag(folderName);
   const base = hashString(folderId);
@@ -56,6 +56,7 @@ export function generateItems(folderId: string, folderName: string, count: numbe
     const slug = title.toLowerCase().replace(/\s+/g, '_');
     items[i] = {
       id: `${folderId}.${i.toString(36)}`,
+      zone,
       title,
       name: `${slug}_${String(i + 1).padStart(5, '0')}.${spec.ext}`,
       kind: spec.kind,

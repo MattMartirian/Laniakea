@@ -255,7 +255,7 @@ export class MockApi implements LibraryApi {
   private items(folder: FolderRecord): Item[] {
     let items = this.itemCache.get(folder.id);
     if (!items) {
-      items = generateItems(folder.id, folder.name, folder.count);
+      items = generateItems(folder.id, folder.name, folder.zone, folder.count);
       this.itemCache.set(folder.id, items);
     }
     return items;

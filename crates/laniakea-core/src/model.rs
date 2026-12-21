@@ -66,6 +66,8 @@ pub struct FolderNode {
 #[serde(rename_all = "camelCase")]
 pub struct Item {
     pub id: String,
+    /// The root lists items of several zones together.
+    pub zone: ZoneKind,
     pub title: String,
     pub name: String,
     pub kind: ItemKind,

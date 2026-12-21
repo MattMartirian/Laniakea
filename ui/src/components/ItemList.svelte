@@ -32,6 +32,7 @@
     look = LOOKS.standard,
     mode: fixedMode,
     showSummary = true,
+    showViewBar = true,
     showFolders = true,
     onOpenItem,
   }: {
@@ -41,6 +42,8 @@
     mode?: ViewMode;
     /** Count, scope note and view bar above the items. */
     showSummary?: boolean;
+    /** Sort and view switcher in the summary row (off when the header has them). */
+    showViewBar?: boolean;
     /** Subfolder strip (grid views) or folder rows (list views). */
     showFolders?: boolean;
     /** Opens an item, by its index among items; without it the shared viewer opens. */
@@ -380,7 +383,7 @@
         {#if library.filtering}
           <span class="scope">{t('list.scope')}</span>
         {/if}
-        <ViewBar />
+        {#if showViewBar}<ViewBar />{/if}
       </div>
     {/if}
 

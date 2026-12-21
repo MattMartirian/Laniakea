@@ -22,6 +22,7 @@
   import { library } from './lib/state/library.svelte';
   import { settings } from './lib/state/settings.svelte';
   import { layout, type LayoutId } from './lib/state/layout.svelte';
+  import { view } from './lib/state/view.svelte';
   import { viewer } from './lib/state/viewer.svelte';
   import { LAYOUTS } from './layouts/registry';
 
@@ -37,7 +38,7 @@
   let suggested = $state('');
 
   async function start(): Promise<void> {
-    await library.refresh();
+    await Promise.all([library.refresh(), view.load()]);
     phase = 'ready';
     // Files added or removed in the Explorer show up once the scan ends.
     api.scan().then(() => library.refresh(), () => {});

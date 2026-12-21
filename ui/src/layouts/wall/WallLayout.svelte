@@ -8,6 +8,7 @@
   import Sheet from './Sheet.svelte';
   import FilterChips from '../../components/FilterChips.svelte';
   import Icon from '../../components/Icon.svelte';
+  import JobsIndicator from '../../components/JobsIndicator.svelte';
   import ItemList from '../../components/ItemList.svelte';
   import SearchBox from '../../components/SearchBox.svelte';
   import Sidebar from '../../components/Sidebar.svelte';
@@ -117,6 +118,7 @@
     >
       <Icon name="shield" size={20} />
     </button>
+    <JobsIndicator ghost />
     <button
       type="button"
       class="dock-btn"

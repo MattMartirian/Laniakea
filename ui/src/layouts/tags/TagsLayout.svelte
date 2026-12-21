@@ -8,6 +8,7 @@
   import ScopePicker from './ScopePicker.svelte';
   import TagFacets from './TagFacets.svelte';
   import Icon from '../../components/Icon.svelte';
+  import JobsIndicator from '../../components/JobsIndicator.svelte';
   import ItemList from '../../components/ItemList.svelte';
   import Logo from '../../components/Logo.svelte';
   import SearchBox from '../../components/SearchBox.svelte';
@@ -125,6 +126,7 @@
       >
         <Icon name="shield" />
       </button>
+      <JobsIndicator ghost />
       <button class="btn icon ghost" type="button" aria-label={t('settings.open')} onclick={onOpenSettings}>
         <Icon name="gear" />
       </button>

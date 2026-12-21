@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
+  import JobsIndicator from './JobsIndicator.svelte';
   import type { FolderNode } from '../lib/api/types';
   import { t } from '../lib/i18n/index.svelte';
   import { library, ROOT_ID } from '../lib/state/library.svelte';
@@ -66,6 +67,7 @@
     >
       <Icon name="shield" />
     </button>
+    <JobsIndicator />
     <button
       class="btn icon"
       type="button"

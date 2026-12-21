@@ -5,7 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use image::{ImageBuffer, Rgb, Rgba};
-use laniakea_core::{Error, ImportMode, ItemQuery, Library, PUBLIC_ROOT, ROOT, SortKey, ZoneKind};
+use laniakea_core::{Error, ImportMode, ItemQuery, Library, PUBLIC_ROOT, ROOT, SortKey, ViewChange, ViewField, ZoneKind};
 
 fn png(path: &Path, w: u32, h: u32) -> PathBuf {
     ImageBuffer::from_pixel(w, h, Rgb([200u8, 40, 90])).save(path).unwrap();
@@ -197,4 +197,29 @@ fn deleting_sends_items_and_folders_to_the_trash() {
     // Fresh entries survive a scan's purge.
     library.scan().unwrap();
     assert_eq!(fs::read_dir(tmp.path().join("lib/trash")).unwrap().count(), 2);
+}
+
+#[test]
+fn folder_views_are_stored_cleared_and_checked() {
+    let (_dir, lib, _src) = setup();
+    let trips = lib.create_folder(PUBLIC_ROOT, "Trips").unwrap();
+    let change = |folder: &str, field, value: Option<&str>| ViewChange {
+        folder_id: folder.to_owned(),
+        field,
+        value: value.map(str::to_owned),
+    };
+    lib.set_folder_views(&[
+        change(ROOT, ViewField::Mode, Some("list")),
+        change(&trips, ViewField::Sort, Some("name")),
+    ])
+    .unwrap();
+    let views = lib.folder_views().unwrap();
+    assert_eq!(views.len(), 2);
+    assert!(views.iter().any(|v| v.folder_id == ROOT && v.mode.as_deref() == Some("list") && v.sort.is_none()));
+
+    // Clearing the only choice drops the row; unknown folders and values are refused.
+    lib.set_folder_views(&[change(&trips, ViewField::Sort, None)]).unwrap();
+    assert_eq!(lib.folder_views().unwrap().len(), 1);
+    assert!(lib.set_folder_views(&[change(&"a".repeat(32), ViewField::Sort, Some("name"))]).is_err());
+    assert!(lib.set_folder_views(&[change(&trips, ViewField::Mode, Some("<script>"))]).is_err());
 }

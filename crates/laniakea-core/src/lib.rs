@@ -17,6 +17,7 @@ mod query;
 mod scan;
 mod thumbs;
 mod trash;
+mod views;
 
 pub use error::{Error, Result};
 pub use ids::{PRIVATE_ROOT, PUBLIC_ROOT};
@@ -25,3 +26,4 @@ pub use library::{Library, ROOT};
 pub use model::*;
 pub use scan::ScanReport;
 pub use trash::TRASH_DAYS;
+pub use views::{FolderView, ViewChange, ViewField};

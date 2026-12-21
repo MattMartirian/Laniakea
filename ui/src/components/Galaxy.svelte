@@ -78,8 +78,12 @@
   let yaw = 0.4;
   let pitch = 0.9;
   let zoom = 1;
-  let drag: { x: number; y: number } | null = null;
-  let speed = 1;
+  let drag: { x: number; y: number; at: number } | null = null;
+  /** Spin in radians per second; a flick keeps going and eases down to the slow drift. */
+  let spinYaw = 0.045;
+  let spinPitch = 0;
+  let dir = 1;
+  const DRIFT = 0.045;
   let pointer: { x: number; y: number } | null = null;
   let projected: { e: Entry; x: number; y: number; r: number; depth: number }[] = [];
 
@@ -103,10 +107,16 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
 
-    // A slow turn that stops while you hold the galaxy or point at a star.
-    const wants = motion.allowsMovement && !drag && !hovered ? 1 : 0;
-    speed += (wants - speed) * Math.min(1, dt * 4);
-    yaw += 0.045 * dt * speed;
+    if (!drag) {
+      // After a flick the spin keeps its direction and eases down to the slow drift,
+      // which itself rests while you point at a star.
+      const rest = motion.allowsMovement && !hovered ? dir * DRIFT : 0;
+      const ease = Math.min(1, dt * 1.4);
+      spinYaw += (rest - spinYaw) * ease;
+      spinPitch += (0 - spinPitch) * Math.min(1, dt * 2.2);
+      yaw += spinYaw * dt;
+      pitch += spinPitch * dt;
+    }
 
     const scale = (Math.min(w, h) / 2.3) * zoom;
     const cy = Math.cos(yaw);
@@ -180,19 +190,31 @@
     const rect = canvas!.getBoundingClientRect();
     pointer = { x: event.clientX - rect.left, y: event.clientY - rect.top };
     if (drag) {
-      yaw += (event.clientX - drag.x) * 0.006;
-      pitch = Math.max(0.2, Math.min(1.5, pitch + (event.clientY - drag.y) * 0.004));
-      drag = { x: event.clientX, y: event.clientY };
+      // Turns without end, in any direction; the speed of the hand is remembered for the release.
+      const dtMs = Math.max(8, event.timeStamp - drag.at);
+      const dYaw = (event.clientX - drag.x) * -0.006;
+      const dPitch = (event.clientY - drag.y) * 0.004;
+      yaw += dYaw;
+      pitch += dPitch;
+      spinYaw += ((dYaw / dtMs) * 1000 - spinYaw) * 0.5;
+      spinPitch += ((dPitch / dtMs) * 1000 - spinPitch) * 0.5;
+      if (Math.abs(spinYaw) > 0.1) dir = Math.sign(spinYaw);
+      drag = { x: event.clientX, y: event.clientY, at: event.timeStamp };
     }
   }
 
-  let moved = 0;
   function onDown(event: PointerEvent): void {
-    drag = { x: event.clientX, y: event.clientY };
-    moved = 0;
+    drag = { x: event.clientX, y: event.clientY, at: event.timeStamp };
+    spinYaw = 0;
+    spinPitch = 0;
     canvas?.setPointerCapture(event.pointerId);
   }
-  function onUp(): void {
+  function onUp(event: PointerEvent): void {
+    // Holding still before letting go means no flick.
+    if (drag && event.timeStamp - drag.at > 90) {
+      spinYaw = 0;
+      spinPitch = 0;
+    }
     drag = null;
   }
   function onClick(): void {
@@ -211,20 +233,26 @@
     close();
   }
 
-  onMount(() => {
+  // The folder's galaxy follows the folder, the search and the sort.
+  $effect(() => {
+    void [library.currentId, library.text, library.tags, view.sort, view.subitems, library.version];
+    const kind = mode;
     let cancelled = false;
     void (async () => {
-      const list = mode === 'demo' ? demoEntries(1500) : await folderEntries();
+      const list = kind === 'demo' ? demoEntries(1500) : await folderEntries();
       if (cancelled) return;
       entries = list;
       loading = false;
     })();
-    box?.focus();
-    const start = performance.now();
-    requestAnimationFrame((n) => frame(n, start));
     return () => {
       cancelled = true;
     };
+  });
+
+  onMount(() => {
+    box?.focus();
+    const start = performance.now();
+    requestAnimationFrame((n) => frame(n, start));
   });
 
   const src = $derived(hovered && mode === 'folder' ? api.thumbUrl(hovered.item) : null);
@@ -273,9 +301,9 @@
 
 <style>
   .galaxy {
-    position: fixed;
-    inset: 0;
-    z-index: 70;
+    position: relative;
+    flex: 1;
+    min-height: 0;
     display: flex;
     flex-direction: column;
     background: radial-gradient(ellipse at center, #10131c 0%, #07080d 75%);

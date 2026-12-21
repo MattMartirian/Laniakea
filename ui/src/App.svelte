@@ -22,8 +22,6 @@
   import { library } from './lib/state/library.svelte';
   import { settings } from './lib/state/settings.svelte';
   import { layout, type LayoutId } from './lib/state/layout.svelte';
-  import { galaxy } from './lib/state/galaxy.svelte';
-  import Galaxy from './components/Galaxy.svelte';
   import { view } from './lib/state/view.svelte';
   import { viewer } from './lib/state/viewer.svelte';
   import { LAYOUTS } from './layouts/registry';
@@ -124,9 +122,6 @@
 <DeleteDialog />
 <ContextMenu />
 <JobsWidget />
-{#if galaxy.open}
-  <Galaxy />
-{/if}
 <Toasts />
 {#if phase === 'ready'}
   <LayoutSwitcher {available} />

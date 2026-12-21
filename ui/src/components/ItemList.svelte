@@ -7,6 +7,7 @@
   import { onDestroy, tick, untrack } from 'svelte';
   import EmptyState from './EmptyState.svelte';
   import FolderStrip from './FolderStrip.svelte';
+  import Galaxy from './Galaxy.svelte';
   import RootOrbit from './RootOrbit.svelte';
   import { type RowData } from './ItemRow.svelte';
   import SelectionBar from './SelectionBar.svelte';
@@ -25,6 +26,7 @@
   import { toasts } from '../lib/state/toasts.svelte';
   import { t } from '../lib/i18n/index.svelte';
   import { contextMenu, wantsNativeMenu } from '../lib/state/contextmenu.svelte';
+  import { galaxy } from '../lib/state/galaxy.svelte';
   import { library, ROOT_ID } from '../lib/state/library.svelte';
   import { selection } from '../lib/state/selection.svelte';
   import { listing } from '../lib/state/listing.svelte';
@@ -957,7 +959,9 @@
 
     <SelectionBar zone={selectionZone} />
 
-    {#if orbit}
+    {#if galaxy.open}
+      <Galaxy />
+    {:else if orbit}
       <RootOrbit
         {folders}
         onOpen={(f) => library.navigate(f.id)}
@@ -977,8 +981,8 @@
       />
     {/if}
 
-    {#if orbit}
-      <!-- The orbit screen above is the whole view. -->
+    {#if orbit || galaxy.open}
+      <!-- The galaxy or the orbit screen above is the whole view. -->
     {:else if ready && count === 0 && (rowsMode || folders.length === 0)}
       <div class="middle">
         {#if library.filtering}

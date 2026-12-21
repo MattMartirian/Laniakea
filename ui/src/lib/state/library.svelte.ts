@@ -29,6 +29,8 @@ function withHiddenPlaceholder(tree: FolderNode[]): FolderNode[] {
 class Library {
   tree = $state<FolderNode[]>([]);
   currentId = $state(ROOT_ID);
+  /** The welcome screen is up (layouts that have one); opening a folder leaves it. */
+  home = $state(true);
   expanded = new SvelteSet<string>(['zone-public']);
   text = $state('');
   tags = $state<TagFilter[]>([]);
@@ -54,7 +56,13 @@ class Library {
     return findPath(this.tree, id)?.at(-1) ?? null;
   }
 
+  goHome(): void {
+    this.navigate(ROOT_ID);
+    this.home = true;
+  }
+
   navigate(id: string): void {
+    this.home = false;
     this.currentId = id;
     this.text = '';
     this.tags = [];

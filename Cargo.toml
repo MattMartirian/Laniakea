@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/laniakea-core", "crates/laniakea-crypto", "crates/laniakea-prototype"]
+members = ["crates/laniakea-core", "crates/laniakea-service", "crates/laniakea-crypto", "crates/laniakea-prototype"]
 
 [workspace.package]
 edition = "2024"

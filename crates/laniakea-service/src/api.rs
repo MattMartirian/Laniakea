@@ -35,6 +35,7 @@ pub fn routes() -> Router<Shared> {
         .route("/items/ids", post(list_ids))
         .route("/items/shapes", post(list_shapes))
         .route("/items/move", post(move_items))
+        .route("/items/reorder", post(reorder_items))
         .route("/items/{id}/title", post(set_item_title))
         .route("/items/{id}/thumb", get(thumb))
         .route("/items/{id}/file", get(file))
@@ -217,6 +218,19 @@ struct MoveBody {
 async fn move_items(State(state): State<Shared>, Json(body): Json<MoveBody>) -> ApiResult<Json<Value>> {
     let moved = blocking(&state, move |l| l.move_items(&body.ids, &body.folder_id)).await?;
     Ok(Json(json!({ "moved": moved })))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ReorderBody {
+    folder_id: String,
+    ids: Vec<String>,
+    before: Option<String>,
+}
+
+async fn reorder_items(State(state): State<Shared>, Json(body): Json<ReorderBody>) -> ApiResult<Json<Value>> {
+    blocking(&state, move |l| l.reorder_items(&body.folder_id, &body.ids, body.before.as_deref())).await?;
+    Ok(Json(json!({})))
 }
 
 #[derive(Deserialize)]

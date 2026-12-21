@@ -50,12 +50,15 @@ fn is_indexed(conn: &Connection, folder: &str, file: &str) -> Result<bool> {
 impl Library {
     /// Brings the index in line with the disk. Safe to run at any time; file
     /// changes made through the app wait until it ends.
+    /// Also purges trash entries that are past their time.
     pub fn scan(&self) -> Result<ScanReport> {
-        let _files = self.files_lock();
+        let files = self.files_lock();
         let mut report = ScanReport::default();
         let mut dirs: HashMap<String, PathBuf> = HashMap::new();
         self.scan_dir(&self.layout.public_dir(), PUBLIC_ROOT, 0, &mut report, &mut dirs)?;
         report.missing = self.flag_missing(&dirs)?;
+        drop(files);
+        self.purge_trash()?;
         Ok(report)
     }
 

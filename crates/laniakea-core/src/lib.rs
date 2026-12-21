@@ -7,6 +7,7 @@ mod db;
 mod error;
 mod ids;
 mod layout;
+mod media;
 mod model;
 mod names;
 

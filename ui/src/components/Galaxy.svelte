@@ -9,6 +9,7 @@
   import Icon from './Icon.svelte';
   import { api } from '../lib/api';
   import type { Item, ItemKind, ItemQuery } from '../lib/api/types';
+  import { formatSize } from '../lib/format';
   import { clusterStars, starFor, type Star } from '../lib/galaxy-layout';
   import { t } from '../lib/i18n/index.svelte';
   import { motion } from '../lib/motion/index.svelte';
@@ -33,6 +34,8 @@
     star: Star;
     /** Position among the folder's items, for opening it in the viewer. */
     index: number;
+    /** 0 (smallest file here) to 1 (largest), on a log scale: the star's size. */
+    weight: number;
   }
 
   let canvas = $state<HTMLCanvasElement>();
@@ -54,10 +57,18 @@
       const a = WORDS[(i * 7) % WORDS.length];
       const b = WORDS[(i * 13 + 5) % WORDS.length];
       const kind = KINDS[i % KINDS.length];
-      const item = { id, zone: 'public', title: `${a} ${b}`, name: `${a}-${b}`, kind, size: 0, modified: 0, tags: [], width: 4, height: 3 } as Item;
-      out.push({ item, star: starFor(id), index: i });
+      const item = { id, zone: 'public', title: `${a} ${b}`, name: `${a}-${b}`, kind, size: Math.round(2000 * Math.pow(10, 4 * (((i * 2654435761) >>> 0) / 4294967296))), modified: 0, tags: [], width: 4, height: 3 } as Item;
+      out.push({ item, star: starFor(id), index: i, weight: 0 });
     }
-    return out;
+    return weighed(out);
+  }
+
+  /** Sets each star's weight from its file's size, spread over the sizes present. */
+  function weighed(list: Entry[]): Entry[] {
+    const logs = list.map((e) => Math.log(1 + e.item.size));
+    const lo = Math.min(...logs);
+    const hi = Math.max(...logs);
+    return list.map((e, i) => ({ ...e, weight: hi > lo ? (logs[i] - lo) / (hi - lo) : 0.5 }));
   }
 
   // --- the folder's own galaxy -----------------------------------------------
@@ -72,7 +83,9 @@
     const page = await api.listItems(query, 0, LIMIT);
     // A few files form a loose cluster; many form the spiral.
     const few = page.items.length < 60 ? clusterStars(page.items.map((i) => i.id)) : null;
-    return page.items.map((item, index) => ({ item, star: few ? few[index] : starFor(item.id), index }));
+    return weighed(
+      page.items.map((item, index) => ({ item, star: few ? few[index] : starFor(item.id), index, weight: 0 })),
+    );
   }
 
   // --- turning ---------------------------------------------------------------
@@ -163,7 +176,8 @@
     let best = 1e9;
     ctx.globalCompositeOperation = 'lighter';
     for (const p of projected) {
-      const size = base * p.r * (p.e.star.core ? 1.7 : 0.7 + (1 - p.e.star.radius) * 0.6);
+      // A bigger file is a bigger star; the middle one of a small cluster gets a little extra.
+      const size = base * p.r * (0.5 + 1.5 * p.e.weight) * (p.e.star.core ? 1.25 : 1);
       const color = KIND_COLOR[p.e.item.kind] ?? '#cfd3df';
       ctx.globalAlpha = Math.max(0.25, Math.min(1, 0.55 + p.depth * 0.5));
       ctx.fillStyle = color;
@@ -315,7 +329,7 @@
         {#if src}<img {src} alt="" />{:else}<Icon name={hovered.item.kind} size={30} />{/if}
       </span>
       <span class="label">{hovered.item.title}</span>
-      <span class="kind">{hovered.item.kind}</span>
+      <span class="kind">{hovered.item.kind} · {formatSize(hovered.item.size)}</span>
     </div>
   {/if}
 </div>

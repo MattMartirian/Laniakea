@@ -14,6 +14,7 @@ mod media;
 mod model;
 mod names;
 mod query;
+mod thumbs;
 
 pub use error::{Error, Result};
 pub use ids::{PRIVATE_ROOT, PUBLIC_ROOT};

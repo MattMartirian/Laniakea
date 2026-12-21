@@ -166,8 +166,11 @@
         {/if}
       {/if}
 
+      <!-- Always some empty bar to move the window by. -->
+      <div class="grab" data-tauri-drag-region></div>
+
       <!-- App buttons and window controls share one row of caption buttons. -->
-      <div class="end" data-tauri-drag-region>
+      <div class="end">
         <AppActions {onOpenSettings} caption />
         <WindowControls />
       </div>
@@ -196,6 +199,7 @@
     position: relative;
     flex: none;
     width: var(--slot-width);
+    max-width: 40vw;
     overflow: hidden;
     border-right: 1px solid var(--border);
     transition: width var(--m-view) ease-out;
@@ -232,7 +236,6 @@
     container-type: inline-size;
   }
   .bar {
-    overflow: hidden;
     display: flex;
     align-items: center;
     gap: 10px;
@@ -252,9 +255,8 @@
     text-overflow: ellipsis;
   }
   .search {
-    flex: 1 1 320px;
-    min-width: 140px;
-    max-width: 520px;
+    flex: 0 1 360px;
+    min-width: 110px;
   }
   .tags-toggle {
     gap: 6px;
@@ -282,9 +284,11 @@
     display: flex;
     align-items: center;
     align-self: stretch;
-    /* Free room to grab the window by, between the controls and the buttons. */
-    margin-left: auto;
-    padding-left: 24px;
+    flex: none;
+  }
+  .grab {
+    align-self: stretch;
+    flex: 1 0 96px;
   }
   .tags {
     flex: none;
@@ -312,6 +316,34 @@
       display: none;
     }
   }
+  /* Then controls give way one by one, so the grab area and the window
+     buttons always fit. The tree still shows which folder is open. */
+  @container (max-width: 800px) {
+    .where {
+      display: none;
+    }
+    .search {
+      min-width: 60px;
+    }
+  }
+  @container (max-width: 750px) {
+    .bar :global(.modes) {
+      display: none;
+    }
+  }
+  @container (max-width: 615px) {
+    .bar :global(.viewbar) {
+      display: none;
+    }
+  }
+  @container (max-width: 555px) {
+    .tags-toggle {
+      display: none;
+    }
+    .grab {
+      flex-basis: 40px;
+    }
+  }
 
   @media (max-width: 760px) {
     .sidebar-slot,
@@ -320,6 +352,7 @@
       inset: 0 auto 0 0;
       z-index: 40;
       width: var(--sidebar-width);
+      max-width: none;
       background: var(--bg);
       transform: translateX(-100%);
       visibility: hidden;

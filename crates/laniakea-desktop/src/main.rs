@@ -1,14 +1,37 @@
 //! Laniakea desktop app: starts the local service and shows its UI in a
 //! WebView2 window, without a browser bar (GDD 6.1).
 //!
-//! The window may only show pages of our own service, and only those pages
-//! get the one native feature the UI needs: the file and folder dialogs.
+//! The window may only show pages of our own service (or, in debug builds
+//! started with `npm run desktop`, of the local Vite dev server), and only
+//! those pages get the native features the UI needs: file and folder dialogs
+//! and dropped files.
 
 // No console window behind the app in release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use tauri::ipc::CapabilityBuilder;
 use tauri::{Manager, Url, WebviewUrl, WebviewWindowBuilder};
+
+/// In debug builds, `npm run desktop` sets this to the Vite dev server, which
+/// serves the UI with hot reload and passes API calls on to the service.
+const DEV_URL: &str = "LANIAKEA_DEV_URL";
+
+/// Where the window opens: the service's launch URL, or the same path on the
+/// dev server in debug builds started by `npm run desktop`.
+fn launch_url(service_launch: &str) -> Result<Url, Box<dyn std::error::Error>> {
+    let mut launch: Url = service_launch.parse()?;
+    if cfg!(debug_assertions) {
+        if let Ok(dev) = std::env::var(DEV_URL) {
+            let dev: Url = dev.parse()?;
+            if dev.host_str() != Some("127.0.0.1") && dev.host_str() != Some("localhost") {
+                return Err("the dev URL must be on loopback".into());
+            }
+            launch.set_host(dev.host_str())?;
+            launch.set_port(dev.port()).map_err(|()| "dev URL port")?;
+        }
+    }
+    Ok(launch)
+}
 
 fn main() {
     tauri::Builder::default()
@@ -17,7 +40,11 @@ fn main() {
             let running = tauri::async_runtime::block_on(laniakea_service::start(
                 laniakea_service::Options::for_current_user(),
             ))?;
-            let origin = format!("http://{}", running.addr);
+            if std::env::var_os(DEV_URL).is_some() && running.addr.port() != laniakea_service::PREFERRED_PORT {
+                eprintln!("Port {} is taken (another Laniakea?): the dev server cannot reach this service.", laniakea_service::PREFERRED_PORT);
+            }
+            let launch = launch_url(&running.launch_url)?;
+            let origin = launch.origin().ascii_serialization();
 
             app.add_capability(
                 CapabilityBuilder::new("service-ui")
@@ -29,7 +56,6 @@ fn main() {
                     .permission("core:event:allow-unlisten"),
             )?;
 
-            let launch: Url = running.launch_url.parse()?;
             let allowed = launch.origin();
             WebviewWindowBuilder::new(app, "main", WebviewUrl::External(launch))
                 .title("Laniakea")

@@ -90,7 +90,6 @@
     >
       <Sidebar
         {onRevealHidden}
-        {onUnlockAll}
         onNavigate={() => (sidebarOpen = false)}
         onHome={() => library.goHome()}
       />

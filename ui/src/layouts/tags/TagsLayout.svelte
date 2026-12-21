@@ -108,7 +108,7 @@
       >
         <Icon name="tag" />
       </button>
-      <ScopePicker {onRevealHidden} {onUnlockAll} />
+      <ScopePicker {onRevealHidden} />
       <div class="spacer"></div>
       {#if canLockZone}
         <button class="btn ghost" type="button" onclick={() => library.lockZone(zone)}>

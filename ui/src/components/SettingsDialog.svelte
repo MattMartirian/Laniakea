@@ -8,6 +8,8 @@
   import MasterSettings from './MasterSettings.svelte';
   import MenuSettings from './MenuSettings.svelte';
 
+  let { onUnlockAll }: { onUnlockAll: () => void } = $props();
+
   let dialog = $state<HTMLDialogElement>();
 
   export function open(): void {
@@ -103,6 +105,20 @@
     <hr />
     <LibrarySettings />
   {/if}
+  <hr />
+  <fieldset class="field">
+    <legend>{t('settings.zones')}</legend>
+    <button
+      class="btn"
+      type="button"
+      onclick={() => {
+        dialog?.close();
+        onUnlockAll();
+      }}
+    >
+      {t('master.unlockAll')}
+    </button>
+  </fieldset>
   <hr />
   <MasterSettings />
   <hr />

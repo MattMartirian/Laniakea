@@ -138,7 +138,6 @@
         showLogo={false}
         showFooter={false}
         {onRevealHidden}
-        {onUnlockAll}
         onNavigate={() => (sheet = null)}
       />
     </div>

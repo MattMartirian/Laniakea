@@ -66,7 +66,6 @@
         showLogo={false}
         showFooter={false}
         {onRevealHidden}
-        {onUnlockAll}
         onNavigate={() => (drawer = false)}
       />
     </div>

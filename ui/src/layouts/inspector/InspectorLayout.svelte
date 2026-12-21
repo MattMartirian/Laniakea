@@ -32,7 +32,7 @@
 
 <div class={['inspector', { 'no-panel': !panel }]}>
   <div class={['tree', { open: drawer }]}>
-    <Sidebar compact {onRevealHidden} {onUnlockAll} onNavigate={() => (drawer = false)} />
+    <Sidebar compact {onRevealHidden} onNavigate={() => (drawer = false)} />
   </div>
   {#if drawer}
     <div class="scrim" role="presentation" onclick={() => (drawer = false)}></div>

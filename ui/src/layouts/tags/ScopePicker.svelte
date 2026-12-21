@@ -9,8 +9,7 @@
 
   let {
     onRevealHidden,
-    onUnlockAll,
-  }: { onRevealHidden: () => void; onUnlockAll: () => void } = $props();
+  }: { onRevealHidden: () => void } = $props();
 
   let open = $state(false);
   let button = $state<HTMLButtonElement>();
@@ -60,7 +59,7 @@
       onkeydown={(e) => e.key === 'Escape' && close()}
       transition:mRise
     >
-      <Sidebar compact showLogo={false} showFooter={false} {onRevealHidden} {onUnlockAll} onNavigate={close} />
+      <Sidebar compact showLogo={false} showFooter={false} {onRevealHidden} onNavigate={close} />
     </div>
   {/if}
 </div>

@@ -159,7 +159,6 @@
     <div class={['layer', 'full', { off: rail }]} inert={rail ? true : undefined}>
       <Sidebar
         {onRevealHidden}
-        {onUnlockAll}
         onNavigate={() => (drawerOpen = false)}
         onHome={() => library.goHome()}
         dragLogo

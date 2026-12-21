@@ -7,12 +7,19 @@
   import Toasts from './components/Toasts.svelte';
   import ContextMenu from './components/ContextMenu.svelte';
   import MasterDialog from './components/MasterDialog.svelte';
+  import ImportDialog from './components/ImportDialog.svelte';
+  import LibrarySetup from './components/LibrarySetup.svelte';
+  import MoveDialog from './components/MoveDialog.svelte';
+  import NameDialog from './components/NameDialog.svelte';
+  import Viewer from './components/Viewer.svelte';
+  import { api } from './lib/api';
   import { contextMenu, wantsNativeMenu } from './lib/state/contextmenu.svelte';
   import { i18n, t } from './lib/i18n/index.svelte';
   import { applyMotionToDocument, motion } from './lib/motion/index.svelte';
   import { library } from './lib/state/library.svelte';
   import { settings } from './lib/state/settings.svelte';
   import { layout, type LayoutId } from './lib/state/layout.svelte';
+  import { viewer } from './lib/state/viewer.svelte';
   import { LAYOUTS } from './layouts/registry';
 
   let hiddenDialog = $state<HiddenDialog>();
@@ -22,7 +29,25 @@
   const available = Object.keys(LAYOUTS) as LayoutId[];
   const Layout = $derived(LAYOUTS[layout.id]);
 
-  void library.refresh();
+  /** Loading the status, asking where the library goes, or showing it. */
+  let phase = $state<'loading' | 'setup' | 'ready'>('loading');
+  let suggested = $state('');
+
+  async function start(): Promise<void> {
+    await library.refresh();
+    phase = 'ready';
+    // Files added or removed in the Explorer show up once the scan ends.
+    api.scan().then(() => library.refresh(), () => {});
+  }
+
+  api.status().then(
+    (status) => {
+      suggested = status.defaultLibrary;
+      if (status.library) void start();
+      else phase = 'setup';
+    },
+    () => (phase = 'setup'),
+  );
 
   $effect(() => {
     void motion.level;
@@ -67,18 +92,32 @@
 
 <a class="skip" href="#main">{t('app.skip')}</a>
 
-<Layout
-  onOpenSettings={() => settingsDialog?.open()}
-  onRevealHidden={() => hiddenDialog?.open()}
-  onUnlockAll={() => masterDialog?.open()}
-/>
+{#if phase === 'setup'}
+  <LibrarySetup {suggested} onReady={() => void start()} />
+{:else if phase === 'ready'}
+  <Layout
+    onOpenSettings={() => settingsDialog?.open()}
+    onRevealHidden={() => hiddenDialog?.open()}
+    onUnlockAll={() => masterDialog?.open()}
+  />
+{/if}
+
+{#if viewer.index !== null}
+  <Viewer
+    bind:index={() => viewer.index ?? 0, (value) => (viewer.index = value)}
+    onClose={() => (viewer.index = null)}
+  />
+{/if}
 
 <HiddenDialog bind:this={hiddenDialog} />
 <SettingsDialog bind:this={settingsDialog} />
 <MasterDialog bind:this={masterDialog} onOpenSettings={() => settingsDialog?.open()} />
+<NameDialog />
+<ImportDialog />
+<MoveDialog />
 <ContextMenu />
 <Toasts />
-<LayoutSwitcher {available} />
+{#if phase === 'ready'}<LayoutSwitcher {available} />{/if}
 
 <style>
   .skip {

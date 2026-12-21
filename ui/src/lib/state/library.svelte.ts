@@ -3,6 +3,7 @@ import { SvelteSet } from 'svelte/reactivity';
 import { api } from '../api';
 import type { FolderNode, TagFilter, ZoneKind } from '../api/types';
 import { settings } from './settings.svelte';
+import { viewer } from './viewer.svelte';
 
 export const ROOT_ID = 'root';
 
@@ -145,13 +146,21 @@ class Library {
       this.tree.some((z) => z.zone === 'hidden');
   }
 
+  /** Drops what is on screen at once, before the tree is read again. */
+  private forgetListed(): void {
+    viewer.index = null;
+    this.version++;
+  }
+
   async lockZone(zone: ZoneKind): Promise<void> {
     await api.lockZone(zone);
+    this.forgetListed();
     await this.refresh();
   }
 
   async lockAll(): Promise<void> {
     await api.lockAll();
+    this.forgetListed();
     this.text = '';
     this.tags = [];
     await this.refresh();

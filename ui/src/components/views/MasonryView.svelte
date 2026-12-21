@@ -6,6 +6,7 @@
    * DOM, so 100k items scroll like 100.
    */
   import type { HTMLAttributes } from 'svelte/elements';
+  import FolderCard from '../FolderCard.svelte';
   import ItemCard from '../ItemCard.svelte';
   import { LOOKS, type CardLook } from './look';
   import { itemOf, type NavKey, type ViewProps } from './types';
@@ -31,7 +32,7 @@
     scroller = $bindable(),
     ...rest
   }: ViewProps & {
-    /** Height / width per item, from the API. */
+    /** Height / width per entry: from the API for items, fixed for folders. */
     shapes: Float32Array;
     look?: CardLook;
     scroller?: HTMLDivElement;
@@ -135,6 +136,7 @@
 >
   <div class="canvas" style:height={`${layout.total}px`}>
     {#each visible as index (index)}
+      {const data = $derived(entry(index))}
       <div
         class="slot"
         style:transform={`translate(${look.pad + layout.column[index] * (layout.colWidth + look.gap)}px, ${layout.tops[index]}px)`}
@@ -145,16 +147,20 @@
         ondblclick={() => onOpen(index)}
         oncontextmenu={(e) => onEntryContext(e, index)}
       >
-        <ItemCard
-          item={itemOf(entry(index))}
-          {index}
-          active={index === active}
-          selected={isSelected(index)}
-          onToggle={() => onToggle(index)}
-          onMenu={(button) => onMenu(index, button)}
-          variant={look.variant}
-          footer={look.footer}
-        />
+        {#if data.type === 'folder'}
+          <FolderCard folder={data.folder} {index} active={index === active} variant={look.variant} />
+        {:else}
+          <ItemCard
+            item={itemOf(data)}
+            {index}
+            active={index === active}
+            selected={isSelected(index)}
+            onToggle={() => onToggle(index)}
+            onMenu={(button) => onMenu(index, button)}
+            variant={look.variant}
+            footer={look.footer}
+          />
+        {/if}
       </div>
     {/each}
   </div>

@@ -6,7 +6,7 @@ export type NavKey = 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight' | 'Pag
 
 export interface ViewProps {
   count: number;
-  /** Entry at an index: folder rows (list views only), items, or not loaded yet. */
+  /** Entry at an index: folders, items, or not loaded yet. */
   entry: (index: number) => RowData;
   active: number;
   isSelected: (index: number) => boolean;

@@ -1,6 +1,7 @@
 <script lang="ts">
   /** Cards view: equal cards in as many columns as fit, virtualized by row. */
   import type { HTMLAttributes } from 'svelte/elements';
+  import FolderCard from '../FolderCard.svelte';
   import ItemCard from '../ItemCard.svelte';
   import VirtualList from '../VirtualList.svelte';
   import { LOOKS, type CardLook } from './look';
@@ -76,6 +77,7 @@
         <div class="row" style:--cols={cols} style:--gap={`${look.gap}px`} style:--pad={`${look.pad}px`}>
           {#each { length: Math.min(cols, count - r * cols) } as _, c (c)}
             {const index = $derived(r * cols + c)}
+            {const data = $derived(entry(index))}
             <div
               class="slot"
               style:height={`${rowHeight - look.gap}px`}
@@ -84,16 +86,20 @@
               ondblclick={() => onOpen(index)}
               oncontextmenu={(e) => onEntryContext(e, index)}
             >
-              <ItemCard
-                item={itemOf(entry(index))}
-                {index}
-                active={index === active}
-                selected={isSelected(index)}
-                onToggle={() => onToggle(index)}
-                onMenu={(button) => onMenu(index, button)}
-                variant={look.variant}
-                footer={look.footer}
-              />
+              {#if data.type === 'folder'}
+                <FolderCard folder={data.folder} {index} active={index === active} variant={look.variant} />
+              {:else}
+                <ItemCard
+                  item={itemOf(data)}
+                  {index}
+                  active={index === active}
+                  selected={isSelected(index)}
+                  onToggle={() => onToggle(index)}
+                  onMenu={(button) => onMenu(index, button)}
+                  variant={look.variant}
+                  footer={look.footer}
+                />
+              {/if}
             </div>
           {/each}
         </div>

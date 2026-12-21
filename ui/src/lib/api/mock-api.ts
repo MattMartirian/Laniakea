@@ -5,15 +5,19 @@
  * - unlocking always takes the same time, right or wrong (OD-16),
  * - locked zones never expose names or counts (INV-S7).
  */
-import type {
-  FolderNode,
-  Item,
-  ItemPage,
-  ItemQuery,
-  LibraryApi,
-  SortKey,
-  TagCount,
-  ZoneKind,
+import {
+  ApiError,
+  type FolderNode,
+  type ImportMode,
+  type ImportReport,
+  type Item,
+  type ItemPage,
+  type ItemQuery,
+  type LibraryApi,
+  type LibraryStatus,
+  type SortKey,
+  type TagCount,
+  type ZoneKind,
 } from './types';
 import { MOCK_PASSWORDS, ZONES, type FolderSpec } from '../mock/fixtures';
 import { generateItems } from '../mock/items';
@@ -88,6 +92,54 @@ export class MockApi implements LibraryApi {
   private masterPassword: string | null = null;
   /** Last query result, so paging through 100k items does not re-sort each page. */
   private lastQuery: { key: string; items: Item[] } | null = null;
+
+  async status(): Promise<LibraryStatus> {
+    return { library: 'mock', defaultLibrary: 'mock' };
+  }
+
+  async chooseLibrary(path: string): Promise<string> {
+    return path;
+  }
+
+  async scan(): Promise<void> {}
+
+  /** The mock has no files: cards keep their generated placeholders. */
+  thumbUrl(_item: Item): string | null {
+    return null;
+  }
+
+  fileUrl(_item: Item): string | null {
+    return null;
+  }
+
+  async createFolder(parentId: string, name: string): Promise<string> {
+    const parent = this.find(parentId);
+    const trimmed = name.trim();
+    if (!parent) throw new ApiError('not_found');
+    if (trimmed === '' || /[<>:"/\\|?*]/.test(trimmed)) throw new ApiError('invalid_name');
+    if (parent.children.some((c) => c.name.toLowerCase() === trimmed.toLowerCase())) {
+      throw new ApiError('name_taken');
+    }
+    const id = `f${hashString(`${parentId}/${trimmed}/${Date.now()}`).toString(36)}`;
+    parent.children.push({ id, name: trimmed, zone: parent.zone, zoneRoot: false, count: 0, children: [] });
+    return id;
+  }
+
+  async renameFolder(id: string, name: string): Promise<void> {
+    const folder = this.find(id);
+    if (!folder || folder.zoneRoot) throw new ApiError('not_found');
+    if (name.trim() === '') throw new ApiError('invalid_name');
+    folder.name = name.trim();
+  }
+
+  /** Nothing to copy in the mock: every file counts as skipped. */
+  async importFiles(_folderId: string, paths: string[], _mode: ImportMode): Promise<ImportReport> {
+    return { imported: 0, skipped: paths.length, failed: 0 };
+  }
+
+  async moveItems(_ids: string[], _folderId: string): Promise<number> {
+    return 0;
+  }
 
   private canEnter(folder: FolderRecord): boolean {
     return this.open.has(folder.zone) && (!folder.password || this.openFolders.has(folder.id));

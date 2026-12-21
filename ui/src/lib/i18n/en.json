@@ -153,6 +153,8 @@
   "test.hint": "Prototype only: try each layout with the same data.",
   "layout.classic.name": "Current",
   "layout.classic.idea": "Tree, header and filters, as built so far.",
+  "layout.v2.name": "V2",
+  "layout.v2.idea": "Like Current, with the items in charge: one top bar, no boxes.",
   "layout.shelf.name": "Shelf",
   "layout.shelf.idea": "Dense and calm, like a professional bookmark manager.",
   "layout.command.name": "Command",

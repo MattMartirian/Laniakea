@@ -153,6 +153,8 @@
   "test.hint": "Solo para el prototipo: prueba cada diseño con los mismos datos.",
   "layout.classic.name": "Actual",
   "layout.classic.idea": "Árbol, encabezado y filtros, como estaba hasta ahora.",
+  "layout.v2.name": "V2",
+  "layout.v2.idea": "Como la Actual, con los archivos de protagonistas: una sola barra arriba, sin cajas.",
   "layout.shelf.name": "Estante",
   "layout.shelf.idea": "Densa y tranquila, como un gestor de marcadores profesional.",
   "layout.command.name": "Comandos",

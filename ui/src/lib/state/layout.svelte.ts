@@ -2,7 +2,7 @@
  * Which screen layout is active. Prototype only: the "Test" switcher lets
  * the owner compare layouts live before one is chosen. Remembered locally.
  */
-export const LAYOUT_IDS = ['classic', 'shelf', 'command', 'inspector', 'tags', 'wall'] as const;
+export const LAYOUT_IDS = ['classic', 'v2', 'shelf', 'command', 'inspector', 'tags', 'wall'] as const;
 
 export type LayoutId = (typeof LAYOUT_IDS)[number];
 

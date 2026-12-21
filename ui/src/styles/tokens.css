@@ -17,6 +17,7 @@
   --accent-text: #0d1030;
   --danger: #ff8a8a;
   --warning: #f2c46d;
+  --success: #7ad59a;
   --focus: #b8c1ff;
 
   --radius-s: 6px;
@@ -42,5 +43,6 @@
   --accent-text: #ffffff;
   --danger: #c42b2b;
   --warning: #8a5a00;
+  --success: #1f7a43;
   --focus: #3343c4;
 }

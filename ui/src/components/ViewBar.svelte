@@ -11,13 +11,13 @@
   import { t } from '../lib/i18n/index.svelte';
   import type { MenuAction } from '../lib/menu-actions';
   import { contextMenu } from '../lib/state/contextmenu.svelte';
-  import { SORT_KEYS, VIEW_MODES, view, type Field, type FolderPlacement, type ViewMode } from '../lib/state/view.svelte';
+  import { SORT_KEYS, VIEW_MODES, view, type Field, type FolderPlacement, type Subitems, type ViewMode } from '../lib/state/view.svelte';
   import { mFade } from '../lib/motion/transitions';
 
   /** Adds where subfolders go to the sort menu. */
   let { folderOptions = false }: { folderOptions?: boolean } = $props();
 
-  type Value = SortKey | ViewMode | FolderPlacement;
+  type Value = SortKey | ViewMode | FolderPlacement | Subitems;
   interface Option {
     id: string;
     role: 'menuitemradio' | 'menuitemcheckbox';
@@ -65,7 +65,18 @@
     // Stays open, so the effect shows next to the box.
     choose: () => view.toggleFolders(),
   });
-  const options = $derived(folderOptions ? [...sortOptions, ...placements, showFolders] : sortOptions);
+  const showSubitems = $derived<Option>({
+    id: 'show-subitems',
+    role: 'menuitemcheckbox',
+    label: t('view.subitems.show'),
+    checked: view.subitems === 'on',
+    field: 'subitems',
+    value: view.subitems === 'on' ? 'on' : 'off',
+    choose: () => view.toggleSubitems(),
+  });
+  const options = $derived(
+    folderOptions ? [...sortOptions, ...placements, showFolders, showSubitems] : sortOptions,
+  );
 
   let open = $state(false);
   let active = $state(0);
@@ -81,7 +92,7 @@
       run: () => view.apply(field, value, below),
     });
     // The folder choices already read as an instruction ("Show folders first").
-    const label = field === 'folders' ? choice : t('view.apply.label', { choice });
+    const label = field === 'folders' || field === 'subitems' ? choice : t('view.apply.label', { choice });
     contextMenu.openActions(x, y, label, [
       action('here', 'folder', false),
       action('below', 'down', true),

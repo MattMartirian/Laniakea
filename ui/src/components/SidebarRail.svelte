@@ -57,8 +57,7 @@
     <Logo />
   </button>
 
-  <ul class="cells" style:--index={Math.max(0, index)}>
-    <li class={['marker', { shown: index >= 0 }]} aria-hidden="true"></li>
+  <ul class="cells" style:--index={Math.max(0, index)} style:--count={cells.length}>
     {#each cells as cell (cell.id)}
       <li>
         <button
@@ -81,6 +80,8 @@
         </button>
       </li>
     {/each}
+    <!-- Last, so it never counts as the first cell; drawn behind them. -->
+    <li class={['marker', { shown: index >= 0 }]} aria-hidden="true"></li>
   </ul>
 </nav>
 
@@ -107,29 +108,39 @@
   .logo.on {
     background: var(--surface-2);
   }
+  /* The cells share all the height under the logo, equally. */
   .cells {
-    --cell: 56px;
     position: relative;
-    margin: 4px 0 0;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    margin: 0;
     padding: 0;
     list-style: none;
+    isolation: isolate;
+    border-top: 1px solid var(--border);
   }
-  .cells li {
+  .cells li:not(.marker) {
     position: relative;
-    height: var(--cell);
+    flex: 1;
+    min-height: 0;
     box-sizing: border-box;
   }
-  .cells li + li {
+  .cells li:not(.marker) + li:not(.marker) {
     border-top: 1px solid var(--border);
   }
   /* One marker slides between the cells; the cells stay see-through. */
   .cells .marker {
     position: absolute;
     inset: 0 0 auto;
+    height: calc(100% / var(--count));
+    flex: none;
+    z-index: -1;
     border: 0;
     background: color-mix(in srgb, var(--accent) 16%, var(--surface-1));
     opacity: 0;
-    transform: translateY(calc(var(--index) * var(--cell)));
+    transform: translateY(calc(var(--index) * 100%));
     transition: opacity var(--m-micro) ease-out;
   }
   .cells .marker.shown {

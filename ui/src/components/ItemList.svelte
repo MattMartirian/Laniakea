@@ -4,7 +4,7 @@
    * (GDD P2.1), keeps selection and keyboard behavior, and hands the drawing
    * to the chosen view (masonry, cards, list or headlines).
    */
-  import { onDestroy, untrack } from 'svelte';
+  import { onDestroy, tick, untrack } from 'svelte';
   import EmptyState from './EmptyState.svelte';
   import FolderStrip from './FolderStrip.svelte';
   import { type RowData } from './ItemRow.svelte';
@@ -19,10 +19,12 @@
   import { api } from '../lib/api';
   import type { FolderNode, Item, ItemQuery } from '../lib/api/types';
   import type { MenuContext } from '../lib/menu-actions';
-  import { deleteFolder, deleteItems, editItemTitle } from '../lib/library-actions';
+  import { deleteFolder, deleteItems, editItemTitle, errorText, moveInto } from '../lib/library-actions';
+  import { motion } from '../lib/motion/index.svelte';
+  import { toasts } from '../lib/state/toasts.svelte';
   import { t } from '../lib/i18n/index.svelte';
   import { contextMenu, wantsNativeMenu } from '../lib/state/contextmenu.svelte';
-  import { library } from '../lib/state/library.svelte';
+  import { library, ROOT_ID } from '../lib/state/library.svelte';
   import { selection } from '../lib/state/selection.svelte';
   import { listing } from '../lib/state/listing.svelte';
   import { view, type ViewMode } from '../lib/state/view.svelte';
@@ -292,6 +294,205 @@
     listing.focusedIndex = -1;
   });
 
+  // --- moving and ordering by dragging -------------------------------------
+
+  const DRAG_START = 6;
+  const EDGE = 48;
+  /** Dragging may reorder only where the order is the user's own and the list is the folder's own. */
+  const reorderable = $derived(
+    view.sort === 'manual' &&
+      !library.filtering &&
+      view.subitems !== 'on' &&
+      library.currentId !== ROOT_ID &&
+      zone === 'public' &&
+      !locked,
+  );
+  let dropLine = $state<{ x: number; y: number; w: number; h: number } | null>(null);
+
+  /** The first item entry after `index` that is not being moved, as an id; null when none (the end). */
+  function nextStayingId(index: number, moving: Set<string>): string | null | undefined {
+    for (let i = index + 1; i < count; i++) {
+      const data = entry(i);
+      if (data.type === 'loading') return undefined;
+      if (data.type === 'item' && !moving.has(data.item.id)) return data.item.id;
+    }
+    return null;
+  }
+
+  /** Where a drop at the pointer would put the items: before which item, and where to draw the line. */
+  function reorderTarget(el: Element | null, x: number, y: number, moving: Set<string>) {
+    const hit = el?.closest('[id^="row-"]');
+    if (!hit || !scroller?.contains(hit)) return null;
+    const index = Number(hit.id.slice(4));
+    const data = entry(index);
+    if (data.type !== 'item' || moving.has(data.item.id)) return null;
+    const box = hit.getBoundingClientRect();
+    const first = rowsMode ? y < box.top + box.height / 2 : x < box.left + box.width / 2;
+    const before = first ? data.item.id : nextStayingId(index, moving);
+    if (before === undefined) return null;
+    const gap = rowsMode ? 0 : sized.gap / 2;
+    const line = rowsMode
+      ? { x: box.left, y: (first ? box.top : box.bottom) - 1, w: box.width, h: 2 }
+      : { x: (first ? box.left - gap : box.right + gap) - 1, y: box.top, w: 2, h: box.height };
+    return { before, line };
+  }
+
+  /** Items in their listed order, whichever order the selection was made in. */
+  function inListOrder(ids: string[]): string[] {
+    const wanted = new Set(ids);
+    return loaded.flatMap((item) => (item && wanted.has(item.id) ? [item.id] : []));
+  }
+
+  /** Reorders in place, slides the cards to their new places, then tells the library. */
+  async function reorder(ids: string[], before: string | null): Promise<void> {
+    const moving = new Set(ids);
+    const ordered = inListOrder(ids);
+    const folderId = library.currentId;
+    const known = ordered.length === moving.size && (before === null || loaded.some((i) => i?.id === before));
+    const snapshot = new Map<string, DOMRect>();
+    const visible = () => [...(scroller?.querySelectorAll<HTMLElement>('[id^="row-"]') ?? [])];
+    for (const el of visible()) {
+      const id = idAt(Number(el.id.slice(4)));
+      if (id) snapshot.set(id, el.getBoundingClientRect());
+    }
+    if (known) {
+      const taken = loaded.filter((i) => i && moving.has(i.id));
+      const rest = loaded.filter((i) => !(i && moving.has(i.id)));
+      const at = before === null ? rest.length : rest.findIndex((i) => i?.id === before);
+      rest.splice(at < 0 ? rest.length : at, 0, ...taken);
+      loaded = rest;
+      await tick();
+      const duration = motion.duration('view');
+      if (duration > 0) {
+        for (const el of visible()) {
+          const id = idAt(Number(el.id.slice(4)));
+          const old = id ? snapshot.get(id) : undefined;
+          if (!old) continue;
+          const now = el.getBoundingClientRect();
+          const dx = old.left - now.left;
+          const dy = old.top - now.top;
+          if (dx === 0 && dy === 0) continue;
+          el.animate(
+            [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }],
+            { duration, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+          );
+        }
+      }
+    }
+    try {
+      await api.reorderItems(folderId, ordered.length > 0 ? ordered : ids, before);
+      if (!known) await library.refresh();
+    } catch (err) {
+      toasts.show(errorText(err));
+      await library.refresh();
+    }
+  }
+
+  /** Alt + arrows: one place earlier or later, the keyboard way of dragging. */
+  function nudge(delta: -1 | 1): void {
+    if (!reorderable) return;
+    const ids = selection.size > 0 ? inListOrder([...selection.ids]) : inListOrder(idAt(active) ? [idAt(active)!] : []);
+    if (ids.length === 0) return;
+    const moving = new Set(ids);
+    const places = ids.map((id) => loaded.findIndex((i) => i?.id === id) + offset);
+    let before: string | null | undefined;
+    if (delta === -1) {
+      const prev = Math.min(...places) - 1;
+      const data = entry(prev);
+      if (data.type !== 'item') return;
+      before = data.item.id;
+    } else {
+      before = nextStayingId(Math.max(...places) + 1, moving);
+      if (before === undefined || Math.max(...places) + 1 >= count) return;
+      if (entry(Math.max(...places) + 1).type !== 'item') return;
+    }
+    void reorder(ids, before);
+    active = Math.max(0, Math.min(count - 1, active + delta));
+    void tick().then(() => viewRef?.ensureVisible(active));
+  }
+
+  function startDrag(event: PointerEvent): void {
+    if (event.button !== 0 || event.pointerType === 'touch') return;
+    const source = (event.target as Element).closest('[id^="row-"]');
+    if (!source || !scroller?.contains(source) || (event.target as Element).closest('button, input, a')) return;
+    const sourceIndex = Number(source.id.slice(4));
+    const sourceId = idAt(sourceIndex);
+    if (!sourceId) return;
+    const [startX, startY] = [event.clientX, event.clientY];
+    let ghost: HTMLElement | null = null;
+    let ids: string[] = [];
+    let folderEl: Element | null = null;
+    let target: { before: string | null; line: { x: number; y: number; w: number; h: number } } | null = null;
+    let point = { x: startX, y: startY };
+    let frame = 0;
+
+    const place = () => {
+      if (!ghost) return;
+      ghost.style.transform = `translate(${point.x + 14}px, ${point.y + 14}px)`;
+      const under = document.elementFromPoint(point.x, point.y);
+      const next = under?.closest('[data-drop-folder]') ?? null;
+      const folderId = next?.getAttribute('data-drop-folder');
+      const usable = next && folderId !== library.currentId ? next : null;
+      if (usable !== folderEl) {
+        folderEl?.removeAttribute('data-drop-active');
+        usable?.setAttribute('data-drop-active', '');
+        folderEl = usable;
+      }
+      target = usable || !reorderable ? null : reorderTarget(under, point.x, point.y, new Set(ids));
+      dropLine = target?.line ?? null;
+    };
+    const scrollLoop = () => {
+      if (!ghost || !scroller) return;
+      const box = scroller.getBoundingClientRect();
+      if (point.y < box.top + EDGE) scroller.scrollTop -= 14;
+      else if (point.y > box.bottom - EDGE) scroller.scrollTop += 14;
+      place();
+      frame = requestAnimationFrame(scrollLoop);
+    };
+    const move = (e: PointerEvent) => {
+      point = { x: e.clientX, y: e.clientY };
+      if (!ghost) {
+        if (Math.hypot(point.x - startX, point.y - startY) < DRAG_START) return;
+        ids = selection.ids.has(sourceId) ? inListOrder([...selection.ids]) : [sourceId];
+        if (!selection.ids.has(sourceId)) selection.replace([sourceId]);
+        ghost = document.createElement('div');
+        ghost.className = 'drag-ghost';
+        ghost.textContent = t('list.dragging', { count: ids.length });
+        document.body.append(ghost);
+        document.body.classList.add('dragging-items');
+        scrollLoop();
+      }
+    };
+    const end = (e: PointerEvent | null) => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', end);
+      window.removeEventListener('keydown', key, true);
+      if (!ghost) return;
+      const folder = folderEl?.getAttribute('data-drop-folder');
+      const drop = target;
+      ghost.remove();
+      folderEl?.removeAttribute('data-drop-active');
+      document.body.classList.remove('dragging-items');
+      dropLine = null;
+      // The click that ends a drag must not select or open anything.
+      const swallow = (c: Event) => c.stopPropagation();
+      window.addEventListener('click', swallow, { capture: true, once: true });
+      setTimeout(() => window.removeEventListener('click', swallow, true), 0);
+      if (!e) return;
+      if (folder) void moveInto(ids, folder);
+      else if (drop) void reorder(ids, drop.before);
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      end(null);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', end);
+    window.addEventListener('keydown', key, true);
+  }
+
   // --- context menus -------------------------------------------------------
 
   function folderContext(folder: FolderNode): MenuContext {
@@ -388,6 +589,11 @@
   // --- keyboard and mouse --------------------------------------------------
 
   function onKeydown(event: KeyboardEvent): void {
+    if (event.altKey && NAV_KEYS.has(event.key) && !['PageUp', 'PageDown'].includes(event.key)) {
+      nudge(event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 1);
+      event.preventDefault();
+      return;
+    }
     if (NAV_KEYS.has(event.key)) {
       moveTo(viewRef?.step(active, event.key as NavKey) ?? active, event.shiftKey);
       event.preventDefault();
@@ -415,6 +621,7 @@
       case 'F2':
         retitleFocused();
         break;
+
       case 'a':
         if (!(event.ctrlKey || event.metaKey)) return;
         void selectAll();
@@ -469,6 +676,7 @@
     'aria-describedby': 'grid-help',
     'aria-activedescendant': count > 0 ? `row-${active}` : undefined,
     onkeydown: onKeydown,
+    onpointerdown: startDrag,
   });
 </script>
 
@@ -553,9 +761,28 @@
   </div>
 {/if}
 
+{#if dropLine}
+  <div
+    class="drop-line"
+    style:left={`${dropLine.x}px`}
+    style:top={`${dropLine.y}px`}
+    style:width={`${dropLine.w}px`}
+    style:height={`${dropLine.h}px`}
+  ></div>
+{/if}
+
 <p class="visually-hidden" id="grid-help">{t('list.help')}</p>
 
 <style>
+  .drop-line {
+    position: fixed;
+    z-index: 70;
+    border-radius: 1px;
+    background: var(--accent);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent);
+    pointer-events: none;
+    transition: left var(--m-micro) ease-out, top var(--m-micro) ease-out;
+  }
   .content {
     display: flex;
     flex-direction: column;

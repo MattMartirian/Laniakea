@@ -5,7 +5,7 @@
    * controls; it replaces the native title bar. Tags open on demand under
    * it, and the items sit straight on the page, without a box or counter.
    */
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { MediaQuery } from 'svelte/reactivity';
   import AppActions from '../../components/AppActions.svelte';
   import Icon from '../../components/Icon.svelte';
@@ -21,7 +21,8 @@
   import type { FolderNode } from '../../lib/api/types';
   import { t } from '../../lib/i18n/index.svelte';
   import { setNativeFrame } from '../../lib/native';
-  import { library } from '../../lib/state/library.svelte';
+  import { motion } from '../../lib/motion/index.svelte';
+  import { library, ROOT_ID } from '../../lib/state/library.svelte';
   import type { LayoutProps } from '../types';
 
   let { onOpenSettings, onRevealHidden, onUnlockAll }: LayoutProps = $props();
@@ -51,6 +52,37 @@
 
   /** The narrow-window drawer always shows the full sidebar. */
   const rail = $derived(railed && !narrow.current);
+  let wasRail = untrack(() => rail);
+  /**
+   * Choreography when the sidebar trades the tree for the icon rail: the
+   * four icons slide (transform only) between their tree row and their rail
+   * cell while the labels fade; the reverse on the way back.
+   */
+  $effect(() => {
+    const now = rail;
+    if (now === wasRail) return;
+    wasRail = now;
+    const duration = motion.duration('view');
+    if (duration <= 0) return;
+    const centre = (el: Element) => {
+      const r = el.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    };
+    for (const glyph of document.querySelectorAll<HTMLElement>('.glyph[data-cell]')) {
+      const id = glyph.dataset.cell ?? ROOT_ID;
+      const row = document.getElementById(`tree-${id}`)?.querySelector<HTMLElement>('.icon');
+      if (!row) continue;
+      const a = centre(row);
+      const b = centre(glyph);
+      // Entering the rail the glyph starts on the tree icon; leaving, the tree icon starts on the glyph.
+      const [mover, dx, dy] = now ? [glyph, a.x - b.x, a.y - b.y] : [row, b.x - a.x, b.y - a.y];
+      mover.animate(
+        [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'translate(0, 0)' }],
+        { duration, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'backwards' },
+      );
+    }
+  });
+
   const locked = $derived(library.current?.locked ?? false);
 
   function label(node: FolderNode): string {
@@ -134,7 +166,7 @@
       />
     </div>
     <div class={['layer', 'icons', { off: !rail }]} inert={rail ? undefined : true}>
-      <SidebarRail onHome={() => library.goHome()} onNavigate={() => (drawerOpen = false)} />
+      <SidebarRail shown={rail} onHome={() => library.goHome()} onNavigate={() => (drawerOpen = false)} />
     </div>
   </div>
   {#if !folded && !narrow.current}
@@ -230,6 +262,7 @@
     width: var(--slot-width);
     max-width: 40vw;
     overflow: hidden;
+    background: var(--surface-1);
     border-right: 1px solid var(--border);
     transition: width var(--m-view) ease-out;
   }
@@ -243,6 +276,21 @@
   .layer.off {
     opacity: 0;
     visibility: hidden;
+  }
+  /* The tree's labels leave quickly, and return once the icons are on their way. */
+  .full.off {
+    transition-duration: calc(var(--m-micro) * 0.7), var(--m-micro);
+  }
+  .full:not(.off) {
+    transition-delay: 70ms, 0s;
+  }
+  /* The rail draws no fade of its own: its icons and lines handle that. */
+  .icons,
+  .icons.off {
+    opacity: 1;
+  }
+  .icons.off {
+    transition: visibility 0s linear var(--m-view);
   }
   .full {
     width: var(--full-width);

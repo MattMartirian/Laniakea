@@ -60,11 +60,11 @@ impl OpenZones {
     /// Shows the session's open zones in the tree: Private unlocked and
     /// empty, Hidden added (it is never listed otherwise, INV-S6).
     pub fn apply(&self, session: &str, tree: &mut Vec<FolderNode>) {
-        if self.is_open(session, ZoneKind::Private) {
-            if let Some(private) = tree.iter_mut().find(|n| n.zone == ZoneKind::Private) {
-                private.locked = false;
-                private.count = Some(0);
-            }
+        if self.is_open(session, ZoneKind::Private)
+            && let Some(private) = tree.iter_mut().find(|n| n.zone == ZoneKind::Private)
+        {
+            private.locked = false;
+            private.count = Some(0);
         }
         if self.is_open(session, ZoneKind::Hidden) {
             tree.push(FolderNode {

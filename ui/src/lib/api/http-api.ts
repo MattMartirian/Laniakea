@@ -36,7 +36,10 @@ async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown): Pr
 
 const get = <T>(path: string) => call<T>('GET', path);
 const post = <T>(path: string, body: unknown = {}) => call<T>('POST', path, body);
-const unlock = () => post<{ ok: boolean }>('/unlock').then((r) => r.ok);
+const unlock = (zone: ZoneKind, password: string) =>
+  post<{ ok: boolean }>('/unlock', { zone, password }).then((r) => r.ok);
+/** Same fixed-time answer for things that cannot be opened yet (folder passwords, master). */
+const refuse = () => unlock('public', '');
 
 export class HttpApi implements LibraryApi {
   status(): Promise<LibraryStatus> {
@@ -103,22 +106,23 @@ export class HttpApi implements LibraryApi {
     return get(`/tags?folder=${encodeURIComponent(folderId)}`);
   }
 
-  // Protected zones arrive with encryption (0.2, 0.3). The service answers
-  // every unlock with "no" after the same fixed delay as a real attempt.
-  unlockZone(_zone: 'private', _password: string): Promise<boolean> {
-    return unlock();
+  // Until encryption arrives (0.2) the service opens Private and Hidden with
+  // prototype test passwords only, and they stay empty. Every attempt takes
+  // the same fixed time as a real one.
+  unlockZone(zone: 'private', password: string): Promise<boolean> {
+    return unlock(zone, password);
   }
 
-  revealHidden(_password: string): Promise<boolean> {
-    return unlock();
+  revealHidden(password: string): Promise<boolean> {
+    return unlock('hidden', password);
   }
 
   unlockFolder(_folderId: string, _password: string): Promise<boolean> {
-    return unlock();
+    return refuse();
   }
 
-  async lockZone(_zone: ZoneKind): Promise<void> {
-    await post('/lock');
+  async lockZone(zone: ZoneKind): Promise<void> {
+    await post('/lock', { zone });
   }
 
   async hasMaster(): Promise<boolean> {
@@ -130,11 +134,11 @@ export class HttpApi implements LibraryApi {
   }
 
   removeMaster(_password: string): Promise<boolean> {
-    return unlock();
+    return refuse();
   }
 
   unlockWithMaster(_password: string): Promise<boolean> {
-    return unlock();
+    return refuse();
   }
 
   async lockAll(): Promise<void> {

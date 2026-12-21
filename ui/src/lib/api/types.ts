@@ -89,6 +89,22 @@ export interface Job {
   finished: boolean;
 }
 
+export type ViewMode = 'masonry' | 'cards' | 'list' | 'headlines';
+
+/** A folder's own sort order and view mode; a missing one is inherited. */
+export interface FolderView {
+  folderId: string;
+  sort?: SortKey | null;
+  mode?: ViewMode | null;
+}
+
+/** Sets a folder's choice, or clears it (null) so the folder inherits again. */
+export interface ViewChange {
+  folderId: string;
+  field: 'sort' | 'mode';
+  value: string | null;
+}
+
 /** Error codes the service answers with; the UI translates them. */
 export class ApiError extends Error {
   readonly code: string;
@@ -117,6 +133,10 @@ export interface LibraryApi {
   startDelete(itemIds: string[], folderIds: string[]): Promise<string>;
   /** Running jobs and the ones that finished in the last minute. */
   listJobs(): Promise<Job[]>;
+  /** Stored per-folder views (the root and Public folders only). */
+  listViews(): Promise<FolderView[]>;
+  /** Applies all the changes or none. Only for the root and Public folders. */
+  setViews(changes: ViewChange[]): Promise<void>;
   /** Returns how many items were moved. */
   moveItems(ids: string[], folderId: string): Promise<number>;
   /** Zones visible to this session: Public always, Private (maybe locked), Hidden only when open. */

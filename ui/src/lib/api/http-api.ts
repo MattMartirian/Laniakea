@@ -6,6 +6,7 @@
 import {
   ApiError,
   type FolderNode,
+  type FolderView,
   type Job,
   type ImportMode,
   type Item,
@@ -14,6 +15,7 @@ import {
   type LibraryApi,
   type LibraryStatus,
   type TagCount,
+  type ViewChange,
   type ZoneKind,
 } from './types';
 
@@ -80,6 +82,14 @@ export class HttpApi implements LibraryApi {
 
   listJobs(): Promise<Job[]> {
     return get('/jobs');
+  }
+
+  listViews(): Promise<FolderView[]> {
+    return get('/views');
+  }
+
+  async setViews(changes: ViewChange[]): Promise<void> {
+    await post('/views', { changes });
   }
 
   async moveItems(ids: string[], folderId: string): Promise<number> {

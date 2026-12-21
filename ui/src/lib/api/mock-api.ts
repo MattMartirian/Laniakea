@@ -8,6 +8,7 @@
 import {
   ApiError,
   type FolderNode,
+  type FolderView,
   type Job,
   type ImportMode,
   type Item,
@@ -17,6 +18,7 @@ import {
   type LibraryStatus,
   type SortKey,
   type TagCount,
+  type ViewChange,
   type ZoneKind,
 } from './types';
 import { MOCK_PASSWORDS, ZONES, type FolderSpec } from '../mock/fixtures';
@@ -95,6 +97,7 @@ export class MockApi implements LibraryApi {
   /** Last query result, so paging through 100k items does not re-sort each page. */
   private lastQuery: { key: string; items: Item[] } | null = null;
   private jobs: { job: Job; finishedAt: number }[] = [];
+  private views = new Map<string, FolderView>();
 
   /** Runs `steps` one after another in the background, like the service. */
   private runJob(kind: Job['kind'], folderId: string | null, steps: (() => boolean)[]): string {
@@ -200,6 +203,17 @@ export class MockApi implements LibraryApi {
     const now = Date.now();
     this.jobs = this.jobs.filter((e) => !e.job.finished || now - e.finishedAt < KEEP_FINISHED_MS);
     return this.jobs.map((e) => ({ ...e.job }));
+  }
+
+  async listViews(): Promise<FolderView[]> {
+    return [...this.views.values()].map((v) => ({ ...v }));
+  }
+
+  async setViews(changes: ViewChange[]): Promise<void> {
+    for (const { folderId, field, value } of changes) {
+      const view = this.views.get(folderId) ?? { folderId };
+      this.views.set(folderId, { ...view, [field]: value });
+    }
   }
 
   async moveItems(_ids: string[], _folderId: string): Promise<number> {

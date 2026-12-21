@@ -171,7 +171,11 @@
     }}
     oncontextmenu={(e) => onNodeContext(e, node)}
   >
-    <div class={['row', { current: library.currentId === node.id }]} style:--level={level}>
+    <div
+      class={['row', { current: library.currentId === node.id }]}
+      style:--level={level}
+      data-drop-folder={node.zone === 'public' && !node.locked ? node.id : undefined}
+    >
       <!-- Mouse shortcut only; keyboard users expand with the arrow keys. -->
       <span
         class={['twisty', { open: isOpen, empty: !expandable(node) }]}

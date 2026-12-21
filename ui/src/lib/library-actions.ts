@@ -102,6 +102,17 @@ export async function importInto(folder: FolderNode | null = currentTarget()): P
   dialogs.importing = { folderId: folder.id, folderLabel: folderLabel(folder), paths };
 }
 
+/** Moves items into a folder right away (dropped on it), with a note of the result. */
+export async function moveInto(ids: string[], folderId: string): Promise<void> {
+  try {
+    const moved = await api.moveItems(ids, folderId);
+    toasts.show(t('move.done', { count: moved }));
+    await library.refresh();
+  } catch (err) {
+    toasts.show(errorText(err));
+  }
+}
+
 export function moveItems(ids: string[]): void {
   if (ids.length === 0) return;
   dialogs.moving = { ids };

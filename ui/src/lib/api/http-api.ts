@@ -16,6 +16,7 @@ import {
   type LibraryApi,
   type LibraryStatus,
   type TagCount,
+  type TagInfo,
   type ViewChange,
   type ZoneKind,
 } from './types';
@@ -127,6 +128,48 @@ export class HttpApi implements LibraryApi {
 
   listTags(folderId: string): Promise<TagCount[]> {
     return get(`/tags?folder=${encodeURIComponent(folderId)}`);
+  }
+
+  listAllTags(): Promise<TagInfo[]> {
+    return get('/tags/all');
+  }
+
+  createTag(name: string): Promise<TagInfo> {
+    return post('/tags', { name });
+  }
+
+  async tagItems(ids: string[], tags: string[]): Promise<number> {
+    const reply = await post<{ tagged: number }>('/tags/assign', { ids, tags });
+    return reply.tagged;
+  }
+
+  async untagItems(ids: string[], tag: string): Promise<string[]> {
+    const reply = await post<{ orphans: string[] }>('/tags/remove', { ids, tag });
+    return reply.orphans;
+  }
+
+  renameTag(oldName: string, newName: string): Promise<TagInfo> {
+    return post('/tags/rename', { old: oldName, new: newName });
+  }
+
+  async deleteTag(name: string): Promise<void> {
+    await post('/tags/delete', { name });
+  }
+
+  listOrphanTags(): Promise<string[]> {
+    return get('/tags/orphans');
+  }
+
+  async keepTag(name: string): Promise<void> {
+    await post('/tags/keep', { name });
+  }
+
+  async setTagColor(name: string, color: string | null): Promise<void> {
+    await post('/tags/color', { name, color });
+  }
+
+  similarTags(name: string): Promise<string[]> {
+    return post('/tags/similar', { name });
   }
 
   // Until encryption arrives (0.2) the service opens Private and Hidden with

@@ -19,12 +19,14 @@ import {
   type LibraryStatus,
   type SortKey,
   type TagCount,
+  type TagInfo,
   type ViewChange,
   type ZoneKind,
 } from './types';
 import { MOCK_PASSWORDS, ZONES, type FolderSpec } from '../mock/fixtures';
 import { generateItems } from '../mock/items';
 import { hashString } from '../mock/random';
+import { similarTo } from '../mock/similar';
 
 interface FolderRecord {
   id: string;
@@ -356,7 +358,7 @@ export class MockApi implements LibraryApi {
     const key = JSON.stringify(query);
     if (this.lastQuery?.key === key) return this.lastQuery.items;
     const text = query.text.trim().toLowerCase();
-    const filtering = text !== '' || query.tags.length > 0;
+    const filtering = text !== '' || query.tags.length > 0 || !!query.anyTags?.length;
     let items: Item[];
     // The root has no items of its own; looking under it shows what is open.
     if (!filtering && !query.deep) {
@@ -367,7 +369,8 @@ export class MockApi implements LibraryApi {
           (text === '' ||
             item.title.toLowerCase().includes(text) ||
             item.name.toLowerCase().includes(text)) &&
-          query.tags.every((f) => item.tags.includes(f.tag) !== f.exclude),
+          query.tags.every((f) => item.tags.includes(f.tag) !== f.exclude) &&
+          (!query.anyTags?.length || query.anyTags.some((tag) => item.tags.includes(tag))),
       );
     }
     if (query.sort === 'manual') {
@@ -417,6 +420,105 @@ export class MockApi implements LibraryApi {
     const shapes = new Float32Array(items.length);
     items.forEach((item, i) => (shapes[i] = item.height / item.width));
     return shapes;
+  }
+
+  /** Tags made or colored by hand; the rest exist because some item carries them. */
+  private tagMeta = new Map<string, { color: string | null; kept: boolean }>();
+
+  private allItems(): Item[] {
+    return this.subtreeItems('root');
+  }
+
+  private canonical(name: string): string {
+    const wanted = name.trim().toLowerCase();
+    const known = [...this.tagMeta.keys(), ...this.allItems().flatMap((i) => i.tags)];
+    return known.find((t) => t.toLowerCase() === wanted) ?? name.trim();
+  }
+
+  private tagInfo(name: string): TagInfo {
+    const count = this.allItems().filter((i) => i.tags.includes(name)).length;
+    return { name, color: this.tagMeta.get(name)?.color ?? null, count };
+  }
+
+  private checkTag(name: string): string {
+    const clean = name.trim();
+    if (clean === '' || clean.length > 64) throw new ApiError('invalid_name');
+    return this.canonical(clean);
+  }
+
+  async listAllTags(): Promise<TagInfo[]> {
+    const names = new Set<string>([...this.tagMeta.keys(), ...this.allItems().flatMap((i) => i.tags)]);
+    return [...names].map((n) => this.tagInfo(n)).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+  }
+
+  async createTag(name: string): Promise<TagInfo> {
+    const tag = this.checkTag(name);
+    if (!this.tagMeta.has(tag)) this.tagMeta.set(tag, { color: null, kept: true });
+    return this.tagInfo(tag);
+  }
+
+  async tagItems(ids: string[], tags: string[]): Promise<number> {
+    const names = tags.map((t) => this.checkTag(t));
+    const wanted = new Set(ids);
+    let touched = 0;
+    for (const item of this.allItems().filter((i) => wanted.has(i.id))) {
+      for (const tag of names) if (!item.tags.includes(tag)) item.tags = [...item.tags, tag];
+      touched++;
+    }
+    for (const tag of names) {
+      const meta = this.tagMeta.get(tag) ?? { color: null, kept: false };
+      this.tagMeta.set(tag, { ...meta, kept: false });
+    }
+    this.lastQuery = null;
+    return touched;
+  }
+
+  async untagItems(ids: string[], tag: string): Promise<string[]> {
+    const name = this.checkTag(tag);
+    const wanted = new Set(ids);
+    for (const item of this.allItems().filter((i) => wanted.has(i.id))) item.tags = item.tags.filter((t) => t !== name);
+    this.lastQuery = null;
+    return this.listOrphanTags();
+  }
+
+  async renameTag(oldName: string, newName: string): Promise<TagInfo> {
+    const from = this.checkTag(oldName);
+    const into = this.checkTag(newName);
+    for (const item of this.allItems()) {
+      if (!item.tags.includes(from)) continue;
+      item.tags = [...new Set(item.tags.map((t) => (t === from ? into : t)))];
+    }
+    const meta = this.tagMeta.get(from);
+    if (meta) this.tagMeta.set(into, this.tagMeta.get(into) ?? meta);
+    if (from !== into) this.tagMeta.delete(from);
+    this.lastQuery = null;
+    return this.tagInfo(into);
+  }
+
+  async deleteTag(name: string): Promise<void> {
+    const tag = this.checkTag(name);
+    for (const item of this.allItems()) item.tags = item.tags.filter((t) => t !== tag);
+    this.tagMeta.delete(tag);
+    this.lastQuery = null;
+  }
+
+  async listOrphanTags(): Promise<string[]> {
+    const used = new Set(this.allItems().flatMap((i) => i.tags));
+    return [...this.tagMeta].filter(([name, meta]) => !used.has(name) && !meta.kept).map(([name]) => name);
+  }
+
+  async keepTag(name: string): Promise<void> {
+    const tag = this.checkTag(name);
+    this.tagMeta.set(tag, { ...(this.tagMeta.get(tag) ?? { color: null }), kept: true });
+  }
+
+  async setTagColor(name: string, color: string | null): Promise<void> {
+    const tag = this.checkTag(name);
+    this.tagMeta.set(tag, { ...(this.tagMeta.get(tag) ?? { kept: false }), color });
+  }
+
+  async similarTags(name: string): Promise<string[]> {
+    return similarTo(name, (await this.listAllTags()).map((t) => t.name));
   }
 
   async listTags(folderId: string): Promise<TagCount[]> {

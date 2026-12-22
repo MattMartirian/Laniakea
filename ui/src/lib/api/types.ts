@@ -51,12 +51,22 @@ export interface ItemQuery {
   deep?: boolean;
   text: string;
   tags: TagFilter[];
+  /** Items that have at least one of these tags (an "or" group). */
+  anyTags?: string[];
   sort: SortKey;
 }
 
 export interface ItemPage {
   items: Item[];
   total: number;
+}
+
+/** A tag as the user manages it. */
+export interface TagInfo {
+  name: string;
+  color: string | null;
+  /** Files that carry it. */
+  count: number;
 }
 
 export interface TagCount {
@@ -180,6 +190,23 @@ export interface LibraryApi {
    */
   listShapes(query: ItemQuery): Promise<Float32Array>;
   listTags(folderId: string): Promise<TagCount[]>;
+  /** Every tag, most used first. Only tags of zones this session can read. */
+  listAllTags(): Promise<TagInfo[]>;
+  /** Makes a tag on purpose, with no files yet (or returns the one with that name). */
+  createTag(name: string): Promise<TagInfo>;
+  /** Gives the tags to the items, making the ones that do not exist yet. Returns how many items. */
+  tagItems(ids: string[], tags: string[]): Promise<number>;
+  /** Takes a tag off the items. Returns the tags left without files because of it. */
+  untagItems(ids: string[], tag: string): Promise<string[]>;
+  /** Renames a tag; onto an existing name the two become one. */
+  renameTag(oldName: string, newName: string): Promise<TagInfo>;
+  deleteTag(name: string): Promise<void>;
+  /** Tags with no files that nobody chose to keep. */
+  listOrphanTags(): Promise<string[]>;
+  keepTag(name: string): Promise<void>;
+  setTagColor(name: string, color: string | null): Promise<void>;
+  /** Existing tags that look like a mistyped version of `name`. */
+  similarTags(name: string): Promise<string[]>;
   unlockZone(zone: 'private', password: string): Promise<boolean>;
   /** Same work and same answer shape whether or not a hidden zone exists (INV-S6). */
   revealHidden(password: string): Promise<boolean>;

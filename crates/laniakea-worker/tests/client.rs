@@ -102,3 +102,22 @@ fn a_worker_that_dies_or_babbles_is_a_crash_and_the_file_is_refused() {
         assert_eq!(pool.probe(file), Err(ClientError::NotProcessable), "{mode}");
     }
 }
+
+/// Letting go of the confinement ends the worker, so none is left behind.
+#[cfg(windows)]
+#[test]
+fn dropping_the_confinement_kills_the_worker() {
+    use std::process::{Command, Stdio};
+    let mut child = Command::new(worker()).stdin(Stdio::piped()).stdout(Stdio::null()).spawn().unwrap();
+    let held = laniakea_worker::sandbox::confine(&child).unwrap();
+    assert!(child.try_wait().unwrap().is_none());
+    drop(held);
+    for _ in 0..50 {
+        if child.try_wait().unwrap().is_some() {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    let _ = child.kill();
+    panic!("the worker outlived its confinement");
+}

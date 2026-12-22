@@ -6,6 +6,8 @@
 //!   Public/            real folders and files, readable from the Explorer
 //!   index/public.db    index of the Public zone (SQLite)
 //!   index/thumbs/      generated thumbnails of Public items
+//!   zones.json         kind and random folder name of each protected zone (no secrets)
+//!   <random>/          one protected zone (see zones.rs)
 //!   trash/<id>/        deleted files and folders, until purged (GDD 5.6)
 //! ```
 //!
@@ -45,6 +47,16 @@ impl Layout {
 
     pub fn public_dir(&self) -> PathBuf {
         self.root.join("Public")
+    }
+
+    /// The list of protected zones (`zones.rs`). It holds no secrets.
+    pub fn zones_file(&self) -> PathBuf {
+        self.root.join("zones.json")
+    }
+
+    /// A protected zone's own folder, named at random.
+    pub fn zone_dir(&self, dir: &str) -> PathBuf {
+        self.root.join(dir)
     }
 
     pub fn index_dir(&self) -> PathBuf {

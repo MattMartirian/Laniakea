@@ -48,6 +48,12 @@ pub enum Request {
     CreateMaster { kdf: Kdf },
     /// Payload: the master password. `header` is the encoded master header, in hex.
     UnlockMaster { header: String },
+    /// Makes a zone the master key opens. The payload is the zone's own password when `own_password` is set,
+    /// else empty. The master must be unlocked. The reply payload is the encoded zone header, and the new zone
+    /// is unlocked.
+    CreateZone { own_password: Option<Kdf> },
+    /// Opens a zone with the master key (it must be unlocked). `header` is the encoded zone header, in hex.
+    UnlockWithMaster { header: String },
     /// Forget one zone's key.
     Lock { zone: String },
     /// Forget every key, the master key included.

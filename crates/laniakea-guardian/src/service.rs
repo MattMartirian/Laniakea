@@ -86,6 +86,21 @@ impl Guardian {
                 self.master = Some((header.master_id, master));
                 Ok((Reply::MasterUnlocked { master: to_hex(&header.master_id) }, Vec::new()))
             }
+            Request::CreateZone { own_password } => {
+                let (_, master) = self.master.as_ref().ok_or(Failure::Locked)?;
+                let own = own_password.map(|kdf| (payload, params(kdf)));
+                let (header, zone_key) = ZoneHeader::create_with_master(master, own).map_err(|_| Failure::BadRequest)?;
+                let id = header.zone_id;
+                self.zones.insert(id, zone_key);
+                Ok((Reply::Unlocked { zone: to_hex(&id) }, header.encode()))
+            }
+            Request::UnlockWithMaster { header } => {
+                let (_, master) = self.master.as_ref().ok_or(Failure::Locked)?;
+                let header = ZoneHeader::decode(&from_hex(&header).ok_or(Failure::BadRequest)?).map_err(|_| Failure::BadRequest)?;
+                let key = header.unlock_with_master(master).map_err(|_| Failure::WrongPassword)?;
+                self.zones.insert(header.zone_id, key);
+                Ok((Reply::Unlocked { zone: to_hex(&header.zone_id) }, Vec::new()))
+            }
             Request::Lock { zone } => {
                 self.zones.remove(&id_from_hex(&zone).ok_or(Failure::BadRequest)?);
                 done(Vec::new())

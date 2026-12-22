@@ -97,6 +97,27 @@ impl GuardianClient {
         }
     }
 
+    /// Makes a zone that the master key opens, with its own password only when one is given. Needs the
+    /// master unlocked. Returns the zone's id (hex) and its encoded header to store; the zone stays unlocked.
+    pub fn create_zone(&self, own_password: Option<(&[u8], Kdf)>) -> Result<(String, Vec<u8>), ClientError> {
+        let (kdf, password) = match own_password {
+            Some((password, kdf)) => (Some(kdf), password),
+            None => (None, &[][..]),
+        };
+        match self.call(Request::CreateZone { own_password: kdf }, password)? {
+            (Reply::Unlocked { zone }, header) => Ok((zone, header)),
+            _ => Err(ClientError::Crashed),
+        }
+    }
+
+    /// Opens a zone with the master key. Fails as `Locked` when the master is not open.
+    pub fn unlock_with_master(&self, zone_header: &[u8]) -> Result<String, ClientError> {
+        match self.call(Request::UnlockWithMaster { header: to_hex(zone_header) }, &[])? {
+            (Reply::Unlocked { zone }, _) => Ok(zone),
+            _ => Err(ClientError::Crashed),
+        }
+    }
+
     pub fn lock(&self, zone: &str) -> Result<(), ClientError> {
         self.call(Request::Lock { zone: zone.to_owned() }, &[]).map(drop)
     }

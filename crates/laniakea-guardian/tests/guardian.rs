@@ -154,3 +154,45 @@ fn a_master_below_the_cost_floor_or_a_damaged_header_is_refused() {
     assert_eq!(guardian.create_master(b"pw", cheap), Err(ClientError::Refused(Failure::BadRequest)));
     assert_eq!(guardian.unlock_master(b"garbage", b"pw"), Err(ClientError::Refused(Failure::BadRequest)));
 }
+
+#[test]
+fn a_zone_made_with_the_master_opens_with_the_master_and_not_with_a_password_it_does_not_have() {
+    let guardian = client();
+    let master_header = guardian.create_master(b"master", FLOOR).unwrap();
+    let (zone, header) = guardian.create_zone(None).unwrap();
+    // Made unlocked, so it can be used right away.
+    assert!(guardian.index_key(&zone).is_ok());
+
+    guardian.lock_all().unwrap();
+    assert_eq!(guardian.unlock_with_master(&header), Err(ClientError::Refused(Failure::Locked)));
+    assert_eq!(guardian.unlock(&header, b"master"), Err(ClientError::Refused(Failure::WrongPassword)));
+
+    guardian.unlock_master(&master_header, b"master").unwrap();
+    assert_eq!(guardian.unlock_with_master(&header).unwrap(), zone);
+    assert!(guardian.index_key(&zone).is_ok());
+}
+
+#[test]
+fn a_zone_with_its_own_password_opens_with_it_alone_or_with_the_master() {
+    let guardian = client();
+    let master_header = guardian.create_master(b"master", FLOOR).unwrap();
+    let (zone, header) = guardian.create_zone(Some((b"own", FLOOR))).unwrap();
+    guardian.lock_all().unwrap();
+
+    // The own password needs no master at all.
+    assert_eq!(guardian.unlock(&header, b"own").unwrap(), zone);
+    assert_eq!(guardian.unlock(&header, b"master"), Err(ClientError::Refused(Failure::WrongPassword)));
+    guardian.lock_all().unwrap();
+    guardian.unlock_master(&master_header, b"master").unwrap();
+    assert_eq!(guardian.unlock_with_master(&header).unwrap(), zone);
+}
+
+#[test]
+fn a_zone_cannot_be_made_without_the_master_and_locking_everything_forgets_it() {
+    let guardian = client();
+    assert_eq!(guardian.create_zone(None), Err(ClientError::Refused(Failure::Locked)));
+    guardian.create_master(b"m", FLOOR).unwrap();
+    assert!(guardian.create_zone(None).is_ok());
+    guardian.lock_all().unwrap();
+    assert_eq!(guardian.create_zone(None), Err(ClientError::Refused(Failure::Locked)));
+}

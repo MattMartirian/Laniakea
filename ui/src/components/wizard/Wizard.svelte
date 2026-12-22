@@ -196,7 +196,7 @@
                 </div>
               {/each}
             </div>
-            <Switch bind:checked={showHidden} label={t('wizard.zones.showHidden')} hint={t('wizard.zones.showHidden.hint')} />
+            <Switch bind:checked={showHidden} label={t('wizard.zones.showHidden')} hint={t('wizard.zones.showHidden.hint')} help={t('wizard.zones.showHidden.help')} />
           {:else if step === 'master'}
             <h2 id="wizard-title">{t('wizard.master.title')}</h2>
             <p class="lead">{t('wizard.master.body')}</p>
@@ -227,10 +227,7 @@
                 <p>{t('wizard.master.warning.body')}</p>
               </div>
             </div>
-            <label class="consent">
-              <input type="checkbox" bind:checked={consent} />
-              <span>{t('wizard.master.consent')}</span>
-            </label>
+            <Switch bind:checked={consent} label={t('wizard.master.consent')} />
           {:else if step === 'confirm'}
             <h2 id="wizard-title">{t('wizard.confirm.title')}</h2>
             <p class="lead">{t('wizard.confirm.body')}</p>
@@ -274,7 +271,7 @@
             <div class="own">
               <Switch bind:checked={masterSingle} label={t('wizard.prefs.masterSingle')} hint={t('wizard.prefs.masterSingle.hint')} />
               <Switch bind:checked={badge} label={t('wizard.prefs.badge')} hint={t('wizard.prefs.badge.hint')} />
-              <Switch bind:checked={autoLock} label={t('wizard.prefs.autoLock')} hint={t('wizard.prefs.autoLock.hint')} />
+              <Switch bind:checked={autoLock} label={t('wizard.prefs.autoLock')} hint={t('wizard.prefs.autoLock.hint')} help={t('wizard.prefs.autoLock.help')} />
               <div class="pull ten">
                 <Reveal open={autoLock}>
                   <div class="slider">
@@ -676,16 +673,6 @@
   .warn-icon {
     display: inline-flex;
     color: var(--danger);
-  }
-  .consent {
-    display: flex;
-    gap: 10px;
-    align-items: flex-start;
-    cursor: pointer;
-  }
-  .consent input {
-    margin-top: 3px;
-    accent-color: var(--accent);
   }
 
   /* Confirm */

@@ -73,8 +73,8 @@
     const step = (now: number): void => {
       const dt = Math.min(64, now - glideLast);
       glideLast = now;
-      // Exponential approach: about 95% of the way after `duration`.
-      reveal += (target - reveal) * (1 - Math.exp((-3 * dt) / duration));
+      // Exponential approach: about 99% of the way after `duration`.
+      reveal += (target - reveal) * (1 - Math.exp((-4.6 * dt) / duration));
       if (Math.abs(target - reveal) < 0.002) {
         reveal = target;
         glideFrame = 0;

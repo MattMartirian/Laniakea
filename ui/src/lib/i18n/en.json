@@ -420,5 +420,16 @@
   "tags.edit.hue": "Hue",
   "tags.edit.preview": "Preview",
   "tags.edit.noColor": "No colour",
-  "tags.edit.save": "Save"
+  "tags.edit.save": "Save",
+  "settings.cat.themes": "Themes",
+  "settings.themes.hint": "Pick the colours of the app. The change is instant and is remembered.",
+  "settings.scheme.dark": "Dark",
+  "settings.scheme.light": "Light",
+  "settings.theme.dusk": "Dusk",
+  "settings.theme.forest": "Forest",
+  "settings.theme.ocean": "Ocean",
+  "settings.theme.sand": "Sand",
+  "settings.theme.mint": "Mint",
+  "settings.theme.lavender": "Lavender",
+  "settings.theme.rose": "Rose"
 }

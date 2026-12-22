@@ -420,5 +420,16 @@
   "tags.edit.hue": "Tono",
   "tags.edit.preview": "Vista previa",
   "tags.edit.noColor": "Sin color",
-  "tags.edit.save": "Guardar"
+  "tags.edit.save": "Guardar",
+  "settings.cat.themes": "Temas",
+  "settings.themes.hint": "Elige los colores de la aplicación. El cambio es inmediato y se recuerda.",
+  "settings.scheme.dark": "Oscuro",
+  "settings.scheme.light": "Claro",
+  "settings.theme.dusk": "Crepúsculo",
+  "settings.theme.forest": "Bosque",
+  "settings.theme.ocean": "Océano",
+  "settings.theme.sand": "Arena",
+  "settings.theme.mint": "Menta",
+  "settings.theme.lavender": "Lavanda",
+  "settings.theme.rose": "Rosa"
 }

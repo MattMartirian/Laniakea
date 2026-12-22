@@ -1,7 +1,8 @@
 <script lang="ts">
   import { i18n, LOCALES, t, type Locale } from '../lib/i18n/index.svelte';
   import { motion, type MotionPreference } from '../lib/motion/index.svelte';
-  import { ORPHAN_POLICIES, settings, type Theme } from '../lib/state/settings.svelte';
+  import { ORPHAN_POLICIES, settings } from '../lib/state/settings.svelte';
+  import { THEMES } from '../lib/themes';
   import { library } from '../lib/state/library.svelte';
   import { isLive } from '../lib/api';
   import LibrarySettings from './LibrarySettings.svelte';
@@ -12,9 +13,9 @@
 
   let dialog = $state<HTMLDialogElement>();
 
-  type Category = 'general' | 'behavior' | 'library' | 'security' | 'menus';
+  type Category = 'general' | 'themes' | 'behavior' | 'library' | 'security' | 'menus';
   const CATEGORIES = $derived<Category[]>(
-    isLive ? ['general', 'behavior', 'library', 'security', 'menus'] : ['general', 'behavior', 'security', 'menus'],
+    isLive ? ['general', 'themes', 'behavior', 'library', 'security', 'menus'] : ['general', 'themes', 'behavior', 'security', 'menus'],
   );
   let category = $state<Category>('general');
 
@@ -35,7 +36,6 @@
   }
 
   const MOTION: MotionPreference[] = ['system', 'full', 'reduced', 'none'];
-  const THEMES: Theme[] = ['dark', 'light'];
 </script>
 
 <dialog bind:this={dialog} class="dialog" aria-labelledby="settings-title">
@@ -98,22 +98,27 @@
               </label>
             {/each}
           </fieldset>
-
-          <fieldset class="field">
-            <legend>{t('settings.theme')}</legend>
-            {#each THEMES as option (option)}
-              <label class="radio">
+        {:else if category === 'themes'}
+          <p class="hint">{t('settings.themes.hint')}</p>
+          <div class="themes" role="radiogroup" aria-label={t('settings.cat.themes')}>
+            {#each THEMES as theme (theme.id)}
+              <label class={['theme', { on: settings.theme === theme.id }]}>
                 <input
                   type="radio"
                   name="theme"
-                  value={option}
-                  checked={settings.theme === option}
-                  onchange={() => settings.setTheme(option)}
+                  value={theme.id}
+                  checked={settings.theme === theme.id}
+                  onchange={() => settings.setTheme(theme.id)}
                 />
-                {t(`settings.theme.${option}`)}
+                <span class="swatch" style:background={theme.swatch[0]} aria-hidden="true">
+                  <span class="bar" style:background={theme.swatch[1]}></span>
+                  <span class="dot" style:background={theme.swatch[2]}></span>
+                </span>
+                <span class="label">{t(`settings.theme.${theme.id}`)}</span>
+                <span class="kind">{t(`settings.scheme.${theme.scheme}`)}</span>
               </label>
             {/each}
-          </fieldset>
+          </div>
         {:else if category === 'behavior'}
           <fieldset class="field">
             <label class="radio">
@@ -314,5 +319,65 @@
     justify-content: flex-end;
     padding: 12px 28px;
     border-top: 1px solid var(--border);
+  }
+  .themes {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 12px;
+  }
+  .theme {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 8px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-m);
+    background: var(--surface-2);
+    cursor: pointer;
+  }
+  .theme:hover {
+    border-color: var(--text-3);
+  }
+  .theme.on {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent);
+  }
+  .theme:has(input:focus-visible) {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+  .theme input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .swatch {
+    position: relative;
+    display: block;
+    height: 54px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-s);
+    overflow: hidden;
+  }
+  .swatch .bar {
+    position: absolute;
+    inset: auto 0 0 0;
+    height: 22px;
+  }
+  .swatch .dot {
+    position: absolute;
+    top: 10px;
+    left: 10px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+  }
+  .label {
+    font-weight: 600;
+    font-size: 13px;
+  }
+  .kind {
+    font-size: 12px;
+    color: var(--text-3);
   }
 </style>

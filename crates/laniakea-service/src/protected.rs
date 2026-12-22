@@ -87,6 +87,47 @@ pub fn unlock_zone(
     Ok(opened?)
 }
 
+/// Seals and opens a zone's files with the key guardian. The zone's guardian id comes from the unlock that
+/// made it available; a zone that is not unlocked has none, which reads as locked.
+pub struct GuardianSealer(pub std::sync::Arc<crate::state::State>);
+
+impl GuardianSealer {
+    fn zone(&self, kind: ZoneKind) -> laniakea_core::Result<String> {
+        self.0.zone_ids.lock().unwrap_or_else(|p| p.into_inner()).get(&kind).cloned().ok_or(laniakea_core::Error::Locked)
+    }
+}
+
+fn sealed_error(err: ClientError) -> laniakea_core::Error {
+    use laniakea_core::Error;
+    match err {
+        ClientError::Refused(Failure::Locked) => Error::Locked,
+        ClientError::Refused(Failure::Corrupt) => Error::VerifyFailed,
+        ClientError::Refused(_) => Error::InvalidRequest,
+        _ => Error::WorkerUnavailable,
+    }
+}
+
+fn stream(s: laniakea_core::SealStream) -> laniakea_guardian::Stream {
+    match s {
+        laniakea_core::SealStream::Content => laniakea_guardian::Stream::Content,
+        laniakea_core::SealStream::Thumbnail => laniakea_guardian::Stream::Thumbnail,
+    }
+}
+
+impl laniakea_core::Sealer for GuardianSealer {
+    fn new_file_key(&self, zone: ZoneKind, file: &str) -> laniakea_core::Result<Vec<u8>> {
+        self.0.guardian.new_file_key(&self.zone(zone)?, file).map_err(sealed_error)
+    }
+
+    fn seal(&self, zone: ZoneKind, file: &str, s: laniakea_core::SealStream, key: &[u8], plain: &[u8]) -> laniakea_core::Result<Vec<u8>> {
+        self.0.guardian.seal(&self.zone(zone)?, file, stream(s), key, plain).map_err(sealed_error)
+    }
+
+    fn open(&self, zone: ZoneKind, file: &str, s: laniakea_core::SealStream, key: &[u8], container: &[u8]) -> laniakea_core::Result<Vec<u8>> {
+        self.0.guardian.open(&self.zone(zone)?, file, stream(s), key, container).map_err(sealed_error)
+    }
+}
+
 /// Opens the zone's encrypted index in the library with the key the guardian derives. The key is wiped when
 /// this returns. If the index will not open the zone is locked again, so nothing is half open.
 pub fn open_index(guardian: &GuardianClient, library: &laniakea_core::Library, kind: ZoneKind, zone_id: &str) -> bool {

@@ -389,8 +389,16 @@ struct CreateFolder {
     name: String,
 }
 
-async fn create_folder(State(state): State<Shared>, Json(body): Json<CreateFolder>) -> ApiResult<Json<Value>> {
-    let id = blocking(&state, move |l| l.create_folder(&body.parent_id, &body.name)).await?;
+async fn create_folder(State(state): State<Shared>, headers: HeaderMap, Json(body): Json<CreateFolder>) -> ApiResult<Json<Value>> {
+    let session = session(&headers);
+    let open = state.clone();
+    let id = blocking(&state, move |l| match l.zone_of_folder(&body.parent_id) {
+        ZoneKind::Public => l.create_folder(&body.parent_id, &body.name),
+        // A zone open for someone else is not open for this session: same answer as a folder that is not there.
+        zone if open.open_zones.is_open(&session, zone) => l.create_zone_folder(zone, &body.parent_id, &body.name),
+        _ => Err(laniakea_core::Error::NotFound),
+    })
+    .await?;
     Ok(Json(json!({ "id": id })))
 }
 
@@ -475,14 +483,22 @@ async fn jobs(State(state): State<Shared>) -> Json<Value> {
 /// Starts importing files picked in the file dialog or dropped on the window.
 /// Paths are local, which is fine: only the local desktop window holds a
 /// session today. Returns at once with the job id.
-async fn import_job(State(state): State<Shared>, Json(body): Json<ImportBody>) -> ApiResult<Json<Value>> {
+async fn import_job(State(state): State<Shared>, headers: HeaderMap, Json(body): Json<ImportBody>) -> ApiResult<Json<Value>> {
     let library = library(&state)?;
+    let zone = library.zone_of_folder(&body.folder_id);
+    if zone != ZoneKind::Public && !state.open_zones.is_open(&session(&headers), zone) {
+        return Err(ApiError(StatusCode::NOT_FOUND, "not_found"));
+    }
     let paths: Vec<PathBuf> = body.paths.into_iter().filter(|p| p.is_absolute()).collect();
     let id = state.jobs.add(JobKind::Import, Some(body.folder_id.clone()), paths.len() as u64);
     let (job, jobs) = (id.clone(), state.clone());
     tokio::task::spawn_blocking(move || {
         for path in &paths {
-            match library.import(&body.folder_id, std::slice::from_ref(path), body.mode) {
+            let imported = match zone {
+                ZoneKind::Public => library.import(&body.folder_id, std::slice::from_ref(path), body.mode),
+                zone => library.import_to_zone(zone, &body.folder_id, std::slice::from_ref(path), body.mode, &crate::protected::GuardianSealer(jobs.clone())),
+            };
+            match imported {
                 Ok(r) => jobs.jobs.step(&job, r.imported, r.skipped, r.failed),
                 Err(_) => jobs.jobs.step(&job, 0, 0, 1),
             }

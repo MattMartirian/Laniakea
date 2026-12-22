@@ -66,3 +66,18 @@ export function mSlide(
     css: (t, u) => `opacity: ${t}; transform: translateX(${u * move}px)`,
   };
 }
+
+/**
+ * A step of a flow arriving or leaving: it fades and drifts a few pixels along the direction of travel
+ * (`dir` 1 forward, -1 back), a plain fade when movement is off.
+ */
+export function mStep(_node: Element, { dir = 1, leaving = false }: { dir?: number; leaving?: boolean } = {}): TransitionConfig {
+  const drift = motion.allowsMovement ? 28 : 0;
+  const sign = leaving ? -dir : dir;
+  return {
+    duration: Math.round(motion.duration('view') * 1.3),
+    delay: leaving ? 0 : Math.round(motion.duration('micro') * 0.6),
+    easing: cubicOut,
+    css: (t, u) => `opacity: ${t}; transform: translateX(${sign * u * drift}px)`,
+  };
+}

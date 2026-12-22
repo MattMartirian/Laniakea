@@ -67,22 +67,29 @@
   );
 
   /**
-   * The body is as tall as the page now showing (never less than the step's floor), and eases to the next page's height
-   * instead of jumping. Pages are laid over each other, so the height is measured on each one and applied
-   * only for the current step.
+   * The body is as tall as the page now showing (never less than the step's floor), and eases to the next
+   * page's height instead of jumping. Pages are laid over each other, so the height is read from the newest
+   * one. It is read every frame while the wizard is open: a size observer missed some pages, which left the
+   * body at the previous step's height and cut the page off. The welcome and the first step share one height.
    */
-  /** The welcome and the first step share one height; every other step is as tall as its content. */
   const SHARED = 303;
   const floor = (id: Step) => (id === 'welcome' || id === 'location' ? SHARED : 0);
   let bodyHeight = $state(SHARED);
-  function track(node: Element): () => void {
-    const mine = untrack(() => step);
-    const observer = new ResizeObserver(() => {
-      if (mine === step) bodyHeight = Math.max(floor(mine), Math.ceil((node as HTMLElement).offsetHeight));
-    });
-    observer.observe(node);
-    return () => observer.disconnect();
-  }
+  let bodyEl = $state<HTMLElement>();
+  $effect(() => {
+    let frame = 0;
+    const read = (): void => {
+      const pages = bodyEl?.querySelectorAll<HTMLElement>(':scope > .page');
+      const page = pages?.[pages.length - 1];
+      if (page) {
+        const height = Math.max(floor(untrack(() => step)), Math.ceil(page.offsetHeight));
+        if (height !== bodyHeight) bodyHeight = height;
+      }
+      frame = requestAnimationFrame(read);
+    };
+    frame = requestAnimationFrame(read);
+    return () => cancelAnimationFrame(frame);
+  });
 
   function go(to: Step, direction: number): void {
     dir = direction;
@@ -159,9 +166,9 @@
       </div>
     </header>
 
-    <div class="body" style:height="{bodyHeight}px">
+    <div class="body" bind:this={bodyEl} style:height="{bodyHeight}px">
       {#key step}
-        <section class="page" {@attach track} in:mStep={{ dir }} out:mStep={{ dir, leaving: true }}>
+        <section class="page" in:mStep={{ dir }} out:mStep={{ dir, leaving: true }}>
           {#if step === 'welcome'}
             <div class="hero"><Logo size={52} /></div>
             <h2 id="wizard-title">{t('wizard.welcome.title')}</h2>

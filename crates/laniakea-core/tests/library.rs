@@ -183,6 +183,40 @@ fn manual_order_is_kept_per_folder_and_across_sorts() {
 }
 
 #[test]
+fn every_view_keeps_its_own_manual_order() {
+    let (_tmp, library, outside) = setup();
+    let sub = library.create_folder(PUBLIC_ROOT, "Sub").unwrap();
+    let files: Vec<PathBuf> = ["a", "b", "c"].iter().map(|n| png(&outside.join(format!("{n}.png")), 4, 4)).collect();
+    library.import(&sub, &files, ImportMode::Copy).unwrap();
+    library.import(PUBLIC_ROOT, &[png(&outside.join("z.png"), 4, 4)], ImportMode::Copy).unwrap();
+    let manual = |view: &str, deep: bool| {
+        let mut q = query(view, "");
+        q.sort = SortKey::Manual;
+        q.deep = deep;
+        library.list_items(&q, 0, 10).unwrap().items.into_iter().map(|i| i.title).collect::<Vec<_>>()
+    };
+    let mut every = query(ROOT, "");
+    every.deep = true;
+    let all = library.list_items(&every, 0, 10).unwrap().items;
+    let id = |title: &str| all.iter().find(|i| i.title == title).unwrap().id.clone();
+
+    // Sub's own order, then the parent lists everything and orders it its own way.
+    let place = |list: &[String], t: &str| list.iter().position(|x| x == t).unwrap();
+    library.reorder_items(&sub, &[id("c")], Some(&id("a"))).unwrap();
+    let in_sub = manual(&sub, false);
+    assert_eq!(place(&in_sub, "c") + 1, place(&in_sub, "a"));
+    library.reorder_items(PUBLIC_ROOT, &[id("b")], Some(&id("z"))).unwrap();
+    let in_parent = manual(PUBLIC_ROOT, true);
+    assert!(place(&in_parent, "b") < place(&in_parent, "z"));
+    // The parent's move left the subfolder's own order alone.
+    assert_eq!(manual(&sub, false), in_sub);
+    // The root orders what it lists too.
+    library.reorder_items(ROOT, &[id("z")], Some(&id("c"))).unwrap();
+    assert!(place(&manual(ROOT, true), "z") < place(&manual(ROOT, true), "c"));
+    assert_eq!(manual(&sub, false), in_sub);
+}
+
+#[test]
 fn thumbnails_are_made_once_and_keep_transparency() {
     let (_tmp, library, outside) = setup();
     let alpha = outside.join("alpha.png");

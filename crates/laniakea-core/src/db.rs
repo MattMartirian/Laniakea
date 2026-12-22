@@ -8,7 +8,7 @@ use rusqlite::Connection;
 use crate::error::{Error, Result};
 use crate::ids::PUBLIC_ROOT;
 
-const SCHEMA_VERSION: i32 = 8;
+const SCHEMA_VERSION: i32 = 9;
 
 const SCHEMA_V1: &str = "
 CREATE TABLE folders (
@@ -93,6 +93,22 @@ ALTER TABLE items ADD COLUMN position INTEGER;
 CREATE INDEX items_by_position ON items (folder_id, position);
 ";
 
+/// The user's own order, per view: each folder (or the root) keeps its own
+/// order of what it shows, so the same item can sit differently in a folder
+/// and in a parent that lists its subfolders' items. The old per-item
+/// position becomes the order of the item's own folder.
+const SCHEMA_V9: &str = "
+CREATE TABLE view_order (
+    view_id  TEXT NOT NULL,
+    item_id  TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+    position INTEGER NOT NULL,
+    PRIMARY KEY (view_id, item_id)
+) WITHOUT ROWID;
+CREATE INDEX view_order_by_item ON view_order (item_id);
+INSERT INTO view_order (view_id, item_id, position)
+    SELECT folder_id, id, position FROM items WHERE position IS NOT NULL;
+";
+
 /// Whether a folder lists the items of its subfolders too.
 const SCHEMA_V7: &str = "
 ALTER TABLE folder_views ADD COLUMN subitems TEXT;
@@ -146,6 +162,9 @@ fn migrate(conn: &Connection) -> Result<()> {
     }
     if version < 8 {
         conn.execute_batch(&format!("BEGIN; {SCHEMA_V8} PRAGMA user_version = 8; COMMIT;"))?;
+    }
+    if version < 9 {
+        conn.execute_batch(&format!("BEGIN; {SCHEMA_V9} PRAGMA user_version = 9; COMMIT;"))?;
     }
     Ok(())
 }

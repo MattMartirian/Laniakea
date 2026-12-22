@@ -184,7 +184,9 @@ impl Library {
             let updated = conn.execute(
                 "UPDATE items SET folder_id = ?1, file_name = ?2, position = NULL WHERE id = ?3",
                 params![folder_id, file_name, id],
-            );
+            )
+            // A moved item starts over in every view that placed it.
+            .and_then(|n| conn.execute("DELETE FROM view_order WHERE item_id = ?1", [id]).map(|_| n));
             if updated.is_err() {
                 let _ = fs::rename(&to, &from);
                 continue;

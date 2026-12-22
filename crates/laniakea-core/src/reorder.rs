@@ -1,7 +1,8 @@
-//! Manual order: where the user placed items inside a folder. The position
-//! lives on the item, so it is per folder by construction, it survives a
-//! switch to another sort, and moving an item elsewhere resets it (it then
-//! lands at the start of the new folder, like any new item).
+//! Manual order: where the user placed items in a view. Every folder, and
+//! the root, keeps its own order of what it shows (`view_order`), so the same
+//! item can sit differently in its own folder and in a parent that lists its
+//! subfolders' items. Moving an item to another folder resets its places
+//! (it then lands at the start of the new folder, like any new item).
 
 use std::collections::HashSet;
 
@@ -9,23 +10,34 @@ use rusqlite::params;
 
 use crate::error::{Error, Result};
 use crate::ids;
-use crate::library::Library;
+use crate::library::{Library, ROOT};
+use crate::query::SUBTREE;
 
 impl Library {
     /// Puts `ids` (in the given order) right before `before`, or at the end
-    /// when `before` is `None`, in the folder's manual order. Everything
-    /// else keeps its relative place.
-    pub fn reorder_items(&self, folder_id: &str, ids: &[String], before: Option<&str>) -> Result<()> {
+    /// when `before` is `None`, in the manual order of the view `view_id`
+    /// (a folder, or the root). Everything else keeps its relative place,
+    /// including items a search or tag filter currently hides.
+    pub fn reorder_items(&self, view_id: &str, ids: &[String], before: Option<&str>) -> Result<()> {
         if ids.iter().map(String::as_str).chain(before).any(|id| !ids::is_valid_id(id)) {
             return Err(Error::InvalidRequest);
         }
         let mut conn = self.db();
-        Self::require_folder(&conn, folder_id)?;
-        // The same order the listing uses, so what the user saw is what moves.
+        let at_root = view_id == ROOT;
+        if !at_root {
+            Self::require_folder(&conn, view_id)?;
+        }
+        // Everything the view can list, in the order the listing uses, so
+        // what the user saw is what moves. The root lists every item.
         let all: Vec<String> = {
-            let mut stmt = conn
-                .prepare("SELECT id FROM items WHERE folder_id = ?1 ORDER BY position, added DESC, id")?;
-            stmt.query_map([folder_id], |r| r.get(0))?.collect::<std::result::Result<_, _>>()?
+            let sql = format!(
+                "{} SELECT i.id FROM items i LEFT JOIN view_order vo ON vo.view_id = ?2 AND vo.item_id = i.id
+                 {} ORDER BY vo.position, i.added DESC, i.id",
+                if at_root { "WITH sub(id) AS (SELECT ?1)" } else { SUBTREE },
+                if at_root { "" } else { "WHERE i.folder_id IN (SELECT id FROM sub)" },
+            );
+            let mut stmt = conn.prepare(&sql)?;
+            stmt.query_map(params![view_id, view_id], |r| r.get(0))?.collect::<std::result::Result<_, _>>()?
         };
         let known: HashSet<&str> = all.iter().map(String::as_str).collect();
         let moving: HashSet<&str> = ids.iter().map(String::as_str).collect();
@@ -46,9 +58,12 @@ impl Library {
         order.splice(at..at, moved);
         let tx = conn.transaction()?;
         {
-            let mut set = tx.prepare("UPDATE items SET position = ?1 WHERE id = ?2")?;
+            let mut set = tx.prepare(
+                "INSERT INTO view_order (view_id, item_id, position) VALUES (?1, ?2, ?3)
+                 ON CONFLICT (view_id, item_id) DO UPDATE SET position = excluded.position",
+            )?;
             for (position, id) in order.iter().enumerate() {
-                set.execute(params![position as i64, id])?;
+                set.execute(params![view_id, id, position as i64])?;
             }
         }
         tx.commit()?;

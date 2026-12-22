@@ -17,7 +17,7 @@ const ITEM_COLUMNS: &str = "i.id, i.title, i.file_name, i.kind, i.size, i.modifi
     (SELECT group_concat(t.name, char(31)) FROM item_tags it JOIN tags t ON t.id = it.tag_id
      WHERE it.item_id = i.id)";
 
-const SUBTREE: &str = "WITH RECURSIVE sub(id) AS (
+pub(crate) const SUBTREE: &str = "WITH RECURSIVE sub(id) AS (
     SELECT ?1 UNION ALL SELECT f.id FROM folders f JOIN sub ON f.parent_id = sub.id)";
 
 fn escape_like(text: &str) -> String {
@@ -33,8 +33,8 @@ fn escape_like(text: &str) -> String {
     out
 }
 
-/// `WITH` prefix, `WHERE` clause and parameters for a query.
-fn filter(conn: &Connection, query: &ItemQuery) -> Result<(String, String, Vec<Value>)> {
+/// `WITH` prefix, `WHERE` clause, `ORDER BY` terms and parameters for a query.
+fn filter(conn: &Connection, query: &ItemQuery) -> Result<(String, String, String, Vec<Value>)> {
     let text = query.text.trim();
     let filtering = !text.is_empty() || !query.tags.is_empty();
     let at_root = query.folder_id == ROOT;
@@ -75,7 +75,20 @@ fn filter(conn: &Connection, query: &ItemQuery) -> Result<(String, String, Vec<V
              WHERE it.item_id = i.id AND t.name = ?{n})"
         ));
     }
-    Ok((with, clauses.join(" AND "), params))
+    let order = match query.sort {
+        // The user's own order belongs to the view being looked at, so the
+        // same item can sit differently in a folder and in its parent.
+        // Unplaced items (NULL) come first, newest first, then the placed ones.
+        SortKey::Manual => {
+            params.push(Value::Text(query.folder_id.clone()));
+            let n = params.len();
+            format!(
+                "(SELECT position FROM view_order WHERE view_id = ?{n} AND item_id = i.id), i.added DESC, i.id"
+            )
+        }
+        sort => order_by(sort).to_owned(),
+    };
+    Ok((with, clauses.join(" AND "), order, params))
 }
 
 fn order_by(sort: SortKey) -> &'static str {
@@ -84,8 +97,7 @@ fn order_by(sort: SortKey) -> &'static str {
         SortKey::Oldest => "i.modified ASC, i.id",
         SortKey::Name => "i.title COLLATE NOCASE, i.id",
         SortKey::Size => "i.size DESC, i.id",
-        // Unplaced items (NULL) come first, newest first, then the user's own order.
-        SortKey::Manual => "i.position, i.added DESC, i.id",
+        SortKey::Manual => unreachable!("the manual order depends on the view; see filter"),
     }
 }
 
@@ -115,10 +127,12 @@ impl Library {
     /// One page of matching items, plus how many match in total.
     pub fn list_items(&self, query: &ItemQuery, offset: u64, limit: u64) -> Result<ItemPage> {
         let conn = self.db();
-        let (with, clause, mut params) = filter(&conn, query)?;
+        let (with, clause, order, mut params) = filter(&conn, query)?;
+        // The manual order's view id is the last parameter and only the ORDER BY uses it.
+        let counted = params.len() - usize::from(matches!(query.sort, SortKey::Manual));
         let total: i64 = conn.query_row(
             &format!("{with} SELECT COUNT(*) FROM items i WHERE {clause}"),
-            params_from_iter(params.iter()),
+            params_from_iter(params[..counted].iter()),
             |r| r.get(0),
         )?;
         params.push(Value::Integer(limit.min(1000) as i64));
@@ -126,7 +140,7 @@ impl Library {
         let (l, o) = (params.len() - 1, params.len());
         let sql = format!(
             "{with} SELECT {ITEM_COLUMNS} FROM items i WHERE {clause} ORDER BY {} LIMIT ?{l} OFFSET ?{o}",
-            order_by(query.sort)
+            order
         );
         let mut stmt = conn.prepare(&sql)?;
         let items = stmt
@@ -155,8 +169,8 @@ impl Library {
         map: impl FnMut(&Row<'_>) -> rusqlite::Result<T>,
     ) -> Result<Vec<T>> {
         let conn = self.db();
-        let (with, clause, params) = filter(&conn, query)?;
-        let sql = format!("{with} SELECT {columns} FROM items i WHERE {clause} ORDER BY {}", order_by(query.sort));
+        let (with, clause, order, params) = filter(&conn, query)?;
+        let sql = format!("{with} SELECT {columns} FROM items i WHERE {clause} ORDER BY {order}");
         let mut stmt = conn.prepare(&sql)?;
         let out = stmt
             .query_map(params_from_iter(params.iter()), map)?

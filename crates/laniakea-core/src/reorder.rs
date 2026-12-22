@@ -30,7 +30,9 @@ impl Library {
         // A folder is always settled with the items of its subfolders, so looking under it, filtering
         // or reordering never needs a second pass.
         let deep = true;
-        if self.is_settled(view_id, deep) {
+        // Each index has its own views (the root exists in every zone), so the cache key names the database.
+        let key = format!("{}|{view_id}", conn.path().unwrap_or(""));
+        if self.is_settled(&key, deep) {
             return Ok(());
         }
         let at_root = view_id == ROOT;
@@ -80,7 +82,7 @@ impl Library {
             }
         }
         tx.commit()?;
-        self.mark_settled(view_id, deep);
+        self.mark_settled(&key, deep);
         Ok(())
     }
 

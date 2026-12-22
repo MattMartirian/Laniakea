@@ -4,13 +4,17 @@
 // server in desktop mode (hot reload for everything in ui/), builds the app
 // in debug and restarts it when Rust code changes. LANIAKEA_DEV_URL tells the
 // app to open the Vite server instead of the UI the service embeds.
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ui = join(dirname(fileURLToPath(import.meta.url)), '..');
 const app = join(ui, '..', 'crates', 'laniakea-desktop');
 const tauri = join(ui, 'node_modules', '.bin', process.platform === 'win32' ? 'tauri.cmd' : 'tauri');
+
+// The app starts the media worker itself, from next to its own executable, so it must be built too.
+const built = spawnSync('cargo', ['build', '-p', 'laniakea-worker'], { cwd: app, stdio: 'inherit', shell: true });
+if (built.status !== 0) process.exit(built.status ?? 1);
 
 const child = spawn(`"${tauri}"`, ['dev', ...process.argv.slice(2)], {
   cwd: app,

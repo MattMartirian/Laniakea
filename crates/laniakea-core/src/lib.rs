@@ -10,6 +10,8 @@ mod ids;
 mod import;
 mod layout;
 mod library;
+#[cfg(test)]
+mod load_tests;
 mod media;
 mod model;
 mod names;

@@ -222,7 +222,8 @@
     width: min(820px, calc(100vw - 32px));
     height: min(80vh, 640px);
     padding: 0;
-    overflow: hidden;
+    /* `clip`, not `hidden`: a hidden box can still be scrolled by focus, which shifted the whole dialog. */
+    overflow: clip;
     color: var(--text);
     background: var(--surface-1);
     border: 1px solid var(--border);
@@ -327,6 +328,7 @@
     gap: 12px;
   }
   .theme {
+    position: relative;
     display: flex;
     flex-direction: column;
     gap: 4px;
@@ -349,6 +351,10 @@
   }
   .theme input {
     position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
     opacity: 0;
     pointer-events: none;
   }

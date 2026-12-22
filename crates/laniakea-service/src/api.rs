@@ -30,7 +30,16 @@ pub fn routes() -> Router<Shared> {
         .route("/library", post(choose_library))
         .route("/scan", post(scan))
         .route("/tree", get(tree))
-        .route("/tags", get(tags))
+        .route("/tags", get(tags).post(create_tag))
+        .route("/tags/all", get(all_tags))
+        .route("/tags/orphans", get(orphan_tags))
+        .route("/tags/assign", post(assign_tags))
+        .route("/tags/remove", post(remove_tag))
+        .route("/tags/rename", post(rename_tag))
+        .route("/tags/delete", post(delete_tag))
+        .route("/tags/keep", post(keep_tag))
+        .route("/tags/color", post(color_tag))
+        .route("/tags/similar", post(similar_tags))
         .route("/items/list", post(list_items))
         .route("/items/ids", post(list_ids))
         .route("/items/shapes", post(list_shapes))
@@ -169,6 +178,81 @@ async fn tags(State(state): State<Shared>, headers: HeaderMap, Query(q): Query<F
         return Ok(Json(json!([])));
     }
     Ok(Json(json!(blocking(&state, move |l| l.list_tags(&q.folder)).await?)))
+}
+
+async fn all_tags(State(state): State<Shared>) -> ApiResult<Json<Value>> {
+    Ok(Json(json!(blocking(&state, |l| l.list_all_tags()).await?)))
+}
+
+async fn orphan_tags(State(state): State<Shared>) -> ApiResult<Json<Value>> {
+    Ok(Json(json!(blocking(&state, |l| l.orphan_tags()).await?)))
+}
+
+#[derive(Deserialize)]
+struct NameBody {
+    name: String,
+}
+
+async fn create_tag(State(state): State<Shared>, Json(body): Json<NameBody>) -> ApiResult<Json<Value>> {
+    Ok(Json(json!(blocking(&state, move |l| l.create_tag(&body.name)).await?)))
+}
+
+#[derive(Deserialize)]
+struct AssignBody {
+    ids: Vec<String>,
+    tags: Vec<String>,
+}
+
+async fn assign_tags(State(state): State<Shared>, Json(body): Json<AssignBody>) -> ApiResult<Json<Value>> {
+    let tagged = blocking(&state, move |l| l.tag_items(&body.ids, &body.tags)).await?;
+    Ok(Json(json!({ "tagged": tagged })))
+}
+
+#[derive(Deserialize)]
+struct RemoveBody {
+    ids: Vec<String>,
+    tag: String,
+}
+
+/// Replies with the tags that have no files left, for the "keep it?" question.
+async fn remove_tag(State(state): State<Shared>, Json(body): Json<RemoveBody>) -> ApiResult<Json<Value>> {
+    let orphans = blocking(&state, move |l| l.untag_items(&body.ids, &body.tag)).await?;
+    Ok(Json(json!({ "orphans": orphans })))
+}
+
+#[derive(Deserialize)]
+struct RenameBody {
+    old: String,
+    new: String,
+}
+
+async fn rename_tag(State(state): State<Shared>, Json(body): Json<RenameBody>) -> ApiResult<Json<Value>> {
+    Ok(Json(json!(blocking(&state, move |l| l.rename_tag(&body.old, &body.new)).await?)))
+}
+
+async fn delete_tag(State(state): State<Shared>, Json(body): Json<NameBody>) -> ApiResult<Json<Value>> {
+    blocking(&state, move |l| l.delete_tag(&body.name)).await?;
+    Ok(Json(json!({})))
+}
+
+async fn keep_tag(State(state): State<Shared>, Json(body): Json<NameBody>) -> ApiResult<Json<Value>> {
+    blocking(&state, move |l| l.keep_tag(&body.name)).await?;
+    Ok(Json(json!({})))
+}
+
+#[derive(Deserialize)]
+struct ColorBody {
+    name: String,
+    color: Option<String>,
+}
+
+async fn color_tag(State(state): State<Shared>, Json(body): Json<ColorBody>) -> ApiResult<Json<Value>> {
+    blocking(&state, move |l| l.set_tag_color(&body.name, body.color.as_deref())).await?;
+    Ok(Json(json!({})))
+}
+
+async fn similar_tags(State(state): State<Shared>, Json(body): Json<NameBody>) -> ApiResult<Json<Value>> {
+    Ok(Json(json!(blocking(&state, move |l| l.similar_tags(&body.name)).await?)))
 }
 
 #[derive(Deserialize)]

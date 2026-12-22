@@ -4,8 +4,16 @@
   import { t } from '../lib/i18n/index.svelte';
   import { formatDate, formatSize } from '../lib/format';
   import TagEditor from './TagEditor.svelte';
+  import { library } from '../lib/state/library.svelte';
+  import { folderLabel } from '../lib/library-actions';
 
   let { item }: { item: Item } = $props();
+
+  /** Where the file sits inside the app: the zone, the folders and its name. Never a path on disk. */
+  const internalPath = $derived.by(() => {
+    const trail = library.pathTo(item.folderId);
+    return trail ? [...trail.map(folderLabel), item.name].join(' / ') : null;
+  });
 </script>
 
 <dl class="details">
@@ -20,6 +28,10 @@
   {#if item.kind === 'image' || item.kind === 'video'}
     <dt>{t('detail.dimensions')}</dt>
     <dd>{item.width} × {item.height}</dd>
+  {/if}
+  {#if internalPath}
+    <dt>{t('detail.internalPath')}</dt>
+    <dd class="mono">{internalPath}</dd>
   {/if}
   {#if item.source}
     <dt>{t('detail.source')}</dt>

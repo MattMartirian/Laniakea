@@ -18,6 +18,8 @@ export interface FolderNode {
 
 export interface Item {
   id: string;
+  /** The folder that holds it. */
+  folderId: string;
   /** The root lists items of several zones together. */
   zone: ZoneKind;
   /** Display title (what cards show). */

@@ -15,7 +15,7 @@ const TAG_SEP: char = '\u{1f}';
 
 const ITEM_COLUMNS: &str = "i.id, i.title, i.file_name, i.kind, i.size, i.modified, i.width, i.height, i.missing,
     (SELECT group_concat(name, char(31)) FROM (SELECT t.name FROM item_tags it JOIN tags t ON t.id = it.tag_id
-     WHERE it.item_id = i.id ORDER BY it.added, t.id))";
+     WHERE it.item_id = i.id ORDER BY it.added, t.id)), i.folder_id";
 
 pub(crate) const SUBTREE: &str = "WITH RECURSIVE sub(id) AS (
     SELECT ?1 UNION ALL SELECT f.id FROM folders f JOIN sub ON f.parent_id = sub.id)";
@@ -126,6 +126,7 @@ fn item_from_row(row: &Row<'_>) -> rusqlite::Result<Item> {
         .unwrap_or_default();
     Ok(Item {
         id: row.get(0)?,
+        folder_id: row.get(10)?,
         // The caller says which zone the row came from.
         zone: ZoneKind::Public,
         title: row.get(1)?,

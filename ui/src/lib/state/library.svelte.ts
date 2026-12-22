@@ -55,6 +55,11 @@ class Library {
     this.version++;
   }
 
+  /** The folders from a zone root down to `id`, or null when it is not in the tree. */
+  pathTo(id: string): FolderNode[] | null {
+    return findPath(this.tree, id);
+  }
+
   find(id: string): FolderNode | null {
     return findPath(this.tree, id)?.at(-1) ?? null;
   }

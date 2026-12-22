@@ -56,6 +56,7 @@ export function generateItems(folderId: string, folderName: string, zone: ZoneKi
     const slug = title.toLowerCase().replace(/\s+/g, '_');
     items[i] = {
       id: `${folderId}.${i.toString(36)}`,
+      folderId,
       zone,
       title,
       name: `${slug}_${String(i + 1).padStart(5, '0')}.${spec.ext}`,

@@ -431,5 +431,6 @@
   "settings.themes.unfavorite": "Quitar {name} de favoritos",
   "settings.masterSingle": "La clave maestra también sirve para abrir carpetas y archivos sueltos",
   "settings.masterSingle.hint": "Activado: cada zona, carpeta o archivo se abre con su propia contraseña o con la maestra. Desactivado: cada uno necesita la suya, y el que no tenga se abre solo con Desbloquear todo.",
-  "settings.showZoneBadge": "Mostrar si el archivo pertenece a una carpeta segura"
+  "settings.showZoneBadge": "Mostrar si el archivo pertenece a una carpeta segura",
+  "detail.internalPath": "Ruta interna"
 }

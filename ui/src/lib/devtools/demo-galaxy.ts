@@ -14,6 +14,7 @@ export function demoItems(count: number): Item[] {
     const b = WORDS[(i * 13 + 5) % WORDS.length];
     out.push({
       id: `demo-${i}`,
+      folderId: 'zone-public',
       zone: 'public',
       title: `${a} ${b}`,
       name: `${a}-${b}`,

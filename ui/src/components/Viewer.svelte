@@ -125,6 +125,10 @@
   }
 
   function onKeydown(event: KeyboardEvent): void {
+    // Typing in a field (a tag, a title) is not a shortcut: R must write an r, not rotate the image.
+    const target = event.target;
+    const typing = target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
+    if (typing && event.key !== 'Escape') return;
     if (event.key === 'Escape') onClose();
     else if (event.key === 'ArrowLeft') go(-1);
     else if (event.key === 'ArrowRight') go(1);

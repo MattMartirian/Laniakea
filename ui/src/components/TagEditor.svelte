@@ -74,7 +74,7 @@
 {:else}
   <ul class="tags">
     {#each shown as tag (tag)}
-      <li class="chip" in:mPop>
+      <li class="chip" transition:mPop>
         <button type="button" class="tag" title={t('detail.filterBy', { tag })} onclick={() => library.addTag(tag)}>
           {tag}
         </button>

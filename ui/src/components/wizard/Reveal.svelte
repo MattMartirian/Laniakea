@@ -10,7 +10,7 @@
 </script>
 
 <div class={['reveal', open && 'open']} inert={!open}>
-  <div class="inner">{@render children()}</div>
+  <div class="inner"><div class="pad">{@render children()}</div></div>
 </div>
 
 <style>
@@ -26,11 +26,13 @@
     grid-template-rows: 1fr;
     opacity: 1;
   }
+  /* Clipping the box, not padding it, so a closed Reveal is exactly 0 tall. The margin keeps focus rings. */
   .inner {
     min-height: 0;
-    overflow: hidden;
-    /* Room for focus rings, taken back with the same negative margin. */
-    padding: 10px 3px 3px;
-    margin: -3px -3px -3px;
+    overflow: clip;
+    overflow-clip-margin: 4px;
+  }
+  .pad {
+    padding-top: 10px;
   }
 </style>

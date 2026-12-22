@@ -218,8 +218,9 @@ async fn tags(State(state): State<Shared>, headers: HeaderMap, Query(q): Query<F
     Ok(Json(json!(blocking(&state, move |l| l.list_tags_across(&q.folder, &zones)).await?)))
 }
 
-async fn all_tags(State(state): State<Shared>) -> ApiResult<Json<Value>> {
-    Ok(Json(json!(blocking(&state, |l| l.list_all_tags()).await?)))
+async fn all_tags(State(state): State<Shared>, headers: HeaderMap) -> ApiResult<Json<Value>> {
+    let zones = open_zones_of(&state, &headers);
+    Ok(Json(json!(blocking(&state, move |l| l.list_all_tags_across(&zones)).await?)))
 }
 
 async fn orphan_tags(State(state): State<Shared>) -> ApiResult<Json<Value>> {
@@ -241,8 +242,9 @@ struct AssignBody {
     tags: Vec<String>,
 }
 
-async fn assign_tags(State(state): State<Shared>, Json(body): Json<AssignBody>) -> ApiResult<Json<Value>> {
-    let tagged = blocking(&state, move |l| l.tag_items(&body.ids, &body.tags)).await?;
+async fn assign_tags(State(state): State<Shared>, headers: HeaderMap, Json(body): Json<AssignBody>) -> ApiResult<Json<Value>> {
+    let zones = open_zones_of(&state, &headers);
+    let tagged = blocking(&state, move |l| l.tag_items_across(&body.ids, &body.tags, &zones)).await?;
     Ok(Json(json!({ "tagged": tagged })))
 }
 
@@ -253,8 +255,9 @@ struct RemoveBody {
 }
 
 /// Replies with the tags that have no files left, for the "keep it?" question.
-async fn remove_tag(State(state): State<Shared>, Json(body): Json<RemoveBody>) -> ApiResult<Json<Value>> {
-    let orphans = blocking(&state, move |l| l.untag_items(&body.ids, &body.tag)).await?;
+async fn remove_tag(State(state): State<Shared>, headers: HeaderMap, Json(body): Json<RemoveBody>) -> ApiResult<Json<Value>> {
+    let zones = open_zones_of(&state, &headers);
+    let orphans = blocking(&state, move |l| l.untag_items_across(&body.ids, &body.tag, &zones)).await?;
     Ok(Json(json!({ "orphans": orphans })))
 }
 

@@ -54,6 +54,16 @@ impl Layout {
         self.root.join("zones.json")
     }
 
+    /// The master header (`laniakea-crypto`'s `MasterHeader`): the master key wrapped by the master password.
+    pub fn master_header(&self) -> PathBuf {
+        self.root.join("master.hdr")
+    }
+
+    /// A protected zone's key header, inside the zone's folder.
+    pub fn zone_header(&self, dir: &str) -> PathBuf {
+        self.zone_dir(dir).join("zone.hdr")
+    }
+
     /// A protected zone's own folder, named at random.
     pub fn zone_dir(&self, dir: &str) -> PathBuf {
         self.root.join(dir)

@@ -97,11 +97,13 @@ repository `.gitignore` blocks `*.hdr`, key and recovery files and `zones.json` 
 
 ### Header copies
 
-A second copy of `zone.hdr` is written next to the zone under another random name, and the master
-header is copied the same way. A header holds only wrapped keys and Argon2id parameters, so a copy
-gives an attacker nothing more than the original. The copy is rewritten after every change of password,
-slots or recovery key, with the temporary file and rename trick, so a crash never leaves both damaged.
-Restoring is offered when the header does not authenticate.
+Each header (`master.hdr` at the library root, `zone.hdr` in each zone folder) is written twice: the
+original, then a copy next to it as `<name>.bak`. A header holds only wrapped keys and Argon2id settings,
+so the copy gives an attacker nothing more than the original. I chose a fixed name over a random one: a
+random name hides nothing from someone who can read the disk (the magic bytes identify a header), and a
+fixed one makes recovery dependable. Both files are replaced with a temporary file and a rename, the
+original first, so at every moment at least one is whole. When the original is missing or does not
+authenticate as a header, it is restored from the copy.
 
 ## 4. Still open
 

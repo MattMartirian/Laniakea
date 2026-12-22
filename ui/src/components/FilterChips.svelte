@@ -1,6 +1,7 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
-  import TagDot from './TagDot.svelte';
+  import { tint } from '../lib/color';
+  import { tags } from '../lib/state/tags.svelte';
   import { t } from '../lib/i18n/index.svelte';
   import { library } from '../lib/state/library.svelte';
   import { mRise } from '../lib/motion/transitions';
@@ -9,13 +10,12 @@
 {#if library.tags.length > 0}
   <ul class="chips" aria-label={t('tags.active')}>
     {#each library.tags as filter (filter.tag)}
-      <li class={['chip', { exclude: filter.exclude }]} transition:mRise>
+      <li class={['chip', { exclude: filter.exclude }]} style={filter.exclude ? undefined : tint(tags.colorOf(filter.tag))} transition:mRise>
         {#if filter.exclude}
           <span aria-hidden="true">−</span><span class="visually-hidden">{t('tags.excluded')}</span>
         {:else if filter.any}
           <span aria-hidden="true">|</span>
         {/if}
-        <TagDot name={filter.tag} />
         <span>{filter.tag}</span>
         <button
           type="button"

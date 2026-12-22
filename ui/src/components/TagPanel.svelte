@@ -6,7 +6,7 @@
    * when there are many.
    */
   import Icon from './Icon.svelte';
-  import TagDot from './TagDot.svelte';
+  import { tint } from '../lib/color';
   import { api } from '../lib/api';
   import type { TagCount } from '../lib/api/types';
   import { formatCount } from '../lib/format';
@@ -128,6 +128,7 @@
               <button
                 type="button"
                 class={['chip', state]}
+                style={state === 'off' ? tint(tagState.colorOf(tag)) : undefined}
                 aria-label={t(`tags.state.${state}`, { tag })}
                 onclick={() => library.includeTag(tag)}
                 oncontextmenu={(e) => {
@@ -154,7 +155,6 @@
                   {#if state === 'exclude'}<Icon name="close" size={12} />{/if}
                   {#if state === 'any'}<span class="or">|</span>{/if}
                 </span>
-                <TagDot name={tag} />
                 <span class="name">{tag}</span>
                 <span class="count">{formatCount(count)}</span>
               </button>

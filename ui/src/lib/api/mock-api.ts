@@ -25,6 +25,7 @@ import {
 } from './types';
 import { MOCK_PASSWORDS, ZONES, type FolderSpec } from '../mock/fixtures';
 import { generateItems } from '../mock/items';
+import { randomPastel } from '../color';
 import { hashString } from '../mock/random';
 import { similarTo } from '../mock/similar';
 
@@ -456,7 +457,10 @@ export class MockApi implements LibraryApi {
 
   async createTag(name: string): Promise<TagInfo> {
     const tag = this.checkTag(name);
-    if (!this.tagMeta.has(tag)) this.tagMeta.set(tag, { color: null, kept: true });
+    if (!this.tagMeta.has(tag)) {
+      const used = this.allItems().some((i) => i.tags.includes(tag));
+      this.tagMeta.set(tag, { color: used ? null : randomPastel(), kept: true });
+    }
     return this.tagInfo(tag);
   }
 
@@ -464,12 +468,14 @@ export class MockApi implements LibraryApi {
     const names = tags.map((t) => this.checkTag(t));
     const wanted = new Set(ids);
     let touched = 0;
+    const known = new Set(this.allItems().flatMap((i) => i.tags));
     for (const item of this.allItems().filter((i) => wanted.has(i.id))) {
       for (const tag of names) if (!item.tags.includes(tag)) item.tags = [...item.tags, tag];
       touched++;
     }
     for (const tag of names) {
-      const meta = this.tagMeta.get(tag) ?? { color: null, kept: false };
+      const fresh = !known.has(tag) && !this.tagMeta.has(tag);
+      const meta = this.tagMeta.get(tag) ?? { color: fresh ? randomPastel() : null, kept: false };
       this.tagMeta.set(tag, { ...meta, kept: false });
     }
     this.lastQuery = null;

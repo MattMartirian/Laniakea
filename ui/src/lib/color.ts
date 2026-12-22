@@ -54,6 +54,22 @@ export function hsvToRgb({ h, s, v }: Hsv): Rgb {
   return { r: (r + m) * 255, g: (g + m) * 255, b: (b + m) * 255 };
 }
 
+/** A random pastel for a new tag: any hue, fixed saturation and lightness so text stays readable. */
+export function randomPastel(): string {
+  return toHex(hsvToRgb(hslToHsv(Math.random() * 360, 0.65, 0.78)));
+}
+
+function hslToHsv(h: number, s: number, l: number): Hsv {
+  const v = l + s * Math.min(l, 1 - l);
+  return { h, s: v === 0 ? 0 : 2 * (1 - l / v), v };
+}
+
+/** Inline style that gives a pill the colour of its tag: tinted background, stronger border. */
+export function tint(color: string | null | undefined): string | undefined {
+  if (!color) return undefined;
+  return `background: color-mix(in srgb, ${color} 24%, var(--surface-2)); border-color: color-mix(in srgb, ${color} 60%, transparent)`;
+}
+
 /** Black or white, whichever reads better on this colour. */
 export function readableOn(hex: string): string {
   const rgb = parseHex(hex);

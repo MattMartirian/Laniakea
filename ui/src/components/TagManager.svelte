@@ -12,6 +12,7 @@
   import { library } from '../lib/state/library.svelte';
   import { tags } from '../lib/state/tags.svelte';
   import { mPop } from '../lib/motion/transitions';
+  import { tint } from '../lib/color';
 
   let dialog = $state<HTMLDialogElement>();
   let editor = $state<TagColorEditor>();
@@ -125,11 +126,10 @@
         {const gone = $derived(marked.includes(tag.name))}
         <li>
           <span
-            class={['chip', { gone, colored: !!tag.color }]}
-            style:--c={tag.color ?? 'transparent'}
+            class={['chip', { gone }]}
+            style={gone ? undefined : tint(tag.color)}
             transition:mPop
           >
-            {#if tag.color}<span class="dot" style:background={tag.color}></span>{/if}
             <span class="name">{tag.name}</span>
             <span class="count">{formatCount(tag.count)}</span>
             <button
@@ -252,10 +252,6 @@
       opacity var(--m-micro) ease-out,
       background var(--m-micro) ease-out;
   }
-  .chip.colored {
-    border-color: color-mix(in srgb, var(--c) 55%, transparent);
-    background: color-mix(in srgb, var(--c) 16%, var(--surface-2));
-  }
   .chip.gone {
     opacity: 0.55;
     border: 1px dashed var(--text-3);
@@ -263,12 +259,6 @@
   }
   .chip.gone .name {
     text-decoration: line-through;
-  }
-  .dot {
-    width: 9px;
-    height: 9px;
-    border-radius: 50%;
-    box-shadow: 0 0 0 1px rgb(255 255 255 / 0.25);
   }
   .name {
     max-width: 180px;

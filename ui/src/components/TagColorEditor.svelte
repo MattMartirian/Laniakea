@@ -5,7 +5,7 @@
    */
   import Icon from './Icon.svelte';
   import { t } from '../lib/i18n/index.svelte';
-  import { type Hsv, hsvToRgb, parseHex, rgbToHsv, toHex } from '../lib/color';
+  import { tint, type Hsv, hsvToRgb, parseHex, rgbToHsv, toHex } from '../lib/color';
 
   let {
     name,
@@ -197,8 +197,7 @@
       </button>
       <div class="preview">
         <p class="label">{t('tags.edit.preview')}</p>
-        <span class={['pill', { colored: !!shown }]} style:--c={shown ?? 'transparent'}>
-          {#if shown}<span class="dot" style:background={shown}></span>{/if}
+        <span class="pill" style={tint(shown)}>
           <span>{normalized === '' ? '…' : normalized}</span>
         </span>
         <button class="btn ghost" type="button" disabled={!hasColor} onclick={() => (hasColor = false)}>
@@ -375,16 +374,6 @@
     border: 1px dashed var(--border);
     border-radius: 999px;
     background: var(--surface-2);
-  }
-  .pill.colored {
-    border: 1px solid color-mix(in srgb, var(--c) 55%, transparent);
-    background: color-mix(in srgb, var(--c) 18%, var(--surface-2));
-  }
-  .dot {
-    width: 11px;
-    height: 11px;
-    border-radius: 50%;
-    box-shadow: 0 0 0 1px rgb(255 255 255 / 0.25);
   }
   .actions {
     display: flex;

@@ -6,6 +6,7 @@
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+use laniakea_core::ZoneKind;
 use serde::Serialize;
 
 use crate::state::secret;
@@ -37,6 +38,8 @@ pub struct JobView {
 
 struct Entry {
     view: JobView,
+    /// Which zone the job writes to. Public jobs are never forgotten on a lock.
+    zone: ZoneKind,
     finished_at: Option<Instant>,
 }
 
@@ -51,11 +54,16 @@ impl Jobs {
     }
 
     /// Registers a job and returns its id.
-    pub fn add(&self, kind: JobKind, folder_id: Option<String>, total: u64) -> String {
+    pub fn add(&self, kind: JobKind, folder_id: Option<String>, zone: ZoneKind, total: u64) -> String {
         let id = secret()[..32].to_owned();
         let view = JobView { id: id.clone(), kind, folder_id, total, done: 0, skipped: 0, failed: 0, finished: false };
-        self.entries().push(Entry { view, finished_at: None });
+        self.entries().push(Entry { view, zone, finished_at: None });
         id
+    }
+
+    /// Drops every job of a zone that just locked: its folder ids and counts must not outlive the unlock.
+    pub fn forget_zone(&self, zone: ZoneKind) {
+        self.entries().retain(|e| e.zone != zone);
     }
 
     /// Records one more unit of work on a job.
@@ -87,9 +95,20 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_zone_lock_forgets_that_zones_jobs_only() {
+        let jobs = Jobs::default();
+        let public = jobs.add(JobKind::Import, Some("a".into()), ZoneKind::Public, 1);
+        jobs.add(JobKind::Import, Some("b".into()), ZoneKind::Private, 1);
+        jobs.forget_zone(ZoneKind::Private);
+        let left = jobs.list();
+        assert_eq!(left.len(), 1);
+        assert_eq!(left[0].id, public);
+    }
+
+    #[test]
     fn jobs_count_and_finish() {
         let jobs = Jobs::default();
-        let id = jobs.add(JobKind::Import, None, 3);
+        let id = jobs.add(JobKind::Import, None, ZoneKind::Public, 3);
         jobs.step(&id, 1, 0, 0);
         jobs.step(&id, 0, 1, 0);
         let view = &jobs.list()[0];

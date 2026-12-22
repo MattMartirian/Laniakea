@@ -541,7 +541,7 @@ async fn import_job(State(state): State<Shared>, headers: HeaderMap, Json(body):
         return Err(ApiError(StatusCode::NOT_FOUND, "not_found"));
     }
     let paths: Vec<PathBuf> = body.paths.into_iter().filter(|p| p.is_absolute()).collect();
-    let id = state.jobs.add(JobKind::Import, Some(body.folder_id.clone()), paths.len() as u64);
+    let id = state.jobs.add(JobKind::Import, Some(body.folder_id.clone()), zone, paths.len() as u64);
     let (job, jobs) = (id.clone(), state.clone());
     tokio::task::spawn_blocking(move || {
         for path in &paths {
@@ -572,7 +572,7 @@ struct DeleteBody {
 async fn delete_job(State(state): State<Shared>, Json(body): Json<DeleteBody>) -> ApiResult<Json<Value>> {
     let library = library(&state)?;
     let total = (body.item_ids.len() + body.folder_ids.len()) as u64;
-    let id = state.jobs.add(JobKind::Delete, None, total);
+    let id = state.jobs.add(JobKind::Delete, None, ZoneKind::Public, total);
     let (job, jobs) = (id.clone(), state.clone());
     tokio::task::spawn_blocking(move || {
         for item in &body.item_ids {
@@ -704,6 +704,7 @@ async fn lock(State(state): State<Shared>, headers: HeaderMap, Json(body): Json<
     let _ = tokio::task::spawn_blocking(move || {
         for (zone, id) in idle {
             // The index first, then the key: nothing is left to read once the key is gone.
+            worker.jobs.forget_zone(zone);
             if let Some(library) = &library {
                 library.close_zone(zone);
             }

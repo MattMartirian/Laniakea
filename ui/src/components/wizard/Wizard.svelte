@@ -8,10 +8,11 @@
   import Icon, { type IconName } from '../Icon.svelte';
   import Logo from '../Logo.svelte';
   import StrengthMeter from '../StrengthMeter.svelte';
+  import Reveal from './Reveal.svelte';
   import WizardGalaxy from './WizardGalaxy.svelte';
   import Switch from './Switch.svelte';
   import { i18n, LOCALES, t } from '../../lib/i18n/index.svelte';
-  import { mCollapse, mFade, mStep } from '../../lib/motion/transitions';
+  import { mFade, mStep } from '../../lib/motion/transitions';
   import { motion } from '../../lib/motion/index.svelte';
   import { settings } from '../../lib/state/settings.svelte';
   import { THEMES } from '../../lib/themes';
@@ -217,8 +218,8 @@
                   <Icon name={reveal ? 'hidden' : 'eye'} size={18} />
                 </button>
               </span>
+              <div class="pull"><Reveal open={repeat !== '' && !matches}><p class="mismatch">{t('master.mismatch')}</p></Reveal></div>
             </label>
-            {#if repeat !== '' && !matches}<p class="mismatch" transition:mFade>{t('master.mismatch')}</p>{/if}
             <div class="warning" role="alert">
               <span class="warn-icon"><Icon name="shield" size={20} /></span>
               <div>
@@ -258,11 +259,12 @@
                   {:else}
                     <Switch bind:checked={ownHidden} label={t('wizard.zonepw.own')} />
                   {/if}
-                  {#if zone.id === 'private' ? ownPrivate : ownHidden}
-                    <input class="input" type="password" autocomplete="new-password" spellcheck="false" aria-label={t('wizard.zonepw.field', { zone: zoneName(zone.id as 'private' | 'hidden') })} placeholder={t('wizard.zonepw.field', { zone: zoneName(zone.id as 'private' | 'hidden') })} bind:value={() => (zone.id === 'private' ? pwPrivate : pwHidden), (v) => (zone.id === 'private' ? (pwPrivate = v) : (pwHidden = v))} transition:mCollapse />
-                  {:else}
-                    <p class="usemaster" transition:mCollapse>{t('wizard.zonepw.off')}</p>
-                  {/if}
+                  <Reveal open={zone.id === 'private' ? ownPrivate : ownHidden}>
+                    <input class="input" type="password" autocomplete="new-password" spellcheck="false" aria-label={t('wizard.zonepw.field', { zone: zoneName(zone.id as 'private' | 'hidden') })} placeholder={t('wizard.zonepw.field', { zone: zoneName(zone.id as 'private' | 'hidden') })} bind:value={() => (zone.id === 'private' ? pwPrivate : pwHidden), (v) => (zone.id === 'private' ? (pwPrivate = v) : (pwHidden = v))} />
+                  </Reveal>
+                  <Reveal open={!(zone.id === 'private' ? ownPrivate : ownHidden)}>
+                    <p class="usemaster">{t('wizard.zonepw.off')}</p>
+                  </Reveal>
                 </div>
               {/each}
             </div>
@@ -273,12 +275,14 @@
               <Switch bind:checked={masterSingle} label={t('wizard.prefs.masterSingle')} hint={t('wizard.prefs.masterSingle.hint')} />
               <Switch bind:checked={badge} label={t('wizard.prefs.badge')} hint={t('wizard.prefs.badge.hint')} />
               <Switch bind:checked={autoLock} label={t('wizard.prefs.autoLock')} hint={t('wizard.prefs.autoLock.hint')} />
-              {#if autoLock}
-                <div class="slider" transition:mCollapse>
-                  <input type="range" min="1" max="120" step="1" bind:value={minutes} aria-label={t('wizard.prefs.autoLock')} />
-                  <output>{t('wizard.prefs.minutes', { n: minutes })}</output>
-                </div>
-              {/if}
+              <div class="pull ten">
+                <Reveal open={autoLock}>
+                  <div class="slider">
+                    <input type="range" min="1" max="120" step="1" bind:value={minutes} aria-label={t('wizard.prefs.autoLock')} />
+                    <output>{t('wizard.prefs.minutes', { n: minutes })}</output>
+                  </div>
+                </Reveal>
+              </div>
             </div>
           {:else if step === 'summary'}
             <h2 id="wizard-title">{t('wizard.summary.title')}</h2>
@@ -523,7 +527,6 @@
   .zonebox {
     display: flex;
     flex-direction: column;
-    gap: 10px;
     padding: 14px;
     border: 1px solid var(--border);
     border-radius: var(--radius-m);
@@ -533,6 +536,7 @@
     display: flex;
     align-items: center;
     gap: 10px;
+    margin-bottom: 10px;
   }
   .usemaster {
     margin: 0;
@@ -640,8 +644,15 @@
   }
 
   /* Master */
+  /* A hidden Reveal still sits in its parent's gap; this takes that gap back. */
+  .pull {
+    margin-top: -6px;
+  }
+  .pull.ten {
+    margin-top: -10px;
+  }
   .mismatch {
-    margin: -6px 0 0;
+    margin: 0;
     color: var(--danger);
     font-size: 13px;
   }

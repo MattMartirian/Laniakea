@@ -111,7 +111,9 @@
    * (`count` for the end), with how much closer that is to the pointer than
    * where the dragged cards sit now (px).
    */
-  export function dropBefore(x: number, y: number, moving: Set<number>): { before: number; gain: number } | undefined {
+  export function dropBefore(x: number, y: number, moving: Set<number>,
+    trace?: { x: number; y: number; w: number; h: number; before: number; score: number }[],
+  ): { before: number; gain: number } | undefined {
     if (!scroller || moving.size === 0) return undefined;
     const { pad, gap, footer } = look;
     const { cols, colWidth, tops, heights, column } = layout;
@@ -137,6 +139,7 @@
       for (let k = 1; k < cols; k++) if (colHeight[k] < colHeight[c]) c = k;
       // Over a card but not at its top: the nearer the middle of it the better, so a tie goes to the best fit.
       const score = away(c, colHeight[c], mine) + Math.abs(py - (colHeight[c] + mine / 2)) * 0.001;
+      trace?.push({ x: box.left - scroller!.scrollLeft + pad + c * (colWidth + gap), y: box.top - scroller!.scrollTop + colHeight[c], w: colWidth, h: mine, before, score });
       if (score < best.score) best = { before, score };
     };
     for (let i = 0; i < n; i++) {

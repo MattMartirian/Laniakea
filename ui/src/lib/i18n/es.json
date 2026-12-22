@@ -97,6 +97,8 @@
   "settings.theme.light": "Claro",
   "about.version": "Versión {version}",
   "settings.zones": "Zonas protegidas",
+  "debug.drag.on": "Diagnóstico del arrastre activado (Ctrl+Alt+D para apagarlo)",
+  "debug.drag.off": "Diagnóstico del arrastre apagado",
   "settings.behavior": "Comportamiento",
   "settings.openOnClick": "Abrir el detalle de un archivo con un clic",
   "settings.openOnClick.hint": "Apagado: un clic solo lo resalta y el doble clic lo abre. Ctrl o Mayús con el clic siguen seleccionando.",

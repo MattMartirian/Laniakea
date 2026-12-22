@@ -98,6 +98,8 @@
   "about.version": "Version {version}",
   "settings.zones": "Protected zones",
   "settings.behavior": "Behavior",
+  "settings.openOnClick": "Open a file's detail view with one click",
+  "settings.openOnClick.hint": "Off: a click only highlights it and a double click opens it. Ctrl or Shift with a click still select.",
   "settings.cat.general": "General",
   "settings.cat.behavior": "Behavior",
   "settings.cat.library": "Library folder",

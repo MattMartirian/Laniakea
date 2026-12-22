@@ -6,6 +6,7 @@ const STORAGE_KEY = 'laniakea.theme';
 const ASK_DELETE_KEY = 'laniakea.askBeforeDelete';
 const JOBS_POPUP_KEY = 'laniakea.showJobsPopup';
 const HIDDEN_ZONE_KEY = 'laniakea.showHiddenZone';
+const OPEN_ON_CLICK_KEY = 'laniakea.openOnClick';
 
 /** Reads an on/off setting that defaults to on. */
 function readOn(key: string): boolean {
@@ -31,6 +32,14 @@ class Settings {
   showJobsPopup = $state(readOn(JOBS_POPUP_KEY));
   /** List Hidden, locked, in the folder tree (relaxes INV-S6; see config.ts). */
   showHiddenZone = $state(readFlag(HIDDEN_ZONE_KEY, SHOW_HIDDEN_ZONE_DEFAULT));
+
+  /** A plain click on a file opens its detail view; off, it only highlights it and a double click opens. */
+  openOnClick = $state(readOn(OPEN_ON_CLICK_KEY));
+
+  setOpenOnClick(on: boolean): void {
+    this.openOnClick = on;
+    writeOn(OPEN_ON_CLICK_KEY, on);
+  }
 
   setTheme(theme: Theme): void {
     this.theme = theme;

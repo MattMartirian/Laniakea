@@ -29,6 +29,7 @@
   import { galaxy } from '../lib/state/galaxy.svelte';
   import { library, ROOT_ID } from '../lib/state/library.svelte';
   import { selection } from '../lib/state/selection.svelte';
+  import { settings } from '../lib/state/settings.svelte';
   import { listing } from '../lib/state/listing.svelte';
   import { view, type ViewMode } from '../lib/state/view.svelte';
   import { zoom } from '../lib/state/zoom.svelte';
@@ -909,6 +910,9 @@
     }
     active = index;
     scroller?.focus();
+    // A click on the file itself goes straight to its detail view (a setting), not on its buttons.
+    const target = event.target as Element;
+    if (plain && id && settings.openOnClick && !target.closest('button, input, a')) open(index);
   }
 
   const common: ViewProps = $derived({

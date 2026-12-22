@@ -119,6 +119,15 @@
             <label class="radio">
               <input
                 type="checkbox"
+                checked={settings.openOnClick}
+                onchange={(e) => settings.setOpenOnClick(e.currentTarget.checked)}
+              />
+              {t('settings.openOnClick')}
+            </label>
+            <small class="hint">{t('settings.openOnClick.hint')}</small>
+            <label class="radio">
+              <input
+                type="checkbox"
                 checked={settings.askBeforeDelete}
                 onchange={(e) => settings.setAskBeforeDelete(e.currentTarget.checked)}
               />

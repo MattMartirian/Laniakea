@@ -337,8 +337,10 @@ struct MoveBody {
     folder_id: String,
 }
 
-async fn move_items(State(state): State<Shared>, Json(body): Json<MoveBody>) -> ApiResult<Json<Value>> {
-    let moved = blocking(&state, move |l| l.move_items(&body.ids, &body.folder_id)).await?;
+async fn move_items(State(state): State<Shared>, headers: HeaderMap, Json(body): Json<MoveBody>) -> ApiResult<Json<Value>> {
+    let zones = open_zones_of(&state, &headers);
+    let sealer = crate::protected::GuardianSealer(state.clone());
+    let moved = blocking(&state, move |l| l.move_items_across(&body.ids, &body.folder_id, &sealer, &zones)).await?;
     Ok(Json(json!({ "moved": moved })))
 }
 

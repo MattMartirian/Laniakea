@@ -233,26 +233,7 @@ mod tests {
     use super::*;
     use crate::layout::Layout;
     use std::sync::Mutex;
-
-    /// XOR with a per-file byte: not secure, only enough to tell sealed from plain in tests.
-    struct FakeSealer(Mutex<u8>);
-
-    impl Sealer for FakeSealer {
-        fn new_file_key(&self, _: ZoneKind, _: &str) -> Result<Vec<u8>> {
-            let mut next = self.0.lock().unwrap();
-            *next = next.wrapping_add(1);
-            Ok(vec![*next])
-        }
-        fn seal(&self, _: ZoneKind, file: &str, _: SealStream, key: &[u8], plain: &[u8]) -> Result<Vec<u8>> {
-            let mut out = file.as_bytes().to_vec();
-            out.extend(plain.iter().map(|b| b ^ key[0] ^ 0x5a));
-            Ok(out)
-        }
-        fn open(&self, _: ZoneKind, file: &str, _: SealStream, key: &[u8], container: &[u8]) -> Result<Vec<u8>> {
-            let body = container.strip_prefix(file.as_bytes()).ok_or(Error::VerifyFailed)?;
-            Ok(body.iter().map(|b| b ^ key[0] ^ 0x5a).collect())
-        }
-    }
+    use crate::sealer::testing::FakeSealer;
 
     fn png() -> Vec<u8> {
         let mut bytes = Vec::new();

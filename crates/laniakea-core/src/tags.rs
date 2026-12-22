@@ -33,7 +33,7 @@ fn now() -> i64 {
 
 /// The id of the tag with this name (ignoring case), made when it does not exist yet.
 /// A tag made on purpose has no files yet and must not be asked about as an orphan.
-fn tag_id(conn: &Connection, name: &str, created_empty: bool) -> Result<i64> {
+pub(crate) fn tag_id(conn: &Connection, name: &str, created_empty: bool) -> Result<i64> {
     if let Some(id) = conn.query_row("SELECT id FROM tags WHERE name = ?1 COLLATE NOCASE", [name], |r| r.get(0)).optional()? {
         return Ok(id);
     }

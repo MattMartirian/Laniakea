@@ -405,5 +405,11 @@
   "tags.manager.deleteTag": "Delete {tag}",
   "tags.manager.confirmDelete": "Delete the tag “{tag}”? It will come off {count} files. The files stay.",
   "tags.manager.delete": "Delete",
-  "tags.manager.cancel": "Cancel"
+  "tags.manager.cancel": "Cancel",
+  "tags.orphans": "{count} tags have no files left",
+  "tags.orphans.keepAll": "Keep all",
+  "tags.orphans.deleteAll": "Delete all",
+  "tags.orphans.review": "Review one by one",
+  "tags.orphans.keepOne": "Keep {tag}",
+  "tags.orphans.deleteOne": "Delete {tag}"
 }

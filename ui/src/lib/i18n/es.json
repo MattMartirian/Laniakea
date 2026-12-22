@@ -405,5 +405,11 @@
   "tags.manager.deleteTag": "Borrar {tag}",
   "tags.manager.confirmDelete": "¿Borrar la etiqueta «{tag}»? Se quitará de {count} archivos. Los archivos se quedan.",
   "tags.manager.delete": "Borrar",
-  "tags.manager.cancel": "Cancelar"
+  "tags.manager.cancel": "Cancelar",
+  "tags.orphans": "{count} etiquetas se quedaron sin archivos",
+  "tags.orphans.keepAll": "Mantener todas",
+  "tags.orphans.deleteAll": "Borrar todas",
+  "tags.orphans.review": "Revisar una por una",
+  "tags.orphans.keepOne": "Mantener {tag}",
+  "tags.orphans.deleteOne": "Borrar {tag}"
 }

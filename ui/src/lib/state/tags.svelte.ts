@@ -13,6 +13,11 @@ import { settings } from './settings.svelte';
 class Tags {
   /** Every tag this session can read, most used first. */
   all = $state<TagInfo[]>([]);
+  /** Tags left without files that wait for an answer: one card, however many there are. */
+  pending = $state<string[]>([]);
+  /** The pending card is in the popup; after a while it only waits in the tasks list. */
+  pendingPopup = $state(false);
+  private pendingTimer: ReturnType<typeof setTimeout> | undefined;
   /** The tag manager dialog is open. */
   managerOpen = $state(false);
 
@@ -27,6 +32,9 @@ class Tags {
   /** Gives tags to items, making the ones that are new. */
   async assign(ids: string[], names: string[]): Promise<void> {
     await api.tagItems(ids, names);
+    // A tag that has files again is not an orphan any more, whatever was asked before.
+    const used = names.map((n) => n.trim().toLowerCase().replace(/\s+/g, '_'));
+    this.pending = this.pending.filter((p) => !used.includes(p.toLowerCase()));
     await this.changed();
   }
 
@@ -52,13 +60,24 @@ class Tags {
     for (const name of names) {
       if (settings.orphanPolicy === 'keep') await api.keepTag(name);
       else if (settings.orphanPolicy === 'delete') await this.delete(name);
-      else {
-        notices.ask(t('tags.orphan', { tag: name }), [
-          { label: t('tags.orphan.keep'), run: () => api.keepTag(name) },
-          { label: t('tags.orphan.delete'), run: () => this.delete(name) },
-        ]);
-      }
+      else if (!this.pending.includes(name)) this.pending = [...this.pending, name];
     }
+    if (this.pending.length > 0) {
+      this.pendingPopup = true;
+      clearTimeout(this.pendingTimer);
+      this.pendingTimer = setTimeout(() => (this.pendingPopup = false), 12000);
+    }
+  }
+
+  /** Answers for some of the pending tags. Only the ones that still have no files are touched. */
+  async settle(names: string[], action: 'keep' | 'delete'): Promise<void> {
+    this.pending = this.pending.filter((p) => !names.includes(p));
+    const still = new Set((await api.listOrphanTags()).map((n) => n.toLowerCase()));
+    for (const name of names.filter((n) => still.has(n.toLowerCase()))) {
+      if (action === 'keep') await api.keepTag(name);
+      else await api.deleteTag(name);
+    }
+    await this.changed();
   }
 
   /** Existing tags that look like a mistyped `name`; none when suggestions are off. */

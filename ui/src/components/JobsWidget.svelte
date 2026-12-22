@@ -9,14 +9,20 @@
   import { mRise, mSlide } from '../lib/motion/transitions';
   import { jobs, processed, type TrackedJob } from '../lib/state/jobs.svelte';
   import { notices } from '../lib/state/notices.svelte';
+  import { tags } from '../lib/state/tags.svelte';
   import { settings } from '../lib/state/settings.svelte';
 
   // The tasks button shows everything that waits, old notices included; on its own only fresh ones pop up.
   const waiting = $derived(jobs.peek ? notices.list : notices.list.filter((n) => n.popup));
-  const open = $derived(waiting.length > 0 || (jobs.visible.length > 0 && (settings.showJobsPopup || jobs.peek)));
+  const orphans = $derived(tags.pending.length > 0 && (jobs.peek || tags.pendingPopup));
+  let review = $state(false);
+  $effect(() => {
+    if (tags.pending.length === 0) review = false;
+  });
+  const open = $derived(waiting.length > 0 || orphans || (jobs.visible.length > 0 && (settings.showJobsPopup || jobs.peek)));
 
   $effect(() => {
-    if (jobs.visible.length === 0 && notices.list.length === 0) jobs.peek = false;
+    if (jobs.visible.length === 0 && notices.list.length === 0 && tags.pending.length === 0) jobs.peek = false;
   });
 
   $effect(() => {
@@ -50,6 +56,45 @@
     transition:mSlide
   >
     <ul role="status" aria-live="polite">
+      {#if orphans}
+        <li class="notice orphans" transition:mRise>
+          <div class="body">
+            <p class="title">
+              {tags.pending.length === 1
+                ? t('tags.orphan', { tag: tags.pending[0] })
+                : t('tags.orphans', { count: tags.pending.length })}
+            </p>
+            <div class="answers">
+              <button class="btn" type="button" onclick={() => tags.settle([...tags.pending], 'keep')}>
+                {t(tags.pending.length === 1 ? 'tags.orphan.keep' : 'tags.orphans.keepAll')}
+              </button>
+              <button class="btn" type="button" onclick={() => tags.settle([...tags.pending], 'delete')}>
+                {t(tags.pending.length === 1 ? 'tags.orphan.delete' : 'tags.orphans.deleteAll')}
+              </button>
+              {#if tags.pending.length > 1}
+                <button class="btn ghost" type="button" aria-expanded={review} onclick={() => (review = !review)}>
+                  {t('tags.orphans.review')}
+                </button>
+              {/if}
+            </div>
+            {#if review}
+              <ul class="review">
+                {#each tags.pending as name (name)}
+                  <li transition:mRise>
+                    <span class="name">{name}</span>
+                    <button class="btn icon ghost" type="button" aria-label={t('tags.orphans.keepOne', { tag: name })} title={t('tags.orphans.keepOne', { tag: name })} onclick={() => tags.settle([name], 'keep')}>
+                      <Icon name="check" size={14} />
+                    </button>
+                    <button class="btn icon ghost" type="button" aria-label={t('tags.orphans.deleteOne', { tag: name })} title={t('tags.orphans.deleteOne', { tag: name })} onclick={() => tags.settle([name], 'delete')}>
+                      <Icon name="trash" size={14} />
+                    </button>
+                  </li>
+                {/each}
+              </ul>
+            {/if}
+          </div>
+        </li>
+      {/if}
       {#each waiting as notice (notice.id)}
         <li class="notice" transition:mRise>
           <div class="body">
@@ -104,6 +149,22 @@
   .notice .title {
     white-space: normal;
     overflow-wrap: anywhere;
+  }
+  .review {
+    max-height: 180px;
+    margin-top: 8px;
+    overflow-y: auto;
+  }
+  .review li {
+    align-items: center;
+    padding: 2px 4px;
+  }
+  .review .name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .answers {
     display: flex;

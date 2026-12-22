@@ -8,6 +8,7 @@
   import { t } from '../lib/i18n/index.svelte';
   import { jobs } from '../lib/state/jobs.svelte';
   import { notices } from '../lib/state/notices.svelte';
+  import { tags } from '../lib/state/tags.svelte';
   import { toasts } from '../lib/state/toasts.svelte';
 
   let { ghost = false }: { ghost?: boolean } = $props();
@@ -28,7 +29,7 @@
   );
 
   function onclick(): void {
-    if (jobs.visible.length === 0 && notices.list.length === 0) toasts.show(t('jobs.none'));
+    if (jobs.visible.length === 0 && notices.list.length === 0 && tags.pending.length === 0) toasts.show(t('jobs.none'));
     else jobs.peek = !jobs.peek;
   }
 </script>
@@ -48,8 +49,8 @@
   <span class="glyph"><Icon name={phase === 'done' ? 'check' : 'tasks'} size={14} /></span>
   {#if phase === 'running'}
     <span class="badge" aria-hidden="true">{count}</span>
-  {:else if notices.list.length > 0}
-    <span class="badge" aria-hidden="true">{notices.list.length}</span>
+  {:else if notices.list.length > 0 || tags.pending.length > 0}
+    <span class="dot" aria-hidden="true"></span>
   {/if}
 </button>
 
@@ -92,6 +93,16 @@
   }
   .rest .glyph {
     color: var(--text-3);
+  }
+  .dot {
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 0 2px var(--surface-1);
   }
   .badge {
     position: absolute;

@@ -8,6 +8,7 @@
   import { t } from '../lib/i18n/index.svelte';
   import { library } from '../lib/state/library.svelte';
   import { tags } from '../lib/state/tags.svelte';
+  import { mPop } from '../lib/motion/transitions';
 
   let { id, current }: { id: string; current: string[] } = $props();
 
@@ -73,7 +74,7 @@
 {:else}
   <ul class="tags">
     {#each shown as tag (tag)}
-      <li class="chip">
+      <li class="chip" in:mPop>
         <button type="button" class="tag" title={t('detail.filterBy', { tag })} onclick={() => library.addTag(tag)}>
           {tag}
         </button>

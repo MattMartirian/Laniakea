@@ -12,6 +12,16 @@ export function mFade(_node: Element, { kind = 'micro' }: { kind?: Kind } = {}):
   return { duration: motion.duration(kind), easing: cubicOut, css: (t) => `opacity: ${t}` };
 }
 
+/** A chip appearing: fades in and grows slightly from 92%; a plain fade when movement is off. */
+export function mPop(_node: Element, { kind = 'micro' }: { kind?: Kind } = {}): TransitionConfig {
+  const grow = motion.allowsMovement ? 0.08 : 0;
+  return {
+    duration: motion.duration(kind),
+    easing: cubicOut,
+    css: (t, u) => `opacity: ${t}; transform: scale(${1 - u * grow})`,
+  };
+}
+
 /** Small vertical offset plus fade; falls back to a plain fade when movement is off. */
 export function mRise(
   _node: Element,

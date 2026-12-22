@@ -378,6 +378,7 @@
   "viewer.zoomIn": "Zoom in (+)",
   "viewer.zoomOut": "Zoom out (-)",
   "viewer.fit": "Fit to screen (0)",
+  "viewer.center": "Center the image, keeping the zoom",
   "viewer.rotate": "Rotate (R)",
   "viewer.pixelArt": "Pixel art, no smoothing (P)"
 }

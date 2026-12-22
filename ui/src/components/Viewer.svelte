@@ -165,6 +165,9 @@
       <button class="btn icon ghost" type="button" aria-label={t('viewer.fit')} onclick={() => imageView?.zoomTo(1)}>
         <Icon name="fit" />
       </button>
+      <button class="btn icon ghost" type="button" aria-label={t('viewer.center')} title={t('viewer.center')} onclick={() => imageView?.center()}>
+        <Icon name="center" />
+      </button>
       <button class="btn icon ghost" type="button" aria-label={t('viewer.rotate')} onclick={() => (rotation += 90)}>
         <Icon name="refresh" />
       </button>

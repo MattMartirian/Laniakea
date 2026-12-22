@@ -378,6 +378,7 @@
   "viewer.zoomIn": "Acercar (+)",
   "viewer.zoomOut": "Alejar (-)",
   "viewer.fit": "Ajustar a la pantalla (0)",
+  "viewer.center": "Centrar la imagen, sin cambiar el zoom",
   "viewer.rotate": "Girar (R)",
   "viewer.pixelArt": "Píxel art, sin suavizado (P)"
 }

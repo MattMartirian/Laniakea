@@ -43,6 +43,7 @@
     tasks: 'M8 5v14M5 16l3 3 3-3M16 19V5M13 8l3-3 3 3',
     minus: 'M5 12h14',
     fit: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5',
+    center: 'M12 3v4M12 17v4M3 12h4M17 12h4M12 12.01h.01',
     pixels: 'M4 4h4v4H4zM12 4h4v4h-4zM8 8h4v4H8zM16 8h4v4h-4zM4 12h4v4H4zM12 12h4v4h-4zM8 16h4v4H8zM16 16h4v4h-4z',
   } as const;
 

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { i18n, LOCALES, t, type Locale } from '../lib/i18n/index.svelte';
   import { motion, type MotionPreference } from '../lib/motion/index.svelte';
-  import { settings, type Theme } from '../lib/state/settings.svelte';
+  import { ORPHAN_POLICIES, settings, type Theme } from '../lib/state/settings.svelte';
   import { library } from '../lib/state/library.svelte';
   import { isLive } from '../lib/api';
   import LibrarySettings from './LibrarySettings.svelte';
@@ -154,6 +154,30 @@
               {t('settings.showHiddenZone')}
             </label>
             <small class="hint">{t('settings.showHiddenZone.hint')}</small>
+          </fieldset>
+          <fieldset class="field">
+            <legend>{t('settings.orphanTags')}</legend>
+            {#each ORPHAN_POLICIES as option (option)}
+              <label class="radio">
+                <input
+                  type="radio"
+                  name="orphan-tags"
+                  value={option}
+                  checked={settings.orphanPolicy === option}
+                  onchange={() => settings.setOrphanPolicy(option)}
+                />
+                {t(`settings.orphanTags.${option}`)}
+              </label>
+            {/each}
+            <label class="radio">
+              <input
+                type="checkbox"
+                checked={settings.suggestTagTypos}
+                onchange={(e) => settings.setSuggestTagTypos(e.currentTarget.checked)}
+              />
+              {t('settings.suggestTagTypos')}
+            </label>
+            <small class="hint">{t('settings.suggestTagTypos.hint')}</small>
           </fieldset>
         {:else if category === 'library'}
           <LibrarySettings />

@@ -7,6 +7,12 @@ const ASK_DELETE_KEY = 'laniakea.askBeforeDelete';
 const JOBS_POPUP_KEY = 'laniakea.showJobsPopup';
 const HIDDEN_ZONE_KEY = 'laniakea.showHiddenZone';
 const OPEN_ON_CLICK_KEY = 'laniakea.openOnClick';
+const ORPHAN_TAGS_KEY = 'laniakea.orphanTags';
+const SUGGEST_TYPOS_KEY = 'laniakea.suggestTagTypos';
+
+/** What to do with a tag whose last file went away. */
+export type OrphanPolicy = 'ask' | 'keep' | 'delete';
+export const ORPHAN_POLICIES: OrphanPolicy[] = ['ask', 'keep', 'delete'];
 
 /** Reads an on/off setting that defaults to on. */
 function readOn(key: string): boolean {
@@ -35,6 +41,22 @@ class Settings {
 
   /** A plain click on a file opens its detail view; off, it only highlights it and a double click opens. */
   openOnClick = $state(readOn(OPEN_ON_CLICK_KEY));
+
+  orphanPolicy = $state<OrphanPolicy>(
+    ORPHAN_POLICIES.find((p) => p === localStorage.getItem(ORPHAN_TAGS_KEY)) ?? 'ask',
+  );
+  /** Suggest an existing tag when a new name looks like a typo of it. */
+  suggestTagTypos = $state(readOn(SUGGEST_TYPOS_KEY));
+
+  setOrphanPolicy(policy: OrphanPolicy): void {
+    this.orphanPolicy = policy;
+    localStorage.setItem(ORPHAN_TAGS_KEY, policy);
+  }
+
+  setSuggestTagTypos(on: boolean): void {
+    this.suggestTagTypos = on;
+    writeOn(SUGGEST_TYPOS_KEY, on);
+  }
 
   setOpenOnClick(on: boolean): void {
     this.openOnClick = on;

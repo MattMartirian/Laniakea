@@ -428,6 +428,13 @@
     await saveOrder(ordered.length > 0 ? ordered : ids, known ? before : undefined);
   }
 
+  /** Why the order cannot be changed here, as a message key. */
+  function reorderHint(): string {
+    if (zone !== 'public' || locked) return 'list.reorder.zone';
+    if (library.currentId === ROOT_ID || library.filtering || view.subitems === 'on') return 'list.reorder.here';
+    return 'list.reorder.manual';
+  }
+
   /** Alt + arrows: one place earlier or later, the keyboard way of dragging. */
   function nudge(delta: -1 | 1): void {
     if (!reorderable) return;
@@ -710,6 +717,8 @@
         return;
       }
       // Already in place: just settle into the gap.
+      // Dropped in the list without a way to keep the new place: say why instead of just sliding back.
+      if (!reorderable) toasts.show(t(reorderHint()));
       const after = placedBefore(moving);
       const unchanged = original && original.loaded.every((item, i) => item?.id === loaded[i]?.id);
       if (reorderable && !unchanged) void saveOrder(inListOrder(ids), after);

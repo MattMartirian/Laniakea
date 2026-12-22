@@ -90,6 +90,8 @@
 
 <style>
   .card {
+    /* Only the title is text; holding a click on the image must not highlight the card. */
+    user-select: none;
     display: flex;
     flex-direction: column;
     height: 100%;
@@ -162,6 +164,7 @@
     padding: 8px 12px;
   }
   .title {
+    user-select: text;
     display: -webkit-box;
     overflow: hidden;
     -webkit-box-orient: vertical;

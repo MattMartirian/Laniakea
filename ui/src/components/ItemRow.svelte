@@ -128,6 +128,7 @@
 
 <style>
   .row {
+    user-select: none;
     display: flex;
     align-items: center;
     gap: 12px;

@@ -702,12 +702,13 @@ async fn unlock_all(State(state): State<Shared>, headers: HeaderMap, Json(body):
     .flatten();
     let ok = match opened {
         Some(zones) => {
-            let mut ids = state.zone_ids.lock().unwrap_or_else(|p| p.into_inner());
-            for (zone, id) in zones {
-                ids.insert(zone, id);
-                state.open_zones.mark_open(&session, zone);
+            {
+                let mut ids = state.zone_ids.lock().unwrap_or_else(|p| p.into_inner());
+                for (zone, id) in zones {
+                    ids.insert(zone, id);
+                    state.open_zones.mark_open(&session, zone);
+                }
             }
-            drop(ids);
             catch_up_tags(&state, &headers).await;
             true
         }

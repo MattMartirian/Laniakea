@@ -4,7 +4,7 @@
  * refreshes the library as their results land.
  */
 import { api } from '../api';
-import type { Job, JobKind } from '../api/types';
+import type { Job, JobKind, ZoneKind } from '../api/types';
 import { library } from './library.svelte';
 
 const POLL_MS = 250;
@@ -20,6 +20,8 @@ export interface TrackedJob extends Job {
   subject: string;
   /** Destination folder name of an import. */
   folderLabel: string;
+  /** The zone the job writes to: its names go when that zone locks. */
+  zone: ZoneKind;
   /** Hidden from the pop-up (lingered long enough, or closed). */
   dismissed: boolean;
   /** Counts toward the header icon's ring (the current batch). */
@@ -51,7 +53,7 @@ class Jobs {
   private lastRefresh = 0;
 
   /** Follows a job the service just started. */
-  track(id: string, kind: JobKind, subject: string, folderLabel = ''): void {
+  track(id: string, kind: JobKind, subject: string, folderLabel = '', zone: ZoneKind = 'public'): void {
     const job: TrackedJob = {
       id,
       kind,
@@ -63,6 +65,7 @@ class Jobs {
       finished: false,
       subject,
       folderLabel,
+      zone,
       dismissed: false,
       inBatch: true,
     };
@@ -74,6 +77,11 @@ class Jobs {
     if (this.doneTimer) clearTimeout(this.doneTimer);
     this.list = [...this.list, job];
     this.schedule(0);
+  }
+
+  /** Drops every job of a zone that locked (all protected zones when `zone` is omitted), names included. */
+  forgetZone(zone?: ZoneKind): void {
+    this.list = this.list.filter((j) => j.zone === 'public' || (zone !== undefined && j.zone !== zone));
   }
 
   /** Hides a finished job from the pop-up. */

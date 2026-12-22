@@ -133,7 +133,7 @@ export async function startImport(folder: FolderNode, paths: string[], mode: Imp
   if (paths.length === 0) return;
   const subject = paths.length === 1 ? baseName(paths[0]) : t('jobs.files', { count: paths.length });
   const id = await api.startImport(folder.id, paths, mode);
-  jobs.track(id, 'import', subject, folderLabel(folder));
+  jobs.track(id, 'import', subject, folderLabel(folder), folder.zone);
 }
 
 /** Files dropped on the window are copied into the open folder (or Public). */

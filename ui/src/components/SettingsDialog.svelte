@@ -8,6 +8,7 @@
   import LibrarySettings from './LibrarySettings.svelte';
   import MasterSettings from './MasterSettings.svelte';
   import MenuSettings from './MenuSettings.svelte';
+  import Icon from './Icon.svelte';
 
   let { onUnlockAll }: { onUnlockAll: () => void } = $props();
 
@@ -36,6 +37,18 @@
   }
 
   const MOTION: MotionPreference[] = ['system', 'full', 'reduced', 'none'];
+
+  type SchemeFilter = 'all' | 'light' | 'dark';
+  const SCHEME_FILTERS: SchemeFilter[] = ['all', 'light', 'dark'];
+  let schemeFilter = $state<SchemeFilter>('all');
+
+  /** Favourites first, in the order they were marked, then the rest as listed; narrowed by the filter. */
+  const shownThemes = $derived.by(() => {
+    const favorites = settings.favoriteThemes;
+    const fav = favorites.flatMap((id) => THEMES.filter((th) => th.id === id));
+    const rest = THEMES.filter((th) => !favorites.includes(th.id));
+    return [...fav, ...rest].filter((th) => schemeFilter === 'all' || th.scheme === schemeFilter);
+  });
 </script>
 
 <dialog bind:this={dialog} class="dialog" aria-labelledby="settings-title">
@@ -100,9 +113,19 @@
           </fieldset>
         {:else if category === 'themes'}
           <p class="hint">{t('settings.themes.hint')}</p>
+          <div class="scheme-filter" role="radiogroup" aria-label={t('settings.themes.filter')}>
+            {#each SCHEME_FILTERS as option (option)}
+              <label class={['chip', { on: schemeFilter === option }]}>
+                <input type="radio" name="scheme-filter" value={option} bind:group={schemeFilter} />
+                {t(`settings.themes.filter.${option}`)}
+              </label>
+            {/each}
+          </div>
           <div class="themes" role="radiogroup" aria-label={t('settings.cat.themes')}>
-            {#each THEMES as theme (theme.id)}
-              <label class={['theme', { on: settings.theme === theme.id }]}>
+            {#each shownThemes as theme (theme.id)}
+              {const fav = $derived(settings.favoriteThemes.includes(theme.id))}
+              <div class={['theme', { on: settings.theme === theme.id }]}>
+              <label class="pick">
                 <input
                   type="radio"
                   name="theme"
@@ -118,6 +141,17 @@
                 <span class="desc">{theme.description[i18n.locale]}</span>
                 <span class="kind">{t(`settings.scheme.${theme.scheme}`)}</span>
               </label>
+              <button
+                type="button"
+                class={['star', { on: fav }]}
+                aria-pressed={fav}
+                aria-label={t(fav ? 'settings.themes.unfavorite' : 'settings.themes.favorite', { name: theme.name[i18n.locale] })}
+                title={t(fav ? 'settings.themes.unfavorite' : 'settings.themes.favorite', { name: theme.name[i18n.locale] })}
+                onclick={() => settings.toggleFavoriteTheme(theme.id)}
+              >
+                <Icon name="star" size={16} />
+              </button>
+              </div>
             {/each}
           </div>
         {:else if category === 'behavior'}
@@ -327,16 +361,68 @@
     grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
     gap: 12px;
   }
-  .theme {
-    position: relative;
+  .scheme-filter {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 12px;
+  }
+  .chip {
+    padding: 4px 12px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    font-size: 12px;
+    cursor: pointer;
+    background: var(--surface-2);
+  }
+  .chip.on {
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 20%, var(--surface-2));
+  }
+  .chip:has(input:focus-visible) {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+  .chip input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .pick {
     display: flex;
     flex-direction: column;
     gap: 4px;
     padding: 8px;
+    cursor: pointer;
+  }
+  .star {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    color: var(--text-2);
+    background: color-mix(in srgb, var(--surface-1) 80%, transparent);
+    cursor: pointer;
+  }
+  .star:hover {
+    color: var(--text);
+  }
+  .star.on {
+    color: var(--accent);
+  }
+  .star.on :global(svg) {
+    fill: currentColor;
+  }
+  .theme {
+    position: relative;
     border: 1px solid var(--border);
     border-radius: var(--radius-m);
     background: var(--surface-2);
-    cursor: pointer;
   }
   .theme:hover {
     border-color: var(--text-3);

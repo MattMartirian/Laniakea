@@ -422,5 +422,11 @@
   "settings.cat.themes": "Themes",
   "settings.themes.hint": "Pick the colours of the app. The change is instant and is remembered.",
   "settings.scheme.dark": "Dark",
-  "settings.scheme.light": "Light"
+  "settings.scheme.light": "Light",
+  "settings.themes.filter": "Show themes",
+  "settings.themes.filter.all": "All",
+  "settings.themes.filter.light": "Light",
+  "settings.themes.filter.dark": "Dark",
+  "settings.themes.favorite": "Mark {name} as a favourite",
+  "settings.themes.unfavorite": "Remove {name} from favourites"
 }

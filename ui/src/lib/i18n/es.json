@@ -422,5 +422,11 @@
   "settings.cat.themes": "Temas",
   "settings.themes.hint": "Elige los colores de la aplicación. El cambio es inmediato y se recuerda.",
   "settings.scheme.dark": "Oscuro",
-  "settings.scheme.light": "Claro"
+  "settings.scheme.light": "Claro",
+  "settings.themes.filter": "Mostrar temas",
+  "settings.themes.filter.all": "Todos",
+  "settings.themes.filter.light": "Claros",
+  "settings.themes.filter.dark": "Oscuros",
+  "settings.themes.favorite": "Marcar {name} como favorito",
+  "settings.themes.unfavorite": "Quitar {name} de favoritos"
 }

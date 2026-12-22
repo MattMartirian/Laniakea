@@ -19,6 +19,12 @@ Components use only the variables (`var(--text)`, `var(--surface-2)`, `var(--acc
 file colours). No component should carry a literal colour for its own surfaces or text. A few things
 are deliberately fixed: image and video overlays, shadows and scrims.
 
+## In Settings
+
+The Themes page has a filter (All, Light, Dark) and a star on every card. Starred themes go to the
+top in the order they were starred; the choice is kept in `localStorage` (`laniakea.favoriteThemes`).
+A theme that is removed later simply drops out of the saved list.
+
 ## Add a theme
 
 1. Copy a theme of the same scheme in `ui/src/themes/` to `<id>.css` and `<id>.ts`, and change the

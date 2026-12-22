@@ -1323,9 +1323,11 @@
     border: 1px solid var(--border);
     border-radius: var(--radius-l);
   }
+  /* The area takes the keyboard (arrows, Space, Enter) but is not itself outlined: the focus shows on the item. */
   .listbox :global([tabindex='0']:focus-visible) {
-    outline: 2px solid var(--focus);
-    outline-offset: -2px;
-    border-radius: var(--radius-l);
+    outline: none;
+  }
+  .listbox {
+    user-select: none;
   }
 </style>

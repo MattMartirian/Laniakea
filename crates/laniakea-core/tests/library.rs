@@ -402,3 +402,48 @@ fn import_and_thumbnails_go_through_the_real_worker() {
     assert_eq!(mime, "image/jpeg");
     assert_eq!(image::load_from_memory(&fs::read(path).unwrap()).unwrap().width(), 640);
 }
+
+/// The manual order keeps its sequence through many moves, with and without room between neighbours.
+#[test]
+fn manual_order_survives_many_moves_and_crowded_gaps() {
+    let (_tmp, library, outside) = setup();
+    let folder = library.create_folder(PUBLIC_ROOT, "Crowd").unwrap();
+    let files: Vec<PathBuf> = (0..30).map(|n| png(&outside.join(format!("p{n:02}.png")), 4, 4)).collect();
+    library.import(&folder, &files, ImportMode::Copy).unwrap();
+    let mut manual = query(&folder, "");
+    manual.sort = SortKey::Manual;
+    let listed = |library: &Library| library.list_item_ids(&manual).unwrap();
+    let mut expected = listed(&library);
+    assert_eq!(expected.len(), 30);
+    // Squeeze everything in between the same two neighbours, far past the gap's capacity.
+    let (a, b) = (expected[0].clone(), expected[1].clone());
+    for round in 0..40 {
+        let moving = expected[2 + (round % 18)].clone();
+        if moving == b {
+            continue;
+        }
+        library.reorder_items(&folder, &[moving.clone()], Some(&b)).unwrap_or_else(|e| panic!("round {round}: {e}"));
+        expected.retain(|id| *id != moving);
+        let at = expected.iter().position(|id| *id == b).unwrap();
+        expected.insert(at, moving);
+        assert_eq!(listed(&library), expected, "round {round}");
+    }
+    // A block to the end, then back in front of the first.
+    let block = vec![expected[10].clone(), expected[12].clone(), expected[14].clone()];
+    library.reorder_items(&folder, &block, None).unwrap();
+    expected.retain(|id| !block.contains(id));
+    expected.extend(block.clone());
+    assert_eq!(listed(&library), expected);
+    library.reorder_items(&folder, &block, Some(&a)).unwrap();
+    expected.retain(|id| !block.contains(id));
+    let at = expected.iter().position(|id| *id == a).unwrap();
+    for (n, id) in block.iter().enumerate() {
+        expected.insert(at + n, id.clone());
+    }
+    assert_eq!(listed(&library), expected);
+    // New arrivals land at the start, and the rest keeps its order.
+    library.import(&folder, &[png(&outside.join("late.png"), 4, 4)], ImportMode::Copy).unwrap();
+    let after = listed(&library);
+    assert_eq!(after.len(), 31);
+    assert_eq!(after[1..], expected[..]);
+}

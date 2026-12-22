@@ -49,16 +49,25 @@ pub struct GuardianClient {
     running: Mutex<Option<Running>>,
 }
 
-/// Where the guardian program lives: `LANIAKEA_GUARDIAN`, else next to this executable.
+/// Where the guardian program lives: `LANIAKEA_GUARDIAN`, else next to this executable (or, in a debug build, in a
+/// folder a few levels above it, where `cargo` leaves the programs a test executable needs).
 pub fn find_guardian() -> PathBuf {
     if let Some(path) = std::env::var_os("LANIAKEA_GUARDIAN") {
         return PathBuf::from(path);
     }
     let name = if cfg!(windows) { "laniakea-guardian.exe" } else { "laniakea-guardian" };
-    std::env::current_exe()
-        .ok()
-        .and_then(|exe| exe.parent().map(|dir| dir.join(name)))
-        .unwrap_or_else(|| PathBuf::from(name))
+    let Some(dir) = std::env::current_exe().ok().and_then(|exe| exe.parent().map(Path::to_path_buf)) else {
+        return PathBuf::from(name);
+    };
+    let beside = dir.join(name);
+    // Debug builds only: a test executable sits a few folders below the built programs (`target/debug/...`).
+    // A release build looks beside itself and nowhere else.
+    if cfg!(debug_assertions) && !beside.is_file() {
+        if let Some(found) = dir.ancestors().skip(1).take(5).map(|up| up.join(name)).find(|p| p.is_file()) {
+            return found;
+        }
+    }
+    beside
 }
 
 fn kill(child: &mut Child) {

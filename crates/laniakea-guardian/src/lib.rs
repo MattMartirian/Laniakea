@@ -98,6 +98,16 @@ pub enum Failure {
     Internal,
 }
 
+/// True when `bytes` parse as a zone header. Reads no key: it only lets a caller tell a whole header from garbage.
+pub fn is_zone_header(bytes: &[u8]) -> bool {
+    laniakea_crypto::zone::ZoneHeader::decode(bytes).is_ok()
+}
+
+/// True when `bytes` parse as a master header.
+pub fn is_master_header(bytes: &[u8]) -> bool {
+    laniakea_crypto::master::MasterHeader::decode(bytes).is_ok()
+}
+
 pub(crate) fn to_hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }

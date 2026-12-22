@@ -32,8 +32,8 @@
   let consent = $state(false);
   let reveal = $state(false);
   let again = $state('');
-  let ownPrivate = $state(false);
-  let ownHidden = $state(false);
+  let ownPrivate = $state(true);
+  let ownHidden = $state(true);
   let pwPrivate = $state('');
   let pwHidden = $state('');
   let masterSingle = $state(true);
@@ -66,16 +66,18 @@
   );
 
   /**
-   * The body is as tall as the page now showing (never less than `MIN`), and eases to the next page's height
+   * The body is as tall as the page now showing (never less than the step's floor), and eases to the next page's height
    * instead of jumping. Pages are laid over each other, so the height is measured on each one and applied
-   * only for the current step. The welcome and the steps that fit in `MIN` all share one size.
+   * only for the current step.
    */
-  const MIN = 390;
-  let bodyHeight = $state(MIN);
+  /** The welcome and the first step share one height; every other step is as tall as its content. */
+  const SHARED = 366;
+  const floor = (id: Step) => (id === 'welcome' || id === 'location' ? SHARED : 0);
+  let bodyHeight = $state(SHARED);
   function track(node: Element): () => void {
     const mine = untrack(() => step);
     const observer = new ResizeObserver(() => {
-      if (mine === step) bodyHeight = Math.max(MIN, Math.ceil((node as HTMLElement).offsetHeight));
+      if (mine === step) bodyHeight = Math.max(floor(mine), Math.ceil((node as HTMLElement).offsetHeight));
     });
     observer.observe(node);
     return () => observer.disconnect();
@@ -201,7 +203,7 @@
               <span class="field-label">{t('wizard.master.field')}</span>
               <span class="secret">
                 <input class="input" type={reveal ? 'text' : 'password'} autocomplete="new-password" spellcheck="false" bind:value={master} />
-                <button class="btn icon ghost" type="button" aria-label={reveal ? t('wizard.master.hide') : t('wizard.master.show')} onclick={() => (reveal = !reveal)}>
+                <button class="btn icon ghost eye" type="button" aria-label={reveal ? t('wizard.master.hide') : t('wizard.master.show')} onclick={() => (reveal = !reveal)}>
                   <Icon name={reveal ? 'hidden' : 'eye'} size={18} />
                 </button>
               </span>
@@ -209,7 +211,12 @@
             <StrengthMeter password={master} />
             <label class="field">
               <span class="field-label">{t('wizard.master.repeat')}</span>
-              <input class="input" type={reveal ? 'text' : 'password'} autocomplete="new-password" spellcheck="false" bind:value={repeat} />
+              <span class="secret">
+                <input class="input" type={reveal ? 'text' : 'password'} autocomplete="new-password" spellcheck="false" bind:value={repeat} />
+                <button class="btn icon ghost eye" type="button" tabindex="-1" aria-label={reveal ? t('wizard.master.hide') : t('wizard.master.show')} onclick={() => (reveal = !reveal)}>
+                  <Icon name={reveal ? 'hidden' : 'eye'} size={18} />
+                </button>
+              </span>
             </label>
             {#if repeat !== '' && !matches}<p class="mismatch" transition:mFade>{t('master.mismatch')}</p>{/if}
             <div class="warning" role="alert">
@@ -239,17 +246,26 @@
           {:else if step === 'zonepw'}
             <h2 id="wizard-title">{t('wizard.zonepw.title')}</h2>
             <p class="lead">{t('wizard.zonepw.body')}</p>
-            <div class="own">
-              <Switch bind:checked={ownPrivate} label={t('wizard.zonepw.own', { zone: zoneName('private') })} />
-              {#if ownPrivate}
-                <input class="input" type="password" autocomplete="new-password" spellcheck="false" placeholder={t('wizard.zonepw.field', { zone: zoneName('private') })} bind:value={pwPrivate} transition:mCollapse />
-              {/if}
-              <Switch bind:checked={ownHidden} label={t('wizard.zonepw.own', { zone: zoneName('hidden') })} />
-              {#if ownHidden}
-                <input class="input" type="password" autocomplete="new-password" spellcheck="false" placeholder={t('wizard.zonepw.field', { zone: zoneName('hidden') })} bind:value={pwHidden} transition:mCollapse />
-              {/if}
+            <div class="zoneboxes">
+              {#each [{ id: 'private', icon: 'lock' }, { id: 'hidden', icon: 'hidden' }] as zone (zone.id)}
+                <div class="zonebox">
+                  <div class="zonehead">
+                    <span class="zone-icon"><Icon name={zone.icon as IconName} size={18} /></span>
+                    <strong>{zoneName(zone.id as 'private' | 'hidden')}</strong>
+                  </div>
+                  {#if zone.id === 'private'}
+                    <Switch bind:checked={ownPrivate} label={t('wizard.zonepw.own')} />
+                  {:else}
+                    <Switch bind:checked={ownHidden} label={t('wizard.zonepw.own')} />
+                  {/if}
+                  {#if zone.id === 'private' ? ownPrivate : ownHidden}
+                    <input class="input" type="password" autocomplete="new-password" spellcheck="false" aria-label={t('wizard.zonepw.field', { zone: zoneName(zone.id as 'private' | 'hidden') })} placeholder={t('wizard.zonepw.field', { zone: zoneName(zone.id as 'private' | 'hidden') })} bind:value={() => (zone.id === 'private' ? pwPrivate : pwHidden), (v) => (zone.id === 'private' ? (pwPrivate = v) : (pwHidden = v))} transition:mCollapse />
+                  {:else}
+                    <p class="usemaster" transition:mCollapse>{t('wizard.zonepw.off')}</p>
+                  {/if}
+                </div>
+              {/each}
             </div>
-            <p class="note">{t('wizard.zonepw.note')}</p>
           {:else if step === 'prefs'}
             <h2 id="wizard-title">{t('wizard.prefs.title')}</h2>
             <p class="lead">{t('wizard.prefs.body')}</p>
@@ -327,7 +343,7 @@
       {#if settled === 'welcome'}
         <button class="btn primary start" type="button" onclick={next}>{t('wizard.start')}</button>
       {:else if inFlow}
-        <button class="btn ghost" type="button" onclick={back}>{t('wizard.back')}</button>
+        <button class="btn" type="button" onclick={back}>{t('wizard.back')}</button>
         <button class="btn primary" type="button" disabled={!canNext} onclick={next}>
           {step === 'summary' ? t('wizard.summary.create') : t('wizard.next')}
         </button>
@@ -481,9 +497,42 @@
     gap: 6px;
   }
   .secret {
+    position: relative;
+    display: block;
+  }
+  .secret .input {
+    width: 100%;
+    padding-right: 40px;
+  }
+  .secret .eye {
+    position: absolute;
+    top: 0;
+    right: 0;
+    height: 100%;
+  }
+  .zoneboxes {
     display: flex;
-    gap: 6px;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .zonebox {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 14px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-m);
+    background: var(--surface-1);
+  }
+  .zonehead {
+    display: flex;
     align-items: center;
+    gap: 10px;
+  }
+  .usemaster {
+    margin: 0;
+    color: var(--text-2);
+    font-size: 13px;
   }
   .note {
     margin: 0;

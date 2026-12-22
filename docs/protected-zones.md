@@ -1,6 +1,6 @@
 # Protected zones (Private and Hidden): implementation plan
 
-Status: **plan, waiting for the owner's answers** to the questions in section 3. Nothing here is built.
+Status: plan, with the owner's decisions in section 3. Step 1 is next; nothing else is built.
 Sources: the GDD (sections 5.1 to 5.5, invariants INV-S1 to S15 and INV-D4, D6), `docs/crypto-format.md`,
 `docs/process-isolation.md`, `docs/tags.md`. What exists: the crypto crate (zone header, wrapping, file
 container, SQLCipher raw key), the key guardian process (unlock, lock, new file key, seal, open, index key)
@@ -22,10 +22,10 @@ passwords and are always empty.
 Each step is a few small commits, builds on the previous one, has its own tests and keeps the invariants
 listed. After each one I report and you can stop or redirect.
 
-1. **Registry of zones, no secrets.** A small file listing the zone folders (random names) so the
-   service finds them. It must not say which is Hidden, and Private is shown locked from a separate list
-   (OD-16). Keeps: INV-S5, S6.
-2. **Create a zone.** Core can create a zone folder: header with a password slot and a recovery slot,
+1. **Registry of zones, no secrets.** `zones.json` at the library root lists each protected zone's kind
+   and its random folder name, so the service finds them. The Hidden zone is in every library, so naming it
+   here reveals nothing (OD-16). It holds no key, name or count. Keeps: INV-S5, S6.
+2. **Master key and zones.** The `master` slot, `master.hdr`, and the first-run setup in core. Core can create a zone folder: header with a password slot and a recovery slot,
    an empty encrypted index. A creation flow in the service only for the local user. The recovery key is
    returned once, never stored. Keeps: INV-S4, S9.
 3. **Wire the guardian into the service.** The service starts the guardian, `unlock` takes the password
@@ -57,28 +57,47 @@ listed. After each one I report and you can stop or redirect.
     (and the OS temp folder) with the service stopped and with the zone locked; a wrong-password timing
     test; a kill test of the guardian while a zone is open.
 
-## 3. Questions that decide the model
+## 3. Decisions (the owner, 2026-12-22)
 
-Recommendations are marked. Nothing irreversible is built before these are answered.
+1. **Per-folder and per-file passwords:** the logic is built now (key hierarchy and slots), but a
+   password exists only when the user explicitly gives one. Nothing is protected on its own.
+2. **Reusing a password:** allowed, no warning.
+3. **Master key:** built now. One master password is **mandatory**.
+4. **First run:** a setup wizard asks for the master password, and optionally a separate password for
+   Private and for Hidden. A zone with no password of its own opens with the master. The Hidden zone
+   **exists in every library from the first run** (this answers OD-16: its existence is not a secret,
+   only its contents are). Later there will also be an app-access password, which guards the app and
+   encrypts nothing. The test passwords (`private`, `hidden`) go away in step 13.
+5. **Auto-lock:** none. A zone locks when the user locks it, with the panic action, and when the app closes.
+6. **Weak passwords:** a warning only. Even one letter is accepted.
+7. **Recovery key:** undecided. Before step 11 there will be a comparison of options to talk through.
+8. **Decrypt temporarily:** not before 0.1 is closed.
+9. **Header copy:** my choice, see "Header copies" below.
 
-1. **Per-folder and per-file passwords (GDD 5.1, 5.3).** The GDD allows a password on any folder or
-   file. Do them in this first round, or leave them for later and ship zone-level passwords first?
-   Recommended: later. Zone passwords first; the key hierarchy already has room for folder keys.
-2. **Reusing the app password.** Private and Hidden need their own password. May the creation flow let
-   the user reuse another password, with a warning (as the GDD says), or never?
-3. **Master key (GDD 5.3, 0.3).** One optional master password that opens everything. Build it now, or in
-   the Hidden-zone release? Recommended: later; the format reserves a slot for it.
-4. **Hidden zone from the start.** An earlier decision says the Hidden zone always exists from install,
-   with a random key when unused, so "Show hidden folder" does the same work either way (OD-16). Confirm,
-   and confirm that the Hidden zone is created on the first run, without asking.
-5. **Auto-lock.** Which default? Recommended: lock a zone after 10 minutes without use, everything on
-   screen lock or sleep, and an "never" choice that the user can pick. Per zone or one setting for all?
-6. **Weak or short passwords.** Only warn (decided before), or enforce a minimum length for protected
-   zones? Recommended: warn, and show how long the password takes to guess.
-7. **Recovery key shape.** The GDD says 24 words. Spanish or English word list, and is a printed page and
-   a typed check enough for the first version? Recommended: the English BIP39 list (fewer ambiguous words,
-   audited crate), with "type the words again" at creation.
-8. **Decrypt temporarily (GDD 5.7, OD-14).** Not part of this plan. Do you want it in this round?
-   Recommended: no; it is the one place where readable data touches the disk, so it needs its own design.
-9. **Backups of the zone header.** The GDD keeps a separate copy of the header for recovery. Where: next
-   to the zone, or in the app settings folder? Recommended: next to the zone, under another random name.
+**Secrets never enter git.** No password, key, recovery material, zone header or index may be committed,
+not even as a test fixture. Tests create their own in a temporary folder with throwaway passwords. The
+repository `.gitignore` blocks `*.hdr`, key and recovery files and `zones.json` as a second line.
+
+### How the master password fits the format
+
+- A random **master key M** wraps, in a slot of each zone's header, that zone's key. M itself is stored
+  wrapped by the master password (and later by the recovery key) in a small `master.hdr` at the library
+  root. Its existence is not a secret: every library has a master password.
+- A zone with its own password has a password slot too. Either one opens the zone: its own password
+  alone, or the master (through M). Changing the master password rewraps M only.
+- Per-folder and per-file passwords add a slot to that folder's or file's key, wrapped by the given
+  password and by M (GDD 5.3). A folder or file without one inherits its container.
+- This needs a new slot type (`master`) in the zone header (`crypto-format.md` section 3) and the
+  master header; both are in step 2.
+
+### Header copies
+
+A second copy of `zone.hdr` is written next to the zone under another random name, and the master
+header is copied the same way. A header holds only wrapped keys and Argon2id parameters, so a copy
+gives an attacker nothing more than the original. The copy is rewritten after every change of password,
+slots or recovery key, with the temporary file and rename trick, so a crash never leaves both damaged.
+Restoring is offered when the header does not authenticate.
+
+## 4. Still open
+
+- The recovery key (decision 7).

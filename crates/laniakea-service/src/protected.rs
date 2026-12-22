@@ -466,4 +466,102 @@ mod tests {
         assert_eq!(unlock_zone(&guardian, &layout, ZoneKind::Private, b"own", false).unwrap_err(), UnlockError::WrongPassword);
         assert!(unlock_zone(&guardian, &layout, ZoneKind::Private, b"master pw", true).is_ok());
     }
+
+    /// A real library, the real guardian and real sealing: after a zone is locked, none of what the user put in
+    /// it (names, titles, tags, content, even what was deleted) can be found in any file of the library, and
+    /// nothing opens until it is unlocked again (docs/protected-zones.md, step 14).
+    #[test]
+    fn a_locked_zone_leaves_no_trace_of_what_it_held_anywhere_in_the_library() {
+        use laniakea_core::{ImportMode, ItemQuery, Library, SortKey};
+
+        struct TestSealer<'a> {
+            guardian: &'a GuardianClient,
+            zone: String,
+        }
+        impl laniakea_core::Sealer for TestSealer<'_> {
+            fn new_file_key(&self, _z: ZoneKind, file: &str) -> laniakea_core::Result<Vec<u8>> {
+                self.guardian.new_file_key(&self.zone, file).map_err(sealed_error)
+            }
+            fn seal(&self, _z: ZoneKind, file: &str, s: laniakea_core::SealStream, key: &[u8], plain: &[u8]) -> laniakea_core::Result<Vec<u8>> {
+                self.guardian.seal(&self.zone, file, stream(s), key, plain).map_err(sealed_error)
+            }
+            fn open(&self, _z: ZoneKind, file: &str, s: laniakea_core::SealStream, key: &[u8], container: &[u8]) -> laniakea_core::Result<Vec<u8>> {
+                self.guardian.open(&self.zone, file, stream(s), key, container).map_err(sealed_error)
+            }
+        }
+        // A 1x1 PNG: valid image bytes whose signature must never appear in a sealed file.
+        const PNG: [u8; 67] = [
+            0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00,
+            0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4, 0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63,
+            0x00, 0x01, 0x00, 0x00, 0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60,
+            0x82,
+        ];
+
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("library");
+        let layout = Layout::new(&root);
+        let guardian = guardian();
+        let library = Library::open_with(&root, Box::new(laniakea_core::InProcessDecoder)).unwrap();
+        setup(&guardian, &layout, b"canary-master", None, None, FLOOR).unwrap();
+
+        let zone = unlock_zone(&guardian, &layout, ZoneKind::Private, b"canary-master", true).unwrap();
+        assert!(open_index(&guardian, &library, ZoneKind::Private, &zone));
+        let sealer = TestSealer { guardian: &guardian, zone: zone.clone() };
+
+        let folder = library.create_zone_folder(ZoneKind::Private, laniakea_core::PRIVATE_ROOT, "canary-folder-name").unwrap();
+        let (kept, doomed) = (dir.path().join("canary-kept-file.png"), dir.path().join("canary-deleted-file.png"));
+        fs::write(&kept, PNG).unwrap();
+        fs::write(&doomed, PNG).unwrap();
+        let report = library.import_to_zone(ZoneKind::Private, &folder, &[&kept, &doomed], ImportMode::Copy, &sealer).unwrap();
+        assert_eq!(report.imported, 2);
+        let query = ItemQuery { folder_id: folder.clone(), text: String::new(), tags: vec![], any_tags: vec![], sort: SortKey::Name, deep: true };
+        let items = library.list_items_across(&query, &[ZoneKind::Private], 0, 10).unwrap().items;
+        assert_eq!(items.len(), 2);
+        let (keep_id, doom_id) = (items[1].id.clone(), items[0].id.clone());
+        let open = [ZoneKind::Private];
+        library.tag_items_across(&[keep_id.clone()], &["canary-tag-name".into()], &open).unwrap();
+        library.set_zone_item_title(ZoneKind::Private, &keep_id, "canary-title-text").unwrap();
+        library.zone_thumbnail(ZoneKind::Private, &keep_id, &sealer).unwrap();
+        library.delete_zone_item(ZoneKind::Private, &doom_id).unwrap();
+        library.rename_zone_folder(ZoneKind::Private, &folder, "canary-renamed-folder").unwrap();
+
+        // Locked: the index closes first, then the key goes.
+        library.close_zone(ZoneKind::Private);
+        guardian.lock(&zone).unwrap();
+
+        assert!(library.list_items_across(&query, &[ZoneKind::Private], 0, 10).map_or(true, |page| page.items.is_empty()), "a locked zone lists nothing");
+        assert!(library.zone_thumbnail(ZoneKind::Private, &keep_id, &sealer).is_err());
+        assert!(library.list_all_tags_across(&[ZoneKind::Private]).unwrap().is_empty());
+
+        let needles: [&[u8]; 9] = [
+            b"canary-folder-name",
+            b"canary-renamed-folder",
+            b"canary-kept-file",
+            b"canary-deleted-file",
+            b"canary-tag-name",
+            b"canary-title-text",
+            b"canary-master",
+            &PNG[..8],
+            b"IHDR",
+        ];
+        let mut scanned = 0;
+        let mut stack = vec![root.clone()];
+        while let Some(path) = stack.pop() {
+            for entry in fs::read_dir(&path).unwrap() {
+                let entry = entry.unwrap().path();
+                if entry.is_dir() {
+                    stack.push(entry);
+                    continue;
+                }
+                let bytes = fs::read(&entry).unwrap();
+                let shown = entry.strip_prefix(&root).unwrap().to_string_lossy().into_owned();
+                for needle in needles {
+                    assert!(!bytes.windows(needle.len()).any(|w| w == needle), "{} appears in {shown}", String::from_utf8_lossy(needle));
+                    assert!(!shown.contains(&*String::from_utf8_lossy(needle)), "{} appears in the name {shown}", String::from_utf8_lossy(needle));
+                }
+                scanned += 1;
+            }
+        }
+        assert!(scanned >= 6, "the scan really looked at the zone's files: {scanned}");
+    }
 }

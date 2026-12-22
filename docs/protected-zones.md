@@ -1,16 +1,21 @@
 # Protected zones (Private and Hidden): implementation plan
 
-Status: plan, with the owner's decisions in section 3. Built so far: step 1 (registry), step 2 (master key,
-master slot, header copies, first-run setup in the service) and step 3 (the guardian opens and locks zones
-for each session), step 4 (encrypted index), step 5 (import) and step 6 (tree, listing, thumbnails and files), step 7 (locking forgets the zone's jobs too) and step 8 (moving
-between Public and the zones, copy verified before the original goes; zone to zone goes through the
-clear in memory because the guardian has no re-wrap between zones). Rename, delete and tags in a zone are
-steps 9 and 10.
+Status: built and tested, except the first-run wizard and the recovery key (steps 11 and 12 below, waiting for
+the owner's decision on recovery). Built: the registry, the master key and zone headers with copies, the
+guardian opening and locking zones per session, the encrypted index, import, reading, locking that clears
+everything on screen and in memory, moving between zones (the copy is verified before the original goes; zone
+to zone passes through the service's memory because the guardian has no re-wrap between zones), a trash of its
+own per zone, renaming and titling, tags in each zone's index (listed together, renamed, deleted and recoloured
+across the zones a session has open, colours caught up after an unlock), changing the master password, giving a
+zone its own password or taking it away, and a test that scans the whole library after a lock for any trace.
+Not built: the first-run wizard, the recovery key, restoring from a zone's trash (the entries and sealed files
+wait there for 30 days), the notice with Undo when a move makes tags visible in a more visible zone, and the
+pending list that reconciles renames made while another zone was locked (a rename only reaches the zones that
+are open).
 Sources: the GDD (sections 5.1 to 5.5, invariants INV-S1 to S15 and INV-D4, D6), `docs/crypto-format.md`,
 `docs/process-isolation.md`, `docs/tags.md`. What exists: the crypto crate (zone header, wrapping, file
 container, SQLCipher raw key), the key guardian process (unlock, lock, new file key, seal, open, index key)
-and a prototype in the service (`prototype_zones.rs`) where Private and Hidden open with public test
-passwords and are always empty.
+and the service that ties them together (`protected.rs`, `open_zones.rs`).
 
 ## 1. The model in one page
 

@@ -12,6 +12,7 @@
   import { library } from '../lib/state/library.svelte';
   import { tags } from '../lib/state/tags.svelte';
   import { mPop } from '../lib/motion/transitions';
+  import { TextMeter, packPages } from '../lib/tag-pages';
   import { tint } from '../lib/color';
 
   let dialog = $state<HTMLDialogElement>();
@@ -27,9 +28,28 @@
   $effect(() => {
     if (tags.managerOpen && !dialog?.open) {
       marked = [];
+      page = 0;
       void tags.refresh();
       dialog?.showModal();
     } else if (!tags.managerOpen && dialog?.open) dialog.close();
+  });
+
+  const ROWS = 8;
+  const meter = new TextMeter();
+  let listWidth = $state(0);
+  let page = $state(0);
+  $effect(() => {
+    if (dialog) meter.use(`13px ${getComputedStyle(dialog).fontFamily}`);
+  });
+  const pageList = $derived.by(() => {
+    const caps = Array<number>(ROWS).fill(Math.max(0, listWidth - 6));
+    const pages = packPages(shown, (x) => meter.width(x.name) + meter.width(formatCount(x.count)) * 0.85 + 84, caps);
+    return pages.map((rows) => rows.flat());
+  });
+  const pageCount = $derived(Math.max(1, pageList.length));
+  const onPage = $derived(pageList[Math.min(page, pageCount - 1)] ?? []);
+  $effect(() => {
+    if (page > pageCount - 1) page = pageCount - 1;
   });
 
   const shown = $derived(tags.all.filter((x) => x.name.toLowerCase().includes(needle.trim().toLowerCase().replace(/\s+/g, '_'))));
@@ -116,13 +136,20 @@
     </p>
   {/if}
 
-  <input class="find" type="search" placeholder={t('tags.filter')} aria-label={t('tags.filter')} bind:value={needle} />
+  <input
+    class="find"
+    type="search"
+    placeholder={t('tags.filter')}
+    aria-label={t('tags.filter')}
+    bind:value={needle}
+    oninput={() => (page = 0)}
+  />
 
   {#if shown.length === 0}
     <p class="empty">{t('tags.none')}</p>
   {:else}
-    <ul>
-      {#each shown as tag (tag.name)}
+    <ul bind:clientWidth={listWidth}>
+      {#each onPage as tag (tag.name)}
         {const gone = $derived(marked.includes(tag.name))}
         <li>
           <span
@@ -156,6 +183,17 @@
       {/each}
     </ul>
   {/if}
+  {#if pageCount > 1}
+    <nav class="pager" aria-label={t('tags.panel.pages')}>
+      <button class="btn icon ghost" type="button" aria-label={t('tags.panel.prev')} disabled={page === 0} onclick={() => page--}>
+        <Icon name="chevron" size={14} />
+      </button>
+      <span>{page + 1}/{pageCount}</span>
+      <button class="btn icon ghost next" type="button" aria-label={t('tags.panel.next')} disabled={page >= pageCount - 1} onclick={() => page++}>
+        <Icon name="chevron" size={14} />
+      </button>
+    </nav>
+  {/if}
   {#if marked.length > 0}
     <p class="note" role="status">{t('tags.manager.pending', { count: marked.length })}</p>
   {/if}
@@ -173,8 +211,8 @@
 
 <style>
   .dialog {
-    width: min(520px, calc(100vw - 32px));
-    max-height: min(80vh, 640px);
+    width: min(1080px, calc(100vw - 32px));
+    max-height: min(86vh, 700px);
     padding: 16px 18px;
     color: var(--text);
     background: var(--surface-1);
@@ -232,11 +270,12 @@
   ul {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
-    max-height: 46vh;
+    gap: 6px;
+    min-height: 300px;
+    align-content: flex-start;
     margin: 0;
     padding: 2px;
-    overflow-y: auto;
+    overflow: hidden;
     list-style: none;
   }
   .chip {
@@ -288,6 +327,22 @@
   .act:disabled {
     opacity: 0.35;
     cursor: default;
+  }
+  .pager {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    margin-top: 10px;
+    font-size: 12px;
+    color: var(--text-2);
+    font-variant-numeric: tabular-nums;
+  }
+  .pager :global(svg) {
+    rotate: 180deg;
+  }
+  .pager .next :global(svg) {
+    rotate: 0deg;
   }
   .note {
     margin: 10px 0 0;

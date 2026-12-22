@@ -1,6 +1,7 @@
 //! Shared service state: the open library and the client sessions.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::atomic::AtomicBool;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, RwLock};
 
@@ -34,6 +35,8 @@ pub struct State {
     pub guardian: GuardianClient,
     /// The guardian's id of each zone while it is open, so it can be locked there.
     pub zone_ids: Mutex<HashMap<ZoneKind, String>>,
+    /// Whether the master password may open a single zone (settings; "Unlock all" ignores it).
+    pub master_unlocks_single: AtomicBool,
 }
 
 pub type Shared = Arc<State>;

@@ -56,6 +56,8 @@ pub fn routes() -> Router<Shared> {
         .route("/jobs/import", post(import_job))
         .route("/jobs/delete", post(delete_job))
         .route("/unlock", post(unlock))
+        .route("/unlock-all", post(unlock_all))
+        .route("/protected/settings", post(set_protected_settings))
         .route("/lock", post(lock))
 }
 
@@ -118,6 +120,7 @@ async fn status(State(state): State<Shared>) -> Json<Value> {
         "library": current,
         "defaultLibrary": state.default_library,
         "format": laniakea_core::FORMAT,
+        "masterUnlocksSingle": state.master_unlocks_single.load(std::sync::atomic::Ordering::Relaxed),
     }))
 }
 
@@ -539,7 +542,8 @@ async fn unlock(State(state): State<Shared>, headers: HeaderMap, Json(body): Jso
     let worker = state.clone();
     let opened = tokio::task::spawn_blocking(move || {
         let layout = laniakea_core::Layout::new(root?);
-        crate::protected::unlock_zone(&worker.guardian, &layout, zone, &password).ok()
+        let allowed = worker.master_unlocks_single.load(std::sync::atomic::Ordering::Relaxed);
+        crate::protected::unlock_zone(&worker.guardian, &layout, zone, &password, allowed).ok()
     })
     .await
     .ok()
@@ -554,6 +558,57 @@ async fn unlock(State(state): State<Shared>, headers: HeaderMap, Json(body): Jso
     };
     tokio::time::sleep(UNLOCK_TIME.saturating_sub(started.elapsed())).await;
     Json(json!({ "ok": ok }))
+}
+
+#[derive(Deserialize)]
+struct UnlockAllBody {
+    password: String,
+}
+
+/// "Unlock all": the master password opens every protected zone for this session, same timing and same
+/// answer shape as a single unlock.
+async fn unlock_all(State(state): State<Shared>, headers: HeaderMap, Json(body): Json<UnlockAllBody>) -> Json<Value> {
+    let started = std::time::Instant::now();
+    let session = session(&headers);
+    let root = state.library().map(|l| l.root().to_owned());
+    let password = zeroize::Zeroizing::new(body.password.into_bytes());
+    let worker = state.clone();
+    let opened = tokio::task::spawn_blocking(move || {
+        let layout = laniakea_core::Layout::new(root?);
+        crate::protected::unlock_all(&worker.guardian, &layout, &password).ok()
+    })
+    .await
+    .ok()
+    .flatten();
+    let ok = match opened {
+        Some(zones) => {
+            let mut ids = state.zone_ids.lock().unwrap_or_else(|p| p.into_inner());
+            for (zone, id) in zones {
+                ids.insert(zone, id);
+                state.open_zones.mark_open(&session, zone);
+            }
+            true
+        }
+        None => false,
+    };
+    tokio::time::sleep(UNLOCK_TIME.saturating_sub(started.elapsed())).await;
+    Json(json!({ "ok": ok }))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ProtectedSettings {
+    master_unlocks_single: bool,
+}
+
+/// Saves whether the master password may also open a single zone.
+async fn set_protected_settings(State(state): State<Shared>, Json(body): Json<ProtectedSettings>) -> ApiResult<Json<Value>> {
+    let path = state.config_path.clone();
+    let mut config = crate::config::Config::load(&path);
+    config.master_unlocks_single = body.master_unlocks_single;
+    config.save(&path).map_err(|_| ApiError(StatusCode::INTERNAL_SERVER_ERROR, "config"))?;
+    state.master_unlocks_single.store(body.master_unlocks_single, std::sync::atomic::Ordering::Relaxed);
+    Ok(Json(json!({})))
 }
 
 #[derive(Deserialize)]

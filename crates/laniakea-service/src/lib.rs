@@ -86,6 +86,7 @@ pub async fn start(options: Options) -> io::Result<Running> {
         open_zones: Default::default(),
         guardian: laniakea_guardian::client::GuardianClient::discover(),
         zone_ids: Default::default(),
+        master_unlocks_single: std::sync::atomic::AtomicBool::new(Config::load(&config_path).master_unlocks_single),
     });
 
     // A library that fails to open (moved drive, newer format) leaves the

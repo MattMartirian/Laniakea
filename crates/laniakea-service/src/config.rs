@@ -7,10 +7,24 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Config {
     /// Library folder chosen by the user. `None` until the first run is done.
     pub library: Option<PathBuf>,
+    /// Whether the master password may also open a single zone from its own unlock prompt. "Unlock all"
+    /// always takes the master password. On by default.
+    #[serde(default = "yes")]
+    pub master_unlocks_single: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Config { library: None, master_unlocks_single: true }
+    }
 }
 
 impl Config {
@@ -79,7 +93,19 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let path = tmp.path().join("config.json");
         assert!(Config::load(&path).library.is_none());
-        Config { library: Some(tmp.path().to_owned()) }.save(&path).unwrap();
+        Config { library: Some(tmp.path().to_owned()), ..Config::default() }.save(&path).unwrap();
         assert_eq!(Config::load(&path).library.as_deref(), Some(tmp.path()));
+    }
+
+    #[test]
+    fn the_master_may_open_single_zones_unless_the_file_says_otherwise() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("config.json");
+        assert!(Config::load(&path).master_unlocks_single);
+        // A config written before the setting existed keeps the default.
+        fs::write(&path, br#"{"library":null}"#).unwrap();
+        assert!(Config::load(&path).master_unlocks_single);
+        Config { master_unlocks_single: false, ..Config::default() }.save(&path).unwrap();
+        assert!(!Config::load(&path).master_unlocks_single);
     }
 }

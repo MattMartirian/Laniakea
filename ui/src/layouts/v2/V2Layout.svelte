@@ -14,6 +14,7 @@
   import Sidebar from '../../components/Sidebar.svelte';
   import SidebarRail from '../../components/SidebarRail.svelte';
   import TagPanel from '../../components/TagPanel.svelte';
+  import { mCollapse } from '../../lib/motion/transitions';
   import ViewBar from '../../components/ViewBar.svelte';
   import Welcome from '../../components/Welcome.svelte';
   import WindowControls from '../../components/WindowControls.svelte';
@@ -318,7 +319,7 @@
       <div class="home"><Welcome /></div>
     {:else}
       {#if tagsOpen && !locked}
-        <div id="v2-tags" class="tags"><TagPanel foldable={false} /></div>
+        <div id="v2-tags" class="tags" transition:mCollapse><TagPanel foldable={false} /></div>
       {/if}
       <div class="list">
         <ItemList look={LOOKS.flush} showSummary={false} inlineFolders framed={false} />

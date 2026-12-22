@@ -12,6 +12,24 @@ export function mFade(_node: Element, { kind = 'micro' }: { kind?: Kind } = {}):
   return { duration: motion.duration(kind), easing: cubicOut, css: (t) => `opacity: ${t}` };
 }
 
+/** A block growing from nothing to its height, so what is below it moves with it; a fade when movement is off. */
+export function mCollapse(node: Element, { kind = 'view' }: { kind?: Kind } = {}): TransitionConfig {
+  const el = node as HTMLElement;
+  const style = getComputedStyle(el);
+  const height = el.getBoundingClientRect().height;
+  const top = parseFloat(style.paddingTop);
+  const bottom = parseFloat(style.paddingBottom);
+  const move = motion.allowsMovement;
+  return {
+    duration: motion.duration(kind),
+    easing: cubicOut,
+    css: (t) =>
+      move
+        ? `overflow: hidden; box-sizing: border-box; opacity: ${t}; height: ${t * height}px; padding-top: ${t * top}px; padding-bottom: ${t * bottom}px`
+        : `opacity: ${t}`,
+  };
+}
+
 /** A chip appearing: fades in and grows slightly from 92%; a plain fade when movement is off. */
 export function mPop(_node: Element, { kind = 'micro' }: { kind?: Kind } = {}): TransitionConfig {
   const grow = motion.allowsMovement ? 0.08 : 0;

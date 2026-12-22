@@ -308,15 +308,8 @@
   const DRAG_START = 6;
   const EDGE = 48;
   const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
-  /** Dragging may reorder only where the order is the user's own and the list is the folder's own. */
-  const reorderable = $derived(
-    view.sort === 'manual' &&
-      !library.filtering &&
-      view.subitems !== 'on' &&
-      library.currentId !== ROOT_ID &&
-      zone === 'public' &&
-      !locked,
-  );
+  /** Dragging may reorder where the order is the user's own: every view, root and filtered ones included, keeps its own. */
+  const reorderable = $derived(view.sort === 'manual' && zone === 'public' && !locked);
 
   /** The first item entry after `index` that is not being moved, as an id; null when none (the end). */
   function nextStayingId(index: number, moving: Set<string>): string | null | undefined {
@@ -431,7 +424,6 @@
   /** Why the order cannot be changed here, as a message key. */
   function reorderHint(): string {
     if (zone !== 'public' || locked) return 'list.reorder.zone';
-    if (library.currentId === ROOT_ID || library.filtering || view.subitems === 'on') return 'list.reorder.here';
     return 'list.reorder.manual';
   }
 

@@ -40,7 +40,6 @@
   "tags.remove": "Quitar el filtro {tag}",
   "tags.clear": "Quitar filtros",
   "list.reorder.manual": "Para reordenar a mano, pon el orden de esta carpeta en Manual.",
-  "list.reorder.here": "Solo se puede reordenar dentro de una carpeta, sin búsqueda, etiquetas ni elementos de subcarpetas.",
   "list.reorder.zone": "Todavía no se puede cambiar el orden de esta zona.",
   "list.label": "Contenido de la carpeta",
   "list.help": "Flechas para moverse, Espacio para seleccionar, Mayús con flechas para seleccionar un rango, Intro para abrir y Mayús+F10 para ver acciones.",

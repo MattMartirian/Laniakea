@@ -5,7 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use image::{ImageBuffer, Rgb, Rgba};
-use laniakea_core::{Error, ImportMode, ItemQuery, Library, PUBLIC_ROOT, ROOT, SortKey, ViewChange, ViewField, ZoneKind};
+use laniakea_core::{Error, ImportMode, ItemQuery, Library, PUBLIC_ROOT, ROOT, SortKey, TagFilter, ViewChange, ViewField, ZoneKind};
 
 fn png(path: &Path, w: u32, h: u32) -> PathBuf {
     ImageBuffer::from_pixel(w, h, Rgb([200u8, 40, 90])).save(path).unwrap();
@@ -13,7 +13,7 @@ fn png(path: &Path, w: u32, h: u32) -> PathBuf {
 }
 
 fn query(folder: &str, text: &str) -> ItemQuery {
-    ItemQuery { folder_id: folder.into(), text: text.into(), tags: vec![], sort: SortKey::Name, deep: false }
+    ItemQuery { folder_id: folder.into(), text: text.into(), tags: vec![], any_tags: vec![], sort: SortKey::Name, deep: false }
 }
 
 fn setup() -> (tempfile::TempDir, Library, PathBuf) {
@@ -446,4 +446,69 @@ fn manual_order_survives_many_moves_and_crowded_gaps() {
     let after = listed(&library);
     assert_eq!(after.len(), 31);
     assert_eq!(after[1..], expected[..]);
+}
+
+fn tagged(library: &Library, outside: &Path, names: &[&str]) -> Vec<String> {
+    let files: Vec<PathBuf> = names.iter().map(|n| png(&outside.join(format!("{n}.png")), 4, 4)).collect();
+    library.import(PUBLIC_ROOT, &files, ImportMode::Copy).unwrap();
+    let all = library.list_items(&query(PUBLIC_ROOT, ""), 0, 50).unwrap().items;
+    names.iter().map(|n| all.iter().find(|i| i.title == *n).unwrap().id.clone()).collect()
+}
+
+fn found(library: &Library, mut q: ItemQuery) -> Vec<String> {
+    q.deep = true;
+    let mut titles: Vec<String> = library.list_items(&q, 0, 50).unwrap().items.into_iter().map(|i| i.title).collect();
+    titles.sort();
+    titles
+}
+
+#[test]
+fn tags_are_made_assigned_filtered_and_looked_after() {
+    let (_tmp, library, outside) = setup();
+    let ids = tagged(&library, &outside, &["a", "b", "c", "d"]);
+    // A tag made on a file, in one step, and a name that differs only in capitals is the same tag.
+    assert_eq!(library.tag_items(&[ids[0].clone(), ids[1].clone()], &["Contrato".into()]).unwrap(), 2);
+    library.tag_items(&[ids[1].clone(), ids[2].clone()], &["contrato".into(), "viajes".into()]).unwrap();
+    let tags = library.list_all_tags().unwrap();
+    assert_eq!(tags.iter().map(|t| (t.name.as_str(), t.count)).collect::<Vec<_>>(), [("Contrato", 3), ("viajes", 2)]);
+    assert!(library.tag_items(&[ids[0].clone()], &["  ".into()]).is_err());
+
+    // Combined filters: all of these, none of those, and any of a group.
+    let with = |tag: &str, exclude: bool| TagFilter { tag: tag.into(), exclude };
+    let mut q = query(PUBLIC_ROOT, "");
+    q.tags = vec![with("contrato", false), with("viajes", false)];
+    assert_eq!(found(&library, q.clone()), ["b", "c"]);
+    q.tags = vec![with("CONTRATO", false), with("viajes", true)];
+    assert_eq!(found(&library, q.clone()), ["a"]);
+    q.tags = vec![];
+    q.any_tags = vec!["viajes".into(), "nada".into()];
+    assert_eq!(found(&library, q.clone()), ["b", "c"]);
+    q.tags = vec![with("contrato", true)];
+    q.any_tags = vec![];
+    assert_eq!(found(&library, q), ["d"]);
+
+    // Taking a tag off the last file leaves an orphan, to be asked about; keeping it stops the asking.
+    assert_eq!(library.untag_items(&[ids[1].clone(), ids[2].clone()], "viajes").unwrap(), ["viajes"]);
+    library.keep_tag("viajes").unwrap();
+    assert!(library.orphan_tags().unwrap().is_empty());
+    // One made on purpose, with no files, is never an orphan; giving it files and removing them is.
+    library.create_tag("recetas").unwrap();
+    assert!(library.orphan_tags().unwrap().is_empty());
+    library.tag_items(&[ids[3].clone()], &["recetas".into()]).unwrap();
+    assert_eq!(library.untag_items(&[ids[3].clone()], "recetas").unwrap(), ["recetas"]);
+
+    // Renaming onto an existing name joins the two; a name that is close to another is suggested.
+    library.tag_items(&[ids[3].clone()], &["Contratos".into()]).unwrap();
+    let joined = library.rename_tag("Contratos", "contrato").unwrap();
+    assert_eq!((joined.name.as_str(), joined.count), ("Contrato", 4));
+    assert_eq!(library.similar_tags("Contratos").unwrap(), ["Contrato"]);
+    assert_eq!(library.similar_tags("Rezetas").unwrap(), ["recetas"]);
+    assert!(library.similar_tags("fotos").unwrap().is_empty());
+
+    library.set_tag_color("Contrato", Some("#ff8800")).unwrap();
+    assert!(library.set_tag_color("Contrato", Some("red")).is_err());
+    assert_eq!(library.list_all_tags().unwrap()[0].color.as_deref(), Some("#ff8800"));
+    library.delete_tag("contrato").unwrap();
+    assert!(found(&library, { let mut q = query(PUBLIC_ROOT, ""); q.tags = vec![with("contrato", false)]; q }).is_empty());
+    assert!(library.list_items(&query(PUBLIC_ROOT, ""), 0, 50).unwrap().items.iter().all(|i| !i.tags.iter().any(|t| t == "Contrato")));
 }

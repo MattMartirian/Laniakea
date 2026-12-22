@@ -15,6 +15,7 @@
  *
  * Current devtools:
  * - drag-debug: Ctrl + Alt + D shows how a drag's drop place is calculated.
+ * - wizard-preview: Ctrl + Alt + W opens the first-run wizard (visual only) to judge its look.
  * - demo-galaxy: the sparkle button in the view bar shows a galaxy of invented items.
  */
 export const DEVTOOLS: boolean = __DEVTOOLS__;

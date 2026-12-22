@@ -17,6 +17,9 @@
   import MoveDialog from './components/MoveDialog.svelte';
   import NameDialog from './components/NameDialog.svelte';
   import Viewer from './components/Viewer.svelte';
+  import Wizard from './components/wizard/Wizard.svelte';
+  import { DEVTOOLS } from './lib/devtools';
+  import { listenForWizardPreview, wizardPreview } from './lib/devtools/wizard-preview.svelte';
   import { api } from './lib/api';
   import { contextMenu, wantsNativeMenu } from './lib/state/contextmenu.svelte';
   import { i18n, t } from './lib/i18n/index.svelte';
@@ -27,6 +30,8 @@
   import { view } from './lib/state/view.svelte';
   import { viewer } from './lib/state/viewer.svelte';
   import { LAYOUTS } from './layouts/registry';
+
+  if (DEVTOOLS) listenForWizardPreview();
 
   let hiddenDialog = $state<HiddenDialog>();
   let settingsDialog = $state<SettingsDialog>();
@@ -106,6 +111,10 @@
     onRevealHidden={() => hiddenDialog?.open()}
     onUnlockAll={() => masterDialog?.open()}
   />
+{/if}
+
+{#if DEVTOOLS && wizardPreview.open}
+  <Wizard preview onClose={() => (wizardPreview.open = false)} />
 {/if}
 
 {#if viewer.index !== null}

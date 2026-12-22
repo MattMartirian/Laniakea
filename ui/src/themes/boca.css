@@ -1,0 +1,19 @@
+/* Deep navy and gold, with white for text: the colours of La Boca. */
+:root[data-theme='boca'] {
+  color-scheme: dark;
+  --bg: #050e24;
+  --surface-1: #0a1a3d;
+  --surface-2: #10244f;
+  --surface-3: #18305f;
+  --border: #2d4a82;
+  --text: #f4f7fd;
+  --text-2: #bccae6;
+  --text-3: #9aaed3;
+  --accent: #fcb913;
+  --accent-strong: #e8a500;
+  --accent-text: #0a1530;
+  --danger: #ff9a92;
+  --warning: #ffd36e;
+  --success: #8fd6a6;
+  --focus: #ffd24d;
+}

@@ -28,7 +28,7 @@ const found = import.meta.glob<{ default: ThemeInfo }>('../themes/*.ts', { eager
 const ORDER = [
   'dark', 'light',
   'dusk', 'forest', 'ocean', 'sand', 'mint', 'lavender', 'rose',
-  'rip', 'unit', 'campfire', 'signal', 'rain', 'lab', 'vader', 'chamber', 'grid', 'neon',
+  'rip', 'unit', 'campfire', 'signal', 'rain', 'lab', 'vader', 'chamber', 'grid', 'neon', 'boca',
 ];
 const rank = (id: string): number => (ORDER.includes(id) ? ORDER.indexOf(id) : ORDER.length);
 

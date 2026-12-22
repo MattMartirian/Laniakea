@@ -64,6 +64,11 @@ impl Layout {
         self.zone_dir(dir).join("zone.hdr")
     }
 
+    /// A protected zone's encrypted index, inside its folder.
+    pub fn zone_index(&self, dir: &str) -> PathBuf {
+        self.zone_dir(dir).join("index.db")
+    }
+
     /// A protected zone's own folder, named at random.
     pub fn zone_dir(&self, dir: &str) -> PathBuf {
         self.root.join(dir)

@@ -25,13 +25,14 @@ mod thumbs;
 mod titles;
 mod trash;
 mod views;
+mod zoneindex;
 mod zones;
 
 pub use decoder::Decoder;
 #[cfg(feature = "test-decoder")]
 pub use decoder::InProcessDecoder;
 pub use error::{Error, Result};
-pub use ids::{PRIVATE_ROOT, PUBLIC_ROOT};
+pub use ids::{HIDDEN_ROOT, PRIVATE_ROOT, PUBLIC_ROOT};
 pub use layout::{FORMAT, Layout};
 pub use library::{Library, ROOT};
 pub use model::*;

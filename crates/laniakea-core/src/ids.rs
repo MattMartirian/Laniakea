@@ -3,8 +3,20 @@
 
 /// Id of the Public zone's root folder. The UI knows zone roots by these ids.
 pub const PUBLIC_ROOT: &str = "zone-public";
-/// Id the UI uses for the Private zone root (listed, always locked for now).
+/// Id the UI uses for the Private zone root.
 pub const PRIVATE_ROOT: &str = "zone-private";
+/// Root of the Hidden zone. It only ever appears inside that zone's encrypted index and while it is open.
+pub const HIDDEN_ROOT: &str = "zone-hidden";
+
+/// The root folder id of a zone.
+pub fn root_of(kind: crate::model::ZoneKind) -> &'static str {
+    use crate::model::ZoneKind;
+    match kind {
+        ZoneKind::Public => PUBLIC_ROOT,
+        ZoneKind::Private => PRIVATE_ROOT,
+        ZoneKind::Hidden => HIDDEN_ROOT,
+    }
+}
 
 /// A new random id: 16 bytes as lowercase hex.
 pub fn new_id() -> String {

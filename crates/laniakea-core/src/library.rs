@@ -30,6 +30,9 @@ pub struct Library {
     /// (`reorder.rs`), as (view, whether it was settled with subfolder items).
     /// Anything that adds an entry to a view clears it.
     settled: Mutex<std::collections::HashSet<(String, bool)>>,
+    /// Encrypted indexes of the protected zones that are open. A locked zone has no entry, so there is
+    /// nothing to read (INV-S1, S5).
+    pub(crate) zones: std::sync::RwLock<std::collections::HashMap<crate::model::ZoneKind, Mutex<Connection>>>,
 }
 
 impl Library {
@@ -43,7 +46,7 @@ impl Library {
         let layout = Layout::new(root);
         layout.prepare()?;
         let conn = db::open(&layout.public_db())?;
-        Ok(Self { layout, conn: Mutex::new(conn), files: Mutex::new(()), decoder, settled: Mutex::new(Default::default()) })
+        Ok(Self { layout, conn: Mutex::new(conn), files: Mutex::new(()), decoder, settled: Mutex::new(Default::default()), zones: Default::default() })
     }
 
     /// Something was added that no view has placed yet.

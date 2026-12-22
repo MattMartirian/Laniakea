@@ -14,7 +14,6 @@
   import Sidebar from '../../components/Sidebar.svelte';
   import SidebarRail from '../../components/SidebarRail.svelte';
   import TagPanel from '../../components/TagPanel.svelte';
-  import { mCollapse } from '../../lib/motion/transitions';
   import ViewBar from '../../components/ViewBar.svelte';
   import Welcome from '../../components/Welcome.svelte';
   import WindowControls from '../../components/WindowControls.svelte';
@@ -44,6 +43,40 @@
   let railed = $state(localStorage.getItem(RAIL_KEY) === '1');
   let dragging = $state(false);
   let tagsOpen = $state(false);
+
+  // The tag bar opens and closes by one number, 0 to 1, that glides toward its target. The bar's
+  // height and the files below it both follow that number, so pressing the button again halfway
+  // simply turns the glide around from where it is, and nothing is measured or settled at the end.
+  let reveal = $state(0);
+  let natural = $state(0);
+  let glideFrame = 0;
+  let glideLast = 0;
+  const wantTags = $derived(tagsOpen && !(library.current?.locked ?? false) && !library.home);
+  $effect(() => {
+    const target = wantTags ? 1 : 0;
+    const duration = motion.duration('view');
+    if (duration === 0 || !motion.allowsMovement) {
+      reveal = target;
+      return;
+    }
+    if (glideFrame) cancelAnimationFrame(glideFrame);
+    glideLast = performance.now();
+    const step = (now: number): void => {
+      const dt = Math.min(64, now - glideLast);
+      glideLast = now;
+      // Exponential approach: about 95% of the way after `duration`.
+      reveal += (target - reveal) * (1 - Math.exp((-3 * dt) / duration));
+      if (Math.abs(target - reveal) < 0.002) {
+        reveal = target;
+        glideFrame = 0;
+      } else glideFrame = requestAnimationFrame(step);
+    };
+    glideFrame = requestAnimationFrame(step);
+    return () => {
+      if (glideFrame) cancelAnimationFrame(glideFrame);
+      glideFrame = 0;
+    };
+  });
 
   // This layout draws its own title bar; the native one comes back on leaving.
   onMount(() => {
@@ -318,8 +351,14 @@
     {#if library.home}
       <div class="home"><Welcome /></div>
     {:else}
-      {#if tagsOpen && !locked}
-        <div id="v2-tags" class="tags" transition:mCollapse><TagPanel foldable={false} /></div>
+      {#if reveal > 0 || wantTags}
+        <div
+          class="tags-reveal"
+          style:height={reveal === 1 ? undefined : `${reveal * natural}px`}
+          style:opacity={reveal}
+        >
+          <div id="v2-tags" class="tags" bind:clientHeight={natural}><TagPanel foldable={false} /></div>
+        </div>
       {/if}
       <div class="list">
         <ItemList look={LOOKS.flush} showSummary={false} inlineFolders framed={false} />
@@ -472,6 +511,10 @@
   .grab {
     align-self: stretch;
     flex: 1 0 96px;
+  }
+  .tags-reveal {
+    flex: none;
+    overflow: hidden;
   }
   .tags {
     flex: none;

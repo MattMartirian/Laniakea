@@ -641,6 +641,12 @@ struct UnlockBody {
 /// Opens a protected zone for this session: the key guardian checks the password against the zone's own
 /// password or the master. Every attempt takes at least the same time, right or wrong, and every failure
 /// answers the same (OD-16, INV-S6).
+/// After a zone opens, a tag that was recoloured while it was locked takes the colour of its latest change.
+async fn catch_up_tags(state: &Shared, headers: &HeaderMap) {
+    let zones = open_zones_of(state, headers);
+    let _ = blocking(state, move |l| l.unify_tag_colors(&zones)).await;
+}
+
 async fn unlock(State(state): State<Shared>, headers: HeaderMap, Json(body): Json<UnlockBody>) -> Json<Value> {
     let started = std::time::Instant::now();
     let session = session(&headers);
@@ -662,6 +668,7 @@ async fn unlock(State(state): State<Shared>, headers: HeaderMap, Json(body): Jso
         Some(id) => {
             state.zone_ids.lock().unwrap_or_else(|p| p.into_inner()).insert(zone, id);
             state.open_zones.mark_open(&session, zone);
+            catch_up_tags(&state, &headers).await;
             true
         }
         None => false,
@@ -700,6 +707,8 @@ async fn unlock_all(State(state): State<Shared>, headers: HeaderMap, Json(body):
                 ids.insert(zone, id);
                 state.open_zones.mark_open(&session, zone);
             }
+            drop(ids);
+            catch_up_tags(&state, &headers).await;
             true
         }
         None => false,

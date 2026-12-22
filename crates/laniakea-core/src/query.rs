@@ -14,8 +14,8 @@ use crate::model::{Item, ItemKind, ItemPage, ItemQuery, SortKey, TagCount, ZoneK
 const TAG_SEP: char = '\u{1f}';
 
 const ITEM_COLUMNS: &str = "i.id, i.title, i.file_name, i.kind, i.size, i.modified, i.width, i.height, i.missing,
-    (SELECT group_concat(t.name, char(31)) FROM item_tags it JOIN tags t ON t.id = it.tag_id
-     WHERE it.item_id = i.id)";
+    (SELECT group_concat(name, char(31)) FROM (SELECT t.name FROM item_tags it JOIN tags t ON t.id = it.tag_id
+     WHERE it.item_id = i.id ORDER BY it.added, t.id))";
 
 pub(crate) const SUBTREE: &str = "WITH RECURSIVE sub(id) AS (
     SELECT ?1 UNION ALL SELECT f.id FROM folders f JOIN sub ON f.parent_id = sub.id)";
@@ -120,10 +120,10 @@ fn order_by(sort: SortKey) -> &'static str {
 fn item_from_row(row: &Row<'_>) -> rusqlite::Result<Item> {
     let kind: String = row.get(3)?;
     let tags: Option<String> = row.get(9)?;
-    let mut tags: Vec<String> = tags
+    // The query already lists them in the order they were given.
+    let tags: Vec<String> = tags
         .map(|t| t.split(TAG_SEP).map(str::to_owned).collect())
         .unwrap_or_default();
-    tags.sort();
     Ok(Item {
         id: row.get(0)?,
         zone: ZoneKind::Public,

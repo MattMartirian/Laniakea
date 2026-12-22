@@ -84,14 +84,15 @@ impl Library {
         let mut touched = 0;
         {
             let mut exists = tx.prepare("SELECT 1 FROM items WHERE id = ?1")?;
-            let mut add = tx.prepare("INSERT OR IGNORE INTO item_tags (item_id, tag_id) VALUES (?1, ?2)")?;
+            let mut add = tx.prepare("INSERT OR IGNORE INTO item_tags (item_id, tag_id, added) VALUES (?1, ?2, ?3)")?;
+            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_micros() as i64);
             let ids: Vec<i64> = names.iter().map(|n| tag_id(&tx, n, false)).collect::<Result<_>>()?;
             for item in item_ids.iter().filter(|id| ids::is_valid_id(id)) {
                 if !exists.exists([item])? {
                     continue;
                 }
                 for tag in &ids {
-                    add.execute(params![item, tag])?;
+                    add.execute(params![item, tag, now])?;
                 }
                 touched += 1;
             }

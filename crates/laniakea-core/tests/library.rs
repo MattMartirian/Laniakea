@@ -478,6 +478,11 @@ fn tags_are_made_assigned_filtered_and_looked_after() {
     let mut spaced = query(PUBLIC_ROOT, "");
     spaced.tags = vec![TagFilter { tag: "Mi viaje largo".into(), exclude: false }];
     assert_eq!(found(&library, spaced), ["d"]);
+    // A file lists its tags in the order they were given, not alphabetically.
+    library.tag_items(&[ids[3].clone()], &["aaa".into()]).unwrap();
+    let listed = library.list_items(&query(PUBLIC_ROOT, ""), 0, 50).unwrap();
+    let tags_of_d = &listed.items.iter().find(|i| i.id == ids[3]).unwrap().tags;
+    assert_eq!(tags_of_d.last().map(String::as_str), Some("aaa"));
     library.delete_tag("mi viaje largo").unwrap();
 
     // Combined filters: all of these, none of those, and any of a group.

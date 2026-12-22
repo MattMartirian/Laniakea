@@ -72,7 +72,7 @@
    * only for the current step.
    */
   /** The welcome and the first step share one height; every other step is as tall as its content. */
-  const SHARED = 366;
+  const SHARED = 303;
   const floor = (id: Step) => (id === 'welcome' || id === 'location' ? SHARED : 0);
   let bodyHeight = $state(SHARED);
   function track(node: Element): () => void {
@@ -163,7 +163,7 @@
       {#key step}
         <section class="page" {@attach track} in:mStep={{ dir }} out:mStep={{ dir, leaving: true }}>
           {#if step === 'welcome'}
-            <div class="hero"><Logo size={72} /></div>
+            <div class="hero"><Logo size={52} /></div>
             <h2 id="wizard-title">{t('wizard.welcome.title')}</h2>
             <p class="lead">{t('wizard.welcome.body')}</p>
             <ul class="points">
@@ -486,7 +486,7 @@
     color: var(--text-2);
   }
   .card.bare h2 {
-    font-size: 30px;
+    font-size: 28px;
     font-weight: 700;
   }
   .card.bare .lead {
@@ -563,9 +563,9 @@
   .points {
     display: flex;
     flex-direction: column;
-    gap: 12px;
-    margin: 8px 0;
-    padding: 16px 18px;
+    gap: 10px;
+    margin: 4px 0;
+    padding: 14px 18px;
     list-style: none;
     border: 1px solid var(--border);
     border-radius: var(--radius-m);
@@ -604,7 +604,8 @@
   .checks {
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 12px;
+    margin-top: 6px;
     margin: 0;
     padding: 0;
     list-style: none;

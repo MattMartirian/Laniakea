@@ -380,5 +380,18 @@
   "viewer.fit": "Fit to screen (0)",
   "viewer.center": "Center the image, keeping the zoom",
   "viewer.rotate": "Rotate (R)",
-  "viewer.pixelArt": "Pixel art, no smoothing (P)"
+  "viewer.pixelArt": "Pixel art, no smoothing (P)",
+  "detail.addTag": "Add a tag…",
+  "detail.removeTag": "Remove tag {tag}",
+  "detail.didYouMean": "Did you mean:",
+  "detail.keepMine": "No, make “{tag}”",
+  "tags.orphan": "The tag “{tag}” has no files left. Keep it?",
+  "tags.orphan.keep": "Keep",
+  "tags.orphan.delete": "Delete",
+  "settings.orphanTags": "Tags left without files",
+  "settings.orphanTags.ask": "Always ask",
+  "settings.orphanTags.keep": "Always keep them",
+  "settings.orphanTags.delete": "Always delete them",
+  "settings.suggestTagTypos": "Suggest an existing tag when a new name looks like a typo",
+  "settings.suggestTagTypos.hint": "Compares only with tags you can see now. It is a suggestion; you decide."
 }

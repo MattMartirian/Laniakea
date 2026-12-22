@@ -380,5 +380,18 @@
   "viewer.fit": "Ajustar a la pantalla (0)",
   "viewer.center": "Centrar la imagen, sin cambiar el zoom",
   "viewer.rotate": "Girar (R)",
-  "viewer.pixelArt": "Píxel art, sin suavizado (P)"
+  "viewer.pixelArt": "Píxel art, sin suavizado (P)",
+  "detail.addTag": "Añade una etiqueta…",
+  "detail.removeTag": "Quitar la etiqueta {tag}",
+  "detail.didYouMean": "¿Querías decir:",
+  "detail.keepMine": "No, crear «{tag}»",
+  "tags.orphan": "La etiqueta «{tag}» se quedó sin archivos. ¿La mantienes?",
+  "tags.orphan.keep": "Mantener",
+  "tags.orphan.delete": "Borrar",
+  "settings.orphanTags": "Etiquetas que se quedan sin archivos",
+  "settings.orphanTags.ask": "Preguntar siempre",
+  "settings.orphanTags.keep": "Mantenerlas siempre",
+  "settings.orphanTags.delete": "Borrarlas siempre",
+  "settings.suggestTagTypos": "Sugerir una etiqueta existente si un nombre nuevo parece un error de escritura",
+  "settings.suggestTagTypos.hint": "Solo compara con las etiquetas que puedes ver ahora. Es una sugerencia; decides tú."
 }

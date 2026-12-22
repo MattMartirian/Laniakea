@@ -3,7 +3,7 @@
   import type { Item } from '../lib/api/types';
   import { t } from '../lib/i18n/index.svelte';
   import { formatDate, formatSize } from '../lib/format';
-  import { library } from '../lib/state/library.svelte';
+  import TagEditor from './TagEditor.svelte';
 
   let { item }: { item: Item } = $props();
 </script>
@@ -27,25 +27,7 @@
   {/if}
 </dl>
 
-<h3 class="heading">{t('detail.tags')}</h3>
-{#if item.tags.length === 0}
-  <p class="empty">{t('detail.noTags')}</p>
-{:else}
-  <ul class="tags">
-    {#each item.tags as tag (tag)}
-      <li>
-        <button
-          type="button"
-          class="tag"
-          title={t('detail.filterBy', { tag })}
-          onclick={() => library.addTag(tag)}
-        >
-          {tag}
-        </button>
-      </li>
-    {/each}
-  </ul>
-{/if}
+<TagEditor id={item.id} current={item.tags} />
 
 <style>
   .details {
@@ -66,39 +48,5 @@
   .mono {
     font-family: ui-monospace, monospace;
     font-size: 12px;
-  }
-  .heading {
-    margin: 16px 0 8px;
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--text-3);
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-  }
-  .empty {
-    margin: 0;
-    font-size: 13px;
-    color: var(--text-3);
-  }
-  .tags {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .tag {
-    padding: 3px 9px;
-    border: 1px solid var(--border);
-    border-radius: 999px;
-    background: var(--surface-2);
-    color: var(--text-2);
-    font-size: 12px;
-    cursor: pointer;
-  }
-  .tag:hover {
-    border-color: var(--accent);
-    color: var(--text);
   }
 </style>

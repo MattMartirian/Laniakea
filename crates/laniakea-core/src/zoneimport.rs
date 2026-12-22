@@ -1,0 +1,286 @@
+//! Folders and imports inside an open protected zone (docs/protected-zones.md, step 5).
+//!
+//! A zone's folders, names and tags live only in its encrypted index. Its files are sealed by the key guardian
+//! (through [`Sealer`]) and stored under random names, so nothing on disk says what a file is or what it is
+//! called. A moved original is only deleted after the sealed copy has been opened again and matched (INV-D4).
+
+use std::fs;
+use std::path::Path;
+
+use rusqlite::{Connection, OptionalExtension, params};
+
+use crate::error::{Error, Result};
+use crate::ids;
+use crate::import::{millis, now_millis, title_of};
+use crate::library::Library;
+use crate::media;
+use crate::model::{ImportMode, ImportReport, ItemKind, ZoneKind};
+use crate::names::check_name;
+use crate::sealer::{SealStream, Sealer};
+use crate::zones::ZoneRegistry;
+
+impl Library {
+    /// Runs `f` on the index of an open zone. A locked zone is [`Error::Locked`].
+    pub(crate) fn with_zone<T>(&self, kind: ZoneKind, f: impl FnOnce(&Connection) -> Result<T>) -> Result<T> {
+        let zones = self.zones.read().unwrap_or_else(|p| p.into_inner());
+        let conn = zones.get(&kind).ok_or(Error::Locked)?.lock().unwrap_or_else(|p| p.into_inner());
+        f(&conn)
+    }
+
+    fn zone_folder_exists(conn: &Connection, id: &str) -> Result<bool> {
+        let found: Option<i32> = conn.query_row("SELECT 1 FROM folders WHERE id = ?1", [id], |r| r.get(0)).optional()?;
+        Ok(found.is_some())
+    }
+
+    /// Creates a folder inside an open zone. It exists only in the index: there is no directory for it.
+    pub fn create_zone_folder(&self, kind: ZoneKind, parent_id: &str, name: &str) -> Result<String> {
+        let name = check_name(name)?;
+        self.unsettle();
+        self.with_zone(kind, |conn| {
+            if !Self::zone_folder_exists(conn, parent_id)? {
+                return Err(Error::NotFound);
+            }
+            let taken: Option<i32> = conn
+                .query_row("SELECT 1 FROM folders WHERE parent_id = ?1 AND name = ?2 COLLATE NOCASE", params![parent_id, name], |r| r.get(0))
+                .optional()?;
+            if taken.is_some() {
+                return Err(Error::NameTaken);
+            }
+            let id = ids::new_id();
+            conn.execute("INSERT INTO folders (id, parent_id, name) VALUES (?1, ?2, ?3)", params![id, parent_id, name])?;
+            Ok(id)
+        })
+    }
+
+    /// Imports image files into a folder of an open zone, sealing each one. Files that are not supported
+    /// images are skipped and left untouched.
+    pub fn import_to_zone(
+        &self,
+        kind: ZoneKind,
+        folder_id: &str,
+        paths: &[impl AsRef<Path>],
+        mode: ImportMode,
+        sealer: &dyn Sealer,
+    ) -> Result<ImportReport> {
+        if kind == ZoneKind::Public {
+            return Err(Error::InvalidRequest);
+        }
+        self.with_zone(kind, |conn| if Self::zone_folder_exists(conn, folder_id)? { Ok(()) } else { Err(Error::NotFound) })?;
+        let mut report = ImportReport::default();
+        for path in paths {
+            match self.import_one_to_zone(kind, folder_id, path.as_ref(), mode, sealer) {
+                Ok(()) => report.imported += 1,
+                Err(Error::Unsupported | Error::InvalidName | Error::NotProcessable) => report.skipped += 1,
+                // A locked zone stops the whole import: nothing more can be written.
+                Err(Error::Locked) => return Err(Error::Locked),
+                Err(_) => report.failed += 1,
+            }
+        }
+        Ok(report)
+    }
+
+    fn import_one_to_zone(&self, kind: ZoneKind, folder_id: &str, source: &Path, mode: ImportMode, sealer: &dyn Sealer) -> Result<()> {
+        let meta = fs::metadata(source)?;
+        if !meta.is_file() || !media::has_image_extension(source) {
+            return Err(Error::Unsupported);
+        }
+        let plain = zeroize::Zeroizing::new(media::read_file(source)?);
+        let (width, height) = self.decoder.probe(plain.to_vec())?;
+        let wanted = check_name(&source.file_name().ok_or(Error::InvalidName)?.to_string_lossy())?;
+        let hash = blake3::hash(&plain).to_hex().to_string();
+
+        let id = ids::new_id();
+        let wrapped = sealer.new_file_key(kind, &id)?;
+        let sealed = sealer.seal(kind, &id, SealStream::Content, &wrapped, &plain)?;
+
+        let registry = ZoneRegistry::load(&self.layout)?;
+        let zone_dir = registry.find(kind).ok_or(Error::NotFound)?.dir.clone();
+        let dest = self.layout.zone_data(&zone_dir, &id);
+        fs::create_dir_all(dest.parent().ok_or(Error::Database)?)?;
+        let partial = dest.with_extension("part");
+        let written = fs::write(&partial, &sealed).and_then(|()| fs::rename(&partial, &dest));
+        if let Err(err) = written {
+            let _ = fs::remove_file(&partial);
+            return Err(err.into());
+        }
+
+        // The sealed copy must open again and match before anything is promised (and before a move deletes).
+        let verified = fs::read(&dest)
+            .map_err(Error::from)
+            .and_then(|bytes| sealer.open(kind, &id, SealStream::Content, &wrapped, &bytes))
+            .is_ok_and(|opened| blake3::hash(&opened).to_hex().to_string() == hash);
+        if !verified {
+            let _ = fs::remove_file(&dest);
+            return Err(Error::VerifyFailed);
+        }
+
+        let inserted = self.with_zone(kind, |conn| {
+            let _files = self.files_lock();
+            let mut name = wanted.clone();
+            for n in 2..10_000 {
+                let taken: Option<i32> = conn
+                    .query_row("SELECT 1 FROM items WHERE folder_id = ?1 AND file_name = ?2 COLLATE NOCASE", params![folder_id, name], |r| r.get(0))
+                    .optional()?;
+                if taken.is_none() {
+                    break;
+                }
+                name = crate::names::numbered(&wanted, n);
+            }
+            conn.execute(
+                "INSERT INTO items (id, folder_id, file_name, title, kind, size, modified, added, width, height, hash, wrapped_key)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+                params![id, folder_id, name, title_of(&name), ItemKind::Image.as_str(), meta.len() as i64, millis(meta.modified()), now_millis(), width, height, hash, wrapped],
+            )?;
+            Ok(())
+        });
+        self.unsettle();
+        if let Err(err) = inserted {
+            let _ = fs::remove_file(&dest);
+            return Err(err);
+        }
+        if mode == ImportMode::Move {
+            fs::remove_file(source)?;
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ids::root_of;
+    use crate::layout::Layout;
+    use std::sync::Mutex;
+
+    /// XOR with a per-file byte: not secure, only enough to tell sealed from plain in tests.
+    struct FakeSealer(Mutex<u8>);
+
+    impl Sealer for FakeSealer {
+        fn new_file_key(&self, _: ZoneKind, _: &str) -> Result<Vec<u8>> {
+            let mut next = self.0.lock().unwrap();
+            *next = next.wrapping_add(1);
+            Ok(vec![*next])
+        }
+        fn seal(&self, _: ZoneKind, file: &str, _: SealStream, key: &[u8], plain: &[u8]) -> Result<Vec<u8>> {
+            let mut out = file.as_bytes().to_vec();
+            out.extend(plain.iter().map(|b| b ^ key[0] ^ 0x5a));
+            Ok(out)
+        }
+        fn open(&self, _: ZoneKind, file: &str, _: SealStream, key: &[u8], container: &[u8]) -> Result<Vec<u8>> {
+            let body = container.strip_prefix(file.as_bytes()).ok_or(Error::VerifyFailed)?;
+            Ok(body.iter().map(|b| b ^ key[0] ^ 0x5a).collect())
+        }
+    }
+
+    fn png() -> Vec<u8> {
+        let mut bytes = Vec::new();
+        image::DynamicImage::new_rgb8(4, 3).write_to(&mut std::io::Cursor::new(&mut bytes), image::ImageFormat::Png).unwrap();
+        bytes
+    }
+
+    fn setup() -> (tempfile::TempDir, Library) {
+        let dir = tempfile::tempdir().unwrap();
+        let library = Library::open_with(dir.path(), Box::new(crate::InProcessDecoder)).unwrap();
+        let layout = Layout::new(dir.path());
+        ZoneRegistry::load(&layout).unwrap().add(&layout, ZoneKind::Private).unwrap();
+        library.open_zone(ZoneKind::Private, &[1; 32]).unwrap();
+        (dir, library)
+    }
+
+    fn all_files(dir: &Path, out: &mut Vec<std::path::PathBuf>) {
+        for entry in fs::read_dir(dir).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                all_files(&path, out);
+            } else {
+                out.push(path);
+            }
+        }
+    }
+
+    #[test]
+    fn an_imported_file_is_sealed_under_a_random_name_and_named_only_in_the_index() {
+        let (dir, library) = setup();
+        let source = tempfile::tempdir().unwrap();
+        fs::write(source.path().join("secret-holiday.png"), png()).unwrap();
+        let folder = library.create_zone_folder(ZoneKind::Private, root_of(ZoneKind::Private), "secret-album").unwrap();
+        let sealer = FakeSealer(Mutex::new(0));
+        let report = library.import_to_zone(ZoneKind::Private, &folder, &[source.path().join("secret-holiday.png")], ImportMode::Copy, &sealer).unwrap();
+        assert_eq!((report.imported, report.skipped, report.failed), (1, 0, 0));
+        // The original is untouched by a copy.
+        assert!(source.path().join("secret-holiday.png").exists());
+
+        library.close_zone(ZoneKind::Private);
+        let mut files = Vec::new();
+        all_files(dir.path(), &mut files);
+        let mut disk = Vec::new();
+        for path in &files {
+            disk.extend(path.to_string_lossy().as_bytes());
+            disk.extend(fs::read(path).unwrap());
+        }
+        for canary in [&b"secret-holiday"[..], b"secret-album", b"\x89PNG"] {
+            assert!(!disk.windows(canary.len()).any(|w| w == canary), "{}", String::from_utf8_lossy(canary));
+        }
+        assert!(files.iter().any(|p| p.to_string_lossy().contains("data")));
+    }
+
+    #[test]
+    fn a_move_deletes_the_original_only_after_the_sealed_copy_matches() {
+        let (_dir, library) = setup();
+        let source = tempfile::tempdir().unwrap();
+        let path = source.path().join("a.png");
+        fs::write(&path, png()).unwrap();
+        let sealer = FakeSealer(Mutex::new(0));
+        let root = root_of(ZoneKind::Private);
+        library.import_to_zone(ZoneKind::Private, root, &[&path], ImportMode::Move, &sealer).unwrap();
+        assert!(!path.exists());
+
+        // A sealer whose output does not open again must leave the original where it was.
+        struct Broken;
+        impl Sealer for Broken {
+            fn new_file_key(&self, _: ZoneKind, _: &str) -> Result<Vec<u8>> {
+                Ok(vec![1])
+            }
+            fn seal(&self, _: ZoneKind, _: &str, _: SealStream, _: &[u8], _: &[u8]) -> Result<Vec<u8>> {
+                Ok(vec![0; 8])
+            }
+            fn open(&self, _: ZoneKind, _: &str, _: SealStream, _: &[u8], _: &[u8]) -> Result<Vec<u8>> {
+                Ok(vec![9])
+            }
+        }
+        fs::write(&path, png()).unwrap();
+        let report = library.import_to_zone(ZoneKind::Private, root, &[&path], ImportMode::Move, &Broken).unwrap();
+        assert_eq!((report.imported, report.failed), (0, 1));
+        assert!(path.exists(), "the original survives a failed seal");
+    }
+
+    #[test]
+    fn same_names_get_numbers_and_unsupported_files_are_skipped() {
+        let (_dir, library) = setup();
+        let source = tempfile::tempdir().unwrap();
+        let a = source.path().join("a.png");
+        fs::write(&a, png()).unwrap();
+        fs::write(source.path().join("notes.txt"), b"x").unwrap();
+        let sealer = FakeSealer(Mutex::new(0));
+        let root = root_of(ZoneKind::Private);
+        let report = library.import_to_zone(ZoneKind::Private, root, &[a.clone(), a, source.path().join("notes.txt")], ImportMode::Copy, &sealer).unwrap();
+        assert_eq!((report.imported, report.skipped), (2, 1));
+        let names: Vec<String> = library
+            .with_zone(ZoneKind::Private, |c| {
+                Ok(c.prepare("SELECT file_name FROM items ORDER BY file_name").unwrap().query_map([], |r| r.get(0)).unwrap().collect::<std::result::Result<_, _>>().unwrap())
+            })
+            .unwrap();
+        assert_eq!(names.len(), 2);
+        assert_ne!(names[0], names[1]);
+    }
+
+    #[test]
+    fn a_locked_zone_takes_nothing() {
+        let (_dir, library) = setup();
+        library.close_zone(ZoneKind::Private);
+        let sealer = FakeSealer(Mutex::new(0));
+        let none: [&Path; 0] = [];
+        assert!(matches!(library.import_to_zone(ZoneKind::Private, root_of(ZoneKind::Private), &none, ImportMode::Copy, &sealer), Err(Error::Locked)));
+        assert!(matches!(library.create_zone_folder(ZoneKind::Private, root_of(ZoneKind::Private), "x"), Err(Error::Locked)));
+    }
+}

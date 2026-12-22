@@ -25,12 +25,15 @@ mod thumbs;
 mod titles;
 mod trash;
 mod views;
+mod zoneimport;
 mod zoneindex;
+mod sealer;
 mod zones;
 
 pub use decoder::Decoder;
 #[cfg(feature = "test-decoder")]
 pub use decoder::InProcessDecoder;
+pub use sealer::{SealStream, Sealer};
 pub use error::{Error, Result};
 pub use ids::{HIDDEN_ROOT, PRIVATE_ROOT, PUBLIC_ROOT};
 pub use layout::{FORMAT, Layout};

@@ -1022,7 +1022,7 @@
             const data = entry(active);
             return data.type === 'item' ? data.item : undefined;
           })();
-    if (target && target.zone === 'public') editItemTitle(target.id, target.title, target.name);
+    if (target) editItemTitle(target.id, target.title, target.name);
   }
 
   function deleteFocused(): void {

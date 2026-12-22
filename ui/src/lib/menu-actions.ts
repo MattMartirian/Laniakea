@@ -109,7 +109,7 @@ export const MENU_ACTIONS: Record<MenuTarget, MenuAction[]> = {
     {
       ...plain('rename', 'edit'),
       label: () => t('menu.action.title'),
-      available: (ctx) => ctx.zone === 'public' && ctx.itemId !== undefined,
+      available: (ctx) => ctx.itemId !== undefined,
       run: (ctx) => {
         if (ctx.itemId) editItemTitle(ctx.itemId, ctx.itemName ?? '', ctx.itemFile ?? '');
       },

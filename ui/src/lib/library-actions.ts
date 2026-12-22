@@ -28,9 +28,9 @@ export function folderLabel(folder: FolderNode): string {
   return folder.zoneRoot ? t(`zone.${folder.zone}`) : folder.name;
 }
 
-/** Renaming, moving and deleting still work only in Public; zones get them in later steps. */
+/** Renaming and deleting work in Public and in any open zone. */
 export function canChange(folder: FolderNode | null): boolean {
-  return folder !== null && folder.zone === 'public' && !folder.locked;
+  return folder !== null && !folder.locked;
 }
 
 /** New folders and imports work in Public and in any zone that is open. */

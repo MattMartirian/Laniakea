@@ -382,10 +382,16 @@ struct TitleBody {
 
 async fn set_item_title(
     State(state): State<Shared>,
+    headers: HeaderMap,
     Path(id): Path<String>,
     Json(body): Json<TitleBody>,
 ) -> ApiResult<Json<Value>> {
-    let title = blocking(&state, move |l| l.set_item_title(&id, &body.title)).await?;
+    let zone = allowed(&state, &headers, library(&state)?.zone_of_item(&id))?;
+    let title = blocking(&state, move |l| match zone {
+        ZoneKind::Public => l.set_item_title(&id, &body.title),
+        zone => l.set_zone_item_title(zone, &id, &body.title),
+    })
+    .await?;
     Ok(Json(json!({ "title": title })))
 }
 
@@ -465,10 +471,16 @@ struct Rename {
 
 async fn rename_folder(
     State(state): State<Shared>,
+    headers: HeaderMap,
     Path(id): Path<String>,
     Json(body): Json<Rename>,
 ) -> ApiResult<Json<Value>> {
-    blocking(&state, move |l| l.rename_folder(&id, &body.name)).await?;
+    let zone = folder_zone(&state, &headers, &id)?;
+    blocking(&state, move |l| match zone {
+        ZoneKind::Public => l.rename_folder(&id, &body.name),
+        zone => l.rename_zone_folder(zone, &id, &body.name),
+    })
+    .await?;
     Ok(Json(json!({})))
 }
 
@@ -574,20 +586,35 @@ struct DeleteBody {
 }
 
 /// Starts sending items and folders to the app trash. Returns the job id.
-async fn delete_job(State(state): State<Shared>, Json(body): Json<DeleteBody>) -> ApiResult<Json<Value>> {
+async fn delete_job(State(state): State<Shared>, headers: HeaderMap, Json(body): Json<DeleteBody>) -> ApiResult<Json<Value>> {
     let library = library(&state)?;
     let total = (body.item_ids.len() + body.folder_ids.len()) as u64;
+    // What lives in a zone this session has not opened is not even counted as failed: it does not exist.
+    let open = open_zones_of(&state, &headers);
     let id = state.jobs.add(JobKind::Delete, None, ZoneKind::Public, total);
     let (job, jobs) = (id.clone(), state.clone());
     tokio::task::spawn_blocking(move || {
+        let reachable = |zone: ZoneKind| zone == ZoneKind::Public || open.contains(&zone);
         for item in &body.item_ids {
-            match library.delete_item(item) {
+            let zone = library.zone_of_item(item);
+            let done = match zone {
+                z if !reachable(z) => Err(laniakea_core::Error::NotFound),
+                ZoneKind::Public => library.delete_item(item),
+                z => library.delete_zone_item(z, item),
+            };
+            match done {
                 Ok(()) => jobs.jobs.step(&job, 1, 0, 0),
                 Err(_) => jobs.jobs.step(&job, 0, 0, 1),
             }
         }
         for folder in &body.folder_ids {
-            match library.delete_folder(folder) {
+            let zone = library.zone_of_folder(folder);
+            let done = match zone {
+                z if !reachable(z) => Err(laniakea_core::Error::NotFound),
+                ZoneKind::Public => library.delete_folder(folder),
+                z => library.delete_zone_folder(z, folder),
+            };
+            match done {
                 Ok(_) => jobs.jobs.step(&job, 1, 0, 0),
                 Err(_) => jobs.jobs.step(&job, 0, 0, 1),
             }

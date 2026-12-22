@@ -265,17 +265,15 @@
         {:else}
           <div class="title-row">
             <h2>{shownTitle}</h2>
-            {#if item.zone === 'public'}
-              <button
-                class="btn icon ghost"
-                type="button"
-                title={t('item.title.title')}
-                aria-label={t('item.title.title')}
-                onclick={startEdit}
-              >
-                <Icon name="edit" size={16} />
-              </button>
-            {/if}
+            <button
+              class="btn icon ghost"
+              type="button"
+              title={t('item.title.title')}
+              aria-label={t('item.title.title')}
+              onclick={startEdit}
+            >
+              <Icon name="edit" size={16} />
+            </button>
           </div>
         {/if}
         <ItemDetails {item} />

@@ -133,7 +133,6 @@
                 <span class="mark" aria-hidden="true">
                   {#if state === 'include'}<Icon name="check" size={12} />{/if}
                   {#if state === 'exclude'}<Icon name="close" size={12} />{/if}
-                  {#if state === 'any'}<span class="or">|</span>{/if}
                 </span>
                 <span class="name">{tag}</span>
                 <span class="count">{formatCount(count)}</span>

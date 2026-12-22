@@ -262,7 +262,7 @@
   "tags.state.off": "{tag}: not used",
   "tags.state.include": "{tag}: included",
   "tags.state.exclude": "{tag}: excluded",
-  "tags.help": "Click a tag once to include it, twice to exclude it, three times to ask for any of the tags marked that way, and once more to clear it.",
+  "tags.help": "Click once to show files with the tag, again to hide them, and once more to clear it.",
   "tags.none": "No tags here yet.",
   "tags.sentence.one": "{count} item in {folder}",
   "tags.sentence.other": "{count} items in {folder}",

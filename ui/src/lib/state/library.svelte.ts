@@ -85,12 +85,11 @@ class Library {
     this.tags = this.tags.filter((f) => f.tag !== tag);
   }
 
-  /** Neutral, then included, then excluded, then "any of", then neutral again. */
+  /** Neutral, then included, then excluded, then neutral again. (The "any of" group is kept in the engine but not offered here.) */
   cycleTag(tag: string): void {
     const current = this.tags.find((f) => f.tag === tag);
     if (!current) this.addTag(tag);
-    else if (!current.exclude && !current.any) this.tags = this.tags.map((f) => (f.tag === tag ? { tag, exclude: true } : f));
-    else if (current.exclude) this.tags = this.tags.map((f) => (f.tag === tag ? { tag, exclude: false, any: true } : f));
+    else if (!current.exclude) this.tags = this.tags.map((f) => (f.tag === tag ? { tag, exclude: true } : f));
     else this.removeTag(tag);
   }
 

@@ -8,9 +8,10 @@
   import { t } from '../lib/i18n/index.svelte';
   import { mRise, mSlide } from '../lib/motion/transitions';
   import { jobs, processed, type TrackedJob } from '../lib/state/jobs.svelte';
+  import { notices } from '../lib/state/notices.svelte';
   import { settings } from '../lib/state/settings.svelte';
 
-  const open = $derived(jobs.visible.length > 0 && (settings.showJobsPopup || jobs.peek));
+  const open = $derived(notices.list.length > 0 || (jobs.visible.length > 0 && (settings.showJobsPopup || jobs.peek)));
 
   $effect(() => {
     if (jobs.visible.length === 0) jobs.peek = false;
@@ -47,6 +48,18 @@
     transition:mSlide
   >
     <ul role="status" aria-live="polite">
+      {#each notices.list as notice (notice.id)}
+        <li class="notice" transition:mRise>
+          <div class="body">
+            <p class="title">{notice.text}</p>
+            <div class="answers">
+              {#each notice.actions as action (action.label)}
+                <button class="btn" type="button" onclick={() => action.run()}>{action.label}</button>
+              {/each}
+            </div>
+          </div>
+        </li>
+      {/each}
       {#each jobs.visible as job (job.id)}
         <li class={{ finished: job.finished }} transition:mRise>
           <span class="icon" aria-hidden="true">
@@ -86,6 +99,12 @@
 {/if}
 
 <style>
+  .answers {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+  }
   .jobs-popup {
     position: fixed;
     right: 16px;

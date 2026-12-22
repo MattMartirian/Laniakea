@@ -67,7 +67,7 @@ listed. After each one I report and you can stop or redirect.
    Private and for Hidden. A zone with no password of its own opens with the master. The Hidden zone
    **exists in every library from the first run** (this answers OD-16: its existence is not a secret,
    only its contents are). Later there will also be an app-access password, which guards the app and
-   encrypts nothing. The test passwords (`private`, `hidden`) go away in step 13.
+   encrypts nothing. The test passwords (`private`, `hidden`) go away in step 13; until the wizard exists the dev master password is `master`.
 5. **Auto-lock:** none. A zone locks when the user locks it, with the panic action, and when the app closes.
 6. **Weak passwords:** a warning only. Even one letter is accepted.
 7. **Recovery key:** undecided. Before step 11 there will be a comparison of options to talk through.
@@ -80,6 +80,11 @@ repository `.gitignore` blocks `*.hdr`, key and recovery files and `zones.json` 
 
 ### How the master password fits the format
 
+- **The master password is always the user's.** The user chooses it in the first-run wizard; the app never
+  makes one up. Until the wizard exists, the development password is `master`, and it is only reachable in
+  a development build (behind the devtools flag), never in a release. The "random master key" below is not a
+  password: it is an internal 32-byte key, the usual way to let several passwords open the same thing, and
+  it is always stored wrapped by the user's own password, so without that password nobody has it.
 - A random **master key M** wraps, in a slot of each zone's header, that zone's key. M itself is stored
   wrapped by the master password (and later by the recovery key) in a small `master.hdr` at the library
   root. Its existence is not a secret: every library has a master password.

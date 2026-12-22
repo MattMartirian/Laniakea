@@ -53,6 +53,7 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm run check:i18n
+      - run: npm run check:themes
       # What ships: devtools are removed from the bundle (see ui/src/lib/devtools).
       - run: npm run build
         env:

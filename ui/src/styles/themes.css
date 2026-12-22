@@ -1,0 +1,146 @@
+/*
+ * Extra colour themes. Each one sets the same variables as `tokens.css` and nothing else, so it
+ * applies the moment `data-theme` changes. Dark ones are low-contrast pastel-on-slate; light ones are
+ * warm or cool paper. Text colours are checked by `npm run check:themes` (WCAG AA, 4.5:1).
+ * To add one, see docs/themes.md.
+ */
+
+/* Dusk: soft lavender on a grey-violet night. */
+:root[data-theme='dusk'] {
+  color-scheme: dark;
+  --bg: #1b1a22;
+  --surface-1: #221f2b;
+  --surface-2: #2a2735;
+  --surface-3: #343042;
+  --border: #433e54;
+  --text: #ebe8f2;
+  --text-2: #bab4ca;
+  --text-3: #9d97b1;
+  --accent: #b9a7f0;
+  --accent-strong: #a38ce6;
+  --accent-text: #1d1530;
+  --danger: #f2a0b0;
+  --warning: #ecd09a;
+  --success: #9fd8b4;
+  --focus: #d6c9fa;
+}
+
+/* Forest: sage greens on a deep grey-green. */
+:root[data-theme='forest'] {
+  color-scheme: dark;
+  --bg: #171c1a;
+  --surface-1: #1d2421;
+  --surface-2: #252d29;
+  --surface-3: #2f3934;
+  --border: #3d4943;
+  --text: #e6eee9;
+  --text-2: #b1c0b7;
+  --text-3: #91a298;
+  --accent: #9fd3b4;
+  --accent-strong: #86c49f;
+  --accent-text: #0f2018;
+  --danger: #f0a3a0;
+  --warning: #e8cf9a;
+  --success: #a7dcb8;
+  --focus: #c4e8d1;
+}
+
+/* Ocean: powder blues on a slate-blue night. */
+:root[data-theme='ocean'] {
+  color-scheme: dark;
+  --bg: #151b22;
+  --surface-1: #1b232c;
+  --surface-2: #222c37;
+  --surface-3: #2b3744;
+  --border: #3a4857;
+  --text: #e6edf4;
+  --text-2: #afbdcc;
+  --text-3: #8f9fb1;
+  --accent: #94c4ee;
+  --accent-strong: #7bb3e6;
+  --accent-text: #0c2036;
+  --danger: #f2a2a2;
+  --warning: #ebd098;
+  --success: #9bd9b5;
+  --focus: #bcdcf5;
+}
+
+/* Sand: warm cream paper with a terracotta accent. */
+:root[data-theme='sand'] {
+  color-scheme: light;
+  --bg: #f6f1e9;
+  --surface-1: #fffbf4;
+  --surface-2: #efe8dc;
+  --surface-3: #e5dccd;
+  --border: #cfc3ae;
+  --text: #2b2620;
+  --text-2: #5a5043;
+  --text-3: #6b6153;
+  --accent: #8f5233;
+  --accent-strong: #7b4429;
+  --accent-text: #ffffff;
+  --danger: #b3363a;
+  --warning: #7d5200;
+  --success: #2b7448;
+  --focus: #7b4429;
+}
+
+/* Mint: pale green paper with a sea-green accent. */
+:root[data-theme='mint'] {
+  color-scheme: light;
+  --bg: #eef5f1;
+  --surface-1: #fbfefc;
+  --surface-2: #e3eee8;
+  --surface-3: #d5e5dc;
+  --border: #b9cfc1;
+  --text: #1d2a24;
+  --text-2: #425449;
+  --text-3: #55685c;
+  --accent: #2a6f53;
+  --accent-strong: #225c44;
+  --accent-text: #ffffff;
+  --danger: #b3363a;
+  --warning: #7d5200;
+  --success: #1f7a43;
+  --focus: #225c44;
+}
+
+/* Lavender: pale violet paper with an indigo accent. */
+:root[data-theme='lavender'] {
+  color-scheme: light;
+  --bg: #f3f1f8;
+  --surface-1: #fdfcff;
+  --surface-2: #e9e6f2;
+  --surface-3: #ddd8ea;
+  --border: #c3bcd7;
+  --text: #231f33;
+  --text-2: #4d4763;
+  --text-3: #615b78;
+  --accent: #5d4fb3;
+  --accent-strong: #4d3fa0;
+  --accent-text: #ffffff;
+  --danger: #b3363a;
+  --warning: #7d5200;
+  --success: #1a7040;
+  --focus: #4d3fa0;
+}
+
+/* Rose: blush paper with a dusty-rose accent. */
+:root[data-theme='rose'] {
+  color-scheme: light;
+  --bg: #f8f1f2;
+  --surface-1: #fffbfb;
+  --surface-2: #f0e4e6;
+  --surface-3: #e8d6d9;
+  --border: #d3bcc0;
+  --text: #2d2023;
+  --text-2: #5e4a4f;
+  --text-3: #6f5a5f;
+  --accent: #a0405b;
+  --accent-strong: #8b3550;
+  --accent-text: #ffffff;
+  --danger: #b0332f;
+  --warning: #7d5200;
+  --success: #276f45;
+  --focus: #8b3550;
+}

@@ -1,8 +1,10 @@
 <script lang="ts">
   import './styles/tokens.css';
+  import './styles/themes.css';
   import './styles/base.css';
   import HiddenDialog from './components/HiddenDialog.svelte';
   import LayoutSwitcher from './components/LayoutSwitcher.svelte';
+  import { applyTheme } from './lib/themes';
   import SettingsDialog from './components/SettingsDialog.svelte';
   import TagManager from './components/TagManager.svelte';
   import Toasts from './components/Toasts.svelte';
@@ -60,7 +62,7 @@
   });
 
   $effect(() => {
-    document.documentElement.dataset.theme = settings.theme;
+    applyTheme(settings.theme);
     document.documentElement.lang = i18n.locale;
   });
 

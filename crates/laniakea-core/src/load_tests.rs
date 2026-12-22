@@ -90,13 +90,16 @@ fn a_hundred_thousand_items_stay_fast() {
     });
     assert_eq!(deep.total, N as u64);
 
-    // Manual order sorts the whole view for every page (no index can serve it): about 0.1 to 0.5 s at
-    // 100,000 items. That is the slowest query, so it has its own, wider limit until it gets an index.
-    let manual_page = Duration::from_millis(1500);
-    within("first page, Manual (unplaced)", manual_page, || library.list_items(&query(&folder, SortKey::Manual, "", false), 0, 100).unwrap());
+    // Manual order reads stored positions through an index. The first time a view is opened its
+    // 100,000 entries get their positions (once; they are kept), so that first page is slow and the
+    // rest are not.
+    let manual = |offset: u64| library.list_items(&query(&folder, SortKey::Manual, "", false), offset, 100).unwrap();
+    within("first page, Manual (positions handed out)", Duration::from_secs(20), || manual(0));
+    within("first page, Manual", Duration::from_millis(400), || manual(0));
+    within("last page, Manual", Duration::from_millis(1500), || manual(N as u64 - 100));
     let moving = vec![ids[10].clone(), ids[50_000].clone(), ids[99_990].clone()];
-    within("reorder in a 100,000 view", Duration::from_secs(15), || library.reorder_items(&folder, &moving, Some(&ids[5])).unwrap());
-    within("first page, Manual (placed)", manual_page, || library.list_items(&query(&folder, SortKey::Manual, "", false), 0, 100).unwrap());
+    within("reorder in a 100,000 view", Duration::from_millis(400), || library.reorder_items(&folder, &moving, Some(&ids[5])).unwrap());
+    within("first page, Manual (after reorder)", Duration::from_millis(400), || manual(0));
     // The moved items now sit together, right before the one they were put in front of.
     let order = library.list_item_ids(&query(&folder, SortKey::Manual, "", false)).unwrap();
     assert_eq!(order.len(), N);

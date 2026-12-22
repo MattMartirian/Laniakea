@@ -1,5 +1,6 @@
-//! The Public zone index. Plain SQLite: the Public zone is unencrypted by
-//! design. Schema changes bump `user_version` and add a migration step.
+//! Zone indexes. The Public zone's is plain SQLite, unencrypted by design; a protected zone's is SQLCipher,
+//! opened with a raw key from the key guardian. Same schema either way. Schema changes bump `user_version`
+//! and add a migration step.
 
 use std::path::Path;
 
@@ -146,13 +147,44 @@ ALTER TABLE folder_views ADD COLUMN subitems_below INTEGER NOT NULL DEFAULT 0;
 
 pub fn open(path: &Path) -> Result<Connection> {
     let conn = Connection::open(path)?;
+    finish_open(conn, PUBLIC_ROOT)
+}
+
+/// Opens a protected zone's encrypted index with its 32-byte raw key (docs/crypto-format.md section 4).
+/// A wrong key and a file that is not an index give the same [`Error::Locked`].
+pub fn open_zone(path: &Path, key: &[u8], root_id: &str) -> Result<Connection> {
+    let Ok(key): std::result::Result<&[u8; 32], _> = key.try_into() else {
+        return Err(Error::InvalidRequest);
+    };
+    let conn = Connection::open(path)?;
+    // Nothing may be logged, written to a temporary file or left readable after a delete (INV-S5, INV-S15).
+    conn.execute_batch("PRAGMA cipher_log_level = NONE;")?;
+    let mut literal = zeroize::Zeroizing::new(String::from("PRAGMA key = \"x'"));
+    // Digit by digit, so no short-lived copy of the key's text is left outside the wiped string.
+    for byte in key {
+        for nibble in [byte >> 4, byte & 15] {
+            literal.push(char::from_digit(u32::from(nibble), 16).expect("a nibble"));
+        }
+    }
+    literal.push_str("'\";");
+    conn.execute_batch(&literal)?;
+    drop(literal);
+    conn.execute_batch("PRAGMA temp_store = MEMORY; PRAGMA secure_delete = ON;")?;
+    // The first read is where a wrong key shows.
+    if conn.query_row("SELECT count(*) FROM sqlite_master", [], |r| r.get::<_, i64>(0)).is_err() {
+        return Err(Error::Locked);
+    }
+    finish_open(conn, root_id)
+}
+
+fn finish_open(conn: Connection, root_id: &str) -> Result<Connection> {
     conn.execute_batch(
         "PRAGMA journal_mode = WAL;
          PRAGMA synchronous = NORMAL;
          PRAGMA foreign_keys = ON;
          PRAGMA temp_store = MEMORY;",
     )?;
-    migrate(&conn)?;
+    migrate(&conn, root_id)?;
     Ok(conn)
 }
 
@@ -182,7 +214,7 @@ fn normalize_tag_names(conn: &Connection) -> Result<()> {
     Ok(())
 }
 
-fn migrate(conn: &Connection) -> Result<()> {
+fn migrate(conn: &Connection, root_id: &str) -> Result<()> {
     let version: i32 = conn.query_row("PRAGMA user_version", [], |row| row.get(0))?;
     if version > SCHEMA_VERSION {
         return Err(Error::FormatTooNew);
@@ -192,7 +224,7 @@ fn migrate(conn: &Connection) -> Result<()> {
         conn.execute_batch(&format!(
             "BEGIN;
              {SCHEMA_V1}
-             INSERT INTO folders (id, parent_id, name) VALUES ('{PUBLIC_ROOT}', NULL, '');
+             INSERT INTO folders (id, parent_id, name) VALUES ('{root_id}', NULL, '');
              PRAGMA user_version = 1;
              COMMIT;"
         ))?;
@@ -244,4 +276,60 @@ fn migrate(conn: &Connection) -> Result<()> {
         conn.execute_batch("BEGIN; ALTER TABLE item_tags ADD COLUMN added INTEGER NOT NULL DEFAULT 0; PRAGMA user_version = 14; COMMIT;")?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    const KEY: [u8; 32] = [7; 32];
+
+    fn bytes_of_all_files(dir: &Path) -> Vec<u8> {
+        let mut all = Vec::new();
+        for entry in fs::read_dir(dir).unwrap() {
+            all.extend(fs::read(entry.unwrap().path()).unwrap());
+        }
+        all
+    }
+
+    #[test]
+    fn an_encrypted_index_keeps_its_names_off_the_disk_and_opens_only_with_its_key() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("index.db");
+        {
+            let conn = open_zone(&path, &KEY, "zone-private").unwrap();
+            conn.execute("INSERT INTO folders (id, parent_id, name) VALUES ('f1', 'zone-private', 'canary-folder-name')", []).unwrap();
+            conn.execute("INSERT INTO tags (name) VALUES ('canary-tag-name')", []).unwrap();
+        }
+        // Not in the database, nor in its journal, nor anywhere else in the folder.
+        let disk = bytes_of_all_files(dir.path());
+        for canary in [&b"canary-folder-name"[..], b"canary-tag-name", b"SQLite format 3"] {
+            assert!(!disk.windows(canary.len()).any(|w| w == canary));
+        }
+        let reopened = open_zone(&path, &KEY, "zone-private").unwrap();
+        let name: String = reopened.query_row("SELECT name FROM folders WHERE id = 'f1'", [], |r| r.get(0)).unwrap();
+        assert_eq!(name, "canary-folder-name");
+    }
+
+    #[test]
+    fn a_wrong_key_a_plain_open_and_a_short_key_all_fail_without_saying_why() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("index.db");
+        drop(open_zone(&path, &KEY, "zone-private").unwrap());
+        assert!(matches!(open_zone(&path, &[8; 32], "zone-private"), Err(Error::Locked)));
+        // Without a key the file is noise, and the plain open refuses it too.
+        assert!(open(&path).is_err());
+        assert!(matches!(open_zone(&path, &KEY[..16], "zone-private"), Err(Error::InvalidRequest)));
+    }
+
+    #[test]
+    fn a_zone_index_has_its_own_root_and_the_same_schema_as_public() {
+        let dir = tempfile::tempdir().unwrap();
+        let conn = open_zone(&dir.path().join("index.db"), &KEY, "zone-hidden").unwrap();
+        let roots: Vec<String> = conn.prepare("SELECT id FROM folders WHERE parent_id IS NULL").unwrap().query_map([], |r| r.get(0)).unwrap().collect::<std::result::Result<_, _>>().unwrap();
+        assert_eq!(roots, ["zone-hidden"]);
+        let version: i32 = conn.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
+        assert_eq!(version, SCHEMA_VERSION);
+    }
 }

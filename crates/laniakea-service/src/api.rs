@@ -91,6 +91,7 @@ impl From<Error> for ApiError {
             Error::WorkerUnavailable => "worker_unavailable",
             Error::NotProcessable => "not_processable",
             Error::HeaderDamaged => "header_damaged",
+            Error::Locked => "locked",
         };
         ApiError(status, code)
     }

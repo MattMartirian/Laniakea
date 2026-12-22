@@ -15,6 +15,7 @@ laniakea-worker = { path = "../laniakea-worker", default-features = false, featu
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
+zeroize = "1.9"
 
 [features]
 # Decoding inside this process, for tests only: production always decodes in the worker (docs/process-isolation.md).

@@ -34,6 +34,9 @@ pub enum Error {
     /// The media worker cannot be started.
     #[error("worker_unavailable")]
     WorkerUnavailable,
+    /// The zone is locked, or the key does not open its index.
+    #[error("locked")]
+    Locked,
     /// Neither the key header nor its copy could be read as a valid header.
     #[error("header_damaged")]
     HeaderDamaged,

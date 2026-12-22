@@ -262,7 +262,7 @@
   "tags.state.off": "{tag}: not used",
   "tags.state.include": "{tag}: included",
   "tags.state.exclude": "{tag}: excluded",
-  "tags.help": "Click a tag once to include it, twice to exclude it, and once more to clear it.",
+  "tags.help": "Click a tag once to include it, twice to exclude it, three times to ask for any of the tags marked that way, and once more to clear it.",
   "tags.none": "No tags here yet.",
   "tags.sentence.one": "{count} item in {folder}",
   "tags.sentence.other": "{count} items in {folder}",
@@ -393,5 +393,17 @@
   "settings.orphanTags.keep": "Always keep them",
   "settings.orphanTags.delete": "Always delete them",
   "settings.suggestTagTypos": "Suggest an existing tag when a new name looks like a typo",
-  "settings.suggestTagTypos.hint": "Compares only with tags you can see now. It is a suggestion; you decide."
+  "settings.suggestTagTypos.hint": "Compares only with tags you can see now. It is a suggestion; you decide.",
+  "tags.state.any": "{tag}: any of",
+  "tags.manager.open": "Manage tags",
+  "tags.manager.title": "Tags",
+  "tags.manager.close": "Close",
+  "tags.manager.new": "New tag…",
+  "tags.manager.create": "Create",
+  "tags.manager.color": "Colour of {tag}",
+  "tags.manager.rename": "Rename {tag}",
+  "tags.manager.deleteTag": "Delete {tag}",
+  "tags.manager.confirmDelete": "Delete the tag “{tag}”? It will come off {count} files. The files stay.",
+  "tags.manager.delete": "Delete",
+  "tags.manager.cancel": "Cancel"
 }

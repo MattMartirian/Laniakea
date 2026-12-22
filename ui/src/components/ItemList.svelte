@@ -191,7 +191,7 @@
   const query = $derived<ItemQuery>({
     folderId: library.currentId,
     text: library.text,
-    tags: library.tags.map((f) => ({ ...f })),
+    ...library.queryTags(),
     sort: view.sort,
     deep: view.subitems === 'on',
   });

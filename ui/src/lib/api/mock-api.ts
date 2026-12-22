@@ -359,6 +359,8 @@ export class MockApi implements LibraryApi {
     if (this.lastQuery?.key === key) return this.lastQuery.items;
     const text = query.text.trim().toLowerCase();
     const filtering = text !== '' || query.tags.length > 0 || !!query.anyTags?.length;
+    // Tag names match ignoring case, like the service.
+    const has = (item: Item, tag: string) => item.tags.some((x) => x.toLowerCase() === tag.toLowerCase());
     let items: Item[];
     // The root has no items of its own; looking under it shows what is open.
     if (!filtering && !query.deep) {
@@ -369,8 +371,8 @@ export class MockApi implements LibraryApi {
           (text === '' ||
             item.title.toLowerCase().includes(text) ||
             item.name.toLowerCase().includes(text)) &&
-          query.tags.every((f) => item.tags.includes(f.tag) !== f.exclude) &&
-          (!query.anyTags?.length || query.anyTags.some((tag) => item.tags.includes(tag))),
+          query.tags.every((f) => has(item, f.tag) !== f.exclude) &&
+          (!query.anyTags?.length || query.anyTags.some((tag) => has(item, tag))),
       );
     }
     if (query.sort === 'manual') {

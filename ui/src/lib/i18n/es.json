@@ -262,7 +262,7 @@
   "tags.state.off": "{tag}: sin usar",
   "tags.state.include": "{tag}: incluida",
   "tags.state.exclude": "{tag}: excluida",
-  "tags.help": "Haz clic en una etiqueta una vez para incluirla, dos veces para excluirla y otra más para quitarla.",
+  "tags.help": "Haz clic en una etiqueta una vez para incluirla, dos para excluirla, tres para pedir cualquiera de las marcadas así y otra más para quitarla.",
   "tags.none": "Aún no hay etiquetas aquí.",
   "tags.sentence.one": "{count} elemento en {folder}",
   "tags.sentence.other": "{count} elementos en {folder}",
@@ -393,5 +393,17 @@
   "settings.orphanTags.keep": "Mantenerlas siempre",
   "settings.orphanTags.delete": "Borrarlas siempre",
   "settings.suggestTagTypos": "Sugerir una etiqueta existente si un nombre nuevo parece un error de escritura",
-  "settings.suggestTagTypos.hint": "Solo compara con las etiquetas que puedes ver ahora. Es una sugerencia; decides tú."
+  "settings.suggestTagTypos.hint": "Solo compara con las etiquetas que puedes ver ahora. Es una sugerencia; decides tú.",
+  "tags.state.any": "{tag}: cualquiera de",
+  "tags.manager.open": "Gestionar etiquetas",
+  "tags.manager.title": "Etiquetas",
+  "tags.manager.close": "Cerrar",
+  "tags.manager.new": "Nueva etiqueta…",
+  "tags.manager.create": "Crear",
+  "tags.manager.color": "Color de {tag}",
+  "tags.manager.rename": "Renombrar {tag}",
+  "tags.manager.deleteTag": "Borrar {tag}",
+  "tags.manager.confirmDelete": "¿Borrar la etiqueta «{tag}»? Se quitará de {count} archivos. Los archivos se quedan.",
+  "tags.manager.delete": "Borrar",
+  "tags.manager.cancel": "Cancelar"
 }

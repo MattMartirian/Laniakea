@@ -41,6 +41,8 @@ export interface Item {
 export interface TagFilter {
   tag: string;
   exclude: boolean;
+  /** Part of an "or" group: the item needs at least one of the tags marked this way. */
+  any?: boolean;
 }
 
 export type SortKey = 'newest' | 'oldest' | 'name' | 'size' | 'manual';

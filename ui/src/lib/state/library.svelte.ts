@@ -85,12 +85,21 @@ class Library {
     this.tags = this.tags.filter((f) => f.tag !== tag);
   }
 
-  /** Neutral, then included, then excluded, then neutral again. */
+  /** Neutral, then included, then excluded, then "any of", then neutral again. */
   cycleTag(tag: string): void {
     const current = this.tags.find((f) => f.tag === tag);
     if (!current) this.addTag(tag);
-    else if (!current.exclude) this.tags = this.tags.map((f) => (f.tag === tag ? { tag, exclude: true } : f));
+    else if (!current.exclude && !current.any) this.tags = this.tags.map((f) => (f.tag === tag ? { tag, exclude: true } : f));
+    else if (current.exclude) this.tags = this.tags.map((f) => (f.tag === tag ? { tag, exclude: false, any: true } : f));
     else this.removeTag(tag);
+  }
+
+  /** The tag filters as the service wants them: all of, none of, and at least one of. */
+  queryTags(): { tags: TagFilter[]; anyTags: string[] } {
+    return {
+      tags: this.tags.filter((f) => !f.any).map((f) => ({ tag: f.tag, exclude: f.exclude })),
+      anyTags: this.tags.filter((f) => f.any).map((f) => f.tag),
+    };
   }
 
   async unlockPrivate(password: string): Promise<boolean> {

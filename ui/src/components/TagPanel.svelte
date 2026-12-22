@@ -11,6 +11,7 @@
   import { formatCount } from '../lib/format';
   import { t } from '../lib/i18n/index.svelte';
   import { library } from '../lib/state/library.svelte';
+  import { tags as tagState } from '../lib/state/tags.svelte';
 
   /** Without it the panel has no fold button: its layout shows or hides it. */
   let { foldable = true }: { foldable?: boolean } = $props();
@@ -24,6 +25,15 @@
   let storedFold = $state(localStorage.getItem(FOLDED_KEY) === '1');
   const folded = $derived(foldable && storedFold);
 
+  // A locked zone's tags do not exist for the app: a filter on one drops by itself, and matches nothing.
+  $effect(() => {
+    void library.version;
+    void tagState.refresh().then(() => {
+      const known = new Set(tagState.all.map((x) => x.name));
+      if (library.tags.some((f) => !known.has(f.tag))) library.tags = library.tags.filter((f) => known.has(f.tag));
+    });
+  });
+
   // Tags of the current folder and its subfolders only (GDD 7.1).
   $effect(() => {
     const id = library.currentId;
@@ -34,9 +44,9 @@
     );
   });
 
-  function stateOf(tag: string): 'off' | 'include' | 'exclude' {
+  function stateOf(tag: string): 'off' | 'include' | 'exclude' | 'any' {
     const filter = library.tags.find((f) => f.tag === tag);
-    return filter ? (filter.exclude ? 'exclude' : 'include') : 'off';
+    return filter ? (filter.exclude ? 'exclude' : filter.any ? 'any' : 'include') : 'off';
   }
 
   const shown = $derived.by(() => {
@@ -76,6 +86,15 @@
         }}
       />
     </label>
+    <button
+      class="btn icon ghost"
+      type="button"
+      aria-label={t('tags.manager.open')}
+      title={t('tags.manager.open')}
+      onclick={() => (tagState.managerOpen = true)}
+    >
+      <Icon name="edit" size={16} />
+    </button>
     {#if library.tags.length > 0}
       <button class="btn ghost clear" type="button" onclick={() => (library.tags = [])}>
         {t('tags.clear')}
@@ -114,6 +133,7 @@
                 <span class="mark" aria-hidden="true">
                   {#if state === 'include'}<Icon name="check" size={12} />{/if}
                   {#if state === 'exclude'}<Icon name="close" size={12} />{/if}
+                  {#if state === 'any'}<span class="or">|</span>{/if}
                 </span>
                 <span class="name">{tag}</span>
                 <span class="count">{formatCount(count)}</span>
@@ -259,6 +279,19 @@
     border-color: var(--success);
     background: var(--success);
     color: var(--bg);
+  }
+  .any {
+    color: var(--text);
+    border-color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 14%, transparent);
+  }
+  .any .mark {
+    border-color: var(--accent);
+    background: var(--accent);
+    color: var(--bg);
+    font-size: 10px;
+    font-weight: 700;
+    line-height: 1;
   }
   .exclude {
     color: var(--text);

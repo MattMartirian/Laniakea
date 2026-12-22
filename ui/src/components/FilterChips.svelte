@@ -11,6 +11,8 @@
       <li class={['chip', { exclude: filter.exclude }]} transition:mRise>
         {#if filter.exclude}
           <span aria-hidden="true">−</span><span class="visually-hidden">{t('tags.excluded')}</span>
+        {:else if filter.any}
+          <span aria-hidden="true">|</span>
         {/if}
         <span>{filter.tag}</span>
         <button

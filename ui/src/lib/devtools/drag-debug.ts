@@ -1,10 +1,11 @@
 /**
- * Diagnostic overlay for drag-and-drop positioning. Off by default; Ctrl + Alt + D
+ * DEVTOOL: diagnostic overlay for drag-and-drop positioning. Off by default; Ctrl + Alt + D
  * toggles it. While it is on, every frame of a drag draws how the drop place is
  * being worked out. Nothing here runs, or is even created, while it is off.
  */
-import { t } from './i18n/index.svelte';
-import { toasts } from './state/toasts.svelte';
+import { t } from '../i18n/index.svelte';
+import { toasts } from '../state/toasts.svelte';
+import { DEVTOOLS } from './index';
 
 const KEY = 'laniakea.debugDrag';
 
@@ -14,19 +15,19 @@ export type Mark =
   | { kind: 'circle'; x: number; y: number; r: number; color: string; width?: number }
   | { kind: 'text'; x: number; y: number; text: string; color: string };
 
-let on = localStorage.getItem(KEY) === 'on';
+let on = DEVTOOLS && localStorage.getItem(KEY) === 'on';
 let canvas: HTMLCanvasElement | null = null;
 let listening = false;
 
 export const dragDebug = {
   get on(): boolean {
-    return on;
+    return DEVTOOLS && on;
   },
 };
 
 /** Installs the shortcut; safe to call more than once. */
 export function listenForDragDebug(): void {
-  if (listening) return;
+  if (!DEVTOOLS || listening) return;
   listening = true;
   window.addEventListener('keydown', (e) => {
     if (!(e.ctrlKey && e.altKey && e.key.toLowerCase() === 'd')) return;
@@ -40,7 +41,7 @@ export function listenForDragDebug(): void {
 
 /** Draws the marks of this frame over everything, replacing the last frame's. */
 export function drawMarks(marks: Mark[]): void {
-  if (!on) return;
+  if (!DEVTOOLS || !on) return;
   if (!canvas) {
     canvas = document.createElement('canvas');
     Object.assign(canvas.style, { position: 'fixed', inset: '0', width: '100vw', height: '100vh', pointerEvents: 'none', zIndex: '9999' });

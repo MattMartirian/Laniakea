@@ -6,3 +6,5 @@ declare module '*.svelte' {
   export default component;
 }
 declare const __APP_VERSION__: string;
+/** Build-time switch for every devtool; see src/lib/devtools/index.ts. */
+declare const __DEVTOOLS__: boolean;

@@ -6,6 +6,13 @@ const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 
   version: string;
 };
 
+/**
+ * Devtools (diagnostic overlays and the like, see src/lib/devtools) are on
+ * unless the build sets LANIAKEA_DEVTOOLS=off. A release build must set it:
+ * the flag is a build-time constant, so the devtools code is dropped from the bundle.
+ */
+const DEVTOOLS = process.env.LANIAKEA_DEVTOOLS !== 'off';
+
 /** Address the Laniakea service prefers (see laniakea-service PREFERRED_PORT). */
 const SERVICE = 'http://127.0.0.1:47820';
 
@@ -13,7 +20,7 @@ const SERVICE = 'http://127.0.0.1:47820';
 // on the network by accident (GDD 7.5, network server is off by default).
 export default defineConfig(({ mode }) => ({
   plugins: [svelte()],
-  define: { __APP_VERSION__: JSON.stringify(pkg.version) },
+  define: { __APP_VERSION__: JSON.stringify(pkg.version), __DEVTOOLS__: JSON.stringify(DEVTOOLS) },
   server: {
     host: '127.0.0.1',
     port: 5173,

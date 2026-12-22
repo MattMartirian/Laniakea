@@ -24,7 +24,8 @@
   import { deleteFolder, deleteItems, editItemTitle, errorText, moveInto } from '../lib/library-actions';
   import { motion } from '../lib/motion/index.svelte';
   import { toasts } from '../lib/state/toasts.svelte';
-  import { clearMarks, dragDebug, drawMarks, listenForDragDebug, type Mark } from '../lib/drag-debug';
+  import { clearMarks, dragDebug, drawMarks, listenForDragDebug, type Mark } from '../lib/devtools/drag-debug';
+  import { DEVTOOLS } from '../lib/devtools';
   import { t } from '../lib/i18n/index.svelte';
   import { contextMenu, wantsNativeMenu } from '../lib/state/contextmenu.svelte';
   import { galaxy } from '../lib/state/galaxy.svelte';
@@ -618,7 +619,7 @@
   }
 
   let dragging = false;
-  listenForDragDebug();
+  if (DEVTOOLS) listenForDragDebug();
 
   /** What the diagnostic overlay shows for one frame of a drag: cards, tolerance zones, candidate places and the pointer. */
   function debugMarks(point: { x: number; y: number }, decidedPoint: { x: number; y: number } | null, moving: Set<string>, placed: string | null | undefined): Mark[] {
@@ -816,7 +817,7 @@
       }
       spring(now);
       mark();
-      if (dragDebug.on) drawMarks(debugMarks(point, decidedPoint, moving, placed));
+      if (DEVTOOLS && dragDebug.on) drawMarks(debugMarks(point, decidedPoint, moving, placed));
       // Done only on arrival: in place, at rest, at its own size and upright. The time limit is a safety net, not a cut.
       const arrived =
         Math.hypot(aim.x - body.x, aim.y - body.y) < 0.2 &&
@@ -862,7 +863,7 @@
         real.style.transition = '';
       }
       folderEl?.removeAttribute('data-drop-active');
-      clearMarks();
+      if (DEVTOOLS) clearMarks();
       document.body.classList.remove('dragging-items');
       dragging = false;
       if (scroller) delete scroller.dataset.reordering;

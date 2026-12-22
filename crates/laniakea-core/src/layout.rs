@@ -69,6 +69,11 @@ impl Layout {
         self.zone_dir(dir).join("data").join(&item_id[..2]).join(item_id)
     }
 
+    /// Where a protected zone keeps an item's sealed thumbnail.
+    pub fn zone_thumb(&self, dir: &str, item_id: &str) -> PathBuf {
+        self.zone_dir(dir).join("thumbs").join(&item_id[..2]).join(item_id)
+    }
+
     /// A protected zone's encrypted index, inside its folder.
     pub fn zone_index(&self, dir: &str) -> PathBuf {
         self.zone_dir(dir).join("index.db")

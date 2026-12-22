@@ -51,6 +51,65 @@ impl Library {
         }
     }
 
+    /// The open zone that holds item `id`, or Public when none does.
+    pub fn zone_of_item(&self, id: &str) -> ZoneKind {
+        for kind in [ZoneKind::Private, ZoneKind::Hidden] {
+            if ids::is_valid_id(id) && self.with_zone(kind, |c| Ok(Self::item_wrapped_key(c, id).is_ok())).unwrap_or(false) {
+                return kind;
+            }
+        }
+        ZoneKind::Public
+    }
+
+    fn item_wrapped_key(conn: &Connection, id: &str) -> Result<Vec<u8>> {
+        let key: Option<Vec<u8>> = conn.query_row("SELECT wrapped_key FROM items WHERE id = ?1", [id], |r| r.get(0))?;
+        key.ok_or(Error::NotFound)
+    }
+
+    fn zone_dir_name(&self, kind: ZoneKind) -> Result<String> {
+        Ok(ZoneRegistry::load(&self.layout)?.find(kind).ok_or(Error::NotFound)?.dir.clone())
+    }
+
+    /// The decrypted bytes of an item of an open zone, and their content type. Held in memory only for as long
+    /// as the caller keeps them; nothing is written to disk.
+    pub fn zone_item_file(&self, kind: ZoneKind, id: &str, sealer: &dyn Sealer) -> Result<(zeroize::Zeroizing<Vec<u8>>, &'static str)> {
+        if !ids::is_valid_id(id) {
+            return Err(Error::NotFound);
+        }
+        let wrapped = Self::not_there(self.with_index(kind, |c| Self::item_wrapped_key(c, id)))?;
+        let sealed = fs::read(self.layout.zone_data(&self.zone_dir_name(kind)?, id))?;
+        let plain = zeroize::Zeroizing::new(sealer.open(kind, id, SealStream::Content, &wrapped, &sealed)?);
+        let mime = crate::query::sniff_mime(&plain[..plain.len().min(16)]).ok_or(Error::Unsupported)?;
+        Ok((plain, mime))
+    }
+
+    /// An item's thumbnail from an open zone: made on first request from the decrypted original, then kept
+    /// sealed next to it.
+    pub fn zone_thumbnail(&self, kind: ZoneKind, id: &str, sealer: &dyn Sealer) -> Result<(Vec<u8>, &'static str)> {
+        if !ids::is_valid_id(id) {
+            return Err(Error::NotFound);
+        }
+        let wrapped = Self::not_there(self.with_index(kind, |c| Self::item_wrapped_key(c, id)))?;
+        let dest = self.layout.zone_thumb(&self.zone_dir_name(kind)?, id);
+        let data = match fs::read(&dest) {
+            Ok(sealed) => sealer.open(kind, id, SealStream::Thumbnail, &wrapped, &sealed)?,
+            Err(_) => {
+                let (original, _) = self.zone_item_file(kind, id, sealer)?;
+                let (_, data) = self.decoder.thumbnail(original.to_vec(), media::THUMB_EDGE)?;
+                let sealed = sealer.seal(kind, id, SealStream::Thumbnail, &wrapped, &data)?;
+                fs::create_dir_all(dest.parent().ok_or(Error::Database)?)?;
+                let partial = dest.with_extension("part");
+                if let Err(err) = fs::write(&partial, &sealed).and_then(|()| fs::rename(&partial, &dest)) {
+                    let _ = fs::remove_file(&partial);
+                    return Err(err.into());
+                }
+                data
+            }
+        };
+        let mime = media::thumb_mime(&data[..data.len().min(8)]);
+        Ok((data, mime))
+    }
+
     fn zone_folder_exists(conn: &Connection, id: &str) -> Result<bool> {
         let found: Option<i32> = conn.query_row("SELECT 1 FROM folders WHERE id = ?1", [id], |r| r.get(0)).optional()?;
         Ok(found.is_some())
@@ -295,6 +354,35 @@ mod tests {
             .unwrap();
         assert_eq!(names.len(), 2);
         assert_ne!(names[0], names[1]);
+    }
+
+    #[test]
+    fn an_item_reads_back_and_its_thumbnail_is_kept_sealed() {
+        let (dir, library) = setup();
+        let source = tempfile::tempdir().unwrap();
+        let a = source.path().join("a.png");
+        fs::write(&a, png()).unwrap();
+        let sealer = FakeSealer(Mutex::new(0));
+        library.import_to_zone(ZoneKind::Private, root_of(ZoneKind::Private), &[&a], ImportMode::Copy, &sealer).unwrap();
+        let id = library.with_zone(ZoneKind::Private, |c| Ok(c.query_row("SELECT id FROM items", [], |r| r.get::<_, String>(0)).unwrap())).unwrap();
+
+        assert_eq!(library.zone_of_item(&id), ZoneKind::Private);
+        assert_eq!(library.zone_of_item(&"0".repeat(32)), ZoneKind::Public);
+        let (bytes, mime) = library.zone_item_file(ZoneKind::Private, &id, &sealer).unwrap();
+        assert_eq!((bytes.as_slice(), mime), (png().as_slice(), "image/png"));
+        let (thumb, thumb_mime) = library.zone_thumbnail(ZoneKind::Private, &id, &sealer).unwrap();
+        assert!(!thumb.is_empty() && thumb_mime.starts_with("image/"));
+        // The second time it comes from the sealed copy and is the same.
+        assert_eq!(library.zone_thumbnail(ZoneKind::Private, &id, &sealer).unwrap().0, thumb);
+        let mut files = Vec::new();
+        all_files(&dir.path().join(ZoneRegistry::load(&Layout::new(dir.path())).unwrap().find(ZoneKind::Private).unwrap().dir.clone()), &mut files);
+        let sealed_thumb = files.iter().find(|p| p.to_string_lossy().contains("thumbs")).expect("a sealed thumbnail on disk");
+        assert_ne!(fs::read(sealed_thumb).unwrap(), thumb);
+        // Not through the Public paths, and not once the zone is closed.
+        assert!(library.item_file(&id).is_err() && library.thumbnail(&id).is_err());
+        library.close_zone(ZoneKind::Private);
+        assert!(matches!(library.zone_item_file(ZoneKind::Private, &id, &sealer), Err(Error::NotFound)));
+        assert!(matches!(library.zone_thumbnail(ZoneKind::Private, &id, &sealer), Err(Error::NotFound)));
     }
 
     #[test]

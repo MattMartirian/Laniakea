@@ -236,7 +236,7 @@ impl Library {
 }
 
 /// Content type from the first bytes; only formats the viewer shows.
-fn sniff_mime(head: &[u8]) -> Option<&'static str> {
+pub(crate) fn sniff_mime(head: &[u8]) -> Option<&'static str> {
     Some(match head {
         [0xff, 0xd8, 0xff, ..] => "image/jpeg",
         [0x89, b'P', b'N', b'G', ..] => "image/png",

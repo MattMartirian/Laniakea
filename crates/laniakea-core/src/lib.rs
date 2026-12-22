@@ -27,6 +27,7 @@ mod trash;
 mod views;
 mod zoneimport;
 mod zoneindex;
+mod rootview;
 mod sealer;
 mod zones;
 

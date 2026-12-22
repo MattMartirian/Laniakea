@@ -419,6 +419,43 @@ mod tests {
     }
 
     #[test]
+    fn the_root_lists_public_and_open_zones_together_and_only_those() {
+        use crate::model::{ItemQuery, SortKey};
+        let (_dir, library) = setup();
+        let source = tempfile::tempdir().unwrap();
+        let (a, b) = (source.path().join("b-private.png"), source.path().join("a-public.png"));
+        fs::write(&a, png()).unwrap();
+        fs::write(&b, png()).unwrap();
+        library.import(crate::PUBLIC_ROOT, &[&b], ImportMode::Copy).unwrap();
+        let sealer = FakeSealer(Mutex::new(0));
+        library.import_to_zone(ZoneKind::Private, root_of(ZoneKind::Private), &[&a], ImportMode::Copy, &sealer).unwrap();
+        let query = |sort| ItemQuery { folder_id: "root".into(), text: String::new(), tags: vec![], any_tags: vec![], sort, deep: true };
+        let names = |page: crate::ItemPage| page.items.iter().map(|i| (i.name.clone(), i.zone)).collect::<Vec<_>>();
+
+        // Zone not asked for: Public only, even though the zone is open in the library.
+        assert_eq!(names(library.list_items_across(&query(SortKey::Name), &[], 0, 50).unwrap()), [("a-public.png".into(), ZoneKind::Public)]);
+        let open = [ZoneKind::Private];
+        let page = library.list_items_across(&query(SortKey::Name), &open, 0, 50).unwrap();
+        assert_eq!(page.total, 2);
+        assert_eq!(names(page), [("a-public.png".into(), ZoneKind::Public), ("b-private.png".into(), ZoneKind::Private)]);
+        // Paging cuts the merged order, not each source.
+        let second = library.list_items_across(&query(SortKey::Name), &open, 1, 1).unwrap();
+        assert_eq!((second.total, names(second)), (2, vec![("b-private.png".into(), ZoneKind::Private)]));
+        // Search works across both.
+        let mut search = query(SortKey::Name);
+        search.text = "private".into();
+        assert_eq!(library.list_items_across(&search, &open, 0, 50).unwrap().total, 1);
+        // Ids and shapes follow the same order and size.
+        assert_eq!(library.list_item_ids_across(&query(SortKey::Newest), &open).unwrap().len(), 2);
+        assert_eq!(library.list_shapes_across(&query(SortKey::Newest), &open).unwrap().len(), 2);
+        let manual = library.list_items_across(&query(SortKey::Manual), &open, 0, 50).unwrap();
+        assert_eq!(manual.items.iter().map(|i| i.zone).collect::<Vec<_>>(), [ZoneKind::Public, ZoneKind::Private]);
+        // Once the zone closes it contributes nothing, and nothing fails.
+        library.close_zone(ZoneKind::Private);
+        assert_eq!(library.list_items_across(&query(SortKey::Name), &open, 0, 50).unwrap().total, 1);
+    }
+
+    #[test]
     fn a_locked_zone_takes_nothing() {
         let (_dir, library) = setup();
         library.close_zone(ZoneKind::Private);

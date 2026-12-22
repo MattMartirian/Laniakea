@@ -144,12 +144,12 @@ impl Library {
     /// One page of matching items, plus how many match in total.
     pub fn list_items(&self, query: &ItemQuery, offset: u64, limit: u64) -> Result<ItemPage> {
         let zone = self.zone_of_folder(&query.folder_id);
-        let mut page = Self::not_there(self.with_index(zone, |conn| Self::list_items_in(conn, self, query, offset, limit)))?;
+        let mut page = Self::not_there(self.with_index(zone, |conn| Self::list_items_in(conn, self, query, offset, limit.min(1000))))?;
         page.items.iter_mut().for_each(|item| item.zone = zone);
         Ok(page)
     }
 
-    fn list_items_in(conn: &Connection, lib: &Library, query: &ItemQuery, offset: u64, limit: u64) -> Result<ItemPage> {
+    pub(crate) fn list_items_in(conn: &Connection, lib: &Library, query: &ItemQuery, offset: u64, limit: u64) -> Result<ItemPage> {
         let (with, join, clause, order, mut params) = filter(lib, conn, query)?;
         // The manual order's view id is the last parameter and only the ORDER BY uses it.
         let counted = params.len() - usize::from(matches!(query.sort, SortKey::Manual));
@@ -158,7 +158,7 @@ impl Library {
             params_from_iter(params[..counted].iter()),
             |r| r.get(0),
         )?;
-        params.push(Value::Integer(limit.min(1000) as i64));
+        params.push(Value::Integer(limit.min(i64::MAX as u64) as i64));
         params.push(Value::Integer(offset.min(i64::MAX as u64) as i64));
         let (l, o) = (params.len() - 1, params.len());
         let sql = format!(

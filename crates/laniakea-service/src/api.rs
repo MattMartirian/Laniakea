@@ -179,6 +179,12 @@ fn allowed(state: &Shared, headers: &HeaderMap, zone: ZoneKind) -> ApiResult<Zon
     }
 }
 
+/// The protected zones this session has open: what the root view adds to Public.
+fn open_zones_of(state: &Shared, headers: &HeaderMap) -> Vec<ZoneKind> {
+    let session = session(headers);
+    [ZoneKind::Private, ZoneKind::Hidden].into_iter().filter(|z| state.open_zones.is_open(&session, *z)).collect()
+}
+
 /// Public, and each protected zone this session has open (Hidden is only ever listed once it is open).
 async fn tree(State(state): State<Shared>, headers: HeaderMap) -> ApiResult<Json<Value>> {
     let session = session(&headers);
@@ -208,7 +214,8 @@ struct FolderParam {
 
 async fn tags(State(state): State<Shared>, headers: HeaderMap, Query(q): Query<FolderParam>) -> ApiResult<Json<Value>> {
     folder_zone(&state, &headers, &q.folder)?;
-    Ok(Json(json!(blocking(&state, move |l| l.list_tags(&q.folder)).await?)))
+    let zones = open_zones_of(&state, &headers);
+    Ok(Json(json!(blocking(&state, move |l| l.list_tags_across(&q.folder, &zones)).await?)))
 }
 
 async fn all_tags(State(state): State<Shared>) -> ApiResult<Json<Value>> {
@@ -301,7 +308,8 @@ fn default_limit() -> u64 {
 
 async fn list_items(State(state): State<Shared>, headers: HeaderMap, Json(body): Json<ListBody>) -> ApiResult<Json<Value>> {
     folder_zone(&state, &headers, &body.query.folder_id)?;
-    let page = blocking(&state, move |l| l.list_items(&body.query, body.offset, body.limit)).await?;
+    let zones = open_zones_of(&state, &headers);
+    let page = blocking(&state, move |l| l.list_items_across(&body.query, &zones, body.offset, body.limit)).await?;
     Ok(Json(json!(page)))
 }
 
@@ -312,12 +320,14 @@ struct QueryBody {
 
 async fn list_ids(State(state): State<Shared>, headers: HeaderMap, Json(body): Json<QueryBody>) -> ApiResult<Json<Value>> {
     folder_zone(&state, &headers, &body.query.folder_id)?;
-    Ok(Json(json!(blocking(&state, move |l| l.list_item_ids(&body.query)).await?)))
+    let zones = open_zones_of(&state, &headers);
+    Ok(Json(json!(blocking(&state, move |l| l.list_item_ids_across(&body.query, &zones)).await?)))
 }
 
 async fn list_shapes(State(state): State<Shared>, headers: HeaderMap, Json(body): Json<QueryBody>) -> ApiResult<Json<Value>> {
     folder_zone(&state, &headers, &body.query.folder_id)?;
-    Ok(Json(json!(blocking(&state, move |l| l.list_shapes(&body.query)).await?)))
+    let zones = open_zones_of(&state, &headers);
+    Ok(Json(json!(blocking(&state, move |l| l.list_shapes_across(&body.query, &zones)).await?)))
 }
 
 #[derive(Deserialize)]

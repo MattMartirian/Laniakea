@@ -2,6 +2,7 @@
 import { SvelteSet } from 'svelte/reactivity';
 import { api } from '../api';
 import type { FolderNode, TagFilter, ZoneKind } from '../api/types';
+import { selection } from './selection.svelte';
 import { settings } from './settings.svelte';
 import { viewer } from './viewer.svelte';
 
@@ -168,6 +169,8 @@ class Library {
   /** Drops what is on screen at once, before the tree is read again. */
   private forgetListed(): void {
     viewer.index = null;
+    // Nothing of a locked zone stays selected, open in the viewer or listed.
+    selection.clear();
     this.version++;
   }
 

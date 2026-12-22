@@ -97,6 +97,9 @@
       {/if}
       <span class="text">
         <span class="name">{item.title}</span>
+        {#if item.zone !== 'public'}
+          <span class="zone" title={t(`zone.${item.zone}`)}><Icon name="lock" size={12} /></span>
+        {/if}
         <span class="meta">{itemMeta(item)}</span>
       </span>
     </div>
@@ -182,6 +185,12 @@
     flex-direction: row;
     align-items: baseline;
     gap: 12px;
+  }
+  .zone {
+    display: inline-flex;
+    margin-left: 6px;
+    color: var(--text-3);
+    vertical-align: middle;
   }
   .name {
     overflow: hidden;

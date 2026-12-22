@@ -41,6 +41,9 @@
   <div class="media">
     {#if item}
       <Preview {item} iconSize={28} />
+      {#if item.zone !== 'public'}
+        <span class="zone" title={t(`zone.${item.zone}`)}><Icon name="lock" size={12} /></span>
+      {/if}
       <!-- Mouse affordances; keyboard selection uses Space and Shift+F10. -->
       <input
         class="check"
@@ -121,6 +124,20 @@
     position: relative;
     flex: 1;
     min-height: 0;
+  }
+  /* A small badge says the file lives in a protected zone. */
+  .zone {
+    position: absolute;
+    left: 6px;
+    top: 6px;
+    display: grid;
+    place-items: center;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    color: var(--text-2);
+    background: color-mix(in srgb, var(--surface-1) 80%, transparent);
+    border: 1px solid var(--border);
   }
   .skeleton {
     display: block;

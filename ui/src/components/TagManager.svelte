@@ -2,36 +2,41 @@
   /**
    * Create, review, rename, colour and delete tags. It lists only tags this session can read, so a
    * locked zone's tags are not here at all. A rename onto an existing name joins the two tags.
+   * Deleting is undoable until the manager closes: the chip turns dotted and can be brought back.
    */
   import Icon from './Icon.svelte';
+  import TagColorEditor from './TagColorEditor.svelte';
   import { t } from '../lib/i18n/index.svelte';
   import { formatCount } from '../lib/format';
   import { api } from '../lib/api';
   import { library } from '../lib/state/library.svelte';
-  import { notices } from '../lib/state/notices.svelte';
   import { tags } from '../lib/state/tags.svelte';
+  import { mPop } from '../lib/motion/transitions';
 
   let dialog = $state<HTMLDialogElement>();
+  let editor = $state<TagColorEditor>();
   let fresh = $state('');
   let similar = $state<string[]>([]);
   let needle = $state('');
-  let editing = $state<string | null>(null);
-  let draft = $state('');
+  let editing = $state<{ name: string; color: string | null } | null>(null);
+  /** Tags the user threw away; they go for real when the manager closes. */
+  let marked = $state<string[]>([]);
 
   // The dialog opens and closes with the state, so any panel can ask for it.
   $effect(() => {
     if (tags.managerOpen && !dialog?.open) {
+      marked = [];
       void tags.refresh();
       dialog?.showModal();
     } else if (!tags.managerOpen && dialog?.open) dialog.close();
   });
 
-  const shown = $derived(tags.all.filter((x) => x.name.toLowerCase().includes(needle.trim().toLowerCase())));
+  const shown = $derived(tags.all.filter((x) => x.name.toLowerCase().includes(needle.trim().toLowerCase().replace(/\s+/g, '_'))));
 
   async function create(force = false): Promise<void> {
     const name = fresh.trim();
     if (name === '') return;
-    if (!force && !tags.all.some((x) => x.name.toLowerCase() === name.toLowerCase())) {
+    if (!force && !tags.all.some((x) => x.name.toLowerCase() === name.toLowerCase().replace(/\s+/g, '_'))) {
       similar = await tags.similar(name);
       if (similar.length > 0) return;
     }
@@ -41,33 +46,43 @@
     await tags.refresh();
   }
 
-  async function rename(from: string): Promise<void> {
-    const to = draft.trim();
-    editing = null;
-    if (to === '' || to === from) return;
-    await tags.rename(from, to);
-    // A filter on the old name would now match nothing.
-    library.removeTag(from);
+  function toggle(name: string): void {
+    marked = marked.includes(name) ? marked.filter((m) => m !== name) : [...marked, name];
   }
 
-  function remove(name: string, count: number): void {
-    notices.ask(t('tags.manager.confirmDelete', { tag: name, count }), [
-      {
-        label: t('tags.manager.delete'),
-        run: async () => {
-          await tags.delete(name);
-          library.removeTag(name);
-        },
-      },
-      { label: t('tags.manager.cancel'), run: () => {} },
-    ]);
+  function edit(name: string, color: string | null): void {
+    editing = { name, color };
+    queueMicrotask(() => editor?.open());
+  }
+
+  async function saveEdit(from: string, to: string, color: string | null): Promise<void> {
+    let name = from;
+    if (to !== from) {
+      await tags.rename(from, to);
+      // A filter on the old name would now match nothing.
+      library.removeTag(from);
+      name = to;
+    }
+    await api.setTagColor(name, color);
+    await tags.refresh();
+  }
+
+  /** Leaving the manager is what deletes the tags that were thrown away. */
+  async function onClose(): Promise<void> {
+    tags.managerOpen = false;
+    const doomed = marked;
+    marked = [];
+    for (const name of doomed) {
+      await tags.delete(name);
+      library.removeTag(name);
+    }
   }
 </script>
 
-<dialog bind:this={dialog} class="dialog" aria-labelledby="tag-manager-title" onclose={() => (tags.managerOpen = false)}>
+<dialog bind:this={dialog} class="dialog" aria-labelledby="tag-manager-title" onclose={onClose}>
   <header>
     <h2 id="tag-manager-title">{t('tags.manager.title')}</h2>
-    <button class="btn icon ghost" type="button" aria-label={t('tags.manager.close')} onclick={() => (tags.managerOpen = false)}>
+    <button class="btn icon ghost" type="button" aria-label={t('tags.manager.close')} onclick={() => dialog?.close()}>
       <Icon name="close" size={16} />
     </button>
   </header>
@@ -107,49 +122,54 @@
   {:else}
     <ul>
       {#each shown as tag (tag.name)}
+        {const gone = $derived(marked.includes(tag.name))}
         <li>
-          <input
-            type="color"
-            class="color"
-            aria-label={t('tags.manager.color', { tag: tag.name })}
-            value={tag.color ?? '#7a7f87'}
-            onchange={async (e) => {
-              await api.setTagColor(tag.name, e.currentTarget.value);
-              await tags.refresh();
-            }}
-          />
-          {#if editing === tag.name}
-            <form class="grow" onsubmit={(e) => { e.preventDefault(); void rename(tag.name); }}>
-              <!-- svelte-ignore a11y_autofocus -->
-              <input type="text" maxlength="64" autofocus bind:value={draft} onblur={() => (editing = null)} />
-            </form>
-          {:else}
-            <span class="name grow">{tag.name}</span>
-          {/if}
-          <span class="count">{formatCount(tag.count)}</span>
-          <button
-            class="btn icon ghost"
-            type="button"
-            aria-label={t('tags.manager.rename', { tag: tag.name })}
-            title={t('tags.manager.rename', { tag: tag.name })}
-            onclick={() => { editing = tag.name; draft = tag.name; }}
+          <span
+            class={['chip', { gone, colored: !!tag.color }]}
+            style:--c={tag.color ?? 'transparent'}
+            transition:mPop
           >
-            <Icon name="edit" size={14} />
-          </button>
-          <button
-            class="btn icon ghost"
-            type="button"
-            aria-label={t('tags.manager.deleteTag', { tag: tag.name })}
-            title={t('tags.manager.deleteTag', { tag: tag.name })}
-            onclick={() => remove(tag.name, tag.count)}
-          >
-            <Icon name="trash" size={14} />
-          </button>
+            {#if tag.color}<span class="dot" style:background={tag.color}></span>{/if}
+            <span class="name">{tag.name}</span>
+            <span class="count">{formatCount(tag.count)}</span>
+            <button
+              class="act"
+              type="button"
+              disabled={gone}
+              aria-label={t('tags.manager.rename', { tag: tag.name })}
+              title={t('tags.manager.rename', { tag: tag.name })}
+              onclick={() => edit(tag.name, tag.color)}
+            >
+              <Icon name="edit" size={13} />
+            </button>
+            <button
+              class="act"
+              type="button"
+              aria-label={t(gone ? 'tags.manager.restore' : 'tags.manager.deleteTag', { tag: tag.name })}
+              title={t(gone ? 'tags.manager.restore' : 'tags.manager.deleteTag', { tag: tag.name })}
+              onclick={() => toggle(tag.name)}
+            >
+              <Icon name={gone ? 'undo' : 'trash'} size={13} />
+            </button>
+          </span>
         </li>
       {/each}
     </ul>
   {/if}
+  {#if marked.length > 0}
+    <p class="note" role="status">{t('tags.manager.pending', { count: marked.length })}</p>
+  {/if}
 </dialog>
+
+{#if editing}
+  <TagColorEditor
+    bind:this={editor}
+    name={editing.name}
+    color={editing.color}
+    onSave={(to, color) => saveEdit(editing!.name, to, color)}
+    onClose={() => (editing = null)}
+  />
+{/if}
 
 <style>
   .dialog {
@@ -210,42 +230,79 @@
     cursor: pointer;
   }
   ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
     max-height: 46vh;
     margin: 0;
-    padding: 0;
+    padding: 2px;
     overflow-y: auto;
     list-style: none;
   }
-  li {
-    display: flex;
+  .chip {
+    display: inline-flex;
     align-items: center;
-    gap: 8px;
-    padding: 4px 2px;
+    gap: 7px;
+    padding: 4px 6px 4px 11px;
+    font-size: 13px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface-2);
+    transition:
+      opacity var(--m-micro) ease-out,
+      background var(--m-micro) ease-out;
   }
-  .grow {
-    flex: 1;
-    min-width: 0;
+  .chip.colored {
+    border-color: color-mix(in srgb, var(--c) 55%, transparent);
+    background: color-mix(in srgb, var(--c) 16%, var(--surface-2));
   }
-  .grow input {
-    width: 100%;
+  .chip.gone {
+    opacity: 0.55;
+    border: 1px dashed var(--text-3);
+    background: transparent;
+  }
+  .chip.gone .name {
+    text-decoration: line-through;
+  }
+  .dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    box-shadow: 0 0 0 1px rgb(255 255 255 / 0.25);
   }
   .name {
+    max-width: 180px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
   .count {
-    font-size: 12px;
+    font-size: 11px;
     color: var(--text-3);
     font-variant-numeric: tabular-nums;
   }
-  .color {
-    width: 22px;
-    height: 22px;
-    padding: 0;
+  .act {
+    display: grid;
+    place-items: center;
+    padding: 4px;
     border: 0;
+    border-radius: 50%;
     background: none;
+    color: var(--text-3);
     cursor: pointer;
+  }
+  .act:hover:not(:disabled) {
+    background: var(--surface-3);
+    color: var(--text);
+  }
+  .act:disabled {
+    opacity: 0.35;
+    cursor: default;
+  }
+  .note {
+    margin: 10px 0 0;
+    font-size: 12px;
+    color: var(--text-3);
   }
   .empty {
     color: var(--text-3);

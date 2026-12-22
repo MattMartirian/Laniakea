@@ -411,5 +411,14 @@
   "tags.orphans.deleteAll": "Delete all",
   "tags.orphans.review": "Review one by one",
   "tags.orphans.keepOne": "Keep {tag}",
-  "tags.orphans.deleteOne": "Delete {tag}"
+  "tags.orphans.deleteOne": "Delete {tag}",
+  "tags.manager.restore": "Bring {tag} back",
+  "tags.manager.pending": "{count} will be deleted when you close this window.",
+  "tags.edit.title": "Edit tag",
+  "tags.edit.name": "Tag name",
+  "tags.edit.square": "Colour: saturation and brightness",
+  "tags.edit.hue": "Hue",
+  "tags.edit.preview": "Preview",
+  "tags.edit.noColor": "No colour",
+  "tags.edit.save": "Save"
 }

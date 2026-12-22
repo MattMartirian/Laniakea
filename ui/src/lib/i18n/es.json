@@ -411,5 +411,14 @@
   "tags.orphans.deleteAll": "Borrar todas",
   "tags.orphans.review": "Revisar una por una",
   "tags.orphans.keepOne": "Mantener {tag}",
-  "tags.orphans.deleteOne": "Borrar {tag}"
+  "tags.orphans.deleteOne": "Borrar {tag}",
+  "tags.manager.restore": "Recuperar {tag}",
+  "tags.manager.pending": "{count} se borrarán al cerrar esta ventana.",
+  "tags.edit.title": "Editar etiqueta",
+  "tags.edit.name": "Nombre de la etiqueta",
+  "tags.edit.square": "Color: saturación y brillo",
+  "tags.edit.hue": "Tono",
+  "tags.edit.preview": "Vista previa",
+  "tags.edit.noColor": "Sin color",
+  "tags.edit.save": "Guardar"
 }

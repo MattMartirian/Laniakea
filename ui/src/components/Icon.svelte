@@ -35,6 +35,7 @@
     plus: 'M12 5v14M5 12h14',
     edit: 'M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4',
     refresh: 'M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7',
+    undo: 'M9 7L4 12l5 5M4 12h9a6 6 0 0 1 0 8h-3',
     upload: 'M12 20V9M7 13.5l5-5 5 5M5 4h14',
     select: 'M4 4h16v16H4zM8 12l3 3 5-6',
     up: 'M12 19V5M6 11l6-6 6 6',

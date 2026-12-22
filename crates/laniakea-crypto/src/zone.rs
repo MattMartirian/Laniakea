@@ -10,6 +10,7 @@
 //! "LNKZ" | version u16 | zone_id [16] | slot_count u8 | slots...
 //! password slot: 0x01 | m_kib u32 | t u32 | p u32 | salt [16] | wrapped [72]
 //! recovery slot: 0x02 | wrapped [72]
+//! master slot:   0x03 | wrapped [72]
 //! ```
 //!
 //! The associated data of each wrapped zone key contains the format
@@ -31,6 +32,10 @@ pub enum Keyslot {
         wrapped: WrappedKey,
     },
     Recovery {
+        wrapped: WrappedKey,
+    },
+    /// The zone key wrapped by the master key M, so the master password opens the zone too.
+    Master {
         wrapped: WrappedKey,
     },
 }
@@ -66,6 +71,12 @@ fn recovery_context(zone_id: &Id) -> Vec<u8> {
     c
 }
 
+fn master_context(zone_id: &Id) -> Vec<u8> {
+    let mut c = zone_id.to_vec();
+    c.push(3);
+    c
+}
+
 impl ZoneHeader {
     /// Create a zone with a random key, a password slot and a recovery slot.
     pub fn create(password: &[u8], params: KdfParams) -> Result<NewZone> {
@@ -91,6 +102,41 @@ impl ZoneHeader {
             zone_key,
             recovery_key,
         })
+    }
+
+    /// A new zone that the master key opens, with its own password only when the user gave one. It has no
+    /// recovery slot: the recovery key is added separately (`regenerate_recovery`).
+    pub fn create_with_master(
+        master_key: &SecretKey,
+        own_password: Option<(&[u8], KdfParams)>,
+    ) -> Result<(ZoneHeader, SecretKey)> {
+        let zone_id = keys::new_id();
+        let zone_key = SecretKey::generate();
+        let mut header = ZoneHeader { zone_id, slots: Vec::new() };
+        header.set_master(&zone_key, master_key);
+        if let Some((password, params)) = own_password {
+            header.set_password(&zone_key, password, params)?;
+        }
+        Ok((header, zone_key))
+    }
+
+    /// Replace the master slot. Only the zone key is re-wrapped.
+    pub fn set_master(&mut self, zone_key: &SecretKey, master_key: &SecretKey) {
+        let wrapped = keys::wrap(master_key, WrapPurpose::MasterSlot, &master_context(&self.zone_id), zone_key);
+        self.slots.retain(|s| !matches!(s, Keyslot::Master { .. }));
+        self.slots.push(Keyslot::Master { wrapped });
+    }
+
+    /// Open the zone with the master key. A wrong key and a damaged slot give the same error.
+    pub fn unlock_with_master(&self, master_key: &SecretKey) -> Result<SecretKey> {
+        for slot in &self.slots {
+            if let Keyslot::Master { wrapped } = slot
+                && let Ok(k) = keys::unwrap(master_key, WrapPurpose::MasterSlot, &master_context(&self.zone_id), wrapped)
+            {
+                return Ok(k);
+            }
+        }
+        Err(Error::Authentication)
     }
 
     /// Replace the password slot (new salt, possibly new parameters). Only
@@ -207,6 +253,10 @@ impl ZoneHeader {
                     out.push(2);
                     out.extend_from_slice(&wrapped.0);
                 }
+                Keyslot::Master { wrapped } => {
+                    out.push(3);
+                    out.extend_from_slice(&wrapped.0);
+                }
             }
         }
         out
@@ -250,6 +300,9 @@ impl ZoneHeader {
                     });
                 }
                 2 => slots.push(Keyslot::Recovery {
+                    wrapped: WrappedKey(r.array::<WRAPPED_LEN>()?),
+                }),
+                3 => slots.push(Keyslot::Master {
                     wrapped: WrappedKey(r.array::<WRAPPED_LEN>()?),
                 }),
                 _ => return Err(Error::Format("unknown slot type")),

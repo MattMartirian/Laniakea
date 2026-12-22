@@ -134,3 +134,52 @@ fn index_key_is_stable_and_separated() {
     assert_eq!(a, b);
     assert_ne!(a, c);
 }
+
+#[test]
+fn the_master_key_opens_a_zone_that_has_no_password_of_its_own() {
+    let master = SecretKey::generate();
+    let (header, zone_key) = ZoneHeader::create_with_master(&master, None).unwrap();
+    let header = ZoneHeader::decode(&header.encode()).unwrap();
+    assert_eq!(header.password_params(), None);
+    assert_eq!(header.unlock_with_master(&master).unwrap(), zone_key);
+    assert_eq!(header.unlock_with_master(&SecretKey::generate()), Err(Error::Authentication));
+    assert_eq!(header.unlock_with_password(b"anything"), Err(Error::Authentication));
+}
+
+#[test]
+fn a_zone_with_its_own_password_opens_with_either() {
+    let master = SecretKey::generate();
+    let (header, zone_key) = ZoneHeader::create_with_master(&master, Some((b"own", P))).unwrap();
+    assert_eq!(header.unlock_with_password(b"own").unwrap(), zone_key);
+    assert_eq!(header.unlock_with_master(&master).unwrap(), zone_key);
+    assert_eq!(header.unlock_with_password(b"owm"), Err(Error::Authentication));
+}
+
+#[test]
+fn a_master_slot_does_not_open_another_zone_and_resists_edits() {
+    let master = SecretKey::generate();
+    let (a, _) = ZoneHeader::create_with_master(&master, None).unwrap();
+    let (mut b, _) = ZoneHeader::create_with_master(&master, None).unwrap();
+    // Move zone a's slot into zone b: bound to the zone id, so it must not open.
+    b.slots = a.slots.clone();
+    assert_eq!(b.unlock_with_master(&master), Err(Error::Authentication));
+    // A flipped byte in the stored header makes the slot fail, not open something else.
+    let mut bytes = a.encode();
+    let last = bytes.len() - 1;
+    bytes[last] ^= 1;
+    let damaged = ZoneHeader::decode(&bytes).unwrap();
+    assert_eq!(damaged.unlock_with_master(&master), Err(Error::Authentication));
+}
+
+#[test]
+fn the_slot_survives_a_new_password_and_a_new_master_replaces_it() {
+    let master = SecretKey::generate();
+    let (mut header, zone_key) = ZoneHeader::create_with_master(&master, None).unwrap();
+    header.set_password(&zone_key, b"later", P).unwrap();
+    assert_eq!(header.unlock_with_master(&master).unwrap(), zone_key);
+    let other = SecretKey::generate();
+    header.set_master(&zone_key, &other);
+    assert_eq!(header.unlock_with_master(&master), Err(Error::Authentication));
+    assert_eq!(header.unlock_with_master(&other).unwrap(), zone_key);
+    assert_eq!(header.slots.iter().filter(|s| matches!(s, Keyslot::Master { .. })).count(), 1);
+}

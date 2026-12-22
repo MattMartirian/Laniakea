@@ -1,0 +1,173 @@
+//! The service's side: one guardian process, started when first needed.
+//!
+//! A guardian that times out, dies or sends something malformed is killed. That
+//! locks every zone, because its keys die with it: the service must unlock again.
+//! That is deliberate, a broken guardian is never trusted with a second try.
+
+use std::io::BufReader;
+use std::path::{Path, PathBuf};
+use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::sync::mpsc;
+use std::sync::{Mutex, MutexGuard};
+use std::thread;
+use std::time::Duration;
+
+use laniakea_worker::sandbox::{Confinement, confine};
+use zeroize::Zeroizing;
+
+use crate::{Failure, MAX_PAYLOAD, Reply, Request, Stream, read_frame, to_hex, write_frame};
+
+/// Longest a request may take. Unlocking runs Argon2id, which takes seconds by design.
+pub const DEFAULT_DEADLINE: Duration = Duration::from_secs(120);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum ClientError {
+    /// The guardian program cannot be started or confined.
+    #[error("guardian_unavailable")]
+    Unavailable,
+    /// It did not answer in time; it was killed and every zone is locked.
+    #[error("guardian_timeout")]
+    Timeout,
+    /// It died or sent something malformed; every zone is locked.
+    #[error("guardian_crashed")]
+    Crashed,
+    /// It answered no.
+    #[error("{0}")]
+    Refused(Failure),
+}
+
+struct Running {
+    child: Child,
+    _confinement: Confinement,
+    stdin: ChildStdin,
+    stdout: BufReader<ChildStdout>,
+}
+
+pub struct GuardianClient {
+    program: PathBuf,
+    deadline: Duration,
+    running: Mutex<Option<Running>>,
+}
+
+/// Where the guardian program lives: `LANIAKEA_GUARDIAN`, else next to this executable.
+pub fn find_guardian() -> PathBuf {
+    if let Some(path) = std::env::var_os("LANIAKEA_GUARDIAN") {
+        return PathBuf::from(path);
+    }
+    let name = if cfg!(windows) { "laniakea-guardian.exe" } else { "laniakea-guardian" };
+    std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|dir| dir.join(name)))
+        .unwrap_or_else(|| PathBuf::from(name))
+}
+
+fn kill(child: &mut Child) {
+    let _ = child.kill();
+    let _ = child.wait();
+}
+
+impl GuardianClient {
+    pub fn new(program: &Path, deadline: Duration) -> Self {
+        Self { program: program.to_owned(), deadline, running: Mutex::new(None) }
+    }
+
+    pub fn discover() -> Self {
+        Self::new(&find_guardian(), DEFAULT_DEADLINE)
+    }
+
+    /// Unlocks a zone with its password; returns the zone's id, in hex.
+    pub fn unlock(&self, zone_header: &[u8], password: &[u8]) -> Result<String, ClientError> {
+        match self.call(Request::Unlock { header: to_hex(zone_header) }, password)? {
+            (Reply::Unlocked { zone }, _) => Ok(zone),
+            _ => Err(ClientError::Crashed),
+        }
+    }
+
+    pub fn lock(&self, zone: &str) -> Result<(), ClientError> {
+        self.call(Request::Lock { zone: zone.to_owned() }, &[]).map(drop)
+    }
+
+    pub fn lock_all(&self) -> Result<(), ClientError> {
+        self.call(Request::LockAll, &[]).map(drop)
+    }
+
+    /// A new file key for `file`, wrapped by the zone key. Safe to store in the index.
+    pub fn new_file_key(&self, zone: &str, file: &str) -> Result<Vec<u8>, ClientError> {
+        self.call(Request::NewFileKey { zone: zone.to_owned(), file: file.to_owned() }, &[]).map(|(_, bytes)| bytes)
+    }
+
+    pub fn seal(&self, zone: &str, file: &str, stream: Stream, wrapped_key: &[u8], plaintext: &[u8]) -> Result<Vec<u8>, ClientError> {
+        let request = Request::Seal { zone: zone.to_owned(), file: file.to_owned(), stream, key: to_hex(wrapped_key) };
+        self.call(request, plaintext).map(|(_, bytes)| bytes)
+    }
+
+    pub fn open(&self, zone: &str, file: &str, stream: Stream, wrapped_key: &[u8], container: &[u8]) -> Result<Vec<u8>, ClientError> {
+        let request = Request::Open { zone: zone.to_owned(), file: file.to_owned(), stream, key: to_hex(wrapped_key) };
+        self.call(request, container).map(|(_, bytes)| bytes)
+    }
+
+    /// The zone's SQLCipher raw key. Wiped when dropped.
+    pub fn index_key(&self, zone: &str) -> Result<Zeroizing<Vec<u8>>, ClientError> {
+        self.call(Request::IndexKey { zone: zone.to_owned() }, &[]).map(|(_, bytes)| Zeroizing::new(bytes))
+    }
+
+    fn spawn(&self) -> Result<Running, ClientError> {
+        let mut child = Command::new(&self.program)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|_| ClientError::Unavailable)?;
+        let (Some(stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {
+            kill(&mut child);
+            return Err(ClientError::Unavailable);
+        };
+        let Ok(confinement) = confine(&child) else {
+            kill(&mut child);
+            return Err(ClientError::Unavailable);
+        };
+        Ok(Running { child, _confinement: confinement, stdin, stdout: BufReader::new(stdout) })
+    }
+
+    fn call(&self, request: Request, payload: &[u8]) -> Result<(Reply, Vec<u8>), ClientError> {
+        let mut slot: MutexGuard<'_, Option<Running>> = self.running.lock().unwrap_or_else(|p| p.into_inner());
+        let Running { mut child, _confinement, mut stdin, mut stdout } = match slot.take() {
+            Some(running) => running,
+            None => self.spawn()?,
+        };
+        // The pipes move to a helper thread, so a guardian that stops answering cannot hold this one past the deadline.
+        let (tx, rx) = mpsc::channel();
+        let sent = Zeroizing::new(payload.to_vec());
+        thread::spawn(move || {
+            let outcome = write_frame(&mut stdin, &request, &sent, MAX_PAYLOAD).and_then(|()| read_frame::<_, Reply>(&mut stdout, MAX_PAYLOAD));
+            let _ = tx.send((stdin, stdout, outcome));
+        });
+        match rx.recv_timeout(self.deadline) {
+            Ok((stdin, stdout, Ok(Some((reply, bytes))))) => {
+                *slot = Some(Running { child, _confinement, stdin, stdout });
+                match reply {
+                    Reply::Failed { failure } => Err(ClientError::Refused(failure)),
+                    reply => Ok((reply, bytes)),
+                }
+            }
+            Ok(_) => {
+                kill(&mut child);
+                Err(ClientError::Crashed)
+            }
+            Err(_) => {
+                kill(&mut child);
+                Err(ClientError::Timeout)
+            }
+        }
+    }
+}
+
+impl Drop for GuardianClient {
+    fn drop(&mut self) {
+        if let Some(Running { mut child, stdin, .. }) = self.running.lock().unwrap_or_else(|p| p.into_inner()).take() {
+            // Closing its input is how it is told to stop; kill if it lingers.
+            drop(stdin);
+            kill(&mut child);
+        }
+    }
+}

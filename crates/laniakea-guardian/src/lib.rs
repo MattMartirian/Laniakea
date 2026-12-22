@@ -10,6 +10,7 @@
 //! later), and the service receives the zone's index key, so it can open that
 //! zone's index database. Closing that gap is a follow-up.
 
+pub mod client;
 pub mod service;
 
 use serde::{Deserialize, Serialize};

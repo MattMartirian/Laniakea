@@ -19,7 +19,7 @@
   import { LOOKS, type CardLook } from './views/look';
   import type { NavKey, ViewProps } from './views/types';
   import { api } from '../lib/api';
-  import type { FolderNode, Item, ItemQuery } from '../lib/api/types';
+  import type { FolderNode, FolderSlot, Item, ItemQuery } from '../lib/api/types';
   import type { MenuContext } from '../lib/menu-actions';
   import { deleteFolder, deleteItems, editItemTitle, errorText, moveInto } from '../lib/library-actions';
   import { motion } from '../lib/motion/index.svelte';
@@ -94,13 +94,28 @@
       ? zone
       : (loaded.find((i) => i && i.zone !== 'public' && selection.ids.has(i.id))?.zone ?? 'public'),
   );
-  const folders = $derived(
+  const childFolders = $derived(
     library.filtering || (inlineFolders ? view.folders === 'none' : !showFolders)
       ? []
       : library.current
         ? library.current.children
         : library.tree,
   );
+  /** Folders the user placed by hand among the items: only in the manual order. */
+  /** While a folder is being dragged, the folders are laid out among the items even before the view says so. */
+  let forceAmong = $state(false);
+  const among = $derived(
+    (inlineFolders || rowsMode) && view.sort === 'manual' && (view.folders === 'among' || forceAmong) && !!library.current,
+  );
+  /** Where each subfolder sits among the items, in sequence order; only read in `among`. */
+  let slots = $state.raw<FolderSlot[]>([]);
+  const folders = $derived.by(() => {
+    if (!among) return childFolders;
+    const byId = new Map(childFolders.map((f) => [f.id, f]));
+    const placed = slots.flatMap((s) => (byId.has(s.id) ? [byId.get(s.id)!] : []));
+    const seen = new Set(placed.map((f) => f.id));
+    return [...placed, ...childFolders.filter((f) => !seen.has(f.id))];
+  });
   /**
    * "This folder is empty" is wrong for a folder whose items sit in
    * subfolders, even when this view does not list those subfolders.
@@ -110,7 +125,7 @@
   );
   /** Otherwise folders are entries only in the list views; grid views show them in a strip. */
   const folderEntries = $derived(inlineFolders || rowsMode ? folders.length : 0);
-  const foldersLast = $derived(inlineFolders && view.folders === 'last');
+  const foldersLast = $derived(inlineFolders && view.folders === 'last' && !among);
   /** The galaxy view, or the example galaxy, takes the place of the list. */
   const galaxyOn = $derived(mode === 'galaxy' || galaxy.demo);
   /** The root with only its folders showing gets a screen of its own in the card views. */
@@ -118,17 +133,48 @@
     !library.current && !library.filtering && !rowsMode && folders.length > 0 && ready && total === 0,
   );
   /** Index of the first folder and of the first item among the entries. */
-  const folderStart = $derived(foldersLast ? total : 0);
-  const offset = $derived(foldersLast ? 0 : folderEntries);
-  // Folders at the end wait for the items, or they would jump down the page.
-  const count = $derived(foldersLast && !ready ? 0 : folderEntries + total);
+  /** For each folder, how many items come before it: 0 at the start, all of them at the end. */
+  const folderSlot = $derived.by(() => {
+    if (folderEntries === 0) return [] as number[];
+    if (!among) return folders.map(() => (foldersLast ? total : 0));
+    const placed = new Map(slots.map((s) => [s.id, s.slot]));
+    let floor = 0;
+    return folders.map((f) => (floor = Math.min(total, Math.max(floor, placed.get(f.id) ?? 0))));
+  });
+  /** Entry index of every folder, ascending. */
+  const folderPos = $derived(folderSlot.map((slot, k) => slot + k));
+  // Folders at the end or among the items wait for them, or they would jump down the page.
+  const waitsForItems = $derived(foldersLast || among);
+  const count = $derived(waitsForItems && !ready ? 0 : folderEntries + total);
+  /** How many of the ascending numbers are below `limit` (or at most it, with `inclusive`). */
+  function below(sorted: number[], limit: number, inclusive = false): number {
+    let lo = 0;
+    let hi = sorted.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (sorted[mid] < limit || (inclusive && sorted[mid] === limit)) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  }
+  /** Index among the items of the entry at `index`. */
+  const itemIndex = (index: number): number => index - below(folderPos, index);
+  /** Entry index of the item at `item`. */
+  const entryOfItem = (item: number): number => item + below(folderSlot, item, true);
   const entryShapes = $derived.by(() => {
     if (folderEntries === 0) return shapes;
-    // Until every item's shape is here, folders at the end have no place yet.
-    if (foldersLast && shapes.length < total) return shapes;
+    // Until every item's shape is here, folders after some items have no place yet.
+    if (waitsForItems && shapes.length < total) return shapes;
     const all = new Float32Array(folderEntries + shapes.length);
-    all.fill(FOLDER_SHAPE, folderStart, folderStart + folderEntries);
-    all.set(shapes, offset);
+    let from = 0;
+    let to = 0;
+    folderPos.forEach((pos) => {
+      all.set(shapes.subarray(from, from + pos - to), to);
+      from += pos - to;
+      to = pos;
+      all[to++] = FOLDER_SHAPE;
+    });
+    all.set(shapes.subarray(from), to);
     return all;
   });
   const query = $derived<ItemQuery>({
@@ -168,6 +214,18 @@
         },
       );
     });
+  });
+
+  // Where the subfolders sit among the items, for a view whose folders the user placed by hand.
+  $effect(() => {
+    const viewId = library.currentId;
+    void library.version;
+    const deep = view.subitems === 'on';
+    if (!among || locked || library.current === undefined || library.filtering) return;
+    api.folderSlots(viewId, deep).then(
+      (s) => viewId === untrack(() => library.currentId) && (slots = s),
+      () => (slots = []),
+    );
   });
 
   // Masonry needs every item's shape before it can place cards.
@@ -228,17 +286,24 @@
   }
 
   function onRange(start: number, end: number): void {
-    const first = Math.max(0, start - offset);
-    const last = Math.min(total, end - offset) - 1;
+    const first = Math.max(0, itemIndex(start));
+    const last = Math.min(total, itemIndex(end)) - 1;
     if (last < first) return;
     for (let p = Math.floor(first / PAGE); p <= Math.floor(last / PAGE); p++) loadPage(p);
   }
 
   function entry(index: number): RowData {
-    const folder = index - folderStart;
-    if (folder >= 0 && folder < folderEntries) return { type: 'folder', folder: folders[folder] };
-    const item = loaded[index - offset];
+    const folder = below(folderPos, index);
+    if (folderPos[folder] === index) return { type: 'folder', folder: folders[folder] };
+    const item = loaded[index - folder];
     return item ? { type: 'item', item } : { type: 'loading' };
+  }
+
+  /** Id of an item or, where folders can be placed by hand, of a folder; undefined while loading. */
+  function anyIdAt(index: number): string | undefined {
+    const data = entry(index);
+    if (data.type === 'item') return data.item.id;
+    return data.type === 'folder' ? data.folder.id : undefined;
   }
 
   function itemAt(index: number): Item | undefined {
@@ -254,8 +319,8 @@
   function open(index: number): void {
     const data = entry(index);
     if (data.type === 'folder') library.navigate(data.folder.id);
-    else if (data.type === 'item' && onOpenItem) onOpenItem(index - offset);
-    else if (data.type === 'item') viewer.index = index - offset;
+    else if (data.type === 'item' && onOpenItem) onOpenItem(itemIndex(index));
+    else if (data.type === 'item') viewer.index = itemIndex(index);
   }
 
   function moveTo(index: number, extend: boolean): void {
@@ -287,7 +352,7 @@
   $effect(() => {
     const data = entry(active);
     listing.focused = data.type === 'item' ? data.item : null;
-    listing.focusedIndex = data.type === 'item' ? active - offset : -1;
+    listing.focusedIndex = data.type === 'item' ? itemIndex(active) : -1;
   });
 
   listing.source = {
@@ -318,6 +383,7 @@
       const data = entry(i);
       if (data.type === 'loading') return undefined;
       if (data.type === 'item' && !moving.has(data.item.id)) return data.item.id;
+      if (data.type === 'folder' && among && !moving.has(data.folder.id)) return data.folder.id;
     }
     return null;
   }
@@ -328,10 +394,50 @@
     if (!hit || !scroller?.contains(hit)) return undefined;
     const index = Number(hit.id.slice(4));
     const data = entry(index);
-    if (data.type !== 'item' || moving.has(data.item.id)) return undefined;
+    const id = anyIdAt(index);
+    if (id === undefined || (data.type === 'folder' && !among) || moving.has(id)) return undefined;
     const box = hit.getBoundingClientRect();
     const first = rowsMode ? y < box.top + box.height / 2 : x < box.left + box.width / 2;
-    return first ? data.item.id : nextStayingId(index, moving);
+    return first ? id : nextStayingId(index, moving);
+  }
+
+  /** The id right after the last of `moving` in the entries now, folders included; null at the end, undefined when unknown. */
+  function placedBeforeAmong(moving: Set<string>): string | null | undefined {
+    let last = -1;
+    for (let i = 0; i < count; i++) if (anyIdAt(i) !== undefined && moving.has(anyIdAt(i)!)) last = i;
+    if (last < 0) return undefined;
+    return last + 1 >= count ? null : anyIdAt(last + 1);
+  }
+
+  /**
+   * Puts the moving entries (items and folders) right before `before` in the
+   * entries as laid out: reorders the loaded items and rederives where each
+   * folder sits. Returns false when something involved is not loaded.
+   */
+  function placeAmong(moving: Set<string>, before: string | null): boolean {
+    const tokens: { id: string; item: number }[] = [];
+    for (let i = 0; i < count; i++) {
+      const data = entry(i);
+      if (data.type === 'folder') tokens.push({ id: data.folder.id, item: -1 });
+      else tokens.push({ id: data.type === 'item' ? data.item.id : `#${itemIndex(i)}`, item: itemIndex(i) });
+    }
+    const taken = tokens.filter((t) => moving.has(t.id));
+    if (taken.length !== moving.size) return false;
+    if (before !== null && !tokens.some((t) => t.id === before)) return false;
+    const rest = tokens.filter((t) => !moving.has(t.id));
+    const at = before === null ? rest.length : rest.findIndex((t) => t.id === before);
+    rest.splice(at < 0 ? rest.length : at, 0, ...taken);
+    const order = rest.filter((t) => t.item >= 0).map((t) => t.item);
+    if (shapes.length === loaded.length) shapes = Float32Array.from(order, (i) => shapes[i]);
+    loaded = order.map((i) => loaded[i]);
+    let items = 0;
+    const nextSlots: FolderSlot[] = [];
+    for (const t of rest) {
+      if (t.item < 0) nextSlots.push({ id: t.id, slot: items });
+      else items++;
+    }
+    slots = nextSlots;
+    return true;
   }
 
   /** Items in their listed order, whichever order the selection was made in. */
@@ -350,7 +456,7 @@
   async function slide(change: () => void): Promise<void> {
     const before = new Map<string, DOMRect>();
     for (const el of cards()) {
-      const id = idAt(Number(el.id.slice(4)));
+      const id = anyIdAt(Number(el.id.slice(4)));
       if (id) before.set(id, el.getBoundingClientRect());
     }
     for (const el of cards()) for (const a of el.getAnimations()) a.cancel();
@@ -361,7 +467,7 @@
     const duration = motion.duration('view');
     if (duration > 0) {
       for (const el of cards()) {
-        const id = idAt(Number(el.id.slice(4)));
+        const id = anyIdAt(Number(el.id.slice(4)));
         const old = id ? before.get(id) : undefined;
         if (!old) continue;
         const now = el.getBoundingClientRect();
@@ -403,6 +509,22 @@
     return loaded[last + 1]?.id;
   }
 
+  /** Saves a move made among the items and folders; the view then keeps its folders where the user put them. */
+  async function saveAmong(ids: string[], before: string | null | undefined, pin: string[] | null): Promise<void> {
+    try {
+      if (before === undefined) await library.refresh();
+      else {
+        if (pin) await api.reorderItems(library.currentId, pin, null);
+        await api.reorderItems(library.currentId, ids, before);
+      }
+      if (view.folders !== 'among' && before !== undefined) view.setFolders('among');
+    } catch (err) {
+      toasts.show(errorText(err));
+      await library.refresh();
+    }
+    forceAmong = false;
+  }
+
   async function saveOrder(ids: string[], before: string | null | undefined): Promise<void> {
     try {
       if (before === undefined) await library.refresh();
@@ -434,7 +556,7 @@
     const ids = selection.size > 0 ? inListOrder([...selection.ids]) : inListOrder(idAt(active) ? [idAt(active)!] : []);
     if (ids.length === 0) return;
     const moving = new Set(ids);
-    const places = ids.map((id) => loaded.findIndex((i) => i?.id === id) + offset);
+    const places = ids.map((id) => entryOfItem(loaded.findIndex((i) => i?.id === id)));
     let before: string | null | undefined;
     if (delta === -1) {
       const data = entry(Math.min(...places) - 1);
@@ -464,8 +586,11 @@
     const target = event.target as Element;
     const source = target.closest<HTMLElement>('[id^="row-"]');
     if (!source || !scroller?.contains(source) || target.closest('button, input, a')) return;
-    const sourceId = idAt(Number(source.id.slice(4)));
+    const sourceId = anyIdAt(Number(source.id.slice(4)));
     if (!sourceId) return;
+    // A folder can be dragged to another place among the items, not into another folder.
+    const sourceIsFolder = entry(Number(source.id.slice(4))).type === 'folder';
+    if (sourceIsFolder && (!reorderable || !library.current)) return;
     const [startX, startY] = [event.clientX, event.clientY];
     const box = source.getBoundingClientRect();
     const grab = { x: startX - box.left, y: startY - box.top };
@@ -474,10 +599,12 @@
     let ghost: HTMLElement | null = null;
     let ids: string[] = [];
     let moving = new Set<string>();
-    let original: { loaded: typeof loaded; shapes: typeof shapes } | null = null;
+    let original: { loaded: typeof loaded; shapes: typeof shapes; slots: typeof slots } | null = null;
     let point = { x: startX, y: startY };
     let folderEl: Element | null = null;
     let placed: string | null | undefined;
+    /** Folders that sat after the items: pinned there first, so that moving one leaves the others at the end. */
+    let pinFolders: string[] | null = null;
     let decidedAt = 0;
     let frame = 0;
     // The copy's own motion: position, velocity, lean and size, each on a spring.
@@ -492,7 +619,7 @@
 
     const mark = () => {
       for (const el of cards()) {
-        const id = idAt(Number(el.id.slice(4)));
+        const id = anyIdAt(Number(el.id.slice(4)));
         if (id && moving.has(id)) el.setAttribute('data-moving', '');
         else el.removeAttribute('data-moving');
       }
@@ -501,7 +628,7 @@
 
     /** Where the dragged card is drawn right now, slide included. */
     const landing = () => {
-      const card = cards().find((el) => idAt(Number(el.id.slice(4))) === sourceId);
+      const card = cards().find((el) => anyIdAt(Number(el.id.slice(4))) === sourceId);
       // The card itself, as drawn: still sliding into place if a reorder is under way.
       return card?.getBoundingClientRect() ?? null;
     };
@@ -575,7 +702,7 @@
     const place = () => {
       const under = document.elementFromPoint(point.x, point.y);
       const next = under?.closest('[data-drop-folder]') ?? null;
-      const usable = next && next.getAttribute('data-drop-folder') !== library.currentId ? next : null;
+      const usable = !sourceIsFolder && next && next.getAttribute('data-drop-folder') !== library.currentId ? next : null;
       if (usable !== folderEl) {
         folderEl?.removeAttribute('data-drop-active');
         usable?.setAttribute('data-drop-active', '');
@@ -587,7 +714,7 @@
       if (before === undefined || before === placed) return;
       decidedAt = now;
       placed = before;
-      void slide(() => void placeLocally(moving, before));
+      void slide(() => void (among ? placeAmong(moving, before) : placeLocally(moving, before)));
     };
 
     const loop = (now: number) => {
@@ -609,7 +736,7 @@
         Math.abs(aim.w - body.w) + Math.abs(aim.h - body.h) < 1 &&
         Math.abs(body.lean) < 0.05;
       // Never hand over while the real card is still sliding: it would jump when the copy goes.
-      const sliding = cards().some((el) => idAt(Number(el.id.slice(4))) === sourceId && el.getAnimations().some((a) => !(a instanceof CSSTransition)));
+      const sliding = cards().some((el) => anyIdAt(Number(el.id.slice(4))) === sourceId && el.getAnimations().some((a) => !(a instanceof CSSTransition)));
       const done = settling && ((arrived && !sliding) || now > settleUntil);
       if (done) return finish();
       frame = requestAnimationFrame(loop);
@@ -634,7 +761,7 @@
 
     const finish = () => {
       // Hand over in one frame: the real card appears fully, with no fade, outline or shadow change of its own.
-      const real = cards().find((el) => idAt(Number(el.id.slice(4))) === sourceId);
+      const real = cards().find((el) => anyIdAt(Number(el.id.slice(4))) === sourceId);
       if (real && settling === 'drop') real.style.transition = 'none';
       ripple();
       ghost?.remove();
@@ -653,10 +780,18 @@
     const begin = () => {
       dragging = true;
       // The whole selection travels when the grabbed card is in it; otherwise just the card. The selection itself stays as it was.
-      ids = selection.ids.has(sourceId) ? inListOrder([...selection.ids]) : [sourceId];
+      ids = !sourceIsFolder && selection.ids.has(sourceId) ? inListOrder([...selection.ids]) : [sourceId];
       moving = new Set(ids);
-      original = { loaded, shapes };
-      placed = placedBefore(moving);
+      original = { loaded, shapes, slots };
+      const foldersWereLast = foldersLast;
+      const folderIdsAtStart = folders.map((f) => f.id);
+      if (sourceIsFolder && !among) {
+        // Lay the folders out as they are now, so the dragged one can leave its place.
+        slots = folders.map((f) => ({ id: f.id, slot: foldersLast ? total : 0 }));
+        forceAmong = true;
+      }
+      pinFolders = foldersWereLast ? folderIdsAtStart : null;
+      placed = among ? placedBeforeAmong(moving) : placedBefore(moving);
       const copy = source.cloneNode(true) as HTMLElement;
       copy.removeAttribute('id');
       copy.querySelectorAll('[id]').forEach((el) => el.removeAttribute('id'));
@@ -720,9 +855,14 @@
       // Already in place: just settle into the gap.
       // Dropped in the list without a way to keep the new place: say why instead of just sliding back.
       if (!reorderable) toasts.show(t(reorderHint()));
-      const after = placedBefore(moving);
-      const unchanged = original && original.loaded.every((item, i) => item?.id === loaded[i]?.id);
-      if (reorderable && !unchanged) void saveOrder(inListOrder(ids), after);
+      const after = among ? placedBeforeAmong(moving) : placedBefore(moving);
+      const unchanged =
+        original &&
+        original.loaded.every((item, i) => item?.id === loaded[i]?.id) &&
+        original.slots.length === slots.length &&
+        original.slots.every((s, i) => s.id === slots[i].id && s.slot === slots[i].slot);
+      if (reorderable && !unchanged) void (among ? saveAmong(sourceIsFolder ? ids : inListOrder(ids), after, pinFolders) : saveOrder(inListOrder(ids), after));
+      else forceAmong = false;
       const rect = landing() ?? box;
       settle('drop', { x: rect.left, y: rect.top });
     };
@@ -741,8 +881,10 @@
         void slide(() => {
           loaded = back.loaded;
           shapes = back.shapes;
+          slots = back.slots;
         });
       }
+      forceAmong = false;
       settle('cancel', { x: box.left, y: box.top });
     };
 

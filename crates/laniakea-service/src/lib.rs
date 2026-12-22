@@ -9,7 +9,7 @@ mod config;
 mod guard;
 mod jobs;
 mod protected;
-mod prototype_zones;
+mod open_zones;
 mod state;
 
 use std::collections::HashSet;

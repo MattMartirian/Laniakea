@@ -10,7 +10,7 @@ use laniakea_guardian::client::GuardianClient;
 use tokio::sync::Semaphore;
 
 use crate::jobs::Jobs;
-use crate::prototype_zones::OpenZones;
+use crate::open_zones::OpenZones;
 
 
 pub struct State {

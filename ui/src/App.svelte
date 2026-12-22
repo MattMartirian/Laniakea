@@ -117,7 +117,7 @@
 
 <HiddenDialog bind:this={hiddenDialog} />
 <SettingsDialog bind:this={settingsDialog} onUnlockAll={() => masterDialog?.open()} />
-<MasterDialog bind:this={masterDialog} onOpenSettings={() => settingsDialog?.open()} />
+<MasterDialog bind:this={masterDialog} />
 <NameDialog />
 <TagManager />
 <ImportDialog />

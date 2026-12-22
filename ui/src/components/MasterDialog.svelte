@@ -4,8 +4,6 @@
   import { t } from '../lib/i18n/index.svelte';
   import { library } from '../lib/state/library.svelte';
 
-  let { onOpenSettings }: { onOpenSettings: () => void } = $props();
-
   let dialog = $state<HTMLDialogElement>();
   let session = $state(0);
 
@@ -23,33 +21,17 @@
 
 <dialog bind:this={dialog} class="dialog" aria-labelledby="master-title">
   <h2 id="master-title">{t('master.unlockTitle')}</h2>
-  {#if library.hasMaster}
-    <p>{t('master.unlockBody')}</p>
-    {#key session}
-      <PasswordForm
-        id="master-password"
-        label={t('master.password')}
-        errorText={t('unlock.wrong')}
-        autofocus
-        onSubmit={unlock}
-      />
-    {/key}
-  {:else}
-    <p>{t('master.notSet')}</p>
-  {/if}
+  <p>{t('master.unlockBody')}</p>
+  {#key session}
+    <PasswordForm
+      id="master-password"
+      label={t('master.password')}
+      errorText={t('unlock.wrong')}
+      autofocus
+      onSubmit={unlock}
+    />
+  {/key}
   <div class="footer">
-    {#if !library.hasMaster}
-      <button
-        class="btn"
-        type="button"
-        onclick={() => {
-          dialog?.close();
-          onOpenSettings();
-        }}
-      >
-        {t('settings.open')}
-      </button>
-    {/if}
     <button class="btn" type="button" onclick={() => dialog?.close()}>{t('common.cancel')}</button>
   </div>
 </dialog>

@@ -58,6 +58,8 @@ pub fn routes() -> Router<Shared> {
         .route("/unlock", post(unlock))
         .route("/unlock-all", post(unlock_all))
         .route("/protected/settings", post(set_protected_settings))
+        .route("/protected/master-password", post(change_master_password))
+        .route("/protected/zone-password", post(change_zone_password))
         .route("/lock", post(lock))
 }
 
@@ -704,6 +706,61 @@ async fn unlock_all(State(state): State<Shared>, headers: HeaderMap, Json(body):
     };
     tokio::time::sleep(UNLOCK_TIME.saturating_sub(started.elapsed())).await;
     Json(json!({ "ok": ok }))
+}
+
+#[derive(Deserialize)]
+struct MasterPasswordBody {
+    old: String,
+    new: String,
+}
+
+/// Changes the master password. A wrong old password and any other failure answer alike, after the same wait.
+async fn change_master_password(State(state): State<Shared>, Json(body): Json<MasterPasswordBody>) -> Json<Value> {
+    let started = std::time::Instant::now();
+    let root = state.library().map(|l| l.root().to_owned());
+    let (old, new) = (zeroize::Zeroizing::new(body.old.into_bytes()), zeroize::Zeroizing::new(body.new.into_bytes()));
+    let worker = state.clone();
+    let ok = tokio::task::spawn_blocking(move || {
+        let layout = laniakea_core::Layout::new(root?);
+        crate::protected::change_master_password(&worker.guardian, &layout, &old, &new, crate::protected::DEFAULT_KDF).ok()
+    })
+    .await
+    .ok()
+    .flatten()
+    .is_some();
+    tokio::time::sleep(UNLOCK_TIME.saturating_sub(started.elapsed())).await;
+    Json(json!({ "ok": ok }))
+}
+
+#[derive(Deserialize)]
+struct ZonePasswordBody {
+    zone: ZoneKind,
+    current: String,
+    /// The zone's new own password; null takes its own password away.
+    new: Option<String>,
+}
+
+/// Gives a protected zone its own password, changes it, or takes it away. `current` is the zone's own
+/// password or the master password.
+async fn change_zone_password(State(state): State<Shared>, Json(body): Json<ZonePasswordBody>) -> ApiResult<Json<Value>> {
+    if body.zone == ZoneKind::Public {
+        return Err(ApiError(StatusCode::BAD_REQUEST, "invalid_request"));
+    }
+    let started = std::time::Instant::now();
+    let root = state.library().map(|l| l.root().to_owned());
+    let current = zeroize::Zeroizing::new(body.current.into_bytes());
+    let new = body.new.map(|n| zeroize::Zeroizing::new(n.into_bytes()));
+    let (zone, worker) = (body.zone, state.clone());
+    let ok = tokio::task::spawn_blocking(move || {
+        let layout = laniakea_core::Layout::new(root?);
+        crate::protected::change_zone_password(&worker.guardian, &layout, zone, &current, new.as_deref().map(|n| n.as_slice()), crate::protected::DEFAULT_KDF).ok()
+    })
+    .await
+    .ok()
+    .flatten()
+    .is_some();
+    tokio::time::sleep(UNLOCK_TIME.saturating_sub(started.elapsed())).await;
+    Ok(Json(json!({ "ok": ok })))
 }
 
 #[derive(Deserialize)]

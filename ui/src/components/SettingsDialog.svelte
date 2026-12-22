@@ -6,7 +6,7 @@
   import { library } from '../lib/state/library.svelte';
   import { api, isLive } from '../lib/api';
   import LibrarySettings from './LibrarySettings.svelte';
-  import MasterSettings from './MasterSettings.svelte';
+  import PasswordSettings from './PasswordSettings.svelte';
   import MenuSettings from './MenuSettings.svelte';
   import Icon from './Icon.svelte';
 
@@ -265,7 +265,7 @@
             {t('settings.showZoneBadge')}
           </label>
           <hr />
-          <MasterSettings />
+          <PasswordSettings />
         {:else}
           <MenuSettings />
         {/if}

@@ -190,16 +190,12 @@ export class HttpApi implements LibraryApi {
     await post('/lock', { zone });
   }
 
-  async hasMaster(): Promise<boolean> {
-    return false;
+  changeMasterPassword(oldPassword: string, newPassword: string): Promise<boolean> {
+    return post<{ ok: boolean }>('/protected/master-password', { old: oldPassword, new: newPassword }).then((r) => r.ok);
   }
 
-  async setMaster(_password: string): Promise<'ok' | 'zones_locked'> {
-    return 'zones_locked';
-  }
-
-  removeMaster(_password: string): Promise<boolean> {
-    return refuse();
+  changeZonePassword(zone: 'private' | 'hidden', current: string, next: string | null): Promise<boolean> {
+    return post<{ ok: boolean }>('/protected/zone-password', { zone, current, new: next }).then((r) => r.ok);
   }
 
   unlockWithMaster(password: string): Promise<boolean> {

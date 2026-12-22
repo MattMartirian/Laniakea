@@ -49,6 +49,15 @@
   // simply turns the glide around from where it is, and nothing is measured or settled at the end.
   let reveal = $state(0);
   let natural = $state(0);
+
+  /** Reports the exact (fractional) height of an element whenever it changes. */
+  function measure(node: HTMLElement): () => void {
+    const read = () => (natural = node.getBoundingClientRect().height);
+    const observer = new ResizeObserver(read);
+    observer.observe(node);
+    read();
+    return () => observer.disconnect();
+  }
   let glideFrame = 0;
   let glideLast = 0;
   const wantTags = $derived(tagsOpen && !(library.current?.locked ?? false) && !library.home);
@@ -352,12 +361,16 @@
       <div class="home"><Welcome /></div>
     {:else}
       {#if reveal > 0 || wantTags}
-        <div
-          class="tags-reveal"
-          style:height={reveal === 1 ? undefined : `${reveal * natural}px`}
-          style:opacity={reveal}
-        >
-          <div id="v2-tags" class="tags" bind:clientHeight={natural}><TagPanel foldable={false} /></div>
+        <div class="tags-reveal" style:height="{reveal * natural}px">
+          <div
+            id="v2-tags"
+            class="tags"
+            style:opacity={reveal}
+            inert={reveal < 1 || undefined}
+            {@attach measure}
+          >
+            <TagPanel foldable={false} />
+          </div>
         </div>
       {/if}
       <div class="list">
@@ -512,12 +525,15 @@
     align-self: stretch;
     flex: 1 0 96px;
   }
+  /* Only its height changes while it opens. The panel inside is always its full size and just fades in. */
   .tags-reveal {
+    position: relative;
     flex: none;
-    overflow: hidden;
+    z-index: 1;
   }
   .tags {
-    flex: none;
+    position: absolute;
+    inset: 0 0 auto 0;
     padding: 10px 16px 0;
   }
   .list {

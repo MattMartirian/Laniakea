@@ -87,6 +87,16 @@ pub fn unlock_zone(
     Ok(opened?)
 }
 
+/// Opens the zone's encrypted index in the library with the key the guardian derives. The key is wiped when
+/// this returns. If the index will not open the zone is locked again, so nothing is half open.
+pub fn open_index(guardian: &GuardianClient, library: &laniakea_core::Library, kind: ZoneKind, zone_id: &str) -> bool {
+    let opened = guardian.index_key(zone_id).ok().is_some_and(|key| library.open_zone(kind, &key).is_ok());
+    if !opened {
+        let _ = guardian.lock(zone_id);
+    }
+    opened
+}
+
 /// "Unlock all": the master password opens every protected zone. Returns each zone's kind and guardian id.
 /// The master key is forgotten again right after.
 pub fn unlock_all(guardian: &GuardianClient, layout: &Layout, password: &[u8]) -> Result<Vec<(ZoneKind, String)>, UnlockError> {

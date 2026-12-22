@@ -541,10 +541,12 @@ async fn unlock(State(state): State<Shared>, headers: HeaderMap, Json(body): Jso
     let password = zeroize::Zeroizing::new(body.password.into_bytes());
     let zone = body.zone;
     let worker = state.clone();
+    let library = state.library();
     let opened = tokio::task::spawn_blocking(move || {
         let layout = laniakea_core::Layout::new(root?);
         let allowed = worker.master_unlocks_single.load(std::sync::atomic::Ordering::Relaxed);
-        crate::protected::unlock_zone(&worker.guardian, &layout, zone, &password, allowed).ok()
+        let id = crate::protected::unlock_zone(&worker.guardian, &layout, zone, &password, allowed).ok()?;
+        crate::protected::open_index(&worker.guardian, library.as_deref()?, zone, &id).then_some(id)
     })
     .await
     .ok()
@@ -574,9 +576,12 @@ async fn unlock_all(State(state): State<Shared>, headers: HeaderMap, Json(body):
     let root = state.library().map(|l| l.root().to_owned());
     let password = zeroize::Zeroizing::new(body.password.into_bytes());
     let worker = state.clone();
+    let library = state.library();
     let opened = tokio::task::spawn_blocking(move || {
         let layout = laniakea_core::Layout::new(root?);
-        crate::protected::unlock_all(&worker.guardian, &layout, &password).ok()
+        let zones = crate::protected::unlock_all(&worker.guardian, &layout, &password).ok()?;
+        let library = library?;
+        zones.iter().all(|(zone, id)| crate::protected::open_index(&worker.guardian, &library, *zone, id)).then_some(zones)
     })
     .await
     .ok()
@@ -628,8 +633,13 @@ async fn lock(State(state): State<Shared>, headers: HeaderMap, Json(body): Json<
         gone.into_iter().filter_map(|k| ids.remove(&k).map(|id| (k, id))).collect()
     };
     let worker = state.clone();
+    let library = state.library();
     let _ = tokio::task::spawn_blocking(move || {
-        for (_, id) in idle {
+        for (zone, id) in idle {
+            // The index first, then the key: nothing is left to read once the key is gone.
+            if let Some(library) = &library {
+                library.close_zone(zone);
+            }
             let _ = worker.guardian.lock(&id);
         }
     })

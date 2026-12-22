@@ -1,5 +1,6 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
+  import TagDot from './TagDot.svelte';
   import { t } from '../lib/i18n/index.svelte';
   import { library } from '../lib/state/library.svelte';
   import { mRise } from '../lib/motion/transitions';
@@ -14,6 +15,7 @@
         {:else if filter.any}
           <span aria-hidden="true">|</span>
         {/if}
+        <TagDot name={filter.tag} />
         <span>{filter.tag}</span>
         <button
           type="button"

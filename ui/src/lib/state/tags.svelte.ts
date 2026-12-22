@@ -21,6 +21,12 @@ class Tags {
   /** The tag manager dialog is open. */
   managerOpen = $state(false);
 
+  /** The colour of a tag, if it has one. */
+  colorOf(name: string): string | null {
+    const wanted = name.toLowerCase();
+    return this.all.find((x) => x.name.toLowerCase() === wanted)?.color ?? null;
+  }
+
   async refresh(): Promise<void> {
     try {
       this.all = await api.listAllTags();

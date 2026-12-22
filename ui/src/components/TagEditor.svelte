@@ -5,6 +5,7 @@
    * A tag click filters by it.
    */
   import Icon from './Icon.svelte';
+  import TagDot from './TagDot.svelte';
   import { t } from '../lib/i18n/index.svelte';
   import { library } from '../lib/state/library.svelte';
   import { tags } from '../lib/state/tags.svelte';
@@ -76,6 +77,7 @@
     {#each shown as tag (tag)}
       <li class="chip" transition:mPop>
         <button type="button" class="tag" title={t('detail.filterBy', { tag })} onclick={() => library.addTag(tag)}>
+          <TagDot name={tag} />
           {tag}
         </button>
         <button type="button" class="x" aria-label={t('detail.removeTag', { tag })} onclick={() => drop(tag)}>
@@ -150,6 +152,9 @@
     background: var(--surface-2);
   }
   .tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
     padding: 3px 4px 3px 9px;
     border: 0;
     background: none;

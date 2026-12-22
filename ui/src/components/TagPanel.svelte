@@ -6,6 +6,7 @@
    * when there are many.
    */
   import Icon from './Icon.svelte';
+  import TagDot from './TagDot.svelte';
   import { api } from '../lib/api';
   import type { TagCount } from '../lib/api/types';
   import { formatCount } from '../lib/format';
@@ -153,6 +154,7 @@
                   {#if state === 'exclude'}<Icon name="close" size={12} />{/if}
                   {#if state === 'any'}<span class="or">|</span>{/if}
                 </span>
+                <TagDot name={tag} />
                 <span class="name">{tag}</span>
                 <span class="count">{formatCount(count)}</span>
               </button>

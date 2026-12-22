@@ -68,6 +68,14 @@ pub enum Request {
     Open { zone: String, file: String, stream: Stream, key: String },
     /// The zone's SQLCipher raw key, as the reply payload.
     IndexKey { zone: String },
+    /// Payload: `pack(old password, new password)`. Checks the old master password against `header` (the encoded
+    /// master header, in hex), rewraps the master key under the new one, and replies with the new header. No
+    /// zone is touched: each keeps its master slot.
+    ChangeMasterPassword { header: String, kdf: Kdf },
+    /// Payload: `pack(current, new)`. `current` must be the zone's own password or, when `master_header` is
+    /// given, the master password. With `kdf` the zone gets `new` as its own password; without, its own
+    /// password is removed (and `new` is ignored). Replies with the new zone header; keys in memory do not change.
+    ChangeZonePassword { header: String, master_header: Option<String>, kdf: Option<Kdf> },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -108,6 +116,21 @@ pub fn is_zone_header(bytes: &[u8]) -> bool {
 /// True when `bytes` parse as a master header.
 pub fn is_master_header(bytes: &[u8]) -> bool {
     laniakea_crypto::master::MasterHeader::decode(bytes).is_ok()
+}
+
+/// Two secrets in one payload: a length, the first, then the second.
+pub fn pack(first: &[u8], second: &[u8]) -> zeroize::Zeroizing<Vec<u8>> {
+    let mut out = Vec::with_capacity(4 + first.len() + second.len());
+    out.extend_from_slice(&(first.len() as u32).to_le_bytes());
+    out.extend_from_slice(first);
+    out.extend_from_slice(second);
+    zeroize::Zeroizing::new(out)
+}
+
+pub(crate) fn unpack(payload: &[u8]) -> Option<(&[u8], &[u8])> {
+    let len = u32::from_le_bytes(payload.get(..4)?.try_into().ok()?) as usize;
+    let rest = payload.get(4..)?;
+    (rest.len() >= len).then(|| rest.split_at(len))
 }
 
 pub(crate) fn to_hex(bytes: &[u8]) -> String {

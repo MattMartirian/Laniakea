@@ -9,7 +9,7 @@ use laniakea_crypto::password::KdfParams;
 use laniakea_crypto::zone::ZoneHeader;
 use zeroize::Zeroizing;
 
-use crate::{Failure, Kdf, Reply, Request, Stream, from_hex, id_from_hex, to_hex};
+use crate::{Failure, Kdf, Reply, Request, Stream, from_hex, id_from_hex, to_hex, unpack};
 
 /// The keys of every unlocked zone. `SecretKey` zeroes itself when dropped, so locking
 /// a zone, or the process ending, wipes the key.
@@ -128,6 +128,31 @@ impl Guardian {
             Request::Open { zone, file, stream, key } => {
                 let (file_id, file_key) = self.file_key(&zone, &file, &key)?;
                 done(decrypt_from_slice(&file_key, &file_id, kind(stream), payload).map_err(|_| Failure::Corrupt)?)
+            }
+            Request::ChangeMasterPassword { header, kdf } => {
+                let (old, new) = unpack(payload).ok_or(Failure::BadRequest)?;
+                let mut header = MasterHeader::decode(&from_hex(&header).ok_or(Failure::BadRequest)?).map_err(|_| Failure::BadRequest)?;
+                let master = header.unlock(old).map_err(|_| Failure::WrongPassword)?;
+                header.change_password(&master, new, params(kdf)).map_err(|_| Failure::BadRequest)?;
+                done(header.encode())
+            }
+            Request::ChangeZonePassword { header, master_header, kdf } => {
+                let (current, new) = unpack(payload).ok_or(Failure::BadRequest)?;
+                let mut header = ZoneHeader::decode(&from_hex(&header).ok_or(Failure::BadRequest)?).map_err(|_| Failure::BadRequest)?;
+                let zone_key = match header.unlock_with_password(current) {
+                    Ok(key) => key,
+                    Err(_) => {
+                        let master_header = master_header.ok_or(Failure::WrongPassword)?;
+                        let master_header = MasterHeader::decode(&from_hex(&master_header).ok_or(Failure::BadRequest)?).map_err(|_| Failure::BadRequest)?;
+                        let master = master_header.unlock(current).map_err(|_| Failure::WrongPassword)?;
+                        header.unlock_with_master(&master).map_err(|_| Failure::WrongPassword)?
+                    }
+                };
+                match kdf {
+                    Some(kdf) => header.set_password(&zone_key, new, params(kdf)).map_err(|_| Failure::BadRequest)?,
+                    None => header.clear_password().map_err(|_| Failure::BadRequest)?,
+                }
+                done(header.encode())
             }
             Request::IndexKey { zone } => {
                 let (zone_id, zone_key) = self.zone(&zone)?;

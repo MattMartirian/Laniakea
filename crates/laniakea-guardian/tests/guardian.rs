@@ -211,3 +211,42 @@ fn locking_the_master_keeps_open_zones_open_and_stops_new_zones_from_opening() {
     guardian.unlock_master(&master_header, b"m").unwrap();
     assert_eq!(guardian.unlock_with_master(&header).unwrap(), zone);
 }
+
+#[test]
+fn changing_the_master_password_checks_the_old_one_and_leaves_every_zone_as_it_was() {
+    let guardian = client();
+    let old_header = guardian.create_master(b"old master", FLOOR).unwrap();
+    let (_, zone_header) = guardian.create_zone(None).unwrap();
+    guardian.lock_all().unwrap();
+
+    assert_eq!(guardian.change_master_password(&old_header, b"not it", b"new", FLOOR), Err(ClientError::Refused(Failure::WrongPassword)));
+    let new_header = guardian.change_master_password(&old_header, b"old master", b"new", FLOOR).unwrap();
+    // The old password no longer opens the master; the new one opens the same zone, which was not touched.
+    assert_eq!(guardian.unlock_master(&new_header, b"old master"), Err(ClientError::Refused(Failure::WrongPassword)));
+    guardian.unlock_master(&new_header, b"new").unwrap();
+    assert!(guardian.unlock_with_master(&zone_header).is_ok());
+}
+
+#[test]
+fn a_zone_gets_its_own_password_keeps_the_master_and_can_give_it_up() {
+    let guardian = client();
+    let master = guardian.create_master(b"m", FLOOR).unwrap();
+    let (_, plain) = guardian.create_zone(None).unwrap();
+    guardian.lock_all().unwrap();
+
+    // Without its own password the zone is changed by proving the master password.
+    assert_eq!(guardian.change_zone_password(&plain, Some(&master), b"wrong", b"own", Some(FLOOR)), Err(ClientError::Refused(Failure::WrongPassword)));
+    assert_eq!(guardian.change_zone_password(&plain, None, b"m", b"own", Some(FLOOR)), Err(ClientError::Refused(Failure::WrongPassword)));
+    let with_own = guardian.change_zone_password(&plain, Some(&master), b"m", b"own", Some(FLOOR)).unwrap();
+    assert!(guardian.unlock(&with_own, b"own").is_ok());
+    guardian.unlock_master(&master, b"m").unwrap();
+    assert!(guardian.unlock_with_master(&with_own).is_ok(), "the master still opens it");
+
+    // Changing it again takes the current one; clearing leaves only the master.
+    let changed = guardian.change_zone_password(&with_own, None, b"own", b"other", Some(FLOOR)).unwrap();
+    assert_eq!(guardian.unlock(&changed, b"own"), Err(ClientError::Refused(Failure::WrongPassword)));
+    assert!(guardian.unlock(&changed, b"other").is_ok());
+    let cleared = guardian.change_zone_password(&changed, None, b"other", b"", None).unwrap();
+    assert_eq!(guardian.unlock(&cleared, b"other"), Err(ClientError::Refused(Failure::WrongPassword)));
+    assert!(guardian.unlock_with_master(&cleared).is_ok());
+}

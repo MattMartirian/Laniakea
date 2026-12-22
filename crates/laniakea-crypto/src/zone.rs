@@ -169,6 +169,16 @@ impl ZoneHeader {
         Ok(())
     }
 
+    /// Removes the zone's own password, leaving the master key (and any recovery slot) as the way in.
+    /// Refused when no master slot exists, so the zone cannot be left with no way to open it.
+    pub fn clear_password(&mut self) -> Result<()> {
+        if !self.slots.iter().any(|s| matches!(s, Keyslot::Master { .. } | Keyslot::Recovery { .. })) {
+            return Err(Error::Format("zone would have no way to open"));
+        }
+        self.slots.retain(|s| !matches!(s, Keyslot::Password { .. }));
+        Ok(())
+    }
+
     /// Replace the recovery slot and return the new recovery key.
     pub fn regenerate_recovery(&mut self, zone_key: &SecretKey) -> SecretKey {
         let recovery_key = SecretKey::generate();

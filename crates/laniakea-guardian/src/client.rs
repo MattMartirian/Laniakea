@@ -127,6 +127,27 @@ impl GuardianClient {
         }
     }
 
+    /// Changes the master password. Checks the old one; returns the new master header to store.
+    pub fn change_master_password(&self, master_header: &[u8], old: &[u8], new: &[u8], kdf: Kdf) -> Result<Vec<u8>, ClientError> {
+        let payload = crate::pack(old, new);
+        self.call(Request::ChangeMasterPassword { header: to_hex(master_header), kdf }, &payload).map(|(_, bytes)| bytes)
+    }
+
+    /// Sets (`Some(kdf)`) or removes (`None`) a zone's own password. `current` is the zone's own password or, if
+    /// `master_header` is given, the master password. Returns the new zone header to store.
+    pub fn change_zone_password(
+        &self,
+        zone_header: &[u8],
+        master_header: Option<&[u8]>,
+        current: &[u8],
+        new: &[u8],
+        kdf: Option<Kdf>,
+    ) -> Result<Vec<u8>, ClientError> {
+        let payload = crate::pack(current, new);
+        let request = Request::ChangeZonePassword { header: to_hex(zone_header), master_header: master_header.map(to_hex), kdf };
+        self.call(request, &payload).map(|(_, bytes)| bytes)
+    }
+
     pub fn lock(&self, zone: &str) -> Result<(), ClientError> {
         self.call(Request::Lock { zone: zone.to_owned() }, &[]).map(drop)
     }

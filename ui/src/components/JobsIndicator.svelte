@@ -7,6 +7,7 @@
   import Icon from './Icon.svelte';
   import { t } from '../lib/i18n/index.svelte';
   import { jobs } from '../lib/state/jobs.svelte';
+  import { notices } from '../lib/state/notices.svelte';
   import { toasts } from '../lib/state/toasts.svelte';
 
   let { ghost = false }: { ghost?: boolean } = $props();
@@ -27,7 +28,7 @@
   );
 
   function onclick(): void {
-    if (jobs.visible.length === 0) toasts.show(t('jobs.none'));
+    if (jobs.visible.length === 0 && notices.list.length === 0) toasts.show(t('jobs.none'));
     else jobs.peek = !jobs.peek;
   }
 </script>
@@ -47,6 +48,8 @@
   <span class="glyph"><Icon name={phase === 'done' ? 'check' : 'tasks'} size={14} /></span>
   {#if phase === 'running'}
     <span class="badge" aria-hidden="true">{count}</span>
+  {:else if notices.list.length > 0}
+    <span class="badge" aria-hidden="true">{notices.list.length}</span>
   {/if}
 </button>
 

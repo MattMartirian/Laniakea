@@ -11,10 +11,12 @@
   import { notices } from '../lib/state/notices.svelte';
   import { settings } from '../lib/state/settings.svelte';
 
-  const open = $derived(notices.list.length > 0 || (jobs.visible.length > 0 && (settings.showJobsPopup || jobs.peek)));
+  // The tasks button shows everything that waits, old notices included; on its own only fresh ones pop up.
+  const waiting = $derived(jobs.peek ? notices.list : notices.list.filter((n) => n.popup));
+  const open = $derived(waiting.length > 0 || (jobs.visible.length > 0 && (settings.showJobsPopup || jobs.peek)));
 
   $effect(() => {
-    if (jobs.visible.length === 0) jobs.peek = false;
+    if (jobs.visible.length === 0 && notices.list.length === 0) jobs.peek = false;
   });
 
   $effect(() => {
@@ -48,7 +50,7 @@
     transition:mSlide
   >
     <ul role="status" aria-live="polite">
-      {#each notices.list as notice (notice.id)}
+      {#each waiting as notice (notice.id)}
         <li class="notice" transition:mRise>
           <div class="body">
             <p class="title">{notice.text}</p>
@@ -99,6 +101,10 @@
 {/if}
 
 <style>
+  .notice .title {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
   .answers {
     display: flex;
     flex-wrap: wrap;

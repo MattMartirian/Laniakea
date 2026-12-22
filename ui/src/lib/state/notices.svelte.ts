@@ -12,7 +12,12 @@ export interface Notice {
   id: number;
   text: string;
   actions: NoticeAction[];
+  /** In the popup. After a while it leaves the popup but still waits in the tasks list. */
+  popup: boolean;
 }
+
+/** How long a notice stays in the popup before it moves to the tasks list. */
+const POPUP_MS = 12000;
 
 class Notices {
   list = $state<Notice[]>([]);
@@ -27,6 +32,7 @@ class Notices {
       {
         id,
         text,
+        popup: true,
         actions: actions.map((a) => ({
           label: a.label,
           run: async () => {
@@ -36,6 +42,10 @@ class Notices {
         })),
       },
     ];
+    setTimeout(() => {
+      const notice = this.list.find((n) => n.id === id);
+      if (notice) notice.popup = false;
+    }, POPUP_MS);
   }
 
   close(id: number): void {

@@ -11,11 +11,22 @@ const HIDDEN_ZONE_KEY = 'laniakea.showHiddenZone';
 const OPEN_ON_CLICK_KEY = 'laniakea.openOnClick';
 const ORPHAN_TAGS_KEY = 'laniakea.orphanTags';
 const SUGGEST_TYPOS_KEY = 'laniakea.suggestTagTypos';
+const FAVORITE_THEMES_KEY = 'laniakea.favoriteThemes';
 
 /** The saved theme, or the default when nothing valid is saved. */
 export function storedTheme(): Theme {
   const saved = localStorage.getItem(STORAGE_KEY);
   return isTheme(saved) ? saved : DEFAULT_THEME;
+}
+
+/** The favourite themes, in the order they were marked. Unknown ids (a removed theme) are dropped. */
+function storedFavoriteThemes(): Theme[] {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(FAVORITE_THEMES_KEY) ?? '[]');
+    return Array.isArray(saved) ? [...new Set(saved.filter(isTheme))] : [];
+  } catch {
+    return [];
+  }
 }
 
 /** What to do with a tag whose last file went away. */
@@ -40,6 +51,7 @@ function readFlag(key: string, fallback: boolean): boolean {
 
 class Settings {
   theme = $state<Theme>(storedTheme());
+  favoriteThemes = $state<Theme[]>(storedFavoriteThemes());
   /** Confirm before sending things to the trash. */
   askBeforeDelete = $state(readOn(ASK_DELETE_KEY));
   /** The pop-up that follows imports and deletes. The header icon always shows. */
@@ -74,6 +86,14 @@ class Settings {
   setTheme(theme: Theme): void {
     this.theme = theme;
     localStorage.setItem(STORAGE_KEY, theme);
+  }
+
+  /** Marks or unmarks a favourite. A new favourite goes last, so the order is the order they were marked. */
+  toggleFavoriteTheme(theme: Theme): void {
+    this.favoriteThemes = this.favoriteThemes.includes(theme)
+      ? this.favoriteThemes.filter((id) => id !== theme)
+      : [...this.favoriteThemes, theme];
+    localStorage.setItem(FAVORITE_THEMES_KEY, JSON.stringify(this.favoriteThemes));
   }
 
   setAskBeforeDelete(on: boolean): void {

@@ -8,7 +8,7 @@ use rusqlite::Connection;
 use crate::error::{Error, Result};
 use crate::ids::PUBLIC_ROOT;
 
-const SCHEMA_VERSION: i32 = 11;
+const SCHEMA_VERSION: i32 = 12;
 
 const SCHEMA_V1: &str = "
 CREATE TABLE folders (
@@ -128,6 +128,16 @@ CREATE INDEX view_order_by_position ON view_order (view_id, position);
 CREATE INDEX view_folder_order_by_position ON view_folder_order (view_id, position);
 ";
 
+/// Tags the user manages: names are unique ignoring case, a tag has a colour and
+/// the time of its last change, and `kept` marks one that is not to be asked
+/// about when it has no files (made empty on purpose, or kept when asked).
+const SCHEMA_V12: &str = "
+ALTER TABLE tags ADD COLUMN color TEXT;
+ALTER TABLE tags ADD COLUMN updated INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE tags ADD COLUMN kept INTEGER NOT NULL DEFAULT 0;
+CREATE UNIQUE INDEX tags_by_name ON tags (name COLLATE NOCASE);
+";
+
 /// Whether a folder lists the items of its subfolders too.
 const SCHEMA_V7: &str = "
 ALTER TABLE folder_views ADD COLUMN subitems TEXT;
@@ -190,6 +200,9 @@ fn migrate(conn: &Connection) -> Result<()> {
     }
     if version < 11 {
         conn.execute_batch(&format!("BEGIN; {SCHEMA_V11} PRAGMA user_version = 11; COMMIT;"))?;
+    }
+    if version < 12 {
+        conn.execute_batch(&format!("BEGIN; {SCHEMA_V12} PRAGMA user_version = 12; COMMIT;"))?;
     }
     Ok(())
 }

@@ -36,7 +36,7 @@ fn escape_like(text: &str) -> String {
 /// `WITH` prefix, `WHERE` clause, `ORDER BY` terms and parameters for a query.
 fn filter(lib: &Library, conn: &Connection, query: &ItemQuery) -> Result<(String, String, String, String, Vec<Value>)> {
     let text = query.text.trim();
-    let filtering = !text.is_empty() || !query.tags.is_empty();
+    let filtering = !text.is_empty() || !query.tags.is_empty() || !query.any_tags.is_empty();
     let at_root = query.folder_id == ROOT;
     if !at_root {
         Library::require_folder(conn, &query.folder_id)?;
@@ -72,7 +72,22 @@ fn filter(lib: &Library, conn: &Connection, query: &ItemQuery) -> Result<(String
         let not = if tag.exclude { "NOT " } else { "" };
         clauses.push(format!(
             "{not}EXISTS (SELECT 1 FROM item_tags it JOIN tags t ON t.id = it.tag_id
-             WHERE it.item_id = i.id AND t.name = ?{n})"
+             WHERE it.item_id = i.id AND t.name = ?{n} COLLATE NOCASE)"
+        ));
+    }
+    if !query.any_tags.is_empty() {
+        let marks: Vec<String> = query
+            .any_tags
+            .iter()
+            .map(|tag| {
+                params.push(Value::Text(tag.clone()));
+                format!("?{}", params.len())
+            })
+            .collect();
+        clauses.push(format!(
+            "EXISTS (SELECT 1 FROM item_tags it JOIN tags t ON t.id = it.tag_id
+             WHERE it.item_id = i.id AND t.name COLLATE NOCASE IN ({}))",
+            marks.join(", ")
         ));
     }
     let mut join = String::new();

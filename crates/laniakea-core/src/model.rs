@@ -108,6 +108,9 @@ pub struct ItemQuery {
     pub text: String,
     #[serde(default)]
     pub tags: Vec<TagFilter>,
+    /// Items that have at least one of these (an "or" group, next to the "and" of `tags`).
+    #[serde(default)]
+    pub any_tags: Vec<String>,
     #[serde(default)]
     pub sort: SortKey,
     /// Also list the items of every folder under `folder_id`, like a flat
@@ -120,6 +123,14 @@ pub struct ItemQuery {
 pub struct ItemPage {
     pub items: Vec<Item>,
     pub total: u64,
+}
+
+/// A tag as the user manages it.
+#[derive(Debug, Clone, Serialize)]
+pub struct TagInfo {
+    pub name: String,
+    pub color: Option<String>,
+    pub count: u64,
 }
 
 #[derive(Debug, Clone, Serialize)]

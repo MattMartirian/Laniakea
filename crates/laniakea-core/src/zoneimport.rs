@@ -38,6 +38,19 @@ impl Library {
         ZoneKind::Public
     }
 
+    /// A closed zone reads as a folder that is not there: asking about it never confirms it exists.
+    pub(crate) fn not_there<T>(result: Result<T>) -> Result<T> {
+        result.map_err(|e| if matches!(e, Error::Locked) { Error::NotFound } else { e })
+    }
+
+    /// Runs `f` on the index that holds `zone`'s data: the Public database, or an open zone's encrypted one.
+    pub(crate) fn with_index<T>(&self, zone: ZoneKind, f: impl FnOnce(&Connection) -> Result<T>) -> Result<T> {
+        match zone {
+            ZoneKind::Public => f(&self.db()),
+            zone => self.with_zone(zone, f),
+        }
+    }
+
     fn zone_folder_exists(conn: &Connection, id: &str) -> Result<bool> {
         let found: Option<i32> = conn.query_row("SELECT 1 FROM folders WHERE id = ?1", [id], |r| r.get(0)).optional()?;
         Ok(found.is_some())
@@ -282,6 +295,34 @@ mod tests {
             .unwrap();
         assert_eq!(names.len(), 2);
         assert_ne!(names[0], names[1]);
+    }
+
+    #[test]
+    fn what_is_imported_to_a_zone_is_listed_from_that_zone_only() {
+        use crate::model::{ItemQuery, SortKey};
+        let (_dir, library) = setup();
+        let source = tempfile::tempdir().unwrap();
+        let a = source.path().join("a.png");
+        fs::write(&a, png()).unwrap();
+        let sealer = FakeSealer(Mutex::new(0));
+        let root = root_of(ZoneKind::Private);
+        let folder = library.create_zone_folder(ZoneKind::Private, root, "album").unwrap();
+        library.import_to_zone(ZoneKind::Private, &folder, &[&a], ImportMode::Copy, &sealer).unwrap();
+        let query = |folder_id: &str| ItemQuery { folder_id: folder_id.to_owned(), text: String::new(), tags: vec![], any_tags: vec![], sort: SortKey::Name, deep: false };
+
+        let page = library.list_items(&query(&folder), 0, 50).unwrap();
+        assert_eq!(page.total, 1);
+        assert_eq!((page.items[0].zone, page.items[0].name.as_str()), (ZoneKind::Private, "a.png"));
+        assert_eq!(library.list_item_ids(&query(&folder)).unwrap().len(), 1);
+        assert_eq!(library.list_shapes(&query(&folder)).unwrap().len(), 1);
+        assert_eq!(library.list_items(&query(root), 0, 50).unwrap().total, 0, "the root holds no items itself");
+        // Public never sees it, whatever it asks for.
+        assert_eq!(library.list_items(&query(crate::PUBLIC_ROOT), 0, 50).unwrap().total, 0);
+        assert_eq!(library.list_items(&query("root"), 0, 50).unwrap().total, 0);
+        // Once the zone locks the folder is as good as gone.
+        library.close_zone(ZoneKind::Private);
+        assert!(matches!(library.list_items(&query(&folder), 0, 50), Err(Error::NotFound)));
+        assert!(matches!(library.list_items(&query(root), 0, 50), Err(Error::NotFound)));
     }
 
     #[test]

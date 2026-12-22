@@ -126,6 +126,7 @@ fn item_from_row(row: &Row<'_>) -> rusqlite::Result<Item> {
         .unwrap_or_default();
     Ok(Item {
         id: row.get(0)?,
+        // The caller says which zone the row came from.
         zone: ZoneKind::Public,
         title: row.get(1)?,
         name: row.get(2)?,
@@ -142,8 +143,14 @@ fn item_from_row(row: &Row<'_>) -> rusqlite::Result<Item> {
 impl Library {
     /// One page of matching items, plus how many match in total.
     pub fn list_items(&self, query: &ItemQuery, offset: u64, limit: u64) -> Result<ItemPage> {
-        let conn = self.db();
-        let (with, join, clause, order, mut params) = filter(self, &conn, query)?;
+        let zone = self.zone_of_folder(&query.folder_id);
+        let mut page = Self::not_there(self.with_index(zone, |conn| Self::list_items_in(conn, self, query, offset, limit)))?;
+        page.items.iter_mut().for_each(|item| item.zone = zone);
+        Ok(page)
+    }
+
+    fn list_items_in(conn: &Connection, lib: &Library, query: &ItemQuery, offset: u64, limit: u64) -> Result<ItemPage> {
+        let (with, join, clause, order, mut params) = filter(lib, conn, query)?;
         // The manual order's view id is the last parameter and only the ORDER BY uses it.
         let counted = params.len() - usize::from(matches!(query.sort, SortKey::Manual));
         let total: i64 = conn.query_row(
@@ -184,21 +191,26 @@ impl Library {
         columns: &str,
         map: impl FnMut(&Row<'_>) -> rusqlite::Result<T>,
     ) -> Result<Vec<T>> {
-        let conn = self.db();
-        let (with, join, clause, order, params) = filter(self, &conn, query)?;
+        let zone = self.zone_of_folder(&query.folder_id);
+        Self::not_there(self.with_index(zone, |conn| {
+        let (with, join, clause, order, params) = filter(self, conn, query)?;
         let sql = format!("{with} SELECT {columns} FROM items i {join} WHERE {clause} ORDER BY {order}");
         let mut stmt = conn.prepare(&sql)?;
         let out = stmt
             .query_map(params_from_iter(params.iter()), map)?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         Ok(out)
+        }))
     }
 
     /// Tags used in a folder and its subfolders, most used first.
     pub fn list_tags(&self, folder_id: &str) -> Result<Vec<TagCount>> {
-        let conn = self.db();
         let start = if folder_id == ROOT { PUBLIC_ROOT } else { folder_id };
-        Self::require_folder(&conn, start)?;
+        Self::not_there(self.with_index(self.zone_of_folder(start), |conn| Self::list_tags_in(conn, start)))
+    }
+
+    fn list_tags_in(conn: &Connection, start: &str) -> Result<Vec<TagCount>> {
+        Self::require_folder(conn, start)?;
         let mut stmt = conn.prepare(&format!(
             "{SUBTREE} SELECT t.name, COUNT(*) AS n FROM items i
              JOIN item_tags it ON it.item_id = i.id JOIN tags t ON t.id = it.tag_id

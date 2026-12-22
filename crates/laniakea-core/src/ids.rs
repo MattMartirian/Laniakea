@@ -35,6 +35,11 @@ pub(crate) fn hex(bytes: &[u8]) -> String {
     out
 }
 
+/// True for the root of a protected zone. Not a valid id for items or for Public queries.
+pub fn is_zone_root(id: &str) -> bool {
+    id == PRIVATE_ROOT || id == HIDDEN_ROOT
+}
+
 /// True for strings that look like ids this library hands out. Anything else
 /// is rejected before it reaches a query or a path.
 pub fn is_valid_id(id: &str) -> bool {

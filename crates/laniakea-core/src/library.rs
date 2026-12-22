@@ -79,7 +79,8 @@ impl Library {
 
     /// Checks the id's shape and that the folder exists.
     pub(crate) fn require_folder(conn: &Connection, id: &str) -> Result<()> {
-        if !ids::is_valid_id(id) {
+        // A zone root is a legal folder id here; in the Public index it simply is not found.
+        if !ids::is_valid_id(id) && !ids::is_zone_root(id) {
             return Err(Error::NotFound);
         }
         let found: Option<i32> =

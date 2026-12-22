@@ -504,6 +504,11 @@
     width: 100%;
     padding-right: 40px;
   }
+  /* The webview draws its own reveal button; ours replaces it. */
+  .secret .input::-ms-reveal,
+  .secret .input::-ms-clear {
+    display: none;
+  }
   .secret .eye {
     position: absolute;
     top: 0;

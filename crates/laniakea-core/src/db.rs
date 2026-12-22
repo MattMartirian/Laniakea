@@ -8,7 +8,7 @@ use rusqlite::Connection;
 use crate::error::{Error, Result};
 use crate::ids::PUBLIC_ROOT;
 
-const SCHEMA_VERSION: i32 = 9;
+const SCHEMA_VERSION: i32 = 10;
 
 const SCHEMA_V1: &str = "
 CREATE TABLE folders (
@@ -109,6 +109,18 @@ INSERT INTO view_order (view_id, item_id, position)
     SELECT folder_id, id, position FROM items WHERE position IS NOT NULL;
 ";
 
+/// Folders take part in a view's manual order too, in the same sequence as
+/// the items (the position space is shared), so they can sit among the files.
+const SCHEMA_V10: &str = "
+CREATE TABLE view_folder_order (
+    view_id   TEXT NOT NULL,
+    folder_id TEXT NOT NULL REFERENCES folders(id) ON DELETE CASCADE,
+    position  INTEGER NOT NULL,
+    PRIMARY KEY (view_id, folder_id)
+) WITHOUT ROWID;
+CREATE INDEX view_folder_order_by_folder ON view_folder_order (folder_id);
+";
+
 /// Whether a folder lists the items of its subfolders too.
 const SCHEMA_V7: &str = "
 ALTER TABLE folder_views ADD COLUMN subitems TEXT;
@@ -165,6 +177,9 @@ fn migrate(conn: &Connection) -> Result<()> {
     }
     if version < 9 {
         conn.execute_batch(&format!("BEGIN; {SCHEMA_V9} PRAGMA user_version = 9; COMMIT;"))?;
+    }
+    if version < 10 {
+        conn.execute_batch(&format!("BEGIN; {SCHEMA_V10} PRAGMA user_version = 10; COMMIT;"))?;
     }
     Ok(())
 }

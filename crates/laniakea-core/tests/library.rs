@@ -217,6 +217,41 @@ fn every_view_keeps_its_own_manual_order() {
 }
 
 #[test]
+fn folders_sit_among_the_files_in_the_manual_order() {
+    let (_tmp, library, outside) = setup();
+    let first = library.create_folder(PUBLIC_ROOT, "First").unwrap();
+    let second = library.create_folder(PUBLIC_ROOT, "Second").unwrap();
+    let files: Vec<PathBuf> = ["a", "b", "c", "d"].iter().map(|n| png(&outside.join(format!("{n}.png")), 4, 4)).collect();
+    library.import(PUBLIC_ROOT, &files, ImportMode::Copy).unwrap();
+    let slots = |lib: &Library| lib.folder_slots(PUBLIC_ROOT, false).unwrap();
+    // Unplaced folders come first, before every item.
+    assert!(slots(&library).iter().all(|(_, slot)| *slot == 0));
+
+    let mut q = query(PUBLIC_ROOT, "");
+    q.sort = SortKey::Manual;
+    let items = library.list_items(&q, 0, 10).unwrap().items;
+    let id = |title: &str| items.iter().find(|i| i.title == title).unwrap().id.clone();
+    // Put "First" before the third item, and "Second" at the very end.
+    let third = items[2].id.clone();
+    library.reorder_items(PUBLIC_ROOT, &[first.clone()], Some(&third)).unwrap();
+    library.reorder_items(PUBLIC_ROOT, &[second.clone()], None).unwrap();
+    let placed: std::collections::HashMap<_, _> = slots(&library).into_iter().collect();
+    assert_eq!(placed[&first], 2);
+    assert_eq!(placed[&second], 4);
+    // Moving an item does not move the folders away from their neighbours.
+    library.reorder_items(PUBLIC_ROOT, &[id(&items[0].title)], None).unwrap();
+    let placed: std::collections::HashMap<_, _> = slots(&library).into_iter().collect();
+    assert_eq!(placed[&first], 1);
+    // The item went to the very end, after the last folder.
+    assert_eq!(placed[&second], 3);
+    // The item order is untouched by where folders sit.
+    assert_eq!(library.list_items(&q, 0, 10).unwrap().items.len(), 4);
+    // A folder that is not in the view is refused.
+    let outside_view = library.create_folder(&first, "Inner").unwrap();
+    assert!(library.reorder_items(PUBLIC_ROOT, &[outside_view], None).is_err());
+}
+
+#[test]
 fn thumbnails_are_made_once_and_keep_transparency() {
     let (_tmp, library, outside) = setup();
     let alpha = outside.join("alpha.png");

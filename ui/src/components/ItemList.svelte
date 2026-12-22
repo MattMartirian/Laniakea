@@ -78,7 +78,11 @@
   let ready = $state(false);
   let active = $state(0);
   let scroller = $state<HTMLDivElement>();
-  let viewRef = $state<{ ensureVisible(i: number): void; step(i: number, k: NavKey): number }>();
+  let viewRef = $state<{
+    ensureVisible(i: number): void;
+    step(i: number, k: NavKey): number;
+    dropBefore?(x: number, y: number, moving: Set<number>): { before: number; gain: number } | undefined;
+  }>();
   let requested = new Set<number>();
   let generation = 0;
 
@@ -396,6 +400,7 @@
     moving: Set<string>,
     current?: string | null,
   ): string | null | undefined {
+    if (mode === 'masonry' && viewRef?.dropBefore) return masonryTarget(x, y, moving, current);
     const hit = el?.closest('[id^="row-"]');
     if (!hit || !scroller?.contains(hit)) return undefined;
     const index = Number(hit.id.slice(4));
@@ -409,6 +414,29 @@
     const mid = (rowsMode ? box.top + box.height / 2 : box.left + box.width / 2) + (current === id ? 0.2 * size : -0.2 * size);
     const first = (rowsMode ? y : x) < mid;
     return first ? id : nextStayingId(index, moving);
+  }
+
+  /**
+   * In masonry the place follows from the order, so ask the layout where the
+   * dragged cards would land for each place in the order and take the one under
+   * the pointer. Stays where it is unless another place is clearly closer.
+   */
+  function masonryTarget(x: number, y: number, moving: Set<string>, current?: string | null): string | null | undefined {
+    const entries = new Set<number>();
+    for (let i = 0; i < count; i++) {
+      const id = anyIdAt(i);
+      if (id !== undefined && moving.has(id)) entries.add(i);
+    }
+    const hit = viewRef?.dropBefore?.(x, y, entries);
+    if (!hit) return undefined;
+    // A fifth of a card's width: hysteresis against hopping between two places that are about as good.
+    if (hit.gain < (sized.minColumn || 120) * 0.2) return current;
+    let before = hit.before;
+    // Folders only count as places when the user may put things among them.
+    while (before < count && !among && entry(before).type === 'folder') before++;
+    while (before < count && moving.has(anyIdAt(before) ?? '')) before++;
+    if (before >= count) return null;
+    return anyIdAt(before);
   }
 
   /** The id right after the last of `moving` in the entries now, folders included; null at the end, undefined when unknown. */

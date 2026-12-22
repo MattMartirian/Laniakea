@@ -103,6 +103,54 @@
     else if (bottom > scroller.scrollTop + viewport) scroller.scrollTop = bottom - viewport;
   }
 
+  /**
+   * Where to drop the cards being dragged so that, once the others have made
+   * room, they land under the pointer. Masonry puts each card in the shortest
+   * column, so the place follows from the order: this tries every place in the
+   * order (one pass) and returns the entry the dragged cards should go before
+   * (`count` for the end), with how much closer that is to the pointer than
+   * where the dragged cards sit now (px).
+   */
+  export function dropBefore(x: number, y: number, moving: Set<number>): { before: number; gain: number } | undefined {
+    if (!scroller || moving.size === 0) return undefined;
+    const { pad, gap, footer } = look;
+    const { cols, colWidth, tops, heights, column } = layout;
+    const box = scroller.getBoundingClientRect();
+    const px = x - box.left + scroller.scrollLeft;
+    const py = y - box.top + scroller.scrollTop;
+    const n = tops.length;
+    const own = Math.min(...moving);
+    if (own >= n) return undefined;
+    const height = (i: number) => Math.round(colWidth * Math.min(MAX_RATIO, Math.max(MIN_RATIO, shapes[i] || 1))) + footer;
+    const mine = height(own);
+    /** Distance from the pointer to a card at column `c`, top `top` (0 when it is over the card). */
+    const away = (c: number, top: number, h: number) => {
+      const left = pad + c * (colWidth + gap);
+      const dx = Math.max(left - px, 0, px - (left + colWidth));
+      const dy = Math.max(top - py, 0, py - (top + h));
+      return Math.hypot(dx, dy);
+    };
+    const colHeight = new Array<number>(cols).fill(pad);
+    let best = { before: n, score: Infinity };
+    const consider = (before: number) => {
+      let c = 0;
+      for (let k = 1; k < cols; k++) if (colHeight[k] < colHeight[c]) c = k;
+      // Over a card but not at its top: the nearer the middle of it the better, so a tie goes to the best fit.
+      const score = away(c, colHeight[c], mine) + Math.abs(py - (colHeight[c] + mine / 2)) * 0.001;
+      if (score < best.score) best = { before, score };
+    };
+    for (let i = 0; i < n; i++) {
+      if (moving.has(i)) continue;
+      consider(i);
+      let c = 0;
+      for (let k = 1; k < cols; k++) if (colHeight[k] < colHeight[c]) c = k;
+      colHeight[c] += height(i) + gap;
+    }
+    consider(count);
+    const now = away(column[own], tops[own], heights[own]);
+    return { before: best.before, gain: now - best.score };
+  }
+
   /** Up and down stay in the same column, like reading a column of cards. */
   export function step(index: number, key: NavKey): number {
     const { column, position, columns } = layout;

@@ -15,7 +15,7 @@ use std::time::Duration;
 use laniakea_worker::sandbox::{Confinement, confine};
 use zeroize::Zeroizing;
 
-use crate::{Failure, MAX_PAYLOAD, Reply, Request, Stream, read_frame, to_hex, write_frame};
+use crate::{Failure, Kdf, MAX_PAYLOAD, Reply, Request, Stream, read_frame, to_hex, write_frame};
 
 /// Longest a request may take. Unlocking runs Argon2id, which takes seconds by design.
 pub const DEFAULT_DEADLINE: Duration = Duration::from_secs(120);
@@ -79,6 +79,20 @@ impl GuardianClient {
     pub fn unlock(&self, zone_header: &[u8], password: &[u8]) -> Result<String, ClientError> {
         match self.call(Request::Unlock { header: to_hex(zone_header) }, password)? {
             (Reply::Unlocked { zone }, _) => Ok(zone),
+            _ => Err(ClientError::Crashed),
+        }
+    }
+
+    /// Makes the master key under a new master password and returns the encoded master header to store.
+    /// The master stays unlocked in the guardian.
+    pub fn create_master(&self, password: &[u8], kdf: Kdf) -> Result<Vec<u8>, ClientError> {
+        self.call(Request::CreateMaster { kdf }, password).map(|(_, bytes)| bytes)
+    }
+
+    /// Opens the master key with the master password; returns the master header's id, in hex.
+    pub fn unlock_master(&self, master_header: &[u8], password: &[u8]) -> Result<String, ClientError> {
+        match self.call(Request::UnlockMaster { header: to_hex(master_header) }, password)? {
+            (Reply::MasterUnlocked { master }, _) => Ok(master),
             _ => Err(ClientError::Crashed),
         }
     }

@@ -28,15 +28,29 @@ pub enum Stream {
     Thumbnail,
 }
 
+/// Argon2id cost for a new password slot. The service picks it (calibration is its job); the guardian
+/// refuses anything under the floor or over the ceiling.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Kdf {
+    pub m_kib: u32,
+    pub t: u32,
+    pub p: u32,
+}
+
 /// What the service asks. Hex strings carry ids and keys; secrets and file bytes travel as the payload.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
 pub enum Request {
     /// Payload: the password. `header` is the encoded zone header, in hex.
     Unlock { header: String },
+    /// Payload: the new master password. Makes the master key and a master header; the reply payload is the
+    /// encoded header. The master stays unlocked.
+    CreateMaster { kdf: Kdf },
+    /// Payload: the master password. `header` is the encoded master header, in hex.
+    UnlockMaster { header: String },
     /// Forget one zone's key.
     Lock { zone: String },
-    /// Forget every key.
+    /// Forget every key, the master key included.
     LockAll,
     /// A fresh random file key, wrapped by the zone key; the reply payload is the wrapped key.
     NewFileKey { zone: String, file: String },
@@ -53,6 +67,8 @@ pub enum Request {
 pub enum Reply {
     Done,
     Unlocked { zone: String },
+    /// The master key is open. `master` is the id of the master header, in hex.
+    MasterUnlocked { master: String },
     Failed { failure: Failure },
 }
 

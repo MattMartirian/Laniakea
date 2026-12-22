@@ -4,16 +4,24 @@ use std::collections::HashMap;
 
 use laniakea_crypto::container::{Params, StreamKind, decrypt_from_slice, encrypt_to_vec};
 use laniakea_crypto::keys::{self, Id, SecretKey, SubkeyPurpose, WRAPPED_LEN, WrapPurpose, WrappedKey};
+use laniakea_crypto::master::MasterHeader;
+use laniakea_crypto::password::KdfParams;
 use laniakea_crypto::zone::ZoneHeader;
 use zeroize::Zeroizing;
 
-use crate::{Failure, Reply, Request, Stream, from_hex, id_from_hex, to_hex};
+use crate::{Failure, Kdf, Reply, Request, Stream, from_hex, id_from_hex, to_hex};
 
 /// The keys of every unlocked zone. `SecretKey` zeroes itself when dropped, so locking
 /// a zone, or the process ending, wipes the key.
 #[derive(Default)]
 pub struct Guardian {
     zones: HashMap<Id, SecretKey>,
+    /// The master key M, once the master password has been given (id of its header, the key).
+    master: Option<(Id, SecretKey)>,
+}
+
+fn params(kdf: Kdf) -> KdfParams {
+    KdfParams { m_kib: kdf.m_kib, t: kdf.t, p: kdf.p }
 }
 
 fn kind(stream: Stream) -> StreamKind {
@@ -66,12 +74,25 @@ impl Guardian {
                 self.zones.insert(header.zone_id, key);
                 Ok((Reply::Unlocked { zone: to_hex(&header.zone_id) }, Vec::new()))
             }
+            Request::CreateMaster { kdf } => {
+                let (header, master) = MasterHeader::create(payload, params(kdf)).map_err(|_| Failure::BadRequest)?;
+                let id = header.master_id;
+                self.master = Some((id, master));
+                Ok((Reply::MasterUnlocked { master: to_hex(&id) }, header.encode()))
+            }
+            Request::UnlockMaster { header } => {
+                let header = MasterHeader::decode(&from_hex(&header).ok_or(Failure::BadRequest)?).map_err(|_| Failure::BadRequest)?;
+                let master = header.unlock(payload).map_err(|_| Failure::WrongPassword)?;
+                self.master = Some((header.master_id, master));
+                Ok((Reply::MasterUnlocked { master: to_hex(&header.master_id) }, Vec::new()))
+            }
             Request::Lock { zone } => {
                 self.zones.remove(&id_from_hex(&zone).ok_or(Failure::BadRequest)?);
                 done(Vec::new())
             }
             Request::LockAll => {
                 self.zones.clear();
+                self.master = None;
                 done(Vec::new())
             }
             Request::NewFileKey { zone, file } => {

@@ -131,3 +131,26 @@ fn a_hostile_frame_stops_the_process() {
     let status = child.wait().unwrap();
     assert!(!status.success());
 }
+
+const FLOOR: laniakea_guardian::Kdf = laniakea_guardian::Kdf { m_kib: KdfParams::MIN.m_kib, t: KdfParams::MIN.t, p: KdfParams::MIN.p };
+
+#[test]
+fn the_master_password_opens_the_master_key_inside_the_guardian() {
+    let guardian = client();
+    let header = guardian.create_master(b"a", FLOOR).unwrap();
+    // The reply is a header the crypto crate can open with the same password, and nothing else.
+    let parsed = laniakea_crypto::master::MasterHeader::decode(&header).unwrap();
+    assert!(parsed.unlock(b"a").is_ok());
+
+    let other = client();
+    assert_eq!(other.unlock_master(&header, b"b"), Err(ClientError::Refused(Failure::WrongPassword)));
+    assert_eq!(other.unlock_master(&header, b"a").unwrap(), hex(&parsed.master_id));
+}
+
+#[test]
+fn a_master_below_the_cost_floor_or_a_damaged_header_is_refused() {
+    let guardian = client();
+    let cheap = laniakea_guardian::Kdf { m_kib: 1024, t: 1, p: 1 };
+    assert_eq!(guardian.create_master(b"pw", cheap), Err(ClientError::Refused(Failure::BadRequest)));
+    assert_eq!(guardian.unlock_master(b"garbage", b"pw"), Err(ClientError::Refused(Failure::BadRequest)));
+}

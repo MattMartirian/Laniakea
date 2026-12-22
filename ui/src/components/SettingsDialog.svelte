@@ -4,7 +4,7 @@
   import { ORPHAN_POLICIES, settings } from '../lib/state/settings.svelte';
   import { THEMES } from '../lib/themes';
   import { library } from '../lib/state/library.svelte';
-  import { isLive } from '../lib/api';
+  import { api, isLive } from '../lib/api';
   import LibrarySettings from './LibrarySettings.svelte';
   import MasterSettings from './MasterSettings.svelte';
   import MenuSettings from './MenuSettings.svelte';
@@ -34,6 +34,17 @@
 
   export function open(): void {
     dialog?.showModal();
+  }
+
+  /** Whether the master password may open a single zone. `null` until the service has answered. */
+  let masterSingle = $state<boolean | null>(null);
+  $effect(() => {
+    if (category === 'security' && masterSingle === null) void api.masterUnlocksSingle().then((on) => (masterSingle = on));
+  });
+
+  async function setMasterSingle(on: boolean): Promise<void> {
+    masterSingle = on;
+    await api.setMasterUnlocksSingle(on);
   }
 
   const MOTION: MotionPreference[] = ['system', 'full', 'reduced', 'none'];
@@ -235,6 +246,16 @@
               {t('master.unlockAll')}
             </button>
           </fieldset>
+          <label class="radio">
+            <input
+              type="checkbox"
+              checked={masterSingle}
+              disabled={masterSingle === null}
+              onchange={(e) => setMasterSingle(e.currentTarget.checked)}
+            />
+            {t('settings.masterSingle')}
+          </label>
+          <small class="hint">{t('settings.masterSingle.hint')}</small>
           <hr />
           <MasterSettings />
         {:else}

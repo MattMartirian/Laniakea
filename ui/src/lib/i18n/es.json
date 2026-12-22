@@ -428,5 +428,7 @@
   "settings.themes.filter.light": "Claros",
   "settings.themes.filter.dark": "Oscuros",
   "settings.themes.favorite": "Marcar {name} como favorito",
-  "settings.themes.unfavorite": "Quitar {name} de favoritos"
+  "settings.themes.unfavorite": "Quitar {name} de favoritos",
+  "settings.masterSingle": "La clave maestra también sirve para abrir carpetas y archivos sueltos",
+  "settings.masterSingle.hint": "Activado: cada zona, carpeta o archivo se abre con su propia contraseña o con la maestra. Desactivado: cada uno necesita la suya, y el que no tenga se abre solo con Desbloquear todo."
 }

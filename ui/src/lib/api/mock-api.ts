@@ -540,7 +540,7 @@ export class MockApi implements LibraryApi {
 
   unlockZone(zone: 'private', password: string): Promise<boolean> {
     return constantTime(() => {
-      const ok = password === MOCK_PASSWORDS[zone];
+      const ok = password === MOCK_PASSWORDS[zone] || this.masterOpensSingle(password);
       if (ok) this.open.add(zone);
       if (ok) this.lastQuery = null;
       return ok;
@@ -549,7 +549,7 @@ export class MockApi implements LibraryApi {
 
   revealHidden(password: string): Promise<boolean> {
     return constantTime(() => {
-      const ok = password === MOCK_PASSWORDS.hidden;
+      const ok = password === MOCK_PASSWORDS.hidden || this.masterOpensSingle(password);
       if (ok) this.open.add('hidden');
       if (ok) this.lastQuery = null;
       return ok;
@@ -582,6 +582,20 @@ export class MockApi implements LibraryApi {
       if (ok) this.masterPassword = null;
       return ok;
     });
+  }
+
+  /** The setting "master password also opens single zones" (on by default), and whether `password` is the master. */
+  private masterSingle = true;
+  private masterOpensSingle(password: string): boolean {
+    return this.masterSingle && this.masterPassword !== null && password === this.masterPassword;
+  }
+
+  async masterUnlocksSingle(): Promise<boolean> {
+    return this.masterSingle;
+  }
+
+  async setMasterUnlocksSingle(on: boolean): Promise<void> {
+    this.masterSingle = on;
   }
 
   unlockWithMaster(password: string): Promise<boolean> {

@@ -107,6 +107,15 @@ fixed one makes recovery dependable. Both files are replaced with a temporary fi
 original first, so at every moment at least one is whole. When the original is missing or does not
 authenticate as a header, it is restored from the copy.
 
+### Master password and single zones (setting)
+
+"Unlock all" always takes the master password. A setting (Settings, Security, default on) says whether the
+master password may **also** open a single zone, folder or file from its own prompt. It is a service-side
+policy saved in the service config, not a change to the headers: the master slot must stay so that
+"Unlock all" works. So it shapes how the app is used, it is not a cryptographic wall: whoever knows the master
+password can still press "Unlock all" and open everything. A real wall for one zone would be a zone marked
+"independent" (own password required, no master slot); that is not built.
+
 ## 4. Still open
 
 - The recovery key (decision 7).

@@ -224,5 +224,8 @@ export interface LibraryApi {
   removeMaster(password: string): Promise<boolean>;
   /** Opens every protected zone and folder at once. Fixed duration. */
   unlockWithMaster(password: string): Promise<boolean>;
+  /** Whether the master password may also open a single zone from its own prompt (default on). */
+  masterUnlocksSingle(): Promise<boolean>;
+  setMasterUnlocksSingle(on: boolean): Promise<void>;
   lockAll(): Promise<void>;
 }

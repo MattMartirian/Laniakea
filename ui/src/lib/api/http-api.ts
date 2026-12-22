@@ -172,9 +172,8 @@ export class HttpApi implements LibraryApi {
     return post('/tags/similar', { name });
   }
 
-  // Until encryption arrives (0.2) the service opens Private and Hidden with
-  // prototype test passwords only, and they stay empty. Every attempt takes
-  // the same fixed time as a real one.
+  // The key guardian checks the password (the zone's own, or the master when the setting allows it). The
+  // zones stay empty until their encrypted index exists. Every attempt takes the same fixed time.
   unlockZone(zone: 'private', password: string): Promise<boolean> {
     return unlock(zone, password);
   }
@@ -203,8 +202,16 @@ export class HttpApi implements LibraryApi {
     return refuse();
   }
 
-  unlockWithMaster(_password: string): Promise<boolean> {
-    return refuse();
+  unlockWithMaster(password: string): Promise<boolean> {
+    return post<{ ok: boolean }>('/unlock-all', { password }).then((r) => r.ok);
+  }
+
+  async masterUnlocksSingle(): Promise<boolean> {
+    return (await get<{ masterUnlocksSingle?: boolean }>('/status')).masterUnlocksSingle ?? true;
+  }
+
+  async setMasterUnlocksSingle(on: boolean): Promise<void> {
+    await post('/protected/settings', { masterUnlocksSingle: on });
   }
 
   async lockAll(): Promise<void> {

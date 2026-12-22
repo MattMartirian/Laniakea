@@ -105,6 +105,10 @@ impl Guardian {
                 self.zones.remove(&id_from_hex(&zone).ok_or(Failure::BadRequest)?);
                 done(Vec::new())
             }
+            Request::LockMaster => {
+                self.master = None;
+                done(Vec::new())
+            }
             Request::LockAll => {
                 self.zones.clear();
                 self.master = None;

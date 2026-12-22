@@ -196,3 +196,18 @@ fn a_zone_cannot_be_made_without_the_master_and_locking_everything_forgets_it() 
     guardian.lock_all().unwrap();
     assert_eq!(guardian.create_zone(None), Err(ClientError::Refused(Failure::Locked)));
 }
+
+#[test]
+fn locking_the_master_keeps_open_zones_open_and_stops_new_zones_from_opening() {
+    let guardian = client();
+    let master_header = guardian.create_master(b"m", FLOOR).unwrap();
+    let (zone, header) = guardian.create_zone(None).unwrap();
+    guardian.lock_master().unwrap();
+    assert!(guardian.index_key(&zone).is_ok(), "the zone stays open");
+    assert_eq!(guardian.create_zone(None), Err(ClientError::Refused(Failure::Locked)));
+    guardian.lock(&zone).unwrap();
+    assert_eq!(guardian.unlock_with_master(&header), Err(ClientError::Refused(Failure::Locked)));
+    // Opening it again needs the master password again.
+    guardian.unlock_master(&master_header, b"m").unwrap();
+    assert_eq!(guardian.unlock_with_master(&header).unwrap(), zone);
+}

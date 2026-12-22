@@ -131,6 +131,12 @@ impl GuardianClient {
         self.call(Request::Lock { zone: zone.to_owned() }, &[]).map(drop)
     }
 
+    /// Forgets the master key but not the zones opened with it. Use it as soon as the zone is open: the
+    /// master key has no reason to stay in memory.
+    pub fn lock_master(&self) -> Result<(), ClientError> {
+        self.call(Request::LockMaster, &[]).map(drop)
+    }
+
     pub fn lock_all(&self) -> Result<(), ClientError> {
         self.call(Request::LockAll, &[]).map(drop)
     }

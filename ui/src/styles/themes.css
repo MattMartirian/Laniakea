@@ -144,3 +144,208 @@
   --success: #276f45;
   --focus: #8b3550;
 }
+
+/*
+ * Pop-culture themes. Names are nods, not titles. They keep the same structure as the rest (calm
+ * surfaces a small step apart, one accent) and may be more saturated than the pastel set.
+ */
+
+/* Rip & Tear: scorched rock, rust and ember orange. */
+:root[data-theme='rip'] {
+  color-scheme: dark;
+  --bg: #130d0b;
+  --surface-1: #1b1210;
+  --surface-2: #261917;
+  --surface-3: #33221e;
+  --border: #4a3029;
+  --text: #f2e6df;
+  --text-2: #cdb4a8;
+  --text-3: #ad9387;
+  --accent: #ff7a3d;
+  --accent-strong: #ee6425;
+  --accent-text: #240b02;
+  --danger: #ff8d7d;
+  --warning: #f2c46d;
+  --success: #9bd88a;
+  --focus: #ffb48a;
+}
+
+/* Purple Unit: a deep violet with an acid-green glow. */
+:root[data-theme='unit'] {
+  color-scheme: dark;
+  --bg: #130d1d;
+  --surface-1: #1a1128;
+  --surface-2: #231736;
+  --surface-3: #2e1f47;
+  --border: #44306a;
+  --text: #ece6f7;
+  --text-2: #bfb2d8;
+  --text-3: #a092bd;
+  --accent: #9dff6a;
+  --accent-strong: #86ee4c;
+  --accent-text: #0e2204;
+  --danger: #ff8fa3;
+  --warning: #ffb86b;
+  --success: #8ae8a0;
+  --focus: #c5ff9f;
+}
+
+/* Campfire Loop: a night sky over a camp, with firelight. */
+:root[data-theme='campfire'] {
+  color-scheme: dark;
+  --bg: #0f1522;
+  --surface-1: #151d2e;
+  --surface-2: #1d2740;
+  --surface-3: #27345a;
+  --border: #384a78;
+  --text: #ecebe6;
+  --text-2: #bcc2d4;
+  --text-3: #9ba3bb;
+  --accent: #ffb454;
+  --accent-strong: #f59e32;
+  --accent-text: #2a1600;
+  --danger: #ff9a8a;
+  --warning: #f5d17a;
+  --success: #8fdcb0;
+  --focus: #ffd29a;
+}
+
+/* Lost Signal: cold grey-teal static with a faint red beacon. */
+:root[data-theme='signal'] {
+  color-scheme: dark;
+  --bg: #10151a;
+  --surface-1: #161d23;
+  --surface-2: #1e272f;
+  --surface-3: #27333d;
+  --border: #384856;
+  --text: #dfe8ec;
+  --text-2: #aebdc5;
+  --text-3: #8c9ea8;
+  --accent: #e8665f;
+  --accent-strong: #d94f48;
+  --accent-text: #1a0605;
+  --danger: #ff9690;
+  --warning: #e6c987;
+  --success: #86d2b4;
+  --focus: #f4a49f;
+}
+
+/* Green Rain: black glass and phosphor green. */
+:root[data-theme='rain'] {
+  color-scheme: dark;
+  --bg: #050a06;
+  --surface-1: #0a120b;
+  --surface-2: #101b12;
+  --surface-3: #17271a;
+  --border: #25402a;
+  --text: #cdf5d4;
+  --text-2: #9fd5a9;
+  --text-3: #7fb88a;
+  --accent: #3dff6e;
+  --accent-strong: #26e957;
+  --accent-text: #03150a;
+  --danger: #ff8d8d;
+  --warning: #e6e08a;
+  --success: #6dff94;
+  --focus: #8bffa8;
+}
+
+/* Blue Sky Lab: desert dusk teal, hazmat yellow. */
+:root[data-theme='lab'] {
+  color-scheme: dark;
+  --bg: #12191a;
+  --surface-1: #182122;
+  --surface-2: #202c2d;
+  --surface-3: #293839;
+  --border: #3c5052;
+  --text: #e8efe9;
+  --text-2: #b5c6c4;
+  --text-3: #93a8a6;
+  --accent: #f4d03f;
+  --accent-strong: #e5bd1f;
+  --accent-text: #241d00;
+  --danger: #ff9d8a;
+  --warning: #f0c987;
+  --success: #6fd6e8;
+  --focus: #f8e282;
+}
+
+/* The Dark Side: near-black, cold greys, a single red. */
+:root[data-theme='vader'] {
+  color-scheme: dark;
+  --bg: #0a0a0c;
+  --surface-1: #111114;
+  --surface-2: #19191d;
+  --surface-3: #232328;
+  --border: #36363d;
+  --text: #e9e9ee;
+  --text-2: #b4b4bf;
+  --text-3: #9393a0;
+  --accent: #ff4a3d;
+  --accent-strong: #ec3326;
+  --accent-text: #1a0402;
+  --danger: #ff9a92;
+  --warning: #e9c97b;
+  --success: #8fd6a6;
+  --focus: #ff968c;
+}
+
+/* Test Chamber: clinical white panels and one orange portal. */
+:root[data-theme='chamber'] {
+  color-scheme: light;
+  --bg: #e9edf0;
+  --surface-1: #fbfcfd;
+  --surface-2: #dde3e8;
+  --surface-3: #cdd5dc;
+  --border: #aab6c0;
+  --text: #1b2128;
+  --text-2: #424d58;
+  --text-3: #55616d;
+  --accent: #a84007;
+  --accent-strong: #8e3505;
+  --accent-text: #ffffff;
+  --danger: #b3282f;
+  --warning: #7d5200;
+  --success: #17657f;
+  --focus: #8e3505;
+}
+
+/* The Grid: black glass with electric cyan lines. */
+:root[data-theme='grid'] {
+  color-scheme: dark;
+  --bg: #04090f;
+  --surface-1: #08121b;
+  --surface-2: #0e1c29;
+  --surface-3: #152a3c;
+  --border: #1f4660;
+  --text: #dff6ff;
+  --text-2: #a5cfe0;
+  --text-3: #82b0c4;
+  --accent: #4de6ff;
+  --accent-strong: #26d6f2;
+  --accent-text: #02171c;
+  --danger: #ff9a8a;
+  --warning: #ffb865;
+  --success: #6ff0b8;
+  --focus: #94f0ff;
+}
+
+/* Neon Drive: a city-pop night, indigo sky with pink and cyan light. */
+:root[data-theme='neon'] {
+  color-scheme: dark;
+  --bg: #170f2b;
+  --surface-1: #1f1538;
+  --surface-2: #2a1c4a;
+  --surface-3: #37265f;
+  --border: #523a86;
+  --text: #f4ebff;
+  --text-2: #cdbce8;
+  --text-3: #ae9bd0;
+  --accent: #ff7ad1;
+  --accent-strong: #f55bbf;
+  --accent-text: #2a0720;
+  --danger: #ff9aa8;
+  --warning: #ffd27a;
+  --success: #79f0d4;
+  --focus: #ffa8e2;
+}

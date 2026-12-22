@@ -88,6 +88,7 @@ impl From<Error> for ApiError {
             Error::Image => "image",
             Error::WorkerUnavailable => "worker_unavailable",
             Error::NotProcessable => "not_processable",
+            Error::HeaderDamaged => "header_damaged",
         };
         ApiError(status, code)
     }

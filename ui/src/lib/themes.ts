@@ -26,6 +26,16 @@ export const THEMES = [
   { id: 'mint', scheme: 'light', swatch: ['#eef5f1', '#e3eee8', '#2a6f53'] },
   { id: 'lavender', scheme: 'light', swatch: ['#f3f1f8', '#e9e6f2', '#5d4fb3'] },
   { id: 'rose', scheme: 'light', swatch: ['#f8f1f2', '#f0e4e6', '#a0405b'] },
+  { id: 'rip', scheme: 'dark', swatch: ['#130d0b', '#261917', '#ff7a3d'] },
+  { id: 'unit', scheme: 'dark', swatch: ['#130d1d', '#231736', '#9dff6a'] },
+  { id: 'campfire', scheme: 'dark', swatch: ['#0f1522', '#1d2740', '#ffb454'] },
+  { id: 'signal', scheme: 'dark', swatch: ['#10151a', '#1e272f', '#e8665f'] },
+  { id: 'rain', scheme: 'dark', swatch: ['#050a06', '#101b12', '#3dff6e'] },
+  { id: 'lab', scheme: 'dark', swatch: ['#12191a', '#202c2d', '#f4d03f'] },
+  { id: 'vader', scheme: 'dark', swatch: ['#0a0a0c', '#19191d', '#ff4a3d'] },
+  { id: 'chamber', scheme: 'light', swatch: ['#e9edf0', '#dde3e8', '#a84007'] },
+  { id: 'grid', scheme: 'dark', swatch: ['#04090f', '#0e1c29', '#4de6ff'] },
+  { id: 'neon', scheme: 'dark', swatch: ['#170f2b', '#2a1c4a', '#ff7ad1'] },
 ] as const satisfies readonly ThemeInfo[];
 
 export type Theme = (typeof THEMES)[number]['id'];

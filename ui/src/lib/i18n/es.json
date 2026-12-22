@@ -431,5 +431,15 @@
   "settings.theme.sand": "Arena",
   "settings.theme.mint": "Menta",
   "settings.theme.lavender": "Lavanda",
-  "settings.theme.rose": "Rosa"
+  "settings.theme.rose": "Rosa",
+  "settings.theme.rip": "Rasga y Desgarra",
+  "settings.theme.unit": "Unidad Púrpura",
+  "settings.theme.campfire": "Bucle de la Fogata",
+  "settings.theme.signal": "Señal Perdida",
+  "settings.theme.rain": "Lluvia Verde",
+  "settings.theme.lab": "Laboratorio Cielo Azul",
+  "settings.theme.vader": "El Lado Oscuro",
+  "settings.theme.chamber": "Cámara de Pruebas",
+  "settings.theme.grid": "La Rejilla",
+  "settings.theme.neon": "Neón Nocturno"
 }

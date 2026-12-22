@@ -431,5 +431,15 @@
   "settings.theme.sand": "Sand",
   "settings.theme.mint": "Mint",
   "settings.theme.lavender": "Lavender",
-  "settings.theme.rose": "Rose"
+  "settings.theme.rose": "Rose",
+  "settings.theme.rip": "Rip & Tear",
+  "settings.theme.unit": "Purple Unit",
+  "settings.theme.campfire": "Campfire Loop",
+  "settings.theme.signal": "Lost Signal",
+  "settings.theme.rain": "Green Rain",
+  "settings.theme.lab": "Blue Sky Lab",
+  "settings.theme.vader": "The Dark Side",
+  "settings.theme.chamber": "Test Chamber",
+  "settings.theme.grid": "The Grid",
+  "settings.theme.neon": "Neon Drive"
 }

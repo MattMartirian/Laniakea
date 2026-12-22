@@ -6,6 +6,7 @@
 import {
   ApiError,
   type FolderNode,
+  type FolderSlot,
   type FolderView,
   type Job,
   type ImportMode,
@@ -98,6 +99,10 @@ export class HttpApi implements LibraryApi {
 
   async reorderItems(folderId: string, ids: string[], before: string | null): Promise<void> {
     await post('/items/reorder', { folderId, ids, before });
+  }
+
+  async folderSlots(viewId: string, deep: boolean): Promise<FolderSlot[]> {
+    return (await post<{ slots: FolderSlot[] }>('/folders/slots', { viewId, deep })).slots;
   }
 
   async setItemTitle(id: string, title: string): Promise<string> {

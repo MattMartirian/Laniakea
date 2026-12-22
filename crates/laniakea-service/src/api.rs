@@ -36,6 +36,7 @@ pub fn routes() -> Router<Shared> {
         .route("/items/shapes", post(list_shapes))
         .route("/items/move", post(move_items))
         .route("/items/reorder", post(reorder_items))
+        .route("/folders/slots", post(folder_slots))
         .route("/items/{id}/title", post(set_item_title))
         .route("/items/{id}/thumb", get(thumb))
         .route("/items/{id}/file", get(file))
@@ -231,6 +232,21 @@ struct ReorderBody {
 async fn reorder_items(State(state): State<Shared>, Json(body): Json<ReorderBody>) -> ApiResult<Json<Value>> {
     blocking(&state, move |l| l.reorder_items(&body.folder_id, &body.ids, body.before.as_deref())).await?;
     Ok(Json(json!({})))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SlotsBody {
+    view_id: String,
+    #[serde(default)]
+    deep: bool,
+}
+
+/// Where each subfolder sits among the view's items, as the count of items before it.
+async fn folder_slots(State(state): State<Shared>, Json(body): Json<SlotsBody>) -> ApiResult<Json<Value>> {
+    let slots = blocking(&state, move |l| l.folder_slots(&body.view_id, body.deep)).await?;
+    let slots: Vec<Value> = slots.into_iter().map(|(id, slot)| json!({ "id": id, "slot": slot })).collect();
+    Ok(Json(json!({ "slots": slots })))
 }
 
 #[derive(Deserialize)]

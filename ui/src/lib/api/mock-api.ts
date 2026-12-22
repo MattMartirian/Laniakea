@@ -8,6 +8,7 @@
 import {
   ApiError,
   type FolderNode,
+  type FolderSlot,
   type FolderView,
   type Job,
   type ImportMode,
@@ -247,16 +248,37 @@ export class MockApi implements LibraryApi {
 
   async reorderItems(folderId: string, ids: string[], before: string | null): Promise<void> {
     const folder = this.resolve(folderId);
-    const place = (i: Item) => this.positions.get(this.placeKey(folderId, i.id)) ?? -1;
-    // Everything this view can list: each view keeps its own manual order.
-    const all = [...this.subtreeItems(folder)].sort((a, b) => place(a) - place(b) || b.modified - a.modified);
+    // Everything this view can place: its items and its direct subfolders, each view keeping its own order.
+    const all = this.placeable(folderId, folder);
     const moving = new Set(ids);
-    const rest = all.filter((i) => !moving.has(i.id));
-    const at = before === null ? rest.length : rest.findIndex((i) => i.id === before);
+    const rest = all.filter((e) => !moving.has(e.id));
+    const at = before === null ? rest.length : rest.findIndex((e) => e.id === before);
     if (at < 0 || all.length - rest.length !== moving.size) throw new ApiError('invalid_request');
-    rest.splice(at, 0, ...all.filter((i) => moving.has(i.id)));
-    rest.forEach((item, position) => this.positions.set(this.placeKey(folderId, item.id), position));
+    rest.splice(at, 0, ...all.filter((e) => moving.has(e.id)));
+    rest.forEach((e, position) => this.positions.set(this.placeKey(folderId, e.id), position));
     this.lastQuery = null;
+  }
+
+  /** Items and direct subfolders of a view in manual order: unplaced ones first, folders before items. */
+  private placeable(folderId: string, folder: FolderRecord | 'root', deep = true): { id: string; folder: boolean }[] {
+    const place = (id: string) => this.positions.get(this.placeKey(folderId, id)) ?? -1;
+    const items = (deep || folder === 'root' ? this.subtreeItems(folder) : [...this.items(folder)]).map((i) => ({
+      id: i.id,
+      folder: false,
+      modified: i.modified,
+    }));
+    const folders = folder === 'root' ? [] : folder.children.filter((f) => this.canEnter(f)).map((f) => ({ id: f.id, folder: true, modified: 0 }));
+    return [...folders, ...items].sort((a, b) => place(a.id) - place(b.id) || +b.folder - +a.folder || b.modified - a.modified);
+  }
+
+  async folderSlots(viewId: string, deep: boolean): Promise<FolderSlot[]> {
+    let items = 0;
+    const slots: FolderSlot[] = [];
+    for (const e of this.placeable(viewId, this.resolve(viewId), deep)) {
+      if (e.folder) slots.push({ id: e.id, slot: items });
+      else items++;
+    }
+    return slots;
   }
 
   async setItemTitle(id: string, title: string): Promise<string> {

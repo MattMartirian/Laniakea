@@ -96,7 +96,13 @@ export interface Job {
 export type ViewMode = 'masonry' | 'cards' | 'list' | 'headlines' | 'galaxy';
 
 /** Subfolders before the items, after them, or not listed. */
-export type FolderPlacement = 'first' | 'last' | 'none';
+/** `among`: the user placed folders by hand between the items (manual order). */
+export interface FolderSlot {
+  id: string;
+  slot: number;
+}
+
+export type FolderPlacement = 'first' | 'last' | 'among' | 'none';
 
 /**
  * A folder's own sort order, view mode and subfolder placement; a missing one is inherited. A
@@ -161,6 +167,8 @@ export interface LibraryApi {
   setItemTitle(id: string, title: string): Promise<string>;
   /** Puts items right before `before` (or last) in the folder's manual order. */
   reorderItems(folderId: string, ids: string[], before: string | null): Promise<void>;
+  /** How many of the view's items come before each of its subfolders in the manual order. */
+  folderSlots(viewId: string, deep: boolean): Promise<FolderSlot[]>;
   /** Zones visible to this session: Public always, Private (maybe locked), Hidden only when open. */
   getTree(): Promise<FolderNode[]>;
   /** Items of a folder (direct) or of its subtree when text or tags are set. */

@@ -45,7 +45,7 @@ impl ViewField {
         match self {
             ViewField::Sort => matches!(value, "newest" | "oldest" | "name" | "size" | "manual"),
             ViewField::Mode => matches!(value, "masonry" | "cards" | "list" | "headlines" | "galaxy"),
-            ViewField::Folders => matches!(value, "first" | "last" | "none"),
+            ViewField::Folders => matches!(value, "first" | "last" | "among" | "none"),
             ViewField::Subitems => matches!(value, "on" | "off"),
         }
     }

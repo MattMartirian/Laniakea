@@ -15,7 +15,8 @@ zone key   --wrap(folder-key)--> folder key --wrap(file-key)--> file key
 zone key   --HKDF(index-db, zone id)--> SQLCipher raw key
 zone key   --HKDF(content-hash, zone id)--> BLAKE3 keyed-hash key (reserved, Q-05)
 file key   --HKDF(file-content | file-thumbnail, alg || file id)--> container key
-master key --wrap(master-slot)--> any key (reserved, GDD 5.3)
+master key --wrap(master-slot)--> zone key (zone header, slot 0x03)
+password --Argon2id--> master KEK --wrap(password-slot)--> master key (master.hdr)
 ```
 
 ### 1.1 Subkeys (HKDF-SHA256)
@@ -75,11 +76,24 @@ Rule for writers: a file key encrypts one plaintext, once. Editing a file create
 "LNKZ" | version u16 | zone id [16] | slot count u8 (1..=8) | slots
 password slot: 0x01 | m_kib u32 | t u32 | p u32 | salt [16] | wrapped zone key [72]
 recovery slot: 0x02 | wrapped zone key [72]
+master slot:   0x03 | wrapped zone key [72]
 ```
 
 - Password slot: `KEK = Argon2id v1.3(password, salt, m_kib, t, p, output 32 bytes)`, context `zone id || 0x01 || m_kib || t || p || salt`.
 - Recovery slot: `KEK = recovery key`, context `zone id || 0x02`.
+- Master slot: `KEK = master key M`, label `master-slot`, context `zone id || 0x03`. A zone with no password of its own has only this slot (and later a recovery slot).
 - Readers refuse `m_kib > 4 GiB`, `t > 64`, `p > 16` before doing any work. Writers refuse anything below `m = 64 MiB, t = 3`.
+
+## 3.1 Master header (`master.hdr`)
+
+```text
+"LNKM" | version u16 | master id [16] | slot count u8 (1) | password slot
+password slot: 0x01 | m_kib u32 | t u32 | p u32 | salt [16] | wrapped master key [72]
+```
+
+Same password slot as a zone, with context `master id || 0x01 || m_kib || t || p || salt`. The master key M is
+32 random bytes made by the app and stored only in this wrapped form; the master password is always the user's.
+Changing it rewraps M and touches no zone. The same limits on `m`, `t` and `p` apply.
 
 ## 4. Index database
 

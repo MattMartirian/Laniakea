@@ -1,0 +1,133 @@
+//! The guardian as a real process, against the crypto crate used directly.
+
+use std::path::PathBuf;
+use std::time::Duration;
+
+use laniakea_crypto::container::{StreamKind, decrypt_from_slice};
+use laniakea_crypto::keys::{self, SubkeyPurpose, WRAPPED_LEN, WrapPurpose, WrappedKey};
+use laniakea_crypto::password::KdfParams;
+use laniakea_crypto::zone::{NewZone, ZoneHeader};
+use laniakea_guardian::client::{ClientError, GuardianClient};
+use laniakea_guardian::{Failure, Stream};
+
+fn program() -> PathBuf {
+    PathBuf::from(env!("CARGO_BIN_EXE_laniakea-guardian"))
+}
+
+fn client() -> GuardianClient {
+    GuardianClient::new(&program(), Duration::from_secs(120))
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn zone(password: &[u8]) -> NewZone {
+    ZoneHeader::create(password, KdfParams::MIN).unwrap()
+}
+
+#[test]
+fn a_wrong_password_unlocks_nothing_and_the_right_one_does() {
+    let new = zone(b"correct horse");
+    let guardian = client();
+    let header = new.header.encode();
+    assert_eq!(guardian.unlock(&header, b"wrong"), Err(ClientError::Refused(Failure::WrongPassword)));
+    // Nothing is open after a failed try.
+    assert_eq!(guardian.index_key(&hex(&new.header.zone_id)).unwrap_err(), ClientError::Refused(Failure::Locked));
+    assert_eq!(guardian.unlock(&header, b"correct horse").unwrap(), hex(&new.header.zone_id));
+    assert!(guardian.index_key(&hex(&new.header.zone_id)).is_ok());
+}
+
+#[test]
+fn what_the_guardian_seals_opens_with_the_crypto_crate_and_back() {
+    let new = zone(b"pw");
+    let (zone_id, file_id) = (hex(&new.header.zone_id), [7u8; 16]);
+    let file = hex(&file_id);
+    let guardian = client();
+    guardian.unlock(&new.header.encode(), b"pw").unwrap();
+
+    let wrapped = guardian.new_file_key(&zone_id, &file).unwrap();
+    assert_eq!(wrapped.len(), WRAPPED_LEN);
+    let plaintext = b"a private picture, more or less".repeat(5000);
+    let container = guardian.seal(&zone_id, &file, Stream::Content, &wrapped, &plaintext).unwrap();
+    assert_ne!(container[..64], plaintext[..64]);
+    assert_eq!(guardian.open(&zone_id, &file, Stream::Content, &wrapped, &container).unwrap(), plaintext);
+
+    // The same bytes open outside the guardian with the keys the test holds.
+    let mut context = new.header.zone_id.to_vec();
+    context.extend_from_slice(&file_id);
+    let file_key = keys::unwrap(&new.zone_key, WrapPurpose::FileKey, &context, &WrappedKey(wrapped.clone().try_into().unwrap())).unwrap();
+    assert_eq!(decrypt_from_slice(&file_key, &file_id, StreamKind::Content, &container).unwrap(), plaintext);
+
+    // The index key is the one the crypto crate derives.
+    let index = guardian.index_key(&zone_id).unwrap();
+    assert_eq!(index.as_slice(), new.zone_key.derive(SubkeyPurpose::IndexDb, &new.header.zone_id).expose());
+}
+
+#[test]
+fn keys_do_not_open_what_they_were_not_made_for() {
+    let new = zone(b"pw");
+    let zone_id = hex(&new.header.zone_id);
+    let guardian = client();
+    guardian.unlock(&new.header.encode(), b"pw").unwrap();
+    let (a, b) = (hex(&[1u8; 16]), hex(&[2u8; 16]));
+    let key_a = guardian.new_file_key(&zone_id, &a).unwrap();
+    let sealed = guardian.seal(&zone_id, &a, Stream::Content, &key_a, b"secret").unwrap();
+
+    // Another file's id, another stream, a modified byte, a key made for another file.
+    let key_b = guardian.new_file_key(&zone_id, &b).unwrap();
+    let corrupt = Err(ClientError::Refused(Failure::Corrupt));
+    assert_eq!(guardian.open(&zone_id, &b, Stream::Content, &key_a, &sealed), corrupt);
+    assert_eq!(guardian.open(&zone_id, &a, Stream::Content, &key_b, &sealed), corrupt);
+    assert_eq!(guardian.open(&zone_id, &a, Stream::Thumbnail, &key_a, &sealed), corrupt);
+    let mut flipped = sealed.clone();
+    *flipped.last_mut().unwrap() ^= 1;
+    assert_eq!(guardian.open(&zone_id, &a, Stream::Content, &key_a, &flipped), corrupt);
+    assert_eq!(guardian.open(&zone_id, &a, Stream::Content, &key_a, &sealed).unwrap(), b"secret");
+    // Garbage that is not even shaped like a key is a bad request, not a crash.
+    assert_eq!(guardian.open(&zone_id, &a, Stream::Content, &[1, 2, 3], &sealed), Err(ClientError::Refused(Failure::BadRequest)));
+}
+
+#[test]
+fn locking_forgets_the_key_for_one_zone_or_all() {
+    let (one, two) = (zone(b"one"), zone(b"two"));
+    let (id_one, id_two) = (hex(&one.header.zone_id), hex(&two.header.zone_id));
+    let guardian = client();
+    guardian.unlock(&one.header.encode(), b"one").unwrap();
+    guardian.unlock(&two.header.encode(), b"two").unwrap();
+    guardian.lock(&id_one).unwrap();
+    assert_eq!(guardian.new_file_key(&id_one, &hex(&[3u8; 16])), Err(ClientError::Refused(Failure::Locked)));
+    assert!(guardian.new_file_key(&id_two, &hex(&[3u8; 16])).is_ok());
+    guardian.lock_all().unwrap();
+    assert_eq!(guardian.new_file_key(&id_two, &hex(&[3u8; 16])), Err(ClientError::Refused(Failure::Locked)));
+}
+
+#[test]
+fn a_guardian_that_answers_too_late_is_killed_and_forgets_every_key() {
+    let new = zone(b"pw");
+    let zone_id = hex(&new.header.zone_id);
+    // Unlocking takes longer than this deadline, so the guardian is killed mid-request.
+    let guardian = GuardianClient::new(&program(), Duration::from_millis(5));
+    assert_eq!(guardian.unlock(&new.header.encode(), b"pw"), Err(ClientError::Timeout));
+    // The next request starts a new guardian, which knows nothing.
+    let patient = GuardianClient::new(&program(), Duration::from_secs(120));
+    assert_eq!(patient.index_key(&zone_id), Err(ClientError::Refused(Failure::Locked)));
+}
+
+#[test]
+fn a_missing_guardian_is_unavailable_not_a_panic() {
+    let guardian = GuardianClient::new(&PathBuf::from("no-such-guardian-program"), Duration::from_secs(2));
+    assert_eq!(guardian.lock_all(), Err(ClientError::Unavailable));
+}
+
+/// Hostile input straight into the process: it stops instead of guessing.
+#[test]
+fn a_hostile_frame_stops_the_process() {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+    let mut child = Command::new(program()).stdin(Stdio::piped()).stdout(Stdio::null()).spawn().unwrap();
+    // A header length of 4 GiB, far past the cap.
+    child.stdin.take().unwrap().write_all(&u32::MAX.to_le_bytes()).unwrap();
+    let status = child.wait().unwrap();
+    assert!(!status.success());
+}

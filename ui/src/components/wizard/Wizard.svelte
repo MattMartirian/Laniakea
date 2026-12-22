@@ -8,6 +8,7 @@
   import Icon, { type IconName } from '../Icon.svelte';
   import Logo from '../Logo.svelte';
   import StrengthMeter from '../StrengthMeter.svelte';
+  import HelpDialog from './HelpDialog.svelte';
   import Reveal from './Reveal.svelte';
   import WizardGalaxy from './WizardGalaxy.svelte';
   import Switch from './Switch.svelte';
@@ -132,7 +133,19 @@
     { id: 'hidden', icon: 'hidden' },
   ];
 
+  /** The explanation window: which topic, and whether it is showing (the topic stays while it fades out). */
+  type Topic = 'public' | 'private' | 'hidden' | 'showHidden' | 'autoLock';
+  let topic = $state<Topic>('hidden');
+  let helpOpen = $state(false);
+  function explain(which: Topic): void {
+    topic = which;
+    helpOpen = true;
+  }
+  const topicTitle = (id: Topic) =>
+    id === 'showHidden' ? t('wizard.zones.showHidden') : id === 'autoLock' ? t('wizard.prefs.autoLock') : t(`wizard.zones.${id}`);
+
   function onKey(event: KeyboardEvent): void {
+    if (helpOpen) return;
     if (event.key === 'Escape' && preview) return onClose();
     if (event.key === 'Enter' && !(event.target instanceof HTMLButtonElement) && inFlow) {
       event.preventDefault();
@@ -200,10 +213,13 @@
                   <span class="zone-icon"><Icon name={zone.icon} size={20} /></span>
                   <strong>{t(`wizard.zones.${zone.id}`)}</strong>
                   <small>{t(`wizard.zones.${zone.id}.body`)}</small>
+                  <button class="btn icon ghost zone-ask" type="button" aria-label={t('wizard.help')} title={t('wizard.help')} onclick={() => explain(zone.id)}>
+                    <Icon name="help" size={20} />
+                  </button>
                 </div>
               {/each}
             </div>
-            <Switch bind:checked={showHidden} label={t('wizard.zones.showHidden')} hint={t('wizard.zones.showHidden.hint')} help={t('wizard.zones.showHidden.help')} />
+            <Switch bind:checked={showHidden} label={t('wizard.zones.showHidden')} hint={t('wizard.zones.showHidden.hint')} onhelp={() => explain('showHidden')} />
           {:else if step === 'master'}
             <h2 id="wizard-title">{t('wizard.master.title')}</h2>
             <p class="lead">{t('wizard.master.body')}</p>
@@ -278,7 +294,7 @@
             <div class="own">
               <Switch bind:checked={masterSingle} label={t('wizard.prefs.masterSingle')} hint={t('wizard.prefs.masterSingle.hint')} />
               <Switch bind:checked={badge} label={t('wizard.prefs.badge')} hint={t('wizard.prefs.badge.hint')} />
-              <Switch bind:checked={autoLock} label={t('wizard.prefs.autoLock')} hint={t('wizard.prefs.autoLock.hint')} help={t('wizard.prefs.autoLock.help')} />
+              <Switch bind:checked={autoLock} label={t('wizard.prefs.autoLock')} hint={t('wizard.prefs.autoLock.hint')} onhelp={() => explain('autoLock')} />
               <div class="pull ten">
                 <Reveal open={autoLock}>
                   <div class="slider">
@@ -366,6 +382,10 @@
       {/if}
     </footer>
   </div>
+
+  <HelpDialog open={helpOpen} title={topicTitle(topic)} onClose={() => (helpOpen = false)}>
+    <p>{t(`wizard.help.${topic}`)}</p>
+  </HelpDialog>
 </div>
 
 <style>
@@ -642,6 +662,20 @@
   }
   .zone small {
     color: var(--text-2);
+  }
+  .zone {
+    position: relative;
+  }
+  .zone-ask {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 30px;
+    height: 30px;
+    color: var(--text-2);
+  }
+  .zone-ask:hover {
+    color: var(--accent);
   }
   .zone-icon {
     display: inline-flex;

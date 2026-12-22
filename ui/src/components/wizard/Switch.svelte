@@ -1,55 +1,84 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import Icon from '../Icon.svelte';
-  import Reveal from './Reveal.svelte';
   import { t } from '../../lib/i18n/index.svelte';
+  import { motion } from '../../lib/motion/index.svelte';
 
   /**
-   * A pill switch with a label and an optional short hint. `help` adds a "?" button that opens a longer
-   * explanation under the row. The knob and the colour ease between states with CSS transitions, so a
-   * second click mid-way turns around from where the knob is. It is a real checkbox with role "switch",
-   * so the keyboard and screen readers treat it as an on/off control.
+   * A pill switch with a label and an optional short hint. `onhelp` adds a "?" button; the caller shows
+   * the explanation. The knob follows a spring: it stretches while it moves, squashes a little as it
+   * lands and settles with a small bounce. A click in the middle of the motion simply gives the spring
+   * a new target, so it turns around from where it is. Reduced motion uses the same spring without
+   * the bounce or the stretch; no motion jumps. It is a real checkbox with role "switch", so the
+   * keyboard and screen readers treat it as an on/off control.
    */
   let {
     checked = $bindable(false),
     label,
     hint = '',
-    help = '',
+    onhelp,
     disabled = false,
-  }: { checked?: boolean; label: string; hint?: string; help?: string; disabled?: boolean } = $props();
+  }: { checked?: boolean; label: string; hint?: string; onhelp?: () => void; disabled?: boolean } = $props();
 
-  let helpOpen = $state(false);
+  /** The knob's place, 0 (off) to 1 (on), and its speed. */
+  let x = $state(untrack(() => (checked ? 1 : 0)));
+  let v = $state(0);
+
+  $effect(() => {
+    const target = checked ? 1 : 0;
+    const level = motion.level;
+    if (level === 'none') {
+      x = target;
+      v = 0;
+      return;
+    }
+    const k = 380;
+    const c = level === 'full' ? 19 : 2 * Math.sqrt(k);
+    let last = performance.now();
+    let frame = 0;
+    const step = (now: number): void => {
+      const dt = Math.min(0.032, (now - last) / 1000);
+      last = now;
+      v += (-k * (x - target) - c * v) * dt;
+      x += v * dt;
+      if (Math.abs(x - target) < 0.002 && Math.abs(v) < 0.02) {
+        x = target;
+        v = 0;
+        return;
+      }
+      frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  });
+
+  // Faster knob, longer and flatter knob, with the same area.
+  const stretch = $derived(motion.level === 'full' ? 1 + Math.min(Math.abs(v) * 0.07, 0.32) : 1);
 </script>
 
 <div class={['row', disabled && 'disabled']}>
-  <div class="line">
-    <label class="main">
-      <input class="box" type="checkbox" role="switch" bind:checked {disabled} />
-      <span class="pill" aria-hidden="true"><span class="knob"></span></span>
-      <span class="text">
-        <span class="label">{label}</span>
-        {#if hint}<small>{hint}</small>{/if}
-      </span>
-    </label>
-    {#if help}
-      <button
-        class={['btn icon ghost ask', helpOpen && 'on']}
-        type="button"
-        aria-expanded={helpOpen}
-        aria-label={t('wizard.help')}
-        title={t('wizard.help')}
-        onclick={() => (helpOpen = !helpOpen)}
-      >
-        <Icon name="help" size={16} />
-      </button>
-    {/if}
-  </div>
-  {#if help}
-    <Reveal open={helpOpen}><p class="help">{help}</p></Reveal>
+  <label class="main">
+    <input class="box" type="checkbox" role="switch" bind:checked {disabled} />
+    <span class="pill" style:--p={Math.max(0, Math.min(1, x))} aria-hidden="true">
+      <span class="knob" style:transform="translateX({x * 16}px) scale({stretch}, {1 / stretch})"></span>
+    </span>
+    <span class="text">
+      <span class="label">{label}</span>
+      {#if hint}<small>{hint}</small>{/if}
+    </span>
+  </label>
+  {#if onhelp}
+    <button class="btn icon ghost ask" type="button" aria-label={t('wizard.help')} title={t('wizard.help')} onclick={onhelp}>
+      <Icon name="help" size={20} />
+    </button>
   {/if}
 </div>
 
 <style>
   .row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
     padding: 10px 12px;
     border: 1px solid var(--border);
     border-radius: var(--radius-m);
@@ -61,11 +90,6 @@
   }
   .row.disabled {
     opacity: 0.55;
-  }
-  .line {
-    display: flex;
-    align-items: center;
-    gap: 8px;
   }
   .main {
     flex: 1;
@@ -91,11 +115,8 @@
     width: 36px;
     height: 20px;
     border-radius: 10px;
-    background: var(--surface-3);
-    border: 1px solid var(--border);
-    transition:
-      background-color var(--m-view) cubic-bezier(0.3, 0.8, 0.3, 1),
-      border-color var(--m-view) cubic-bezier(0.3, 0.8, 0.3, 1);
+    border: 1px solid color-mix(in srgb, var(--accent) calc(var(--p) * 100%), var(--border));
+    background: color-mix(in srgb, var(--accent) calc(var(--p) * 100%), var(--surface-3));
   }
   .knob {
     position: absolute;
@@ -104,18 +125,7 @@
     width: 14px;
     height: 14px;
     border-radius: 50%;
-    background: var(--text-2);
-    transition:
-      transform var(--m-view) cubic-bezier(0.3, 0.8, 0.3, 1),
-      background-color var(--m-view) cubic-bezier(0.3, 0.8, 0.3, 1);
-  }
-  .box:checked + .pill {
-    background: var(--accent);
-    border-color: var(--accent);
-  }
-  .box:checked + .pill .knob {
-    transform: translateX(16px);
-    background: var(--bg);
+    background: color-mix(in srgb, var(--bg) calc(var(--p) * 100%), var(--text-2));
   }
   .box:focus-visible + .pill {
     outline: 2px solid var(--accent);
@@ -132,16 +142,11 @@
   }
   .ask {
     flex: none;
-    color: var(--text-3);
-  }
-  .ask.on {
-    color: var(--accent);
-  }
-  .help {
-    margin: 0;
-    padding-top: 2px;
+    width: 32px;
+    height: 32px;
     color: var(--text-2);
-    font-size: 13px;
-    line-height: 1.5;
+  }
+  .ask:hover {
+    color: var(--accent);
   }
 </style>

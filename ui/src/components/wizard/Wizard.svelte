@@ -4,7 +4,7 @@
    * be judged on its looks first (docs/protected-zones.md). It is a full-window flow that cannot be skipped;
    * `onClose` exists for the devtool preview and for the final "go to the app".
    */
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import Icon, { type IconName } from '../Icon.svelte';
   import Logo from '../Logo.svelte';
   import StrengthMeter from '../StrengthMeter.svelte';
@@ -64,6 +64,22 @@
   const canNext = $derived(
     step === 'master' ? matches && consent : step === 'confirm' ? confirmed : step === 'zonepw' ? (!ownPrivate || pwPrivate !== '') && (!ownHidden || pwHidden !== '') : true,
   );
+
+  /**
+   * The body is as tall as the page now showing (never less than `MIN`), and eases to the next page's height
+   * instead of jumping. Pages are laid over each other, so the height is measured on each one and applied
+   * only for the current step. The welcome and the steps that fit in `MIN` all share one size.
+   */
+  const MIN = 390;
+  let bodyHeight = $state(MIN);
+  function track(node: Element): () => void {
+    const mine = untrack(() => step);
+    const observer = new ResizeObserver(() => {
+      if (mine === step) bodyHeight = Math.max(MIN, Math.ceil((node as HTMLElement).offsetHeight));
+    });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }
 
   function go(to: Step, direction: number): void {
     dir = direction;
@@ -140,9 +156,9 @@
       </div>
     </header>
 
-    <div class="body">
+    <div class="body" style:height="{bodyHeight}px">
       {#key step}
-        <section class="page" in:mStep={{ dir }} out:mStep={{ dir, leaving: true }}>
+        <section class="page" {@attach track} in:mStep={{ dir }} out:mStep={{ dir, leaving: true }}>
           {#if step === 'welcome'}
             <div class="hero"><Logo size={72} /></div>
             <h2 id="wizard-title">{t('wizard.welcome.title')}</h2>
@@ -378,11 +394,9 @@
     background: radial-gradient(ellipse at center, color-mix(in srgb, var(--bg) 78%, transparent) 38%, transparent 72%);
     box-shadow: none;
   }
+  /* The header keeps its room (only hidden) so the card is the same size on the welcome and on the next step. */
   .card.bare header {
-    display: none;
-  }
-  .card.bare .body {
-    min-height: 0;
+    visibility: hidden;
   }
   .card.bare .page {
     align-items: center;
@@ -391,7 +405,6 @@
     margin-bottom: 4px;
   }
   .start {
-    height: 38px;
     padding: 0 28px;
   }
 
@@ -430,11 +443,15 @@
 
   /* Pages share one grid cell so the leaving and the arriving step overlap while they cross-fade. */
   .body {
-    display: grid;
-    min-height: 320px;
+    position: relative;
+    align-self: stretch;
+    overflow: clip;
+    overflow-clip-margin: 8px;
+    transition: height calc(var(--m-view) * 1.1) cubic-bezier(0.3, 0.8, 0.3, 1);
   }
   .page {
-    grid-area: 1 / 1;
+    position: absolute;
+    inset: 0 0 auto 0;
     display: flex;
     flex-direction: column;
     gap: 14px;

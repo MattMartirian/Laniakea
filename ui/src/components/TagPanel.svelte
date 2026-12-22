@@ -50,7 +50,7 @@
   }
 
   const shown = $derived.by(() => {
-    const q = needle.trim().toLowerCase();
+    const q = needle.trim().toLowerCase().replace(/\s+/g, '_');
     const list = tags.filter((x) => q === '' || x.tag.includes(q));
     // Tags in use first, so they never hide on a later page.
     const used = (x: TagCount) => (library.tags.some((f) => f.tag === x.tag) ? 0 : 1);

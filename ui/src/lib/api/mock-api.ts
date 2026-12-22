@@ -443,7 +443,8 @@ export class MockApi implements LibraryApi {
   }
 
   private checkTag(name: string): string {
-    const clean = name.trim();
+    // Lowercase, with a `_` for every run of spaces, as the service stores it.
+    const clean = name.trim().toLowerCase().replace(/\s+/g, '_');
     if (clean === '' || clean.length > 64) throw new ApiError('invalid_name');
     return this.canonical(clean);
   }

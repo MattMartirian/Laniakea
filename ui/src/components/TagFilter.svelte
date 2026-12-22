@@ -23,7 +23,7 @@
   });
 
   const exclude = $derived(value.startsWith('-'));
-  const needle = $derived(value.replace(/^-/, '').trim().toLowerCase());
+  const needle = $derived(value.replace(/^-/, '').trim().toLowerCase().replace(/\s+/g, '_'));
   const suggestions = $derived(
     tags
       .filter((x) => !library.tags.some((f) => f.tag === x.tag))

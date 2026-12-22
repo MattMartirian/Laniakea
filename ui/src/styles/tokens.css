@@ -19,6 +19,17 @@
   --warning: #f2c46d;
   --success: #7ad59a;
   --focus: #b8c1ff;
+  /* File kinds: a tint for the badge and the colour of its glyph. */
+  --kind-image: #7c8cff;
+  --kind-image-text: #aeb8ff;
+  --kind-video: #ff7c9c;
+  --kind-video-text: #ffadc1;
+  --kind-audio: #4fd1b5;
+  --kind-audio-text: #8fe6d3;
+  --kind-link: #f2c46d;
+  --kind-link-text: #f5d590;
+  --kind-note: #b98cff;
+  --kind-note-text: #d2b6ff;
 
   --radius-s: 6px;
   --radius-m: 10px;
@@ -26,6 +37,15 @@
   --font: 'Segoe UI Variable', 'Segoe UI', system-ui, -apple-system, sans-serif;
   --row-height: 52px;
   --sidebar-width: 272px;
+}
+
+/* Every light theme starts from these file-kind colours; a theme may change them. */
+:root[data-scheme='light'] {
+  --kind-image-text: #3b49a8;
+  --kind-video-text: #a8344f;
+  --kind-audio-text: #17705c;
+  --kind-link-text: #7d5200;
+  --kind-note-text: #6638b8;
 }
 
 :root[data-theme='light'] {

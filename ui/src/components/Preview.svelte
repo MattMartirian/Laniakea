@@ -67,7 +67,7 @@
       hsl(calc(var(--hue) + 40) 26% 24%)
     );
   }
-  :global([data-theme='light']) .preview {
+  :global([data-scheme='light']) .preview {
     color: hsl(var(--hue) 30% 30% / 0.7);
     background: linear-gradient(
       var(--angle),

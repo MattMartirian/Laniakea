@@ -24,31 +24,28 @@
     color: var(--text-2);
   }
   .image {
-    background: color-mix(in srgb, #7c8cff 22%, var(--surface-2));
-    color: #aeb8ff;
+    background: color-mix(in srgb, var(--kind-image) 22%, var(--surface-2));
+    color: var(--kind-image-text);
   }
   .video {
-    background: color-mix(in srgb, #ff7c9c 20%, var(--surface-2));
-    color: #ffadc1;
+    background: color-mix(in srgb, var(--kind-video) 20%, var(--surface-2));
+    color: var(--kind-video-text);
   }
   .audio {
-    background: color-mix(in srgb, #4fd1b5 20%, var(--surface-2));
-    color: #8fe6d3;
+    background: color-mix(in srgb, var(--kind-audio) 20%, var(--surface-2));
+    color: var(--kind-audio-text);
   }
   .link {
-    background: color-mix(in srgb, #f2c46d 20%, var(--surface-2));
-    color: #f5d590;
+    background: color-mix(in srgb, var(--kind-link) 20%, var(--surface-2));
+    color: var(--kind-link-text);
   }
   .note,
   .pdf {
-    background: color-mix(in srgb, #b98cff 20%, var(--surface-2));
-    color: #d2b6ff;
+    background: color-mix(in srgb, var(--kind-note) 20%, var(--surface-2));
+    color: var(--kind-note-text);
   }
   .folder {
     background: color-mix(in srgb, var(--accent) 16%, var(--surface-2));
     color: var(--accent);
-  }
-  :global([data-theme='light']) .thumb {
-    color: var(--text);
   }
 </style>

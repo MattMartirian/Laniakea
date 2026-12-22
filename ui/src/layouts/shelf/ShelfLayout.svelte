@@ -156,7 +156,7 @@
     font-size: 13px;
     background: var(--bg);
   }
-  :global([data-theme='light']) .shelf {
+  :global([data-scheme='light']) .shelf {
     --accent: #b66d12;
     --accent-strong: #9c5c0c;
     --accent-text: #ffffff;

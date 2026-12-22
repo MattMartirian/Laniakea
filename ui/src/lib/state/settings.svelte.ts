@@ -1,7 +1,9 @@
 /** Appearance and behavior settings. They hold no library data, so localStorage is fine. */
 import { SHOW_HIDDEN_ZONE_DEFAULT } from '../config';
 
-export type Theme = 'dark' | 'light';
+import { DEFAULT_THEME, isTheme, type Theme } from '../themes';
+
+export type { Theme };
 const STORAGE_KEY = 'laniakea.theme';
 const ASK_DELETE_KEY = 'laniakea.askBeforeDelete';
 const JOBS_POPUP_KEY = 'laniakea.showJobsPopup';
@@ -9,6 +11,12 @@ const HIDDEN_ZONE_KEY = 'laniakea.showHiddenZone';
 const OPEN_ON_CLICK_KEY = 'laniakea.openOnClick';
 const ORPHAN_TAGS_KEY = 'laniakea.orphanTags';
 const SUGGEST_TYPOS_KEY = 'laniakea.suggestTagTypos';
+
+/** The saved theme, or the default when nothing valid is saved. */
+export function storedTheme(): Theme {
+  const saved = localStorage.getItem(STORAGE_KEY);
+  return isTheme(saved) ? saved : DEFAULT_THEME;
+}
 
 /** What to do with a tag whose last file went away. */
 export type OrphanPolicy = 'ask' | 'keep' | 'delete';
@@ -31,7 +39,7 @@ function readFlag(key: string, fallback: boolean): boolean {
 }
 
 class Settings {
-  theme = $state<Theme>(localStorage.getItem(STORAGE_KEY) === 'light' ? 'light' : 'dark');
+  theme = $state<Theme>(storedTheme());
   /** Confirm before sending things to the trash. */
   askBeforeDelete = $state(readOn(ASK_DELETE_KEY));
   /** The pop-up that follows imports and deletes. The header icon always shows. */

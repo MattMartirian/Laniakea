@@ -160,10 +160,10 @@
     display: flex;
     flex-direction: column;
     height: 100%;
-    background: #0b0c10;
+    background: color-mix(in srgb, var(--bg) 65%, black);
   }
-  :global([data-theme='light']) .wall {
-    background: #fbfbfd;
+  :global([data-scheme='light']) .wall {
+    background: color-mix(in srgb, var(--bg) 50%, white);
   }
   .top {
     display: flex;

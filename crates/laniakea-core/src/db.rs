@@ -9,7 +9,7 @@ use rusqlite::Connection;
 use crate::error::{Error, Result};
 use crate::ids::PUBLIC_ROOT;
 
-const SCHEMA_VERSION: i32 = 14;
+const SCHEMA_VERSION: i32 = 15;
 
 const SCHEMA_V1: &str = "
 CREATE TABLE folders (
@@ -274,6 +274,10 @@ fn migrate(conn: &Connection, root_id: &str) -> Result<()> {
     if version < 14 {
         // When each tag was given, so a file lists them in the order they were added.
         conn.execute_batch("BEGIN; ALTER TABLE item_tags ADD COLUMN added INTEGER NOT NULL DEFAULT 0; PRAGMA user_version = 14; COMMIT;")?;
+    }
+    if version < 15 {
+        // The file key of a protected zone's item, wrapped by the zone key. Always NULL in Public.
+        conn.execute_batch("BEGIN; ALTER TABLE items ADD COLUMN wrapped_key BLOB; PRAGMA user_version = 15; COMMIT;")?;
     }
     Ok(())
 }

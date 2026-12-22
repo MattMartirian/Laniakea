@@ -64,6 +64,11 @@ impl Layout {
         self.zone_dir(dir).join("zone.hdr")
     }
 
+    /// Where a protected zone keeps an item's sealed file: `data/<first two hex digits>/<item id>`.
+    pub fn zone_data(&self, dir: &str, item_id: &str) -> PathBuf {
+        self.zone_dir(dir).join("data").join(&item_id[..2]).join(item_id)
+    }
+
     /// A protected zone's encrypted index, inside its folder.
     pub fn zone_index(&self, dir: &str) -> PathBuf {
         self.zone_dir(dir).join("index.db")

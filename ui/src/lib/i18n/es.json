@@ -20,6 +20,8 @@
   "sidebar.tree": "Carpetas",
   "sidebar.toggle": "Mostrar u ocultar carpetas",
   "galaxy.demo": "Galaxia de ejemplo",
+  "galaxy.open": "Abrir en la pantalla de siempre",
+  "galaxy.back": "Volver a la galaxia",
   "galaxy.close": "Cerrar",
   "galaxy.hint": "Arrastra para girar · rueda para acercar · rueda pulsada para mover",
   "galaxy.empty": "No hay archivos para mostrar aquí.",

@@ -9,6 +9,7 @@
   import Icon from './Icon.svelte';
   import { api } from '../lib/api';
   import type { Item, ItemKind, ItemQuery } from '../lib/api/types';
+  import ItemDetails from './ItemDetails.svelte';
   import { formatSize } from '../lib/format';
   import { clusterStars, starFor, type Star } from '../lib/galaxy-layout';
   import { t } from '../lib/i18n/index.svelte';
@@ -44,8 +45,14 @@
   let box = $state<HTMLDivElement>();
   let entries = $state.raw<Entry[]>([]);
   let loading = $state(true);
-  let hovered = $state<Entry | null>(null);
+  let hovered = $state.raw<Entry | null>(null);
   let tip = $state({ x: 0, y: 0 });
+  /** The star the camera is circling, shown big with its file beside it. */
+  let focus = $state.raw<Entry | null>(null);
+  /** 0 (whole galaxy) to 1 (close on the focused star), eased every frame. */
+  let focusAmt = 0;
+  let focusAt = { x: 0, y: 0, z: 0 };
+  let moved = 0;
   /** Previews on screen: each grows towards 1 while pointed at and shrinks towards 0 after. */
   type Card = { entry: Entry; x: number; y: number; s: number };
   let cards = $state.raw<Card[]>([]);
@@ -110,6 +117,9 @@
   let spinPitch = 0;
   let dir = 1;
   const DRIFT = 0.045;
+  /** How fast the camera circles a focused star, in radians a second. */
+  const ORBIT = 0.12;
+  const PANEL = 300;
   /** Where the middle of the galaxy sits, moved by dragging with the wheel pressed. */
   let panX = 0;
   let panY = 0;
@@ -165,7 +175,7 @@
     if (!drag) {
       // After a flick the spin keeps its direction and eases down to the slow drift,
       // which itself rests while you point at a star.
-      const rest = motion.allowsMovement && !hovered ? dir * DRIFT : 0;
+      const rest = !motion.allowsMovement ? 0 : focus ? ORBIT : hovered ? 0 : dir * DRIFT;
       const ease = Math.min(1, dt * 1.4);
       spinYaw += (rest - spinYaw) * ease;
       spinPitch += (0 - spinPitch) * Math.min(1, dt * 2.2);
@@ -173,24 +183,40 @@
       pitch += spinPitch * dt;
     }
 
-    const scale = (Math.min(w, h) / 2.3) * zoom;
+    const goal = focus ? 1 : 0;
+    focusAmt = motion.duration('view') === 0 ? goal : focusAmt + (goal - focusAmt) * Math.min(1, dt * 3.2);
+    if (Math.abs(goal - focusAmt) < 0.0005) focusAmt = goal;
+    const fa = focusAmt;
+    if (focus) {
+      // Picking another star while close in: the camera glides over to it instead of jumping.
+      const k = fa < 0.02 || motion.duration('view') === 0 ? 1 : 1 - Math.exp(-dt * 3.2);
+      focusAt = {
+        x: focusAt.x + (focus.star.x - focusAt.x) * k,
+        y: focusAt.y + (focus.star.y - focusAt.y) * k,
+        z: focusAt.z + (focus.star.z - focusAt.z) * k,
+      };
+    }
+    // Flying in spreads the stars apart; only the focused one grows, the rest keep their size.
+    const scale = (Math.min(w, h) / 2.3) * zoom * (1 + fa * 3.5);
     const cy = Math.cos(yaw);
     const sy = Math.sin(yaw);
     const cp = Math.cos(pitch);
     const sp = Math.sin(pitch);
 
     // The bright core.
-    const mx = w / 2 + panX;
-    const my = h / 2 + panY;
+    const mx = w / 2 + panX * (1 - fa) - fa * (PANEL / 2);
+    const my = h / 2 + panY * (1 - fa);
     const glow = ctx.createRadialGradient(mx, my, 0, mx, my, scale * (entries.length < 60 ? 0.32 : 0.5));
-    glow.addColorStop(0, 'rgba(160, 175, 255, 0.28)');
+    glow.addColorStop(0, `rgba(160, 175, 255, ${0.28 * (1 - fa)})`);
     glow.addColorStop(1, 'rgba(160, 175, 255, 0)');
     ctx.fillStyle = glow;
     ctx.fillRect(0, 0, w, h);
 
     projected = [];
     for (const e of entries) {
-      const { x, y, z } = e.star;
+      const x = e.star.x - focusAt.x * fa;
+      const y = e.star.y - focusAt.y * fa;
+      const z = e.star.z - focusAt.z * fa;
       const x1 = x * cy - z * sy;
       const z1 = x * sy + z * cy;
       const y2 = y * cp - z1 * sp;
@@ -213,23 +239,37 @@
     ctx.globalCompositeOperation = 'lighter';
     for (const p of projected) {
       // A bigger file is a bigger star; the middle one of a small cluster gets a little extra.
-      const size = base * p.r * (0.5 + 1.5 * p.e.weight) * (p.e.star.core ? 1.25 : 1);
+      const isFocus = !!focus && p.e.item.id === focus.item.id;
+      const size = base * p.r * (0.5 + 1.5 * p.e.weight) * (p.e.star.core ? 1.25 : 1) * (isFocus ? 1 + fa * 7 : 1);
       const color = KIND_COLOR[p.e.item.kind] ?? '#cfd3df';
       // Newer files shine more and have a soft halo; older ones dim but never vanish.
-      const shine = 0.3 + 0.7 * p.e.fresh;
-      const depthAlpha = Math.max(0.25, Math.min(1, 0.55 + p.depth * 0.5));
+      const shine = isFocus ? 1 : 0.3 + 0.7 * p.e.fresh;
+      const depthAlpha = Math.max(0.25, Math.min(1, 0.55 + p.depth * 0.5)) * (isFocus ? 1 : 1 - 0.35 * fa);
       ctx.fillStyle = color;
-      if (p.e.fresh > 0.5) {
+      if (isFocus) {
+        ctx.globalAlpha = 0.18 * fa;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, size * 1.7, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (p.e.fresh > 0.5) {
         ctx.globalAlpha = depthAlpha * (p.e.fresh - 0.5) * 0.22;
         ctx.beginPath();
         ctx.arc(p.x, p.y, size * 2.4, 0, Math.PI * 2);
         ctx.fill();
       }
       ctx.globalAlpha = depthAlpha * shine;
+      if (isFocus && fa > 0.05) {
+        // Close up, the star is a lit sphere: bright on one side, deep on the other.
+        const lit = ctx.createRadialGradient(p.x - size * 0.35, p.y - size * 0.35, size * 0.1, p.x, p.y, size);
+        lit.addColorStop(0, '#ffffff');
+        lit.addColorStop(0.35, color);
+        lit.addColorStop(1, 'rgba(20, 24, 40, 0.9)');
+        ctx.fillStyle = lit;
+      }
       ctx.beginPath();
       ctx.arc(p.x, p.y, size, 0, Math.PI * 2);
       ctx.fill();
-      if (pointer) {
+      if (pointer && !isFocus) {
         const d = Math.hypot(pointer.x - p.x, pointer.y - p.y);
         if (d < Math.max(9, size + 5) && d < best) {
           best = d;
@@ -249,7 +289,7 @@
     const next = over?.e ?? null;
     if (next !== hovered) hovered = next;
     if (over) tip = { x: over.x, y: over.y };
-    stepCards(dt, over);
+    stepCards(dt, focus ? null : over);
 
     requestAnimationFrame((n) => frame(n, now));
   }
@@ -263,6 +303,7 @@
       panning = { x: event.clientX, y: event.clientY };
     } else if (drag) {
       // Turns without end, in any direction; the speed of the hand is remembered for the release.
+      moved += Math.hypot(event.clientX - drag.x, event.clientY - drag.y);
       const dtMs = Math.max(8, event.timeStamp - drag.at);
       const dYaw = (event.clientX - drag.x) * -0.006;
       const dPitch = (event.clientY - drag.y) * -0.004;
@@ -284,6 +325,7 @@
       return;
     }
     if (event.button !== 0) return;
+    moved = 0;
     drag = { x: event.clientX, y: event.clientY, at: event.timeStamp };
     spinYaw = 0;
     spinPitch = 0;
@@ -299,17 +341,29 @@
     drag = null;
   }
   function onClick(): void {
-    // The file opens in the viewer over the galaxy, which stays as it was underneath.
-    if (hovered && !demo) viewer.index = hovered.index;
+    // A drag that ends over the canvas is not a click.
+    if (moved > 4) return;
+    // A star: the camera flies in and circles it. Empty space: back out.
+    if (hovered) focus = hovered;
+    else focus = null;
+  }
+  /** The file in the usual screen: the viewer, over the galaxy that stays underneath. */
+  function openFocused(): void {
+    if (focus && !demo) viewer.index = focus.index;
   }
   function onWheel(event: WheelEvent): void {
     event.preventDefault();
     zoom = Math.max(0.5, Math.min(4, zoom * Math.exp(-event.deltaY * 0.0012)));
   }
   function onKey(event: KeyboardEvent): void {
-    if (event.key !== 'Escape' || !demo) return;
-    event.stopPropagation();
-    close();
+    if (event.key !== 'Escape') return;
+    if (focus) {
+      event.stopPropagation();
+      focus = null;
+    } else if (demo) {
+      event.stopPropagation();
+      close();
+    }
   }
 
   // The folder's galaxy follows the folder, the search and the sort.
@@ -321,6 +375,7 @@
       const list = isDemo ? demoEntries(1500) : await folderEntries();
       if (cancelled) return;
       entries = list;
+      focus = null;
       loading = false;
     })();
     return () => {
@@ -367,6 +422,21 @@
   ></canvas>
   {#if !loading && entries.length === 0}
     <p class="empty">{t('galaxy.empty')}</p>
+  {/if}
+  {#if focus}
+    <aside class="focus" aria-label={focus.item.title}>
+      <span class={['tile', focus.item.kind]}>
+        {#if !demo}<img src={api.thumbUrl(focus.item)} alt="" />{:else}<Icon name={focus.item.kind} size={48} />{/if}
+      </span>
+      <h2>{focus.item.title}</h2>
+      <ItemDetails item={focus.item} />
+      <div class="actions">
+        <button class="btn icon" type="button" disabled={demo} aria-label={t('galaxy.open')} title={t('galaxy.open')} onclick={openFocused}>
+          <Icon name="search" />
+        </button>
+        <button class="btn" type="button" onclick={() => (focus = null)}>{t('galaxy.back')}</button>
+      </div>
+    </aside>
   {/if}
   {#each cards as card (card.entry.item.id)}
     <div
@@ -438,6 +508,42 @@
     justify-content: center;
     pointer-events: none;
     color: var(--text-3);
+  }
+  .focus {
+    position: absolute;
+    top: 52px;
+    right: 12px;
+    bottom: 12px;
+    width: 276px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    overflow: auto;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-m);
+    animation: focus-in var(--m-view) ease-out;
+  }
+  .focus h2 {
+    margin: 0;
+    font-size: 15px;
+    overflow-wrap: anywhere;
+  }
+  .focus .tile {
+    height: 180px;
+    flex: none;
+  }
+  .actions {
+    display: flex;
+    gap: 8px;
+    margin-top: auto;
+  }
+  @keyframes focus-in {
+    from {
+      opacity: 0;
+      transform: translateX(12px);
+    }
   }
   .tip {
     position: absolute;

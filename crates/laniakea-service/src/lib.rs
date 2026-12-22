@@ -8,6 +8,7 @@ mod assets;
 mod config;
 mod guard;
 mod jobs;
+mod protected;
 mod prototype_zones;
 mod state;
 

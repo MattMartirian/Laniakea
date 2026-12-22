@@ -22,10 +22,11 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       # The desktop crate needs the system libraries of Tauri; it is built with the app, not here.
       # The worker is a separate program; one core test drives import and thumbnails through the real one.
-      - run: cargo build -p laniakea-worker
+      - run: cargo build -p laniakea-worker -p laniakea-guardian
       - run: cargo test --workspace --exclude laniakea-desktop
         env:
           LANIAKEA_WORKER: ${{ github.workspace }}/target/debug/laniakea-worker
+          LANIAKEA_GUARDIAN: ${{ github.workspace }}/target/debug/laniakea-guardian
 
   load:
     name: Load tests (100,000 items)

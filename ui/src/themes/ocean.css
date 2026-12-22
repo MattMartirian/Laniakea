@@ -1,0 +1,19 @@
+/* Ocean: powder blues on a slate-blue night. */
+:root[data-theme='ocean'] {
+  color-scheme: dark;
+  --bg: #151b22;
+  --surface-1: #1b232c;
+  --surface-2: #222c37;
+  --surface-3: #2b3744;
+  --border: #3a4857;
+  --text: #e6edf4;
+  --text-2: #afbdcc;
+  --text-3: #8f9fb1;
+  --accent: #94c4ee;
+  --accent-strong: #7bb3e6;
+  --accent-text: #0c2036;
+  --danger: #f2a2a2;
+  --warning: #ebd098;
+  --success: #9bd9b5;
+  --focus: #bcdcf5;
+}

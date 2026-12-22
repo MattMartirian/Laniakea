@@ -1,6 +1,5 @@
 <script lang="ts">
   import './styles/tokens.css';
-  import './styles/themes.css';
   import './styles/base.css';
   import HiddenDialog from './components/HiddenDialog.svelte';
   import LayoutSwitcher from './components/LayoutSwitcher.svelte';

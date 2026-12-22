@@ -1,0 +1,19 @@
+/* Campfire Loop: a night sky over a camp, with firelight. */
+:root[data-theme='campfire'] {
+  color-scheme: dark;
+  --bg: #0f1522;
+  --surface-1: #151d2e;
+  --surface-2: #1d2740;
+  --surface-3: #27345a;
+  --border: #384a78;
+  --text: #ecebe6;
+  --text-2: #bcc2d4;
+  --text-3: #9ba3bb;
+  --accent: #ffb454;
+  --accent-strong: #f59e32;
+  --accent-text: #2a1600;
+  --danger: #ff9a8a;
+  --warning: #f5d17a;
+  --success: #8fdcb0;
+  --focus: #ffd29a;
+}

@@ -1,0 +1,19 @@
+/* Blue Sky Lab: desert dusk teal, hazmat yellow. */
+:root[data-theme='lab'] {
+  color-scheme: dark;
+  --bg: #12191a;
+  --surface-1: #182122;
+  --surface-2: #202c2d;
+  --surface-3: #293839;
+  --border: #3c5052;
+  --text: #e8efe9;
+  --text-2: #b5c6c4;
+  --text-3: #93a8a6;
+  --accent: #f4d03f;
+  --accent-strong: #e5bd1f;
+  --accent-text: #241d00;
+  --danger: #ff9d8a;
+  --warning: #f0c987;
+  --success: #6fd6e8;
+  --focus: #f8e282;
+}

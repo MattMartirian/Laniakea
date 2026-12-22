@@ -1,0 +1,19 @@
+/* Lost Signal: cold grey-teal static with a faint red beacon. */
+:root[data-theme='signal'] {
+  color-scheme: dark;
+  --bg: #10151a;
+  --surface-1: #161d23;
+  --surface-2: #1e272f;
+  --surface-3: #27333d;
+  --border: #384856;
+  --text: #dfe8ec;
+  --text-2: #aebdc5;
+  --text-3: #8c9ea8;
+  --accent: #e8665f;
+  --accent-strong: #d94f48;
+  --accent-text: #1a0605;
+  --danger: #ff9690;
+  --warning: #e6c987;
+  --success: #86d2b4;
+  --focus: #f4a49f;
+}

@@ -1,0 +1,19 @@
+/* Sand: warm cream paper with a terracotta accent. */
+:root[data-theme='sand'] {
+  color-scheme: light;
+  --bg: #f6f1e9;
+  --surface-1: #fffbf4;
+  --surface-2: #efe8dc;
+  --surface-3: #e5dccd;
+  --border: #cfc3ae;
+  --text: #2b2620;
+  --text-2: #5a5043;
+  --text-3: #6b6153;
+  --accent: #8f5233;
+  --accent-strong: #7b4429;
+  --accent-text: #ffffff;
+  --danger: #b3363a;
+  --warning: #7d5200;
+  --success: #2b7448;
+  --focus: #7b4429;
+}

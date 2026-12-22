@@ -1,0 +1,19 @@
+/* Test Chamber: clinical white panels and one orange portal. */
+:root[data-theme='chamber'] {
+  color-scheme: light;
+  --bg: #e9edf0;
+  --surface-1: #fbfcfd;
+  --surface-2: #dde3e8;
+  --surface-3: #cdd5dc;
+  --border: #aab6c0;
+  --text: #1b2128;
+  --text-2: #424d58;
+  --text-3: #55616d;
+  --accent: #a84007;
+  --accent-strong: #8e3505;
+  --accent-text: #ffffff;
+  --danger: #b3282f;
+  --warning: #7d5200;
+  --success: #17657f;
+  --focus: #8e3505;
+}

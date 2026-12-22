@@ -1,0 +1,19 @@
+/* Purple Unit: a deep violet with an acid-green glow. */
+:root[data-theme='unit'] {
+  color-scheme: dark;
+  --bg: #130d1d;
+  --surface-1: #1a1128;
+  --surface-2: #231736;
+  --surface-3: #2e1f47;
+  --border: #44306a;
+  --text: #ece6f7;
+  --text-2: #bfb2d8;
+  --text-3: #a092bd;
+  --accent: #9dff6a;
+  --accent-strong: #86ee4c;
+  --accent-text: #0e2204;
+  --danger: #ff8fa3;
+  --warning: #ffb86b;
+  --success: #8ae8a0;
+  --focus: #c5ff9f;
+}

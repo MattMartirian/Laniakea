@@ -1,0 +1,19 @@
+/* Rip & Tear: scorched rock, rust and ember orange. */
+:root[data-theme='rip'] {
+  color-scheme: dark;
+  --bg: #130d0b;
+  --surface-1: #1b1210;
+  --surface-2: #261917;
+  --surface-3: #33221e;
+  --border: #4a3029;
+  --text: #f2e6df;
+  --text-2: #cdb4a8;
+  --text-3: #ad9387;
+  --accent: #ff7a3d;
+  --accent-strong: #ee6425;
+  --accent-text: #240b02;
+  --danger: #ff8d7d;
+  --warning: #f2c46d;
+  --success: #9bd88a;
+  --focus: #ffb48a;
+}

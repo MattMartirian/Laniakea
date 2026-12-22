@@ -1,0 +1,19 @@
+/* Forest: sage greens on a deep grey-green. */
+:root[data-theme='forest'] {
+  color-scheme: dark;
+  --bg: #171c1a;
+  --surface-1: #1d2421;
+  --surface-2: #252d29;
+  --surface-3: #2f3934;
+  --border: #3d4943;
+  --text: #e6eee9;
+  --text-2: #b1c0b7;
+  --text-3: #91a298;
+  --accent: #9fd3b4;
+  --accent-strong: #86c49f;
+  --accent-text: #0f2018;
+  --danger: #f0a3a0;
+  --warning: #e8cf9a;
+  --success: #a7dcb8;
+  --focus: #c4e8d1;
+}

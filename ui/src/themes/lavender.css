@@ -1,0 +1,19 @@
+/* Lavender: pale violet paper with an indigo accent. */
+:root[data-theme='lavender'] {
+  color-scheme: light;
+  --bg: #f3f1f8;
+  --surface-1: #fdfcff;
+  --surface-2: #e9e6f2;
+  --surface-3: #ddd8ea;
+  --border: #c3bcd7;
+  --text: #231f33;
+  --text-2: #4d4763;
+  --text-3: #615b78;
+  --accent: #5d4fb3;
+  --accent-strong: #4d3fa0;
+  --accent-text: #ffffff;
+  --danger: #b3363a;
+  --warning: #7d5200;
+  --success: #1a7040;
+  --focus: #4d3fa0;
+}

@@ -1,0 +1,19 @@
+/* The Dark Side: near-black, cold greys, a single red. */
+:root[data-theme='vader'] {
+  color-scheme: dark;
+  --bg: #0a0a0c;
+  --surface-1: #111114;
+  --surface-2: #19191d;
+  --surface-3: #232328;
+  --border: #36363d;
+  --text: #e9e9ee;
+  --text-2: #b4b4bf;
+  --text-3: #9393a0;
+  --accent: #ff4a3d;
+  --accent-strong: #ec3326;
+  --accent-text: #1a0402;
+  --danger: #ff9a92;
+  --warning: #e9c97b;
+  --success: #8fd6a6;
+  --focus: #ff968c;
+}

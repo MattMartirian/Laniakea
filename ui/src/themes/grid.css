@@ -1,0 +1,19 @@
+/* The Grid: black glass with electric cyan lines. */
+:root[data-theme='grid'] {
+  color-scheme: dark;
+  --bg: #04090f;
+  --surface-1: #08121b;
+  --surface-2: #0e1c29;
+  --surface-3: #152a3c;
+  --border: #1f4660;
+  --text: #dff6ff;
+  --text-2: #a5cfe0;
+  --text-3: #82b0c4;
+  --accent: #4de6ff;
+  --accent-strong: #26d6f2;
+  --accent-text: #02171c;
+  --danger: #ff9a8a;
+  --warning: #ffb865;
+  --success: #6ff0b8;
+  --focus: #94f0ff;
+}

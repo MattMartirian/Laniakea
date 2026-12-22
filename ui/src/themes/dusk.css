@@ -1,0 +1,19 @@
+/* Dusk: soft lavender on a grey-violet night. */
+:root[data-theme='dusk'] {
+  color-scheme: dark;
+  --bg: #1b1a22;
+  --surface-1: #221f2b;
+  --surface-2: #2a2735;
+  --surface-3: #343042;
+  --border: #433e54;
+  --text: #ebe8f2;
+  --text-2: #bab4ca;
+  --text-3: #9d97b1;
+  --accent: #b9a7f0;
+  --accent-strong: #a38ce6;
+  --accent-text: #1d1530;
+  --danger: #f2a0b0;
+  --warning: #ecd09a;
+  --success: #9fd8b4;
+  --focus: #d6c9fa;
+}

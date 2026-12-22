@@ -1,0 +1,19 @@
+/* Green Rain: black glass and phosphor green. */
+:root[data-theme='rain'] {
+  color-scheme: dark;
+  --bg: #050a06;
+  --surface-1: #0a120b;
+  --surface-2: #101b12;
+  --surface-3: #17271a;
+  --border: #25402a;
+  --text: #cdf5d4;
+  --text-2: #9fd5a9;
+  --text-3: #7fb88a;
+  --accent: #3dff6e;
+  --accent-strong: #26e957;
+  --accent-text: #03150a;
+  --danger: #ff8d8d;
+  --warning: #e6e08a;
+  --success: #6dff94;
+  --focus: #8bffa8;
+}

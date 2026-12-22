@@ -1,0 +1,19 @@
+/* Laniakea Light: the base theme in daylight. */
+:root[data-theme='light'] {
+  color-scheme: light;
+  --bg: #f5f6f9;
+  --surface-1: #ffffff;
+  --surface-2: #eef0f5;
+  --surface-3: #e3e6ee;
+  --border: #d3d7e1;
+  --text: #171a21;
+  --text-2: #4a5163;
+  --text-3: #5f6678;
+  --accent: #4152d9;
+  --accent-strong: #3343c4;
+  --accent-text: #ffffff;
+  --danger: #c42b2b;
+  --warning: #8a5a00;
+  --success: #1f7a43;
+  --focus: #3343c4;
+}

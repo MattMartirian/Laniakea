@@ -5,7 +5,7 @@
 
 use std::collections::HashMap;
 
-use crate::error::Result;
+use crate::error::{Error, Result};
 use crate::ids;
 use crate::library::Library;
 use crate::model::{TagInfo, ZoneKind};
@@ -51,6 +51,94 @@ impl Library {
             }
         }
         Ok(orphans)
+    }
+
+    /// The zones whose tags a call may touch: Public first, then each open protected zone.
+    fn tag_sources(open: &[ZoneKind]) -> Vec<ZoneKind> {
+        let mut sources = vec![ZoneKind::Public];
+        sources.extend(open.iter().copied().filter(|z| *z != ZoneKind::Public));
+        sources
+    }
+
+    /// Renames a tag in Public and in every open zone that has it, so the name stays in step. A zone that is
+    /// locked keeps its old name until a later step reconciles it on unlock.
+    pub fn rename_tag_across(&self, old: &str, new: &str, open: &[ZoneKind]) -> Result<TagInfo> {
+        let (old, new) = (check_tag_name(old)?, check_tag_name(new)?);
+        let mut found = false;
+        for zone in Self::tag_sources(open) {
+            match self.with_index(zone, |c| Self::rename_tag_in(c, &old, &new)) {
+                Ok(_) => found = true,
+                Err(Error::NotFound) => {}
+                Err(other) => return Err(other),
+            }
+        }
+        if !found {
+            return Err(Error::NotFound);
+        }
+        let all = self.list_all_tags_across(open)?;
+        all.into_iter().find(|t| t.name.eq_ignore_ascii_case(&new)).ok_or(Error::NotFound)
+    }
+
+    /// Removes a tag from every file of Public and of the open zones, and from their lists.
+    pub fn delete_tag_across(&self, name: &str, open: &[ZoneKind]) -> Result<()> {
+        let name = check_tag_name(name)?;
+        for zone in Self::tag_sources(open) {
+            match self.with_index(zone, |c| Self::delete_tag_in(c, &name)) {
+                Ok(()) | Err(Error::NotFound) => {}
+                Err(other) => return Err(other),
+            }
+        }
+        Ok(())
+    }
+
+    /// Sets a tag's colour wherever it exists among Public and the open zones.
+    pub fn set_tag_color_across(&self, name: &str, color: Option<&str>, open: &[ZoneKind]) -> Result<()> {
+        let name = check_tag_name(name)?;
+        let mut found = false;
+        for zone in Self::tag_sources(open) {
+            match self.with_index(zone, |c| Self::set_tag_color_in(c, &name, color)) {
+                Ok(()) => found = true,
+                Err(Error::NotFound) => {}
+                Err(other) => return Err(other),
+            }
+        }
+        if found { Ok(()) } else { Err(Error::NotFound) }
+    }
+
+    /// Tags with no files left in Public or in the open zones, one entry per name.
+    pub fn orphan_tags_across(&self, open: &[ZoneKind]) -> Result<Vec<String>> {
+        let mut names: Vec<String> = Vec::new();
+        for zone in Self::tag_sources(open) {
+            for name in self.with_index(zone, |c| Self::orphan_tags_in(c))? {
+                if !names.iter().any(|n| n.eq_ignore_ascii_case(&name)) {
+                    names.push(name);
+                }
+            }
+        }
+        names.sort_by_key(|n| n.to_lowercase());
+        Ok(names)
+    }
+
+    /// The user chose to keep an empty tag: it is not asked about again, in any open index that has it.
+    pub fn keep_tag_across(&self, name: &str, open: &[ZoneKind]) -> Result<()> {
+        let name = check_tag_name(name)?;
+        for zone in Self::tag_sources(open) {
+            self.with_index(zone, |c| Self::keep_tag_in(c, &name))?;
+        }
+        Ok(())
+    }
+
+    /// Names in Public and the open zones that look like a mistyped `name`.
+    pub fn similar_tags_across(&self, name: &str, open: &[ZoneKind]) -> Result<Vec<String>> {
+        let name = check_tag_name(name)?;
+        let mut all: Vec<String> = Vec::new();
+        for zone in Self::tag_sources(open) {
+            all.extend(self.with_index(zone, |c| Ok(Self::all_tags_in(c)?.into_iter().map(|t| t.name).collect::<Vec<_>>()))?);
+        }
+        let mut found = Self::similar_among(&name, all);
+        found.sort_by_key(|n| n.to_lowercase());
+        found.dedup_by(|a, b| a.eq_ignore_ascii_case(b));
+        Ok(found)
     }
 
     /// Every tag of Public and of the open zones, one entry per name, most used first. A tag that exists in
@@ -132,5 +220,48 @@ mod tests {
         assert!(library.list_all_tags_across(&[]).unwrap().iter().all(|t| t.count <= 1));
         library.close_zone(ZoneKind::Private);
         assert_eq!(library.list_all_tags_across(&open).unwrap().len(), 2, "a closed zone adds nothing");
+    }
+}
+
+#[cfg(test)]
+mod manage_tests {
+    use super::*;
+    use crate::layout::Layout;
+    use crate::model::ImportMode;
+    use crate::sealer::testing::FakeSealer;
+    use crate::zones::ZoneRegistry;
+    use std::sync::Mutex;
+
+    #[test]
+    fn renaming_deleting_and_colouring_follow_the_tag_into_every_open_zone() {
+        let dir = tempfile::tempdir().unwrap();
+        let library = Library::open_with(dir.path(), Box::new(crate::InProcessDecoder)).unwrap();
+        let layout = Layout::new(dir.path());
+        ZoneRegistry::load(&layout).unwrap().add(&layout, ZoneKind::Private).unwrap();
+        library.open_zone(ZoneKind::Private, &[1; 32]).unwrap();
+        let mut bytes = Vec::new();
+        image::DynamicImage::new_rgb8(4, 3).write_to(&mut std::io::Cursor::new(&mut bytes), image::ImageFormat::Png).unwrap();
+        let src = dir.path().join("a.png");
+        std::fs::write(&src, &bytes).unwrap();
+        library.import_to_zone(ZoneKind::Private, crate::PRIVATE_ROOT, &[&src], ImportMode::Copy, &FakeSealer(Mutex::new(0))).unwrap();
+        let id: String = library.with_zone(ZoneKind::Private, |c| Ok(c.query_row("SELECT id FROM items", [], |r| r.get(0)).unwrap())).unwrap();
+        let open = [ZoneKind::Private];
+        library.tag_items_across(&[id.clone()], &["contratos".into()], &open).unwrap();
+
+        library.set_tag_color_across("contratos", Some("#aabbcc"), &open).unwrap();
+        let renamed = library.rename_tag_across("contratos", "contratos_2026", &open).unwrap();
+        assert_eq!((renamed.name.as_str(), renamed.count, renamed.color.as_deref()), ("contratos_2026", 1, Some("#aabbcc")));
+        assert_eq!(library.similar_tags_across("contrato_2026", &open).unwrap(), vec!["contratos_2026".to_string()]);
+        assert!(library.similar_tags_across("contrato_2026", &[]).unwrap().is_empty(), "a zone that is not open is not consulted");
+
+        // Closed zone: the call cannot reach it, and does not say it exists.
+        assert!(matches!(library.rename_tag_across("contratos_2026", "x", &[]), Err(Error::NotFound)));
+        library.untag_items_across(&[id], "contratos_2026", &open).unwrap();
+        assert_eq!(library.orphan_tags_across(&open).unwrap(), vec!["contratos_2026".to_string()]);
+        assert!(library.orphan_tags_across(&[]).unwrap().is_empty());
+        library.keep_tag_across("contratos_2026", &open).unwrap();
+        assert!(library.orphan_tags_across(&open).unwrap().is_empty());
+        library.delete_tag_across("contratos_2026", &open).unwrap();
+        assert!(library.list_all_tags_across(&open).unwrap().is_empty());
     }
 }

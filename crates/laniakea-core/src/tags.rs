@@ -95,10 +95,12 @@ impl Library {
 
     /// Makes a tag (or returns the one that already has that name) on purpose, with no files yet.
     pub fn create_tag(&self, name: &str) -> Result<TagInfo> {
-        let name = check_tag_name(name)?;
-        let conn = self.db();
-        tag_id(&conn, &name, true)?;
-        info(&conn, &name)
+        Self::create_tag_in(&self.db(), &check_tag_name(name)?)
+    }
+
+    pub(crate) fn create_tag_in(conn: &Connection, name: &str) -> Result<TagInfo> {
+        tag_id(conn, name, true)?;
+        info(conn, name)
     }
 
     /// Gives every one of `tags` to every one of `item_ids`, making the tags that do not exist yet.
@@ -152,7 +154,10 @@ impl Library {
 
     /// Tags with no files that the user did not make empty on purpose or choose to keep.
     pub fn orphan_tags(&self) -> Result<Vec<String>> {
-        let conn = self.db();
+        Self::orphan_tags_in(&self.db())
+    }
+
+    pub(crate) fn orphan_tags_in(conn: &Connection) -> Result<Vec<String>> {
         let mut stmt = conn.prepare(
             "SELECT name FROM tags WHERE kept = 0 AND NOT EXISTS (SELECT 1 FROM item_tags WHERE tag_id = tags.id)
              ORDER BY name COLLATE NOCASE",
@@ -162,15 +167,21 @@ impl Library {
 
     /// The user chose to keep an orphan: it is not asked about again.
     pub fn keep_tag(&self, name: &str) -> Result<()> {
-        let conn = self.db();
-        conn.execute("UPDATE tags SET kept = 1 WHERE name = ?1 COLLATE NOCASE", [check_tag_name(name)?])?;
+        Self::keep_tag_in(&self.db(), &check_tag_name(name)?)
+    }
+
+    pub(crate) fn keep_tag_in(conn: &Connection, name: &str) -> Result<()> {
+        conn.execute("UPDATE tags SET kept = 1 WHERE name = ?1 COLLATE NOCASE", [name])?;
         Ok(())
     }
 
     /// Removes a tag from every file and from the list.
     pub fn delete_tag(&self, name: &str) -> Result<()> {
-        let conn = self.db();
-        let id: i64 = conn.query_row("SELECT id FROM tags WHERE name = ?1 COLLATE NOCASE", [check_tag_name(name)?], |r| r.get(0))?;
+        Self::delete_tag_in(&self.db(), &check_tag_name(name)?)
+    }
+
+    pub(crate) fn delete_tag_in(conn: &Connection, name: &str) -> Result<()> {
+        let id: i64 = conn.query_row("SELECT id FROM tags WHERE name = ?1 COLLATE NOCASE", [name], |r| r.get(0))?;
         conn.execute("DELETE FROM item_tags WHERE tag_id = ?1", [id])?;
         conn.execute("DELETE FROM tags WHERE id = ?1", [id])?;
         Ok(())
@@ -179,11 +190,14 @@ impl Library {
     /// Renames a tag. If another tag already has the new name, the two become one: its files
     /// keep both, and it keeps the colour of the more recently changed. Returns the tag now.
     pub fn rename_tag(&self, old: &str, new: &str) -> Result<TagInfo> {
-        let (old, new) = (check_tag_name(old)?, check_tag_name(new)?);
-        let mut conn = self.db();
+        Self::rename_tag_in(&self.db(), &check_tag_name(old)?, &check_tag_name(new)?)
+    }
+
+    pub(crate) fn rename_tag_in(conn: &Connection, old: &str, new: &str) -> Result<TagInfo> {
+        let (old, new) = (old.to_owned(), new.to_owned());
         let from: i64 = conn.query_row("SELECT id FROM tags WHERE name = ?1 COLLATE NOCASE", [&old], |r| r.get(0))?;
         let into: Option<i64> = conn.query_row("SELECT id FROM tags WHERE name = ?1 COLLATE NOCASE", [&new], |r| r.get(0)).optional()?;
-        let tx = conn.transaction()?;
+        let tx = conn.unchecked_transaction()?;
         match into {
             Some(into) if into != from => {
                 tx.execute("INSERT OR IGNORE INTO item_tags (item_id, tag_id) SELECT item_id, ?2 FROM item_tags WHERE tag_id = ?1", params![from, into])?;
@@ -201,20 +215,23 @@ impl Library {
             }
         }
         tx.commit()?;
-        info(&conn, &new)
+        info(conn, &new)
     }
 
     /// Sets (or clears, with `None`) a tag's colour, as `#rrggbb`.
     pub fn set_tag_color(&self, name: &str, color: Option<&str>) -> Result<()> {
+        Self::set_tag_color_in(&self.db(), &check_tag_name(name)?, color)
+    }
+
+    pub(crate) fn set_tag_color_in(conn: &Connection, name: &str, color: Option<&str>) -> Result<()> {
         if let Some(c) = color
             && !(c.len() == 7 && c.starts_with('#') && c[1..].bytes().all(|b| b.is_ascii_hexdigit()))
         {
             return Err(Error::InvalidRequest);
         }
-        let conn = self.db();
         let n = conn.execute(
             "UPDATE tags SET color = ?1, updated = ?2 WHERE name = ?3 COLLATE NOCASE",
-            params![color, now(), check_tag_name(name)?],
+            params![color, now(), name],
         )?;
         if n == 0 { Err(Error::NotFound) } else { Ok(()) }
     }
@@ -223,16 +240,21 @@ impl Library {
     /// five letters or more, two for nine or more. A hint for the user, never applied alone.
     pub fn similar_tags(&self, name: &str) -> Result<Vec<String>> {
         let name = check_tag_name(name)?;
-        let wanted = fold(&name);
-        let reach = match wanted.chars().count() {
-            0..=4 => return Ok(Vec::new()),
-            5..=8 => 1,
-            _ => 2,
-        };
         let conn = self.db();
         let mut stmt = conn.prepare("SELECT name FROM tags")?;
         let all: Vec<String> = stmt.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
-        Ok(all.into_iter().filter(|t| fold(t) != wanted && edit_distance(&fold(t), &wanted) <= reach).collect())
+        Ok(Self::similar_among(&name, all))
+    }
+
+    /// The names in `all` that look like a mistyped `name` (see [`Library::similar_tags`]).
+    pub(crate) fn similar_among(name: &str, all: Vec<String>) -> Vec<String> {
+        let wanted = fold(name);
+        let reach = match wanted.chars().count() {
+            0..=4 => return Vec::new(),
+            5..=8 => 1,
+            _ => 2,
+        };
+        all.into_iter().filter(|t| fold(t) != wanted && edit_distance(&fold(t), &wanted) <= reach).collect()
     }
 }
 

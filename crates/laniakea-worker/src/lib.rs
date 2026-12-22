@@ -1,0 +1,204 @@
+//! The media worker and its protocol (docs/process-isolation.md).
+//!
+//! The service sends one file's bytes down the worker's stdin and reads the
+//! answer from its stdout. Everything on the wire is a frame:
+//!
+//! ```text
+//! u32 LE header length | header (JSON) | u64 LE payload length | payload (bytes)
+//! ```
+//!
+//! Lengths are checked against hard caps *before* anything is allocated, so a
+//! hostile or broken peer cannot make the reader reserve a huge buffer.
+
+use std::io::{self, Read, Write};
+
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+
+/// A header is a few dozen bytes; anything bigger is not ours.
+pub const MAX_HEADER: u32 = 16 * 1024;
+/// Largest file the service may hand to the worker.
+pub const MAX_REQUEST_PAYLOAD: u64 = 512 * 1024 * 1024;
+/// Largest answer (a thumbnail) the service accepts back.
+pub const MAX_REPLY_PAYLOAD: u64 = 32 * 1024 * 1024;
+
+/// What the service asks for. The file's bytes travel as the payload.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case")]
+pub enum Request {
+    /// Size as the image is meant to be seen (orientation applied), from the header only.
+    Probe,
+    /// A thumbnail whose longest side is at most `max_edge`.
+    Thumbnail { max_edge: u32 },
+}
+
+/// The worker's answer. A thumbnail's bytes travel as the payload.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "result", rename_all = "snake_case")]
+pub enum Reply {
+    Probed { width: u32, height: u32 },
+    Thumbnail { width: u32, height: u32, mime: String },
+    Failed { failure: Failure },
+}
+
+/// Why the worker could not do it. The service maps these to its own errors.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Failure {
+    /// Not an image format we ship.
+    Unsupported,
+    /// Over the size limits.
+    TooBig,
+    /// Looks like an image but cannot be decoded.
+    Corrupt,
+    /// Anything else; never carries file contents or paths.
+    Internal,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum ProtocolError {
+    #[error("i/o: {0}")]
+    Io(#[from] io::Error),
+    #[error("header of {0} bytes is over the limit")]
+    HeaderTooBig(u32),
+    #[error("payload of {0} bytes is over the limit")]
+    PayloadTooBig(u64),
+    #[error("malformed header: {0}")]
+    BadHeader(#[from] serde_json::Error),
+}
+
+/// Writes one frame. `max_payload` is the cap the reader will enforce.
+pub fn write_frame<W: Write>(out: &mut W, header: &impl Serialize, payload: &[u8], max_payload: u64) -> Result<(), ProtocolError> {
+    let header = serde_json::to_vec(header)?;
+    if header.len() as u64 > u64::from(MAX_HEADER) {
+        return Err(ProtocolError::HeaderTooBig(header.len() as u32));
+    }
+    if payload.len() as u64 > max_payload {
+        return Err(ProtocolError::PayloadTooBig(payload.len() as u64));
+    }
+    out.write_all(&(header.len() as u32).to_le_bytes())?;
+    out.write_all(&header)?;
+    out.write_all(&(payload.len() as u64).to_le_bytes())?;
+    out.write_all(payload)?;
+    out.flush()?;
+    Ok(())
+}
+
+/// Reads one frame. `Ok(None)` is a clean end of input between frames; end of
+/// input in the middle of one is an error.
+pub fn read_frame<R: Read, T: DeserializeOwned>(input: &mut R, max_payload: u64) -> Result<Option<(T, Vec<u8>)>, ProtocolError> {
+    let mut len = [0u8; 4];
+    match read_exact_or_eof(input, &mut len)? {
+        false => return Ok(None),
+        true => {}
+    }
+    let header_len = u32::from_le_bytes(len);
+    if header_len > MAX_HEADER {
+        return Err(ProtocolError::HeaderTooBig(header_len));
+    }
+    let mut header = vec![0u8; header_len as usize];
+    input.read_exact(&mut header)?;
+    let header = serde_json::from_slice(&header)?;
+
+    let mut len = [0u8; 8];
+    input.read_exact(&mut len)?;
+    let payload_len = u64::from_le_bytes(len);
+    if payload_len > max_payload {
+        return Err(ProtocolError::PayloadTooBig(payload_len));
+    }
+    // Read through `take` so a peer that promised more than it sends cannot make us wait past its end.
+    let mut payload = Vec::new();
+    input.take(payload_len).read_to_end(&mut payload)?;
+    if payload.len() as u64 != payload_len {
+        return Err(io::Error::from(io::ErrorKind::UnexpectedEof).into());
+    }
+    Ok(Some((header, payload)))
+}
+
+/// Fills `buf`; false when the input ended before the first byte.
+fn read_exact_or_eof<R: Read>(input: &mut R, buf: &mut [u8]) -> io::Result<bool> {
+    let mut filled = 0;
+    while filled < buf.len() {
+        match input.read(&mut buf[filled..])? {
+            0 if filled == 0 => return Ok(false),
+            0 => return Err(io::ErrorKind::UnexpectedEof.into()),
+            n => filled += n,
+        }
+    }
+    Ok(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn frame(header: &impl Serialize, payload: &[u8]) -> Vec<u8> {
+        let mut out = Vec::new();
+        write_frame(&mut out, header, payload, MAX_REQUEST_PAYLOAD).unwrap();
+        out
+    }
+
+    #[test]
+    fn a_frame_survives_the_round_trip() {
+        let bytes = frame(&Request::Thumbnail { max_edge: 640 }, b"file bytes");
+        let (request, payload): (Request, _) = read_frame(&mut bytes.as_slice(), MAX_REQUEST_PAYLOAD).unwrap().unwrap();
+        assert_eq!(request, Request::Thumbnail { max_edge: 640 });
+        assert_eq!(payload, b"file bytes");
+    }
+
+    #[test]
+    fn replies_round_trip_and_an_empty_payload_is_fine() {
+        for reply in [
+            Reply::Probed { width: 4, height: 3 },
+            Reply::Thumbnail { width: 640, height: 480, mime: "image/jpeg".into() },
+            Reply::Failed { failure: Failure::Corrupt },
+        ] {
+            let bytes = frame(&reply, b"");
+            let (back, payload): (Reply, _) = read_frame(&mut bytes.as_slice(), MAX_REPLY_PAYLOAD).unwrap().unwrap();
+            assert_eq!(back, reply);
+            assert!(payload.is_empty());
+        }
+    }
+
+    #[test]
+    fn frames_follow_each_other_and_the_end_between_them_is_clean() {
+        let mut bytes = frame(&Request::Probe, b"one");
+        bytes.extend(frame(&Request::Probe, b"two"));
+        let mut input = bytes.as_slice();
+        let (_, one): (Request, _) = read_frame(&mut input, MAX_REQUEST_PAYLOAD).unwrap().unwrap();
+        let (_, two): (Request, _) = read_frame(&mut input, MAX_REQUEST_PAYLOAD).unwrap().unwrap();
+        assert_eq!((one.as_slice(), two.as_slice()), (&b"one"[..], &b"two"[..]));
+        assert!(read_frame::<_, Request>(&mut input, MAX_REQUEST_PAYLOAD).unwrap().is_none());
+    }
+
+    #[test]
+    fn a_huge_promised_length_is_refused_before_anything_is_reserved() {
+        // Header length of 4 GiB - 1.
+        let bytes = u32::MAX.to_le_bytes();
+        assert!(matches!(read_frame::<_, Request>(&mut bytes.as_slice(), MAX_REQUEST_PAYLOAD), Err(ProtocolError::HeaderTooBig(_))));
+        // A good header, then a payload length of u64::MAX.
+        let mut bytes = frame(&Request::Probe, b"");
+        let at = bytes.len() - 8;
+        bytes[at..].copy_from_slice(&u64::MAX.to_le_bytes());
+        assert!(matches!(read_frame::<_, Request>(&mut bytes.as_slice(), MAX_REQUEST_PAYLOAD), Err(ProtocolError::PayloadTooBig(_))));
+    }
+
+    #[test]
+    fn the_writer_obeys_the_same_cap() {
+        let mut out = Vec::new();
+        let err = write_frame(&mut out, &Request::Probe, &[0u8; 11], 10).unwrap_err();
+        assert!(matches!(err, ProtocolError::PayloadTooBig(11)));
+    }
+
+    #[test]
+    fn truncated_or_malformed_input_is_an_error_not_a_hang() {
+        let bytes = frame(&Request::Probe, b"abcdef");
+        for cut in [2, 6, bytes.len() - 3] {
+            let result = read_frame::<_, Request>(&mut &bytes[..cut], MAX_REQUEST_PAYLOAD);
+            assert!(matches!(result, Err(ProtocolError::Io(_))), "cut at {cut}");
+        }
+        // Valid framing, header that is not a request.
+        let bytes = frame(&serde_json::json!({ "op": "delete_everything" }), b"");
+        assert!(matches!(read_frame::<_, Request>(&mut bytes.as_slice(), MAX_REQUEST_PAYLOAD), Err(ProtocolError::BadHeader(_))));
+    }
+}

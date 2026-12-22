@@ -85,12 +85,23 @@ class Library {
     this.tags = this.tags.filter((f) => f.tag !== tag);
   }
 
-  /** Neutral, then included, then excluded, then neutral again. (The "any of" group is kept in the engine but not offered here.) */
-  cycleTag(tag: string): void {
+  /** Left click: the positive list, include then "any of" then off. An excluded tag starts it again. */
+  includeTag(tag: string): void {
     const current = this.tags.find((f) => f.tag === tag);
-    if (!current) this.addTag(tag);
-    else if (!current.exclude) this.tags = this.tags.map((f) => (f.tag === tag ? { tag, exclude: true } : f));
+    if (!current || current.exclude) this.setTag(tag, { tag, exclude: false });
+    else if (!current.any) this.setTag(tag, { tag, exclude: false, any: true });
     else this.removeTag(tag);
+  }
+
+  /** Right click: the negative list, exclude then off. */
+  excludeTag(tag: string): void {
+    const current = this.tags.find((f) => f.tag === tag);
+    if (current?.exclude) this.removeTag(tag);
+    else this.setTag(tag, { tag, exclude: true });
+  }
+
+  private setTag(tag: string, filter: TagFilter): void {
+    this.tags = this.tags.some((f) => f.tag === tag) ? this.tags.map((f) => (f.tag === tag ? filter : f)) : [...this.tags, filter];
   }
 
   /** The tag filters as the service wants them: all of, none of, and at least one of. */

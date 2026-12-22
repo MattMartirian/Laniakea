@@ -262,7 +262,7 @@
   "tags.state.off": "{tag}: sin usar",
   "tags.state.include": "{tag}: incluida",
   "tags.state.exclude": "{tag}: excluida",
-  "tags.help": "Un clic muestra los archivos con la etiqueta, otro los oculta y un tercero la quita.",
+  "tags.help": "Clic izquierdo: muestra los archivos con la etiqueta (otra vez: cualquiera de las marcadas). Clic derecho: los oculta. Clic central: la quita. Teclado: Intro, - y Supr.",
   "tags.none": "Aún no hay etiquetas aquí.",
   "tags.sentence.one": "{count} elemento en {folder}",
   "tags.sentence.other": "{count} elementos en {folder}",

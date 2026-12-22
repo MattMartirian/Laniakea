@@ -262,7 +262,7 @@
   "tags.state.off": "{tag}: not used",
   "tags.state.include": "{tag}: included",
   "tags.state.exclude": "{tag}: excluded",
-  "tags.help": "Click once to show files with the tag, again to hide them, and once more to clear it.",
+  "tags.help": "Left click: show files with the tag (again: any of the marked ones). Right click: hide them. Middle click: clear. Keyboard: Enter, - and Delete.",
   "tags.none": "No tags here yet.",
   "tags.sentence.one": "{count} item in {folder}",
   "tags.sentence.other": "{count} items in {folder}",

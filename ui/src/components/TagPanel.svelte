@@ -128,11 +128,30 @@
                 type="button"
                 class={['chip', state]}
                 aria-label={t(`tags.state.${state}`, { tag })}
-                onclick={() => library.cycleTag(tag)}
+                onclick={() => library.includeTag(tag)}
+                oncontextmenu={(e) => {
+                  e.preventDefault();
+                  library.excludeTag(tag);
+                }}
+                onauxclick={(e) => {
+                  if (e.button === 1) {
+                    e.preventDefault();
+                    library.removeTag(tag);
+                  }
+                }}
+                onmousedown={(e) => {
+                  // No autoscroll cursor on a middle click.
+                  if (e.button === 1) e.preventDefault();
+                }}
+                onkeydown={(e) => {
+                  if (e.key === 'Delete' || e.key === 'Backspace') library.removeTag(tag);
+                  else if (e.key === '-') library.excludeTag(tag);
+                }}
               >
                 <span class="mark" aria-hidden="true">
                   {#if state === 'include'}<Icon name="check" size={12} />{/if}
                   {#if state === 'exclude'}<Icon name="close" size={12} />{/if}
+                  {#if state === 'any'}<span class="or">|</span>{/if}
                 </span>
                 <span class="name">{tag}</span>
                 <span class="count">{formatCount(count)}</span>

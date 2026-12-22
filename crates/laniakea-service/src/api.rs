@@ -129,6 +129,7 @@ struct ChooseLibrary {
 /// Opens (or creates) the library in the chosen folder and remembers it.
 async fn choose_library(State(state): State<Shared>, Json(body): Json<ChooseLibrary>) -> ApiResult<Json<Value>> {
     let config_path = state.config_path.clone();
+    let for_zones = state.clone();
     let opened = tokio::task::spawn_blocking(move || {
         let root = library_location(&body.path).map_err(|err| match err.kind() {
             std::io::ErrorKind::InvalidInput => ApiError(StatusCode::BAD_REQUEST, "invalid_path"),
@@ -136,6 +137,7 @@ async fn choose_library(State(state): State<Shared>, Json(body): Json<ChooseLibr
             _ => ApiError(StatusCode::BAD_REQUEST, "unreadable_path"),
         })?;
         let library = Library::open(&root)?;
+        for_zones.prepare_protected(&root);
         let mut config = crate::config::Config::load(&config_path);
         config.library = Some(root);
         config.save(&config_path).map_err(|_| ApiError(StatusCode::INTERNAL_SERVER_ERROR, "config"))?;
@@ -525,12 +527,32 @@ struct UnlockBody {
     password: String,
 }
 
-/// Opens a protected zone for this session. Until encryption arrives (0.2)
-/// only the prototype test passwords work; see `prototype_zones`. Every
-/// attempt takes the same fixed time, right or wrong (OD-16, INV-S6).
+/// Opens a protected zone for this session: the key guardian checks the password against the zone's own
+/// password or the master. Every attempt takes at least the same time, right or wrong, and every failure
+/// answers the same (OD-16, INV-S6).
 async fn unlock(State(state): State<Shared>, headers: HeaderMap, Json(body): Json<UnlockBody>) -> Json<Value> {
-    let ok = state.open_zones.unlock(&session(&headers), body.zone, &body.password);
-    tokio::time::sleep(UNLOCK_TIME).await;
+    let started = std::time::Instant::now();
+    let session = session(&headers);
+    let root = state.library().map(|l| l.root().to_owned());
+    let password = zeroize::Zeroizing::new(body.password.into_bytes());
+    let zone = body.zone;
+    let worker = state.clone();
+    let opened = tokio::task::spawn_blocking(move || {
+        let layout = laniakea_core::Layout::new(root?);
+        crate::protected::unlock_zone(&worker.guardian, &layout, zone, &password).ok()
+    })
+    .await
+    .ok()
+    .flatten();
+    let ok = match opened {
+        Some(id) => {
+            state.zone_ids.lock().unwrap_or_else(|p| p.into_inner()).insert(zone, id);
+            state.open_zones.mark_open(&session, zone);
+            true
+        }
+        None => false,
+    };
+    tokio::time::sleep(UNLOCK_TIME.saturating_sub(started.elapsed())).await;
     Json(json!({ "ok": ok }))
 }
 
@@ -543,5 +565,18 @@ struct LockBody {
 /// Locks one zone, or all of them when no zone is given.
 async fn lock(State(state): State<Shared>, headers: HeaderMap, Json(body): Json<LockBody>) -> Json<Value> {
     state.open_zones.lock(&session(&headers), body.zone);
+    // A key leaves the guardian as soon as no session has its zone open (INV-S10).
+    let idle: Vec<(ZoneKind, String)> = {
+        let mut ids = state.zone_ids.lock().unwrap_or_else(|p| p.into_inner());
+        let gone: Vec<ZoneKind> = ids.keys().copied().filter(|k| !state.open_zones.any_open(*k)).collect();
+        gone.into_iter().filter_map(|k| ids.remove(&k).map(|id| (k, id))).collect()
+    };
+    let worker = state.clone();
+    let _ = tokio::task::spawn_blocking(move || {
+        for (_, id) in idle {
+            let _ = worker.guardian.lock(&id);
+        }
+    })
+    .await;
     Json(json!({}))
 }

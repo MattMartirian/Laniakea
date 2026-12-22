@@ -1,20 +1,14 @@
-//! PROTOTYPE ONLY, until encrypted zones arrive in 0.2.
+//! Which protected zones each session has open, and what the tree shows for them.
 //!
-//! Private and Hidden open with fixed test passwords so the desktop app can
-//! be tried end to end. They protect nothing: the passwords are public (this
-//! file is in the repository) and the zones they open are always empty. No
-//! file can be stored in them, because the library only writes to Public.
-//! This whole module is replaced by real key slots (GDD 5.3) in 0.2.
+//! Opening is real now: the password is checked by the key guardian (`protected.rs`). What is still a
+//! prototype is what an open zone contains: it is always empty and read-only, because the library only
+//! writes to Public. Steps 4 to 6 of docs/protected-zones.md replace that with the encrypted index.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 
 use laniakea_core::{FolderNode, ZoneKind};
 
-use crate::state::same_secret;
-
-/// Test password of each protected zone. Not a secret; see the module note.
-const TEST_PASSWORDS: [(ZoneKind, &str); 2] = [(ZoneKind::Private, "private"), (ZoneKind::Hidden, "hidden")];
 
 pub const HIDDEN_ROOT: &str = "zone-hidden";
 
@@ -29,13 +23,14 @@ impl OpenZones {
         self.by_session.lock().unwrap_or_else(|p| p.into_inner())
     }
 
-    /// Opens `zone` for the session when the test password matches.
-    pub fn unlock(&self, session: &str, zone: ZoneKind, password: &str) -> bool {
-        let ok = TEST_PASSWORDS.iter().any(|(z, p)| *z == zone && same_secret(p, password));
-        if ok {
-            self.map().entry(session.to_owned()).or_default().insert(zone);
-        }
-        ok
+    /// Records that the guardian opened `zone` for the session.
+    pub fn mark_open(&self, session: &str, zone: ZoneKind) {
+        self.map().entry(session.to_owned()).or_default().insert(zone);
+    }
+
+    /// True while any session has `zone` open (its key must stay in the guardian).
+    pub fn any_open(&self, zone: ZoneKind) -> bool {
+        self.map().values().any(|open| open.contains(&zone))
     }
 
     /// Closes one zone, or every zone when `zone` is None.
@@ -91,16 +86,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_passwords_open_zones_per_session() {
+    fn zones_are_open_per_session_and_counted_across_them() {
         let zones = OpenZones::default();
-        assert!(!zones.unlock("a", ZoneKind::Private, "hidden"));
-        assert!(zones.unlock("a", ZoneKind::Private, "private"));
+        zones.mark_open("a", ZoneKind::Private);
         assert!(zones.is_open("a", ZoneKind::Private));
         assert!(!zones.is_open("b", ZoneKind::Private));
-        assert!(zones.unlock("a", ZoneKind::Hidden, "hidden"));
+        assert!(zones.any_open(ZoneKind::Private) && !zones.any_open(ZoneKind::Hidden));
+        zones.mark_open("a", ZoneKind::Hidden);
         zones.lock("a", Some(ZoneKind::Private));
         assert!(!zones.is_open("a", ZoneKind::Private) && zones.is_open("a", ZoneKind::Hidden));
         zones.lock("a", None);
-        assert!(!zones.is_open("a", ZoneKind::Hidden));
+        assert!(!zones.any_open(ZoneKind::Hidden));
     }
 }

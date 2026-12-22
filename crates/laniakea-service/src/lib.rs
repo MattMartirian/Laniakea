@@ -84,12 +84,20 @@ pub async fn start(options: Options) -> io::Result<Running> {
         thumb_jobs: Semaphore::new(jobs),
         jobs: Default::default(),
         open_zones: Default::default(),
+        guardian: laniakea_guardian::client::GuardianClient::discover(),
+        zone_ids: Default::default(),
     });
 
     // A library that fails to open (moved drive, newer format) leaves the
     // service running without one; the UI then asks where it is.
     if let Some(root) = Config::load(&config_path).library {
-        let opened = tokio::task::spawn_blocking(move || laniakea_core::Library::open(&root)).await;
+        let for_zones = state.clone();
+        let opened = tokio::task::spawn_blocking(move || {
+            let library = laniakea_core::Library::open(&root)?;
+            for_zones.prepare_protected(&root);
+            Ok::<_, laniakea_core::Error>(library)
+        })
+        .await;
         if let Ok(Ok(library)) = opened {
             state.set_library(library);
         }

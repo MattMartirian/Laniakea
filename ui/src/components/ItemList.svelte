@@ -389,7 +389,13 @@
   }
 
   /** Before which item a drop at the pointer would place the moving ones; undefined when not over a card. */
-  function reorderTarget(el: Element | null, x: number, y: number, moving: Set<string>): string | null | undefined {
+  function reorderTarget(
+    el: Element | null,
+    x: number,
+    y: number,
+    moving: Set<string>,
+    current?: string | null,
+  ): string | null | undefined {
     const hit = el?.closest('[id^="row-"]');
     if (!hit || !scroller?.contains(hit)) return undefined;
     const index = Number(hit.id.slice(4));
@@ -397,7 +403,11 @@
     const id = anyIdAt(index);
     if (id === undefined || (data.type === 'folder' && !among) || moving.has(id)) return undefined;
     const box = hit.getBoundingClientRect();
-    const first = rowsMode ? y < box.top + box.height / 2 : x < box.left + box.width / 2;
+    // Sticky: the split between "before" and "after" this card moves a fifth of the card toward the side it is on now, so
+    // the card does not flip sides each time the others make room and slide under the pointer.
+    const size = rowsMode ? box.height : box.width;
+    const mid = (rowsMode ? box.top + box.height / 2 : box.left + box.width / 2) + (current === id ? 0.2 * size : -0.2 * size);
+    const first = (rowsMode ? y : x) < mid;
     return first ? id : nextStayingId(index, moving);
   }
 
@@ -606,6 +616,7 @@
     /** Folders that sat after the items: pinned there first, so that moving one leaves the others at the end. */
     let pinFolders: string[] | null = null;
     let decidedAt = 0;
+    let decidedPoint: { x: number; y: number } | null = null;
     let frame = 0;
     // The copy's own motion: position, velocity, lean and size, each on a spring.
     const body = { x: box.left, y: box.top, vx: 0, vy: 0, lean: 0, scale: 1, scaleV: 0, fade: 1, w: box.width, h: box.height };
@@ -710,9 +721,12 @@
       }
       const now = performance.now();
       if (usable || !reorderable || now - decidedAt < 70) return;
-      const before = reorderTarget(under, point.x, point.y, moving);
+      // Once the others have made room, wait for the pointer to really move before choosing again.
+      if (decidedPoint && Math.hypot(point.x - decidedPoint.x, point.y - decidedPoint.y) < 14) return;
+      const before = reorderTarget(under, point.x, point.y, moving, placed);
       if (before === undefined || before === placed) return;
       decidedAt = now;
+      decidedPoint = { ...point };
       placed = before;
       void slide(() => void (among ? placeAmong(moving, before) : placeLocally(moving, before)));
     };

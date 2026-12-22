@@ -9,6 +9,7 @@
   import type { FolderNode } from '../lib/api/types';
   import { t } from '../lib/i18n/index.svelte';
   import { startWindowDragOnMove } from '../lib/native';
+  import { contextMenu } from '../lib/state/contextmenu.svelte';
   import { library, ROOT_ID } from '../lib/state/library.svelte';
   import { APP_VERSION, SHORT_VERSION } from '../lib/version';
 
@@ -40,6 +41,28 @@
     library.toggleExpanded(id, true);
     onNavigate();
   }
+
+  /** The same folder menu as the tree gives. */
+  function onCellContext(event: MouseEvent, cell: Cell): void {
+    event.preventDefault();
+    const node = cell.node;
+    if (!node) {
+      contextMenu.open(event.clientX, event.clientY, 'folder', {
+        zone: 'public',
+        viewId: ROOT_ID,
+        folder: library.find('zone-public'),
+        open: () => select(ROOT_ID),
+      });
+      return;
+    }
+    const protectedOpen = node.zone !== 'public' && !node.locked;
+    contextMenu.open(event.clientX, event.clientY, 'folder', {
+      zone: node.zone,
+      folder: node,
+      open: () => select(node.id),
+      lockZone: protectedOpen ? () => library.lockZone(node.zone) : undefined,
+    });
+  }
 </script>
 
 <nav class="rail" aria-label={t('sidebar.label')}>
@@ -68,6 +91,7 @@
           aria-label={cell.label}
           aria-current={cell.id === currentId ? 'page' : undefined}
           onclick={() => select(cell.id)}
+          oncontextmenu={(e) => onCellContext(e, cell)}
         >
           <span class="glyph" data-cell={cell.id}>
             {#if !cell.node}

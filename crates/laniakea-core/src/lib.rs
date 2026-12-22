@@ -24,6 +24,7 @@ mod thumbs;
 mod titles;
 mod trash;
 mod views;
+mod zones;
 
 pub use decoder::Decoder;
 #[cfg(feature = "test-decoder")]
@@ -37,3 +38,4 @@ pub use scan::ScanReport;
 pub use tags::{check_tag_name, normalize_tag};
 pub use trash::TRASH_DAYS;
 pub use views::{FolderView, ViewChange, ViewField};
+pub use zones::{ZoneEntry, ZoneRegistry};

@@ -223,8 +223,9 @@ async fn all_tags(State(state): State<Shared>, headers: HeaderMap) -> ApiResult<
     Ok(Json(json!(blocking(&state, move |l| l.list_all_tags_across(&zones)).await?)))
 }
 
-async fn orphan_tags(State(state): State<Shared>) -> ApiResult<Json<Value>> {
-    Ok(Json(json!(blocking(&state, |l| l.orphan_tags()).await?)))
+async fn orphan_tags(State(state): State<Shared>, headers: HeaderMap) -> ApiResult<Json<Value>> {
+    let zones = open_zones_of(&state, &headers);
+    Ok(Json(json!(blocking(&state, move |l| l.orphan_tags_across(&zones)).await?)))
 }
 
 #[derive(Deserialize)]
@@ -267,17 +268,20 @@ struct RenameBody {
     new: String,
 }
 
-async fn rename_tag(State(state): State<Shared>, Json(body): Json<RenameBody>) -> ApiResult<Json<Value>> {
-    Ok(Json(json!(blocking(&state, move |l| l.rename_tag(&body.old, &body.new)).await?)))
+async fn rename_tag(State(state): State<Shared>, headers: HeaderMap, Json(body): Json<RenameBody>) -> ApiResult<Json<Value>> {
+    let zones = open_zones_of(&state, &headers);
+    Ok(Json(json!(blocking(&state, move |l| l.rename_tag_across(&body.old, &body.new, &zones)).await?)))
 }
 
-async fn delete_tag(State(state): State<Shared>, Json(body): Json<NameBody>) -> ApiResult<Json<Value>> {
-    blocking(&state, move |l| l.delete_tag(&body.name)).await?;
+async fn delete_tag(State(state): State<Shared>, headers: HeaderMap, Json(body): Json<NameBody>) -> ApiResult<Json<Value>> {
+    let zones = open_zones_of(&state, &headers);
+    blocking(&state, move |l| l.delete_tag_across(&body.name, &zones)).await?;
     Ok(Json(json!({})))
 }
 
-async fn keep_tag(State(state): State<Shared>, Json(body): Json<NameBody>) -> ApiResult<Json<Value>> {
-    blocking(&state, move |l| l.keep_tag(&body.name)).await?;
+async fn keep_tag(State(state): State<Shared>, headers: HeaderMap, Json(body): Json<NameBody>) -> ApiResult<Json<Value>> {
+    let zones = open_zones_of(&state, &headers);
+    blocking(&state, move |l| l.keep_tag_across(&body.name, &zones)).await?;
     Ok(Json(json!({})))
 }
 
@@ -287,13 +291,15 @@ struct ColorBody {
     color: Option<String>,
 }
 
-async fn color_tag(State(state): State<Shared>, Json(body): Json<ColorBody>) -> ApiResult<Json<Value>> {
-    blocking(&state, move |l| l.set_tag_color(&body.name, body.color.as_deref())).await?;
+async fn color_tag(State(state): State<Shared>, headers: HeaderMap, Json(body): Json<ColorBody>) -> ApiResult<Json<Value>> {
+    let zones = open_zones_of(&state, &headers);
+    blocking(&state, move |l| l.set_tag_color_across(&body.name, body.color.as_deref(), &zones)).await?;
     Ok(Json(json!({})))
 }
 
-async fn similar_tags(State(state): State<Shared>, Json(body): Json<NameBody>) -> ApiResult<Json<Value>> {
-    Ok(Json(json!(blocking(&state, move |l| l.similar_tags(&body.name)).await?)))
+async fn similar_tags(State(state): State<Shared>, headers: HeaderMap, Json(body): Json<NameBody>) -> ApiResult<Json<Value>> {
+    let zones = open_zones_of(&state, &headers);
+    Ok(Json(json!(blocking(&state, move |l| l.similar_tags_across(&body.name, &zones)).await?)))
 }
 
 #[derive(Deserialize)]

@@ -9,11 +9,13 @@
 //! - [`keys`]: 256-bit secret keys, HKDF subkeys with domain labels, key wrapping.
 //! - [`container`]: block-encrypted file container (STREAM construction) with random access.
 //! - [`password`]: Argon2id parameters, limits and calibration.
-//! - [`zone`]: zone header with independent keyslots (password, recovery).
+//! - [`zone`]: zone header with independent keyslots (password, recovery, master).
+//! - [`master`]: the master header, holding the master key wrapped by the user's master password.
 
 pub mod container;
 pub mod error;
 pub mod keys;
+pub mod master;
 pub mod password;
 pub mod zone;
 

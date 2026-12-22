@@ -163,6 +163,41 @@ pub fn unlock_all(guardian: &GuardianClient, layout: &Layout, password: &[u8]) -
     opened
 }
 
+/// Changes the master password. The old one is checked by the guardian; only the master header is rewritten,
+/// so no zone is touched (INV-D6). Anything already open stays open.
+pub fn change_master_password(guardian: &GuardianClient, layout: &Layout, old: &[u8], new: &[u8], kdf: Kdf) -> Result<(), UnlockError> {
+    let header = load_header(&layout.master_header(), is_master_header).map_err(|e| UnlockError::Core(e.to_string()))?;
+    let changed = match guardian.change_master_password(&header, old, new, kdf) {
+        Ok(bytes) => bytes,
+        Err(ClientError::Refused(Failure::WrongPassword)) => return Err(UnlockError::WrongPassword),
+        Err(other) => return Err(other.into()),
+    };
+    store_header(&layout.master_header(), &changed).map_err(|e| UnlockError::Core(e.to_string()))
+}
+
+/// Gives a zone its own password (`Some`) or takes it away (`None`, so only the master opens it). `current` is
+/// the zone's own password or the master password. Only the zone header is rewritten, never its content.
+pub fn change_zone_password(
+    guardian: &GuardianClient,
+    layout: &Layout,
+    kind: ZoneKind,
+    current: &[u8],
+    new: Option<&[u8]>,
+    kdf: Kdf,
+) -> Result<(), UnlockError> {
+    let registry = ZoneRegistry::load(layout).map_err(|e| UnlockError::Core(e.to_string()))?;
+    let entry = registry.find(kind).ok_or(UnlockError::NoZone)?;
+    let path = layout.zone_header(&entry.dir);
+    let zone_header = load_header(&path, is_zone_header).map_err(|e| UnlockError::Core(e.to_string()))?;
+    let master_header = load_header(&layout.master_header(), is_master_header).map_err(|e| UnlockError::Core(e.to_string()))?;
+    let changed = match guardian.change_zone_password(&zone_header, Some(&master_header), current, new.unwrap_or(&[]), new.map(|_| kdf)) {
+        Ok(bytes) => bytes,
+        Err(ClientError::Refused(Failure::WrongPassword)) => return Err(UnlockError::WrongPassword),
+        Err(other) => return Err(other.into()),
+    };
+    store_header(&path, &changed).map_err(|e| UnlockError::Core(e.to_string()))
+}
+
 /// Argon2id cost for new password slots until calibration on the user's machine exists: 256 MiB, 4 lanes.
 pub const DEFAULT_KDF: Kdf = Kdf { m_kib: 256 * 1024, t: 3, p: 4 };
 
@@ -401,5 +436,34 @@ mod tests {
         assert!(matches!(setup(&guardian(), &layout, b"pw", None, None, cheap), Err(SetupError::Guardian(_))));
         assert!(!is_set_up(&layout));
         assert!(fs::read_dir(dir.path()).unwrap().next().is_none());
+    }
+
+    fn ready() -> (tempfile::TempDir, Layout, GuardianClient) {
+        let dir = tempfile::tempdir().unwrap();
+        let layout = Layout::new(dir.path());
+        let guardian = guardian();
+        setup(&guardian, &layout, b"master pw", None, None, FLOOR).unwrap();
+        (dir, layout, guardian)
+    }
+
+    #[test]
+    fn the_master_password_changes_and_each_zone_still_opens_with_the_new_one() {
+        let (_dir, layout, guardian) = ready();
+        change_master_password(&guardian, &layout, b"master pw", b"brand new", FLOOR).unwrap();
+        assert_eq!(unlock_all(&guardian, &layout, b"master pw").unwrap_err(), UnlockError::WrongPassword);
+        assert_eq!(unlock_all(&guardian, &layout, b"brand new").unwrap().len(), 2);
+        assert_eq!(change_master_password(&guardian, &layout, b"master pw", b"x", FLOOR).unwrap_err(), UnlockError::WrongPassword);
+    }
+
+    #[test]
+    fn a_zone_takes_an_own_password_then_gives_it_up_and_every_step_is_checked() {
+        let (_dir, layout, guardian) = ready();
+        assert_eq!(change_zone_password(&guardian, &layout, ZoneKind::Private, b"nope", Some(b"own"), FLOOR).unwrap_err(), UnlockError::WrongPassword);
+        change_zone_password(&guardian, &layout, ZoneKind::Private, b"master pw", Some(b"own"), FLOOR).unwrap();
+        assert!(unlock_zone(&guardian, &layout, ZoneKind::Private, b"own", false).is_ok());
+        assert!(unlock_zone(&guardian, &layout, ZoneKind::Private, b"master pw", false).is_err(), "master-only switch");
+        change_zone_password(&guardian, &layout, ZoneKind::Private, b"own", None, FLOOR).unwrap();
+        assert_eq!(unlock_zone(&guardian, &layout, ZoneKind::Private, b"own", false).unwrap_err(), UnlockError::WrongPassword);
+        assert!(unlock_zone(&guardian, &layout, ZoneKind::Private, b"master pw", true).is_ok());
     }
 }

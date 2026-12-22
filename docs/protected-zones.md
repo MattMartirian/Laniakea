@@ -124,6 +124,14 @@ policy saved in the service config, not a change to the headers: the master slot
 password can still press "Unlock all" and open everything. A real wall for one zone would be a zone marked
 "independent" (own password required, no master slot); that is not built.
 
+### No recovery (the owner, 2026-12-22)
+
+There is no recovery key and no recovery mechanism of any kind. When the first-run wizard exists, the master
+password step must show an unmissable warning and require explicit consent: the master password has to be
+remembered or written down elsewhere, it is needed to change other passwords, load backups and prove it is the
+owner, and if it is forgotten nothing can recover it and the data stays encrypted for ever. The wizard itself
+is not built yet; the owner will ask for it.
+
 ## 4. Still open
 
 - The recovery key (decision 7).

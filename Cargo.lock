@@ -2178,6 +2178,7 @@ dependencies = [
 name = "laniakea-worker"
 version = "0.0.0"
 dependencies = [
+ "blake3",
  "image",
  "serde",
  "serde_json",

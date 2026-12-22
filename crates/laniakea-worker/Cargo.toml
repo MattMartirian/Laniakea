@@ -5,8 +5,19 @@ edition.workspace = true
 publish.workspace = true
 description = "Laniakea media worker: decodes untrusted files in its own process, without keys (docs/process-isolation.md)"
 
+[features]
+# The worker program decodes; the service only needs the client that talks to it.
+default = ["decode", "client"]
+decode = ["dep:image"]
+client = ["dep:blake3"]
+
+[[bin]]
+name = "laniakea-worker"
+required-features = ["decode"]
+
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
-image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp", "bmp", "tiff", "rayon"] }
+blake3 = { version = "1", optional = true }
+image = { version = "0.25", optional = true, default-features = false, features = ["jpeg", "png", "gif", "webp", "bmp", "tiff", "rayon"] }

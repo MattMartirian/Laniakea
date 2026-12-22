@@ -10,6 +10,9 @@
 //! Lengths are checked against hard caps *before* anything is allocated, so a
 //! hostile or broken peer cannot make the reader reserve a huge buffer.
 
+#[cfg(feature = "client")]
+pub mod client;
+#[cfg(feature = "decode")]
 pub mod decode;
 
 use std::io::{self, Read, Write};
@@ -25,7 +28,7 @@ pub const MAX_REQUEST_PAYLOAD: u64 = 512 * 1024 * 1024;
 pub const MAX_REPLY_PAYLOAD: u64 = 32 * 1024 * 1024;
 
 /// What the service asks for. The file's bytes travel as the payload.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
 pub enum Request {
     /// Size as the image is meant to be seen (orientation applied), from the header only.

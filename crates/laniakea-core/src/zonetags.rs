@@ -141,6 +141,36 @@ impl Library {
         Ok(found)
     }
 
+    /// Makes a tag that exists in several open indexes look the same everywhere: the colour of the most
+    /// recently changed copy wins (docs/tags.md). Run after a zone opens, so what was recoloured while it was
+    /// locked catches up. Returns how many tags changed. It only writes to indexes that are open.
+    pub fn unify_tag_colors(&self, open: &[ZoneKind]) -> Result<u64> {
+        let mut seen: HashMap<String, Vec<(ZoneKind, Option<String>, i64)>> = HashMap::new();
+        for zone in Self::tag_sources(open) {
+            let Ok(rows) = self.with_index(zone, |c| {
+                let mut stmt = c.prepare("SELECT name, color, updated FROM tags")?;
+                Ok(stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?, r.get::<_, i64>(2)?)))?.collect::<rusqlite::Result<Vec<_>>>()?)
+            }) else {
+                continue;
+            };
+            for (name, color, updated) in rows {
+                seen.entry(name.to_lowercase()).or_default().push((zone, color, updated));
+            }
+        }
+        let mut changed = 0;
+        for (name, copies) in seen {
+            let Some(newest) = copies.iter().max_by_key(|(_, _, updated)| *updated) else { continue };
+            let color = newest.1.clone();
+            for (zone, have, _) in &copies {
+                if *have != color {
+                    self.with_index(*zone, |c| Self::set_tag_color_in(c, &name, color.as_deref()))?;
+                    changed += 1;
+                }
+            }
+        }
+        Ok(changed)
+    }
+
     /// Every tag of Public and of the open zones, one entry per name, most used first. A tag that exists in
     /// several keeps Public's colour (else the first zone's) and the sum of its files.
     pub fn list_all_tags_across(&self, open: &[ZoneKind]) -> Result<Vec<TagInfo>> {
@@ -263,5 +293,23 @@ mod manage_tests {
         assert!(library.orphan_tags_across(&open).unwrap().is_empty());
         library.delete_tag_across("contratos_2026", &open).unwrap();
         assert!(library.list_all_tags_across(&open).unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_tag_recoloured_while_a_zone_was_locked_catches_up_when_it_opens() {
+        let dir = tempfile::tempdir().unwrap();
+        let library = Library::open_with(dir.path(), Box::new(crate::InProcessDecoder)).unwrap();
+        let layout = Layout::new(dir.path());
+        ZoneRegistry::load(&layout).unwrap().add(&layout, ZoneKind::Private).unwrap();
+        library.open_zone(ZoneKind::Private, &[1; 32]).unwrap();
+        library.create_tag("trabajo").unwrap();
+        library.with_zone(ZoneKind::Private, |c| Library::create_tag_in(c, "trabajo")).unwrap();
+        library.set_tag_color("trabajo", Some("#112233")).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        library.with_zone(ZoneKind::Private, |c| Library::set_tag_color_in(c, "trabajo", Some("#445566"))).unwrap();
+        assert_eq!(library.unify_tag_colors(&[ZoneKind::Private]).unwrap(), 1);
+        assert_eq!(library.list_all_tags().unwrap()[0].color.as_deref(), Some("#445566"), "the later change reached Public");
+        assert_eq!(library.unify_tag_colors(&[ZoneKind::Private]).unwrap(), 0);
+        assert_eq!(library.unify_tag_colors(&[]).unwrap(), 0);
     }
 }

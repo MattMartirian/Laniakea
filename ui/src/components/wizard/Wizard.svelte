@@ -8,6 +8,7 @@
   import Icon, { type IconName } from '../Icon.svelte';
   import Logo from '../Logo.svelte';
   import StrengthMeter from '../StrengthMeter.svelte';
+  import WizardGalaxy from './WizardGalaxy.svelte';
   import Switch from './Switch.svelte';
   import { i18n, LOCALES, t } from '../../lib/i18n/index.svelte';
   import { mCollapse, mFade, mStep } from '../../lib/motion/transitions';
@@ -41,6 +42,8 @@
 
   const index = $derived((STEPS as readonly string[]).indexOf(step));
   const inFlow = $derived(index >= 0);
+  /** The welcome sits straight on the galaxy, without a panel. */
+  const bare = $derived(step === 'welcome');
   const progress = $derived(inFlow ? (index + 1) / STEPS.length : 1);
 
   const matches = $derived(master !== '' && master === repeat);
@@ -104,19 +107,18 @@
 <svelte:window onkeydown={onKey} />
 
 <div class="wizard" role="dialog" aria-modal="true" aria-labelledby="wizard-title" transition:mFade={{ kind: 'view' }}>
-  <div class="aura" aria-hidden="true"><span class="blob a"></span><span class="blob b"></span><span class="blob c"></span></div>
+  <WizardGalaxy intensity={step === 'welcome' || step === 'creating' ? 1 : step === 'done' ? 0.7 : 0.3} speed={step === 'creating' ? 5 : 1} />
 
   {#if preview}
-    <button class="preview" type="button" onclick={onClose} title={t('wizard.preview.close')}>
-      <Icon name="sparkles" size={14} />
+    <button class="btn ghost preview" type="button" onclick={onClose} title={t('wizard.preview.close')}>
       {t('wizard.preview')}
       <Icon name="close" size={14} />
     </button>
   {/if}
 
-  <div class="card">
+  <div class={['card', bare && 'bare']}>
     <header>
-      <div class="mark"><Logo size={34} /></div>
+      <Logo size={26} />
       <div class="meta">
         <span class="kicker">
           {#if inFlow}{t('wizard.step', { n: index + 1, total: STEPS.length })}{:else}Laniakea{/if}
@@ -129,6 +131,7 @@
       {#key step}
         <section class="page" in:mStep={{ dir }} out:mStep={{ dir, leaving: true }}>
           {#if step === 'welcome'}
+            <div class="hero"><Logo size={72} /></div>
             <h2 id="wizard-title">{t('wizard.welcome.title')}</h2>
             <p class="lead">{t('wizard.welcome.body')}</p>
             <ul class="points">
@@ -141,7 +144,6 @@
             <p class="lead">{t('wizard.location.body')}</p>
             <span class="field-label">{t('wizard.location.field')}</span>
             <div class="path">
-              <Icon name="folder" size={18} />
               <code>{folder}</code>
               <button class="btn" type="button">{t('wizard.location.change')}</button>
             </div>
@@ -250,7 +252,6 @@
           {:else if step === 'creating'}
             <h2 id="wizard-title">{t('wizard.creating.title')}</h2>
             <div class="making" aria-live="polite">
-              <div class="orbit" aria-hidden="true"><Logo size={56} /></div>
               <p class="lead">{makingText}</p>
               <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow={Math.round(made)}><span style:width="{made}%"></span></div>
             </div>
@@ -295,19 +296,18 @@
 
     <footer>
       {#if step === 'welcome'}
-        <span></span>
-        <button class="btn primary big" type="button" onclick={next}>{t('wizard.start')}</button>
+        <button class="btn primary start" type="button" onclick={next}>{t('wizard.start')}</button>
       {:else if inFlow}
         <button class="btn ghost" type="button" onclick={back}>{t('wizard.back')}</button>
-        <button class="btn primary big" type="button" disabled={!canNext} onclick={next}>
+        <button class="btn primary" type="button" disabled={!canNext} onclick={next}>
           {step === 'summary' ? t('wizard.summary.create') : t('wizard.next')}
         </button>
       {:else if step === 'done'}
         <button class="btn ghost" type="button" onclick={() => go('extras', 1)}>{t('wizard.done.more')}</button>
-        <button class="btn primary big" type="button" onclick={onClose}>{t('wizard.done.enter')}</button>
+        <button class="btn primary" type="button" onclick={onClose}>{t('wizard.done.enter')}</button>
       {:else if step === 'extras'}
         <span></span>
-        <button class="btn primary big" type="button" onclick={onClose}>{t('wizard.done.enter')}</button>
+        <button class="btn primary" type="button" onclick={onClose}>{t('wizard.done.enter')}</button>
       {:else}
         <span></span><span></span>
       {/if}
@@ -316,6 +316,7 @@
 </div>
 
 <style>
+  /* The look follows the app's own first-run panel: flat surfaces, a hairline border, the standard buttons. */
   .wizard {
     position: fixed;
     inset: 0;
@@ -324,124 +325,76 @@
     place-items: center;
     padding: 24px;
     overflow: auto;
-    background: var(--bg);
+    background:
+      radial-gradient(circle at 30% 20%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 55%),
+      var(--bg);
     color: var(--text);
   }
-
-  /* Slow, soft colour behind the card. It drifts only when full motion is on. */
-  .aura {
-    position: absolute;
-    inset: 0;
-    overflow: hidden;
-    pointer-events: none;
-  }
-  .blob {
-    position: absolute;
-    border-radius: 50%;
-    filter: blur(90px);
-    opacity: 0.32;
-  }
-  .a {
-    width: 46vmax;
-    height: 46vmax;
-    left: -12vmax;
-    top: -16vmax;
-    background: radial-gradient(circle, var(--accent), transparent 68%);
-  }
-  .b {
-    width: 38vmax;
-    height: 38vmax;
-    right: -10vmax;
-    bottom: -14vmax;
-    background: radial-gradient(circle, var(--kind-note), transparent 68%);
-  }
-  .c {
-    width: 26vmax;
-    height: 26vmax;
-    right: 24vw;
-    top: 8vh;
-    opacity: 0.16;
-    background: radial-gradient(circle, var(--kind-audio), transparent 68%);
-  }
-  :global([data-motion='full']) .blob {
-    animation: drift 30s ease-in-out infinite alternate;
-  }
-  :global([data-motion='full']) .b {
-    animation-duration: 38s;
-    animation-delay: -9s;
-  }
-  :global([data-motion='full']) .c {
-    animation-duration: 46s;
-    animation-delay: -17s;
-  }
-  @keyframes drift {
-    to {
-      transform: translate3d(7vmax, 5vmax, 0) scale(1.12);
-    }
-  }
-
   .preview {
     position: absolute;
-    top: 14px;
-    right: 14px;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
+    top: 12px;
+    right: 12px;
+    z-index: 2;
     height: 28px;
-    padding: 0 10px;
-    border: 1px dashed var(--warning);
-    border-radius: 14px;
-    color: var(--warning);
-    background: color-mix(in srgb, var(--surface-1) 80%, transparent);
+    color: var(--text-3);
     font-size: 12px;
   }
 
   .card {
     position: relative;
-    width: min(600px, 100%);
+    z-index: 1;
+    width: min(560px, 100%);
     display: flex;
     flex-direction: column;
-    gap: 22px;
-    padding: 30px 38px 26px;
-    border: 1px solid color-mix(in srgb, var(--border) 80%, var(--accent));
-    border-radius: 22px;
-    background: color-mix(in srgb, var(--surface-1) 86%, transparent);
-    backdrop-filter: blur(22px) saturate(1.2);
-    box-shadow:
-      0 1px 0 color-mix(in srgb, var(--text) 6%, transparent) inset,
-      0 24px 80px -20px rgb(0 0 0 / 0.55);
+    gap: 20px;
+    padding: 32px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-l);
+    background: var(--surface-1);
+    box-shadow: 0 24px 64px rgb(0 0 0 / 0.35);
+    transition:
+      background-color var(--m-view) ease-out,
+      border-color var(--m-view) ease-out,
+      box-shadow var(--m-view) ease-out;
+  }
+  /* The welcome: no panel, just the words over the galaxy, with the sky dimmed behind them so they read. */
+  .card.bare {
+    align-items: center;
+    text-align: center;
+    border-color: transparent;
+    background: radial-gradient(ellipse at center, color-mix(in srgb, var(--bg) 78%, transparent) 38%, transparent 72%);
+    box-shadow: none;
+  }
+  .card.bare header {
+    display: none;
+  }
+  .card.bare .body {
+    min-height: 0;
+  }
+  .card.bare .page {
+    align-items: center;
+  }
+  .hero {
+    margin-bottom: 4px;
+  }
+  .start {
+    height: 38px;
+    padding: 0 28px;
   }
 
   header {
     display: flex;
     align-items: center;
-    gap: 16px;
-  }
-  .mark {
-    display: grid;
-    place-items: center;
-    width: 52px;
-    height: 52px;
-    border-radius: 16px;
-    background: color-mix(in srgb, var(--accent) 14%, var(--surface-2));
-    border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--border));
-    box-shadow: 0 0 28px -6px color-mix(in srgb, var(--accent) 55%, transparent);
-  }
-  .meta {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    min-width: 0;
+    gap: 12px;
   }
   .kicker {
+    flex: none;
     font-size: 12px;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--text-2);
+    color: var(--text-3);
   }
   .progress {
-    height: 4px;
+    flex: 1;
+    height: 3px;
     border-radius: 2px;
     background: var(--surface-3);
     overflow: hidden;
@@ -449,15 +402,14 @@
   .progress span {
     display: block;
     height: 100%;
-    border-radius: 2px;
-    background: linear-gradient(90deg, var(--accent-strong), var(--accent));
-    transition: width calc(var(--m-view) * 2) cubic-bezier(0.3, 0.8, 0.3, 1);
+    background: var(--accent);
+    transition: width calc(var(--m-view) * 1.5) ease-out;
   }
 
   /* Pages share one grid cell so the leaving and the arriving step overlap while they cross-fade. */
   .body {
     display: grid;
-    min-height: 330px;
+    min-height: 320px;
   }
   .page {
     grid-area: 1 / 1;
@@ -468,19 +420,21 @@
   }
   h2 {
     margin: 0;
-    font-size: 25px;
-    font-weight: 600;
-    letter-spacing: -0.01em;
+    font-size: 22px;
   }
   .lead {
     margin: 0;
     color: var(--text-2);
-    line-height: 1.55;
+  }
+  .card.bare h2 {
+    font-size: 30px;
+    font-weight: 700;
+  }
+  .card.bare .lead {
+    font-size: 16px;
   }
   .field-label {
-    font-size: 12px;
-    letter-spacing: 0.04em;
-    color: var(--text-2);
+    font-weight: 600;
   }
   .field {
     display: flex;
@@ -503,73 +457,58 @@
     justify-content: space-between;
     align-items: center;
     gap: 12px;
-    padding-top: 4px;
   }
-  .big {
-    height: 40px;
-    padding: 0 22px;
-    border-radius: 20px;
-    font-weight: 500;
-    transition:
-      background-color var(--m-micro) ease-out,
-      box-shadow var(--m-view) ease-out,
-      opacity var(--m-micro) ease-out;
-  }
-  .big.primary:not(:disabled) {
-    box-shadow: 0 6px 22px -8px var(--accent);
+  .card.bare footer {
+    justify-content: center;
   }
 
   /* Welcome */
   .points {
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    margin: 6px 0 0;
-    padding: 0;
+    gap: 12px;
+    margin: 8px 0;
+    padding: 16px 18px;
     list-style: none;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-m);
+    background: color-mix(in srgb, var(--surface-1) 80%, transparent);
+    text-align: left;
   }
   .points li {
     display: flex;
     align-items: center;
     gap: 12px;
-  }
-  .dot,
-  .tick {
-    display: inline-grid;
-    place-items: center;
-    flex: none;
-    border-radius: 50%;
-    color: var(--accent);
-    background: color-mix(in srgb, var(--accent) 14%, transparent);
+    color: var(--text-2);
   }
   .dot {
-    width: 30px;
-    height: 30px;
+    display: inline-flex;
+    color: var(--accent);
   }
 
   /* Location */
   .path {
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 10px 12px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-m);
-    background: var(--surface-2);
+    gap: 8px;
   }
   .path code {
     flex: 1;
     min-width: 0;
+    padding: 9px 12px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-s);
+    background: var(--surface-2);
     font-size: 13px;
   }
   .checks {
     display: flex;
     flex-direction: column;
     gap: 8px;
-    margin: 4px 0 0;
+    margin: 0;
     padding: 0;
     list-style: none;
     color: var(--text-2);
@@ -580,10 +519,8 @@
     gap: 10px;
   }
   .tick {
-    width: 22px;
-    height: 22px;
+    display: inline-flex;
     color: var(--success);
-    background: color-mix(in srgb, var(--success) 16%, transparent);
   }
 
   /* Zones */
@@ -596,31 +533,17 @@
     display: flex;
     flex-direction: column;
     gap: 6px;
-    padding: 14px;
+    padding: 12px;
     border: 1px solid var(--border);
     border-radius: var(--radius-m);
-    background: color-mix(in srgb, var(--surface-2) 70%, transparent);
+    background: var(--surface-2);
   }
   .zone small {
     color: var(--text-2);
-    line-height: 1.4;
   }
   .zone-icon {
-    display: grid;
-    place-items: center;
-    width: 36px;
-    height: 36px;
-    border-radius: 11px;
+    display: inline-flex;
     color: var(--accent);
-    background: color-mix(in srgb, var(--accent) 14%, transparent);
-  }
-  .zone.private .zone-icon {
-    color: var(--kind-note-text);
-    background: color-mix(in srgb, var(--kind-note) 18%, transparent);
-  }
-  .zone.hidden .zone-icon {
-    color: var(--kind-audio-text);
-    background: color-mix(in srgb, var(--kind-audio) 18%, transparent);
   }
 
   /* Master */
@@ -631,35 +554,32 @@
   }
   .warning {
     display: flex;
-    gap: 14px;
-    padding: 14px 16px;
-    border: 1px solid color-mix(in srgb, var(--danger) 60%, var(--border));
+    gap: 12px;
+    padding: 12px 14px;
+    border: 1px solid var(--danger);
     border-radius: var(--radius-m);
-    background: color-mix(in srgb, var(--danger) 11%, var(--surface-1));
+    background: color-mix(in srgb, var(--danger) 9%, var(--surface-1));
   }
   .warning strong {
     color: var(--danger);
   }
   .warning p {
     margin: 4px 0 0;
+    font-size: 13px;
     line-height: 1.5;
-    font-size: 13.5px;
   }
   .warn-icon {
+    display: inline-flex;
     color: var(--danger);
-    margin-top: 1px;
   }
   .consent {
     display: flex;
     gap: 10px;
     align-items: flex-start;
     cursor: pointer;
-    line-height: 1.4;
   }
   .consent input {
     margin-top: 3px;
-    width: 16px;
-    height: 16px;
     accent-color: var(--accent);
   }
 
@@ -687,7 +607,6 @@
     display: flex;
     align-items: center;
     gap: 14px;
-    padding: 2px 4px 0;
   }
   .slider input {
     flex: 1;
@@ -709,8 +628,8 @@
     padding: 14px 16px;
     border: 1px solid var(--border);
     border-radius: var(--radius-m);
-    background: color-mix(in srgb, var(--surface-2) 60%, transparent);
-    font-size: 13.5px;
+    background: var(--surface-2);
+    font-size: 13px;
   }
   .summary dt {
     color: var(--text-3);
@@ -722,7 +641,7 @@
   }
   .mono {
     font-family: ui-monospace, monospace;
-    font-size: 12.5px;
+    font-size: 12px;
   }
   .final-warning {
     display: flex;
@@ -730,49 +649,30 @@
     align-items: flex-start;
     margin: 0;
     color: var(--warning);
-    font-size: 13.5px;
-    line-height: 1.45;
+    font-size: 13px;
   }
 
-  /* Creating */
+  /* Creating: the galaxy behind turns faster while this shows. */
   .making {
     display: flex;
     flex-direction: column;
-    align-items: center;
-    gap: 18px;
-    padding-top: 26px;
+    align-items: stretch;
+    gap: 14px;
+    padding-top: 40px;
+  }
+  .making .lead {
     text-align: center;
   }
-  .orbit {
-    display: grid;
-    place-items: center;
-    width: 96px;
-    height: 96px;
-    border-radius: 50%;
-    border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--border));
-    box-shadow: 0 0 46px -8px color-mix(in srgb, var(--accent) 60%, transparent);
-  }
-  :global([data-motion='full']) .orbit {
-    animation: breathe 3.2s ease-in-out infinite;
-  }
-  @keyframes breathe {
-    50% {
-      transform: scale(1.06);
-      box-shadow: 0 0 62px -6px color-mix(in srgb, var(--accent) 70%, transparent);
-    }
-  }
   .bar {
-    width: 100%;
-    height: 6px;
-    border-radius: 3px;
+    height: 4px;
+    border-radius: 2px;
     background: var(--surface-3);
     overflow: hidden;
   }
   .bar span {
     display: block;
     height: 100%;
-    border-radius: 3px;
-    background: linear-gradient(90deg, var(--accent-strong), var(--accent));
+    background: var(--accent);
     transition: width 120ms linear;
   }
 
@@ -781,30 +681,28 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 12px;
-    padding-top: 22px;
+    gap: 10px;
+    padding-top: 36px;
     text-align: center;
   }
   .seal {
-    width: 84px;
-    height: 84px;
-    fill: color-mix(in srgb, var(--success) 14%, transparent);
+    width: 64px;
+    height: 64px;
+    fill: none;
     stroke: var(--success);
     stroke-width: 2.4;
     stroke-linecap: round;
     stroke-linejoin: round;
   }
   .seal path {
-    fill: none;
     stroke-dasharray: 40;
-    stroke-dashoffset: 0;
   }
   :global([data-motion='full']) .seal circle {
     stroke-dasharray: 145;
-    animation: ring 700ms cubic-bezier(0.3, 0.8, 0.3, 1) both;
+    animation: ring 700ms ease-out both;
   }
   :global([data-motion='full']) .seal path {
-    animation: draw 520ms 380ms cubic-bezier(0.3, 0.8, 0.3, 1) both;
+    animation: draw 500ms 400ms ease-out both;
   }
   @keyframes ring {
     from {
@@ -823,10 +721,10 @@
     gap: 8px;
   }
   .chip {
-    height: 34px;
-    padding: 0 16px;
+    height: 32px;
+    padding: 0 14px;
     border: 1px solid var(--border);
-    border-radius: 17px;
+    border-radius: var(--radius-s);
     background: var(--surface-2);
     transition:
       border-color var(--m-micro) ease-out,
@@ -834,58 +732,33 @@
   }
   .chip.on {
     border-color: var(--accent);
-    background: color-mix(in srgb, var(--accent) 16%, var(--surface-2));
+    background: var(--surface-3);
   }
   .themes {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(38px, 1fr));
-    gap: 10px;
+    gap: 8px;
   }
   .theme {
     padding: 3px;
     border: 2px solid transparent;
-    border-radius: 12px;
+    border-radius: var(--radius-m);
     background: none;
-    transition:
-      border-color var(--m-micro) ease-out,
-      transform var(--m-micro) ease-out;
+    transition: border-color var(--m-micro) ease-out;
   }
   .swatch {
     display: block;
-    height: 28px;
-    border-radius: 8px;
+    height: 26px;
+    border-radius: var(--radius-s);
     border: 1px solid var(--border);
   }
   .theme.on {
     border-color: var(--accent);
   }
-  :global([data-motion='full']) .theme:hover {
-    transform: translateY(-2px);
-  }
-
-  /* The welcome list, the checks and the zones rise in one after the other. */
-  :global([data-motion='full']) .points li,
-  :global([data-motion='full']) .checks li,
-  :global([data-motion='full']) .zone {
-    animation: rise 420ms cubic-bezier(0.3, 0.8, 0.3, 1) both;
-    animation-delay: calc(160ms + var(--i, 0) * 90ms);
-  }
-  :global([data-motion='full']) .points li:nth-child(2) {
-    --i: 1;
-  }
-  :global([data-motion='full']) .points li:nth-child(3) {
-    --i: 2;
-  }
-  @keyframes rise {
-    from {
-      opacity: 0;
-      transform: translateY(10px);
-    }
-  }
 
   @media (max-width: 560px) {
     .card {
-      padding: 22px 20px 20px;
+      padding: 22px 18px;
     }
     .zones {
       grid-template-columns: 1fr;

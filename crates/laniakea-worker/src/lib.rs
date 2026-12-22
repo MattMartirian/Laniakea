@@ -10,6 +10,8 @@
 //! Lengths are checked against hard caps *before* anything is allocated, so a
 //! hostile or broken peer cannot make the reader reserve a huge buffer.
 
+pub mod decode;
+
 use std::io::{self, Read, Write};
 
 use serde::de::DeserializeOwned;

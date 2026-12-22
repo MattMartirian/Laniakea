@@ -11,11 +11,16 @@ description = "Laniakea library model: storage layout, index, folders, items and
 rusqlite = { version = "0.44", features = ["bundled-sqlcipher-vendored-openssl"] }
 getrandom = "0.4"
 blake3 = "1"
-image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp", "bmp", "tiff", "rayon"] }
+laniakea-worker = { path = "../laniakea-worker", default-features = false, features = ["client"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
 
+[features]
+# Decoding inside this process, for tests only: production always decodes in the worker (docs/process-isolation.md).
+test-decoder = ["laniakea-worker/decode"]
+
 [dev-dependencies]
+laniakea-core = { path = ".", features = ["test-decoder"] }
 tempfile = "3"
-image = { version = "0.25", default-features = false, features = ["png"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }

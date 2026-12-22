@@ -106,7 +106,8 @@ impl Library {
                 if is_indexed(&self.db(), folder_id, &name)? {
                     continue;
                 }
-                let Ok((width, height)) = media::probe(&path) else { continue };
+                let Ok(bytes) = media::read_file(&path) else { continue };
+                let Ok((width, height)) = self.decoder.probe(bytes) else { continue };
                 let Ok(meta) = entry.metadata() else { continue };
                 // The hash is filled in later; it is only needed to verify moves.
                 self.db().execute(

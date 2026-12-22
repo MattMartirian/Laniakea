@@ -31,6 +31,12 @@ pub enum Error {
     Database,
     #[error("image")]
     Image,
+    /// The media worker cannot be started.
+    #[error("worker_unavailable")]
+    WorkerUnavailable,
+    /// The file made the media worker fail or hang, so it is not tried again.
+    #[error("not_processable")]
+    NotProcessable,
 }
 
 impl From<std::io::Error> for Error {
@@ -46,16 +52,6 @@ impl From<rusqlite::Error> for Error {
             rusqlite::Error::QueryReturnedNoRows => Error::NotFound,
             // Constraint messages can quote values, so they are dropped.
             _ => Error::Database,
-        }
-    }
-}
-
-impl From<image::ImageError> for Error {
-    fn from(err: image::ImageError) -> Self {
-        match err {
-            image::ImageError::Unsupported(_) => Error::Unsupported,
-            image::ImageError::IoError(io) => io.into(),
-            _ => Error::Image,
         }
     }
 }

@@ -96,7 +96,7 @@ impl Library {
         for path in paths {
             match self.import_one(folder_id, &dir, path.as_ref(), mode) {
                 Ok(()) => report.imported += 1,
-                Err(Error::Unsupported | Error::InvalidName) => report.skipped += 1,
+                Err(Error::Unsupported | Error::InvalidName | Error::NotProcessable) => report.skipped += 1,
                 Err(_) => report.failed += 1,
             }
         }
@@ -108,7 +108,7 @@ impl Library {
         if !meta.is_file() || !media::has_image_extension(source) {
             return Err(Error::Unsupported);
         }
-        let (width, height) = media::probe(source)?;
+        let (width, height) = self.decoder.probe(media::read_file(source)?)?;
         let wanted = source.file_name().ok_or(Error::InvalidName)?.to_string_lossy().into_owned();
         let wanted = crate::names::check_name(&wanted)?;
 

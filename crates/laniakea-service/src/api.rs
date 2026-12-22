@@ -77,6 +77,8 @@ impl From<Error> for ApiError {
             Error::Io(_) => "io",
             Error::Database => "database",
             Error::Image => "image",
+            Error::WorkerUnavailable => "worker_unavailable",
+            Error::NotProcessable => "not_processable",
         };
         ApiError(status, code)
     }

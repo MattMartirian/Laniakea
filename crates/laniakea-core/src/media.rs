@@ -1,79 +1,38 @@
-//! Reading images: size probing and thumbnails.
-//!
-//! Decoding uses the `image` crate (pure Rust) with explicit limits, so a
-//! hostile file cannot ask for unbounded memory. Today this runs inside the
-//! service process; once zone keys live there too, decoding moves to a worker
-//! process without keys (OD-17).
+//! Image files on disk. Decoding itself happens in the media worker
+//! (`decoder.rs`); this module only decides what to try and moves bytes.
 
 use std::fs::{self, File};
-use std::io::{BufReader, BufWriter, Write};
+use std::io::{BufWriter, Read, Write};
 use std::path::Path;
-
-use image::codecs::jpeg::JpegEncoder;
-use image::metadata::Orientation;
-use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits};
 
 use crate::error::{Error, Result};
 
 /// Longest side of a thumbnail, in pixels. Big enough for wide grid cards.
 pub const THUMB_EDGE: u32 = 640;
-const JPEG_QUALITY: u8 = 82;
-const MAX_EDGE: u32 = 40_000;
-const MAX_ALLOC: u64 = 768 * 1024 * 1024;
 
-const FORMATS: &[ImageFormat] = &[
-    ImageFormat::Jpeg,
-    ImageFormat::Png,
-    ImageFormat::Gif,
-    ImageFormat::WebP,
-    ImageFormat::Bmp,
-    ImageFormat::Tiff,
-];
+/// The most a file may weigh for the worker to look at it (its own cap, as a limit before reading).
+const MAX_FILE: u64 = laniakea_worker::MAX_REQUEST_PAYLOAD;
+
+/// Extensions of the image formats the worker decodes.
+const EXTENSIONS: &[&str] = &["jpg", "jpeg", "jpe", "jfif", "png", "gif", "webp", "bmp", "tif", "tiff"];
 
 /// File extensions worth trying to import as images.
 pub fn has_image_extension(path: &Path) -> bool {
-    path.extension()
-        .and_then(|e| e.to_str())
-        .and_then(ImageFormat::from_extension)
-        .is_some_and(|f| FORMATS.contains(&f))
+    path.extension().and_then(|e| e.to_str()).is_some_and(|e| EXTENSIONS.iter().any(|x| x.eq_ignore_ascii_case(e)))
 }
 
-fn limits() -> Limits {
-    let mut limits = Limits::default();
-    limits.max_image_width = Some(MAX_EDGE);
-    limits.max_image_height = Some(MAX_EDGE);
-    limits.max_alloc = Some(MAX_ALLOC);
-    limits
-}
-
-fn reader(path: &Path) -> Result<ImageReader<BufReader<File>>> {
-    let mut reader = ImageReader::open(path)?.with_guessed_format()?;
-    // Trust the content, not the extension, and only formats we ship.
-    match reader.format() {
-        Some(format) if FORMATS.contains(&format) => {}
-        _ => return Err(Error::Unsupported),
-    }
-    reader.limits(limits());
-    Ok(reader)
-}
-
-fn swaps_sides(orientation: Orientation) -> bool {
-    matches!(
-        orientation,
-        Orientation::Rotate90 | Orientation::Rotate270 | Orientation::Rotate90FlipH | Orientation::Rotate270FlipH
-    )
-}
-
-/// Width and height as the image is meant to be seen (EXIF orientation
-/// applied), read from the header only.
-pub fn probe(path: &Path) -> Result<(u32, u32)> {
-    let mut decoder = reader(path)?.into_decoder()?;
-    let (w, h) = decoder.dimensions();
-    let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
-    if w == 0 || h == 0 {
+/// The whole file, for the worker; refused when it is too big to hand over.
+pub fn read_file(path: &Path) -> Result<Vec<u8>> {
+    let file = File::open(path)?;
+    if file.metadata()?.len() > MAX_FILE {
         return Err(Error::Unsupported);
     }
-    Ok(if swaps_sides(orientation) { (h, w) } else { (w, h) })
+    let mut bytes = Vec::new();
+    file.take(MAX_FILE + 1).read_to_end(&mut bytes)?;
+    if bytes.len() as u64 > MAX_FILE {
+        return Err(Error::Unsupported);
+    }
+    Ok(bytes)
 }
 
 /// Content type of a stored thumbnail, from its first bytes.
@@ -81,16 +40,9 @@ pub fn thumb_mime(head: &[u8]) -> &'static str {
     if head.starts_with(b"\x89PNG") { "image/png" } else { "image/jpeg" }
 }
 
-/// Decodes `source`, scales it to fit `THUMB_EDGE` and writes it to `dest`:
-/// JPEG, or PNG when the image has transparency. Written to a temporary name
-/// first, so a crash never leaves half a thumbnail behind.
-pub fn write_thumbnail(source: &Path, dest: &Path) -> Result<()> {
-    let mut decoder = reader(source)?.into_decoder()?;
-    let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
-    let mut image = DynamicImage::from_decoder(decoder)?;
-    image.apply_orientation(orientation);
-    let thumb = image.thumbnail(THUMB_EDGE, THUMB_EDGE);
-
+/// Writes a thumbnail to `dest` through a temporary name first, so a crash
+/// never leaves half a thumbnail behind.
+pub fn store_thumbnail(dest: &Path, data: &[u8]) -> Result<()> {
     if let Some(parent) = dest.parent() {
         fs::create_dir_all(parent)?;
     }
@@ -98,11 +50,7 @@ pub fn write_thumbnail(source: &Path, dest: &Path) -> Result<()> {
     let partial = dest.with_extension(format!("{}.part", crate::ids::new_id()));
     let written = (|| -> Result<()> {
         let mut out = BufWriter::new(File::create(&partial)?);
-        if thumb.color().has_alpha() {
-            thumb.to_rgba8().write_to(&mut out, ImageFormat::Png)?;
-        } else {
-            JpegEncoder::new_with_quality(&mut out, JPEG_QUALITY).encode_image(&thumb.to_rgb8())?;
-        }
+        out.write_all(data)?;
         out.flush()?;
         drop(out);
         fs::rename(&partial, dest)?;

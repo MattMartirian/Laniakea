@@ -2115,6 +2115,8 @@ dependencies = [
  "blake3",
  "getrandom 0.4.4",
  "image",
+ "laniakea-core",
+ "laniakea-worker",
  "rusqlite",
  "serde",
  "serde_json",

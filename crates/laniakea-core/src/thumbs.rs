@@ -23,7 +23,8 @@ impl Library {
                 let conn = self.db();
                 self.item_path(&conn, id)?
             };
-            media::write_thumbnail(&source, &dest)?;
+            let (_, data) = self.decoder.thumbnail(media::read_file(&source)?, media::THUMB_EDGE)?;
+            media::store_thumbnail(&dest, &data)?;
         }
         let mut head = [0u8; 8];
         let n = File::open(&dest)?.read(&mut head)?;

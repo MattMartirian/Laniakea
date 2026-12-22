@@ -4,6 +4,7 @@
 //! `Public/`, indexed in SQLite. Encrypted zones come in 0.2.
 
 mod db;
+mod decoder;
 mod error;
 mod folders;
 mod ids;
@@ -23,6 +24,9 @@ mod titles;
 mod trash;
 mod views;
 
+pub use decoder::Decoder;
+#[cfg(feature = "test-decoder")]
+pub use decoder::InProcessDecoder;
 pub use error::{Error, Result};
 pub use ids::{PRIVATE_ROOT, PUBLIC_ROOT};
 pub use layout::{FORMAT, Layout};

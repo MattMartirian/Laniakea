@@ -10,6 +10,7 @@ use std::sync::{Mutex, MutexGuard};
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::db;
+use crate::decoder::Decoder;
 use crate::error::{Error, Result};
 use crate::ids::{self, PUBLIC_ROOT};
 use crate::layout::Layout;
@@ -23,15 +24,22 @@ pub struct Library {
     /// Serializes changes to files on disk (imports, moves), so two of them
     /// never pick the same free name.
     files: Mutex<()>,
+    /// Decodes untrusted images: the media worker, or a stand-in in tests.
+    pub(crate) decoder: Box<dyn Decoder>,
 }
 
 impl Library {
     /// Opens the library in `root`, creating it if the folder is new or empty.
     pub fn open(root: &Path) -> Result<Self> {
+        Self::open_with(root, Box::new(laniakea_worker::client::WorkerPool::discover()))
+    }
+
+    /// Like [`Library::open`], with the given decoder instead of the media worker.
+    pub fn open_with(root: &Path, decoder: Box<dyn Decoder>) -> Result<Self> {
         let layout = Layout::new(root);
         layout.prepare()?;
         let conn = db::open(&layout.public_db())?;
-        Ok(Self { layout, conn: Mutex::new(conn), files: Mutex::new(()) })
+        Ok(Self { layout, conn: Mutex::new(conn), files: Mutex::new(()), decoder })
     }
 
     pub fn root(&self) -> &Path {

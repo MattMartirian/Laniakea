@@ -63,7 +63,7 @@ fn fill(library: &Library, folder: &str, n: usize) {
 #[ignore = "load test: run with --ignored, in release mode"]
 fn a_hundred_thousand_items_stay_fast() {
     let tmp = tempfile::tempdir().unwrap();
-    let library = Library::open(&tmp.path().join("lib")).unwrap();
+    let library = Library::open_with(&tmp.path().join("lib"), Box::new(crate::InProcessDecoder)).unwrap();
     let folder = library.create_folder(PUBLIC_ROOT, "Stress").unwrap();
     within("fill the index", Duration::from_secs(60), || fill(&library, &folder, N));
 

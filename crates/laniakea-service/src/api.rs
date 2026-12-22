@@ -11,7 +11,7 @@ use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use laniakea_core::{Error, ImportMode, ItemPage, ItemQuery, Library, ViewChange, ViewField, ZoneKind};
+use laniakea_core::{Error, ImportMode, ItemQuery, Library, ViewChange, ViewField, ZoneKind};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio_util::io::ReaderStream;
@@ -164,14 +164,40 @@ fn session(headers: &HeaderMap) -> String {
     session_of(headers).unwrap_or_default().to_owned()
 }
 
-/// An open protected zone root: always empty in the prototype.
-fn open_zone_root(state: &Shared, headers: &HeaderMap, folder: &str) -> bool {
-    state.open_zones.open_root(&session(headers), folder)
+/// The zone a folder is in, if this session may use it. A zone that is closed, or open only in another
+/// window, answers like a folder that does not exist.
+fn folder_zone(state: &Shared, headers: &HeaderMap, folder: &str) -> ApiResult<ZoneKind> {
+    let zone = library(state)?.zone_of_folder(folder);
+    allowed(state, headers, zone)
 }
 
+fn allowed(state: &Shared, headers: &HeaderMap, zone: ZoneKind) -> ApiResult<ZoneKind> {
+    if zone == ZoneKind::Public || state.open_zones.is_open(&session(headers), zone) {
+        Ok(zone)
+    } else {
+        Err(ApiError(StatusCode::NOT_FOUND, "not_found"))
+    }
+}
+
+/// Public, and each protected zone this session has open (Hidden is only ever listed once it is open).
 async fn tree(State(state): State<Shared>, headers: HeaderMap) -> ApiResult<Json<Value>> {
-    let mut tree = blocking(&state, |l| l.tree()).await?;
-    state.open_zones.apply(&session(&headers), &mut tree);
+    let session = session(&headers);
+    let open = state.clone();
+    let tree = blocking(&state, move |l| {
+        let mut tree = l.tree()?;
+        for kind in [ZoneKind::Private, ZoneKind::Hidden] {
+            if !open.open_zones.is_open(&session, kind) {
+                continue;
+            }
+            let Ok(node) = l.zone_tree(kind) else { continue };
+            match tree.iter_mut().find(|n| n.zone == kind) {
+                Some(slot) => *slot = node,
+                None => tree.push(node),
+            }
+        }
+        Ok(tree)
+    })
+    .await?;
     Ok(Json(json!(tree)))
 }
 
@@ -181,9 +207,7 @@ struct FolderParam {
 }
 
 async fn tags(State(state): State<Shared>, headers: HeaderMap, Query(q): Query<FolderParam>) -> ApiResult<Json<Value>> {
-    if open_zone_root(&state, &headers, &q.folder) {
-        return Ok(Json(json!([])));
-    }
+    folder_zone(&state, &headers, &q.folder)?;
     Ok(Json(json!(blocking(&state, move |l| l.list_tags(&q.folder)).await?)))
 }
 
@@ -276,9 +300,7 @@ fn default_limit() -> u64 {
 }
 
 async fn list_items(State(state): State<Shared>, headers: HeaderMap, Json(body): Json<ListBody>) -> ApiResult<Json<Value>> {
-    if open_zone_root(&state, &headers, &body.query.folder_id) {
-        return Ok(Json(json!(ItemPage { items: vec![], total: 0 })));
-    }
+    folder_zone(&state, &headers, &body.query.folder_id)?;
     let page = blocking(&state, move |l| l.list_items(&body.query, body.offset, body.limit)).await?;
     Ok(Json(json!(page)))
 }
@@ -289,16 +311,12 @@ struct QueryBody {
 }
 
 async fn list_ids(State(state): State<Shared>, headers: HeaderMap, Json(body): Json<QueryBody>) -> ApiResult<Json<Value>> {
-    if open_zone_root(&state, &headers, &body.query.folder_id) {
-        return Ok(Json(json!([])));
-    }
+    folder_zone(&state, &headers, &body.query.folder_id)?;
     Ok(Json(json!(blocking(&state, move |l| l.list_item_ids(&body.query)).await?)))
 }
 
 async fn list_shapes(State(state): State<Shared>, headers: HeaderMap, Json(body): Json<QueryBody>) -> ApiResult<Json<Value>> {
-    if open_zone_root(&state, &headers, &body.query.folder_id) {
-        return Ok(Json(json!([])));
-    }
+    folder_zone(&state, &headers, &body.query.folder_id)?;
     Ok(Json(json!(blocking(&state, move |l| l.list_shapes(&body.query)).await?)))
 }
 
@@ -370,14 +388,37 @@ async fn send_file(path: PathBuf, mime: &'static str, cache: &'static str) -> Ap
     Ok(response)
 }
 
-async fn thumb(State(state): State<Shared>, Path(id): Path<String>) -> ApiResult<Response> {
+/// Decrypted bytes of a protected zone: never cached by the browser or anything in between.
+fn send_bytes(bytes: Vec<u8>, mime: &'static str) -> Response {
+    let len = bytes.len();
+    let mut response = Body::from(bytes).into_response();
+    let headers = response.headers_mut();
+    headers.insert(header::CONTENT_TYPE, mime.parse().expect("static mime"));
+    headers.insert(header::CACHE_CONTROL, "no-store".parse().expect("static value"));
+    headers.insert(header::CONTENT_LENGTH, len.into());
+    response
+}
+
+async fn thumb(State(state): State<Shared>, headers: HeaderMap, Path(id): Path<String>) -> ApiResult<Response> {
     // Bounded: rendering many thumbnails at once would starve the rest.
     let _slot = state.thumb_jobs.acquire().await.map_err(|_| ApiError(StatusCode::SERVICE_UNAVAILABLE, "busy"))?;
+    let zone = allowed(&state, &headers, library(&state)?.zone_of_item(&id))?;
+    if zone != ZoneKind::Public {
+        let sealer = crate::protected::GuardianSealer(state.clone());
+        let (bytes, mime) = blocking(&state, move |l| l.zone_thumbnail(zone, &id, &sealer)).await?;
+        return Ok(send_bytes(bytes, mime));
+    }
     let (path, mime) = blocking(&state, move |l| l.thumbnail(&id)).await?;
     send_file(path, mime, "private, max-age=604800").await
 }
 
-async fn file(State(state): State<Shared>, Path(id): Path<String>) -> ApiResult<Response> {
+async fn file(State(state): State<Shared>, headers: HeaderMap, Path(id): Path<String>) -> ApiResult<Response> {
+    let zone = allowed(&state, &headers, library(&state)?.zone_of_item(&id))?;
+    if zone != ZoneKind::Public {
+        let sealer = crate::protected::GuardianSealer(state.clone());
+        let (bytes, mime) = blocking(&state, move |l| l.zone_item_file(zone, &id, &sealer)).await?;
+        return Ok(send_bytes(bytes.to_vec(), mime));
+    }
     let (path, mime) = blocking(&state, move |l| l.item_file(&id)).await?;
     send_file(path, mime, "private, max-age=60").await
 }

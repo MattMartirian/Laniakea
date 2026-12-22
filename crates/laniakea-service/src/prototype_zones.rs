@@ -1,16 +1,10 @@
-//! Which protected zones each session has open, and what the tree shows for them.
-//!
-//! Opening is real now: the password is checked by the key guardian (`protected.rs`). What is still a
-//! prototype is what an open zone contains: it is always empty and read-only, because the library only
-//! writes to Public. Steps 4 to 6 of docs/protected-zones.md replace that with the encrypted index.
+//! Which protected zones each session has open (INV-S3: per window, never global). The password is checked
+//! by the key guardian (`protected.rs`); what an open zone holds comes from its encrypted index.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 
-use laniakea_core::{FolderNode, ZoneKind};
-
-
-pub const HIDDEN_ROOT: &str = "zone-hidden";
+use laniakea_core::ZoneKind;
 
 /// Zones each session has opened (INV-S3: per client, never global).
 #[derive(Default)]
@@ -52,33 +46,6 @@ impl OpenZones {
         self.map().get(session).is_some_and(|open| open.contains(&zone))
     }
 
-    /// Shows the session's open zones in the tree: Private unlocked and
-    /// empty, Hidden added (it is never listed otherwise, INV-S6).
-    pub fn apply(&self, session: &str, tree: &mut Vec<FolderNode>) {
-        if self.is_open(session, ZoneKind::Private)
-            && let Some(private) = tree.iter_mut().find(|n| n.zone == ZoneKind::Private)
-        {
-            private.locked = false;
-            private.count = Some(0);
-        }
-        if self.is_open(session, ZoneKind::Hidden) {
-            tree.push(FolderNode {
-                id: HIDDEN_ROOT.to_owned(),
-                name: String::new(),
-                zone: ZoneKind::Hidden,
-                zone_root: true,
-                count: Some(0),
-                locked: false,
-                children: Vec::new(),
-            });
-        }
-    }
-
-    /// Root id of a protected zone this session has open, if `folder` is one.
-    pub fn open_root(&self, session: &str, folder: &str) -> bool {
-        (folder == laniakea_core::PRIVATE_ROOT && self.is_open(session, ZoneKind::Private))
-            || (folder == HIDDEN_ROOT && self.is_open(session, ZoneKind::Hidden))
-    }
 }
 
 #[cfg(test)]

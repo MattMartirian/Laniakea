@@ -13,11 +13,17 @@
   import { t } from '../lib/i18n/index.svelte';
   import { library } from '../lib/state/library.svelte';
   import { tags as tagState } from '../lib/state/tags.svelte';
+  import { TextMeter, packPages } from '../lib/tag-pages';
 
   /** Without it the panel has no fold button: its layout shows or hides it. */
   let { foldable = true }: { foldable?: boolean } = $props();
 
-  const PAGE = 16;
+  const ROWS = 3;
+  /** The search box and its buttons, left of the first row; the page buttons, right of the last. */
+  const TOOLS_W = 290;
+  const PAGER_W = 210;
+  const FOLD_W = 40;
+  const PILL_EXTRA = 50;
   const FOLDED_KEY = 'laniakea.tagPanelFolded';
 
   let tags = $state<TagCount[]>([]);
@@ -57,8 +63,23 @@
     const used = (x: TagCount) => (library.tags.some((f) => f.tag === x.tag) ? 0 : 1);
     return [...list].sort((a, b) => used(a) - used(b));
   });
-  const pages = $derived(Math.max(1, Math.ceil(shown.length / PAGE)));
-  const visible = $derived(shown.slice(page * PAGE, (page + 1) * PAGE));
+  let width = $state(0);
+  let panel = $state<HTMLElement>();
+  const meter = new TextMeter();
+  $effect(() => {
+    if (panel) meter.use(`13px ${getComputedStyle(panel).fontFamily}`);
+  });
+  const inner = $derived(Math.max(0, width - 22));
+  const caps = $derived([
+    inner - TOOLS_W - (foldable ? FOLD_W : 0),
+    inner,
+    inner - PAGER_W,
+  ]);
+  const paged = $derived(
+    packPages(shown, (x) => meter.width(x.tag) + meter.width(formatCount(x.count)) * 0.85 + PILL_EXTRA, caps),
+  );
+  const pages = $derived(Math.max(1, paged.length));
+  const rows = $derived(paged[Math.min(page, paged.length - 1)] ?? [[], [], []]);
 
   $effect(() => {
     if (page > pages - 1) page = pages - 1;
@@ -70,37 +91,35 @@
   }
 </script>
 
-<section class="panel" aria-label={t('tags.label')}>
-  <div class="top">
-    <label class="search">
-      <span class="visually-hidden">{t('tags.filter')}</span>
-      <Icon name="tag" size={16} />
-      <input
-        type="search"
-        autocomplete="off"
-        spellcheck="false"
-        placeholder={t('tags.filter')}
-        bind:value={needle}
-        oninput={() => {
-          page = 0;
-          if (folded) setFolded(false);
-        }}
-      />
-    </label>
-    <button
-      class="btn icon ghost"
-      type="button"
-      aria-label={t('tags.manager.open')}
-      title={t('tags.manager.open')}
-      onclick={() => (tagState.managerOpen = true)}
-    >
-      <Icon name="edit" size={16} />
-    </button>
-    {#if library.tags.length > 0}
-      <button class="btn ghost clear" type="button" onclick={() => (library.tags = [])}>
-        {t('tags.clear')}
+<section class="panel" aria-label={t('tags.label')} bind:this={panel} bind:clientWidth={width}>
+  <div class="row first">
+    <div class="tools">
+      <label class="search">
+        <span class="visually-hidden">{t('tags.filter')}</span>
+        <Icon name="tag" size={16} />
+        <input
+          type="search"
+          autocomplete="off"
+          spellcheck="false"
+          placeholder={t('tags.filter')}
+          bind:value={needle}
+          oninput={() => {
+            page = 0;
+            if (folded) setFolded(false);
+          }}
+        />
+      </label>
+      <button
+        class="btn icon ghost"
+        type="button"
+        aria-label={t('tags.manager.open')}
+        title={t('tags.manager.open')}
+        onclick={() => (tagState.managerOpen = true)}
+      >
+        <Icon name="edit" size={16} />
       </button>
-    {/if}
+    </div>
+    {#if !folded}{@render pills(rows[0])}{/if}
     {#if foldable}
       <button
         class={['btn icon ghost fold', { folded }]}
@@ -117,98 +136,140 @@
   </div>
 
   {#if !folded}
-    <div id="tag-chips" class="body">
-      {#if visible.length === 0}
+    <div id="tag-chips" class="more">
+      {#if shown.length === 0}
         <p class="empty">{t('tags.none')}</p>
-      {:else}
-        <ul title={t('tags.help')}>
-          {#each visible as { tag, count } (tag)}
-            {const state = $derived(stateOf(tag))}
-            <li>
-              <button
-                type="button"
-                class={['chip', state]}
-                style={state === 'off' ? tint(tagState.colorOf(tag)) : undefined}
-                aria-label={t(`tags.state.${state}`, { tag })}
-                onclick={() => library.includeTag(tag)}
-                oncontextmenu={(e) => {
-                  e.preventDefault();
-                  library.excludeTag(tag);
-                }}
-                onauxclick={(e) => {
-                  if (e.button === 1) {
-                    e.preventDefault();
-                    library.removeTag(tag);
-                  }
-                }}
-                onmousedown={(e) => {
-                  // No autoscroll cursor on a middle click.
-                  if (e.button === 1) e.preventDefault();
-                }}
-                onkeydown={(e) => {
-                  if (e.key === 'Delete' || e.key === 'Backspace') library.removeTag(tag);
-                  else if (e.key === '-') library.excludeTag(tag);
-                }}
-              >
-                <span class="mark" aria-hidden="true">
-                  {#if state === 'include'}<Icon name="check" size={12} />{/if}
-                  {#if state === 'exclude'}<Icon name="close" size={12} />{/if}
-                  {#if state === 'any'}<span class="or">|</span>{/if}
-                </span>
-                <span class="name">{tag}</span>
-                <span class="count">{formatCount(count)}</span>
-              </button>
-            </li>
-          {/each}
-        </ul>
       {/if}
-      {#if pages > 1}
-        <nav class="pager" aria-label={t('tags.panel.pages')}>
-          <button
-            class="btn icon ghost"
-            type="button"
-            aria-label={t('tags.panel.prev')}
-            disabled={page === 0}
-            onclick={() => page--}
-          >
-            <Icon name="chevron" size={14} />
-          </button>
-          <span>{page + 1}/{pages}</span>
-          <button
-            class="btn icon ghost next"
-            type="button"
-            aria-label={t('tags.panel.next')}
-            disabled={page >= pages - 1}
-            onclick={() => page++}
-          >
-            <Icon name="chevron" size={14} />
-          </button>
-        </nav>
+      {#if rows[1].length > 0}
+        <div class="row">{@render pills(rows[1])}</div>
+      {/if}
+      {#if rows[2].length > 0 || pages > 1 || library.tags.length > 0}
+        <div class="row last">
+          {@render pills(rows[2])}
+          <div class="end">
+            {#if library.tags.length > 0}
+              <button class="btn ghost clear" type="button" onclick={() => (library.tags = [])}>
+                {t('tags.clear')}
+              </button>
+            {/if}
+            {#if pages > 1}
+              <nav class="pager" aria-label={t('tags.panel.pages')}>
+                <button
+                  class="btn icon ghost"
+                  type="button"
+                  aria-label={t('tags.panel.prev')}
+                  disabled={page === 0}
+                  onclick={() => page--}
+                >
+                  <Icon name="chevron" size={14} />
+                </button>
+                <span>{page + 1}/{pages}</span>
+                <button
+                  class="btn icon ghost next"
+                  type="button"
+                  aria-label={t('tags.panel.next')}
+                  disabled={page >= pages - 1}
+                  onclick={() => page++}
+                >
+                  <Icon name="chevron" size={14} />
+                </button>
+              </nav>
+            {/if}
+          </div>
+        </div>
       {/if}
     </div>
   {/if}
 </section>
 
+{#snippet pills(list: TagCount[])}
+  <ul class="pills" title={t('tags.help')}>
+    {#each list as { tag, count } (tag)}
+      {const state = $derived(stateOf(tag))}
+      <li>
+        <button
+          type="button"
+          class={['chip', state]}
+          style={state === 'off' ? tint(tagState.colorOf(tag)) : undefined}
+          aria-label={t(`tags.state.${state}`, { tag })}
+          onclick={() => library.includeTag(tag)}
+          oncontextmenu={(e) => {
+            e.preventDefault();
+            library.excludeTag(tag);
+          }}
+          onauxclick={(e) => {
+            if (e.button === 1) {
+              e.preventDefault();
+              library.removeTag(tag);
+            }
+          }}
+          onmousedown={(e) => {
+            // No autoscroll cursor on a middle click.
+            if (e.button === 1) e.preventDefault();
+          }}
+          onkeydown={(e) => {
+            if (e.key === 'Delete' || e.key === 'Backspace') library.removeTag(tag);
+            else if (e.key === '-') library.excludeTag(tag);
+          }}
+        >
+          <span class="mark" aria-hidden="true">
+            {#if state === 'include'}<Icon name="check" size={12} />{/if}
+            {#if state === 'exclude'}<Icon name="close" size={12} />{/if}
+            {#if state === 'any'}<span class="or">|</span>{/if}
+          </span>
+          <span class="name">{tag}</span>
+          <span class="count">{formatCount(count)}</span>
+        </button>
+      </li>
+    {/each}
+  </ul>
+{/snippet}
+
 <style>
   .panel {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 6px;
     padding: 10px;
     border: 1px solid var(--border);
     border-radius: var(--radius-m);
     background: var(--surface-1);
   }
-  .top {
+  .row {
     display: flex;
     align-items: center;
     gap: 8px;
+    min-height: 32px;
+  }
+  .row.last {
+    justify-content: space-between;
+  }
+  .more {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .tools {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: 8px;
+    width: 290px;
+  }
+  .end {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 4px;
+    width: 210px;
   }
   .search {
     display: flex;
     align-items: center;
     gap: 8px;
-    flex: 0 1 360px;
+    flex: 1;
+    min-width: 0;
     height: 32px;
     padding: 0 10px;
     border: 1px solid var(--border);
@@ -243,20 +304,20 @@
   .fold.folded :global(svg) {
     rotate: 0deg;
   }
-  .body {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
   .empty {
     margin: 0;
     font-size: 13px;
     color: var(--text-3);
   }
-  ul {
+  .pills li {
+    flex: none;
+  }
+  .pills {
     display: flex;
-    flex-wrap: wrap;
+    flex: 1;
+    min-width: 0;
     gap: 6px;
+    overflow: hidden;
     margin: 0;
     padding: 0;
     list-style: none;
@@ -265,6 +326,7 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
+    max-width: 100%;
     height: 28px;
     padding: 0 10px 0 6px;
     border: 1px solid var(--border);

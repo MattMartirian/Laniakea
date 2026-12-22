@@ -5,7 +5,7 @@ const theme: ThemeInfo = {
   scheme: 'dark',
   /** Background, surface and accent, only for the swatch in Settings. `npm run check:themes` keeps them equal to the CSS. */
   swatch: ['#10151a', '#1e272f', '#e8665f'],
-  name: { en: 'Lost Signal', es: 'Señal Perdida' },
+  name: { en: 'Magpie', es: 'Urraca' },
   description: { en: 'Remember your promise', es: 'Recuerda tu promesa' },
 };
 

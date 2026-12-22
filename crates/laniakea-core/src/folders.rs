@@ -29,6 +29,29 @@ impl Library {
     /// listed (INV-S6).
     pub fn tree(&self) -> Result<Vec<FolderNode>> {
         let conn = self.db();
+        let public = Self::folder_tree(&conn, PUBLIC_ROOT, ZoneKind::Public)?;
+        let private = FolderNode {
+            id: PRIVATE_ROOT.to_owned(),
+            name: String::new(),
+            zone: ZoneKind::Private,
+            zone_root: true,
+            count: None,
+            locked: true,
+            children: Vec::new(),
+        };
+        Ok(vec![public, private])
+    }
+
+    /// The folders of an open protected zone, from its encrypted index. A closed zone is [`Error::Locked`].
+    pub fn zone_tree(&self, kind: ZoneKind) -> Result<FolderNode> {
+        if kind == ZoneKind::Public {
+            return Err(Error::InvalidRequest);
+        }
+        self.with_zone(kind, |conn| Self::folder_tree(conn, crate::ids::root_of(kind), kind))
+    }
+
+    /// One zone's folder tree, rooted at `root`, with how many items each folder holds directly.
+    fn folder_tree(conn: &Connection, root: &str, zone: ZoneKind) -> Result<FolderNode> {
         let mut stmt = conn.prepare(
             "SELECT f.id, f.parent_id, f.name,
                     (SELECT COUNT(*) FROM items i WHERE i.folder_id = f.id)
@@ -44,6 +67,8 @@ impl Library {
         }
 
         fn build(
+            zone: ZoneKind,
+            root: &str,
             id: &str,
             name: &str,
             count: u64,
@@ -54,33 +79,23 @@ impl Library {
             FolderNode {
                 id: id.to_owned(),
                 name: name.to_owned(),
-                zone: ZoneKind::Public,
-                zone_root: id == PUBLIC_ROOT,
+                zone,
+                zone_root: id == root,
                 count: Some(count),
                 locked: false,
                 children: kids
                     .into_iter()
                     .flatten()
-                    .map(|(cid, cname, ccount)| build(cid, cname, *ccount, children, depth + 1))
+                    .map(|(cid, cname, ccount)| build(zone, root, cid, cname, *ccount, children, depth + 1))
                     .collect(),
             }
         }
 
         let root_count = children
             .get(&None)
-            .and_then(|roots| roots.iter().find(|(id, _, _)| id == PUBLIC_ROOT))
+            .and_then(|roots| roots.iter().find(|(id, _, _)| id == root))
             .map_or(0, |(_, _, count)| *count);
-        let public = build(PUBLIC_ROOT, "", root_count, &children, 0);
-        let private = FolderNode {
-            id: PRIVATE_ROOT.to_owned(),
-            name: String::new(),
-            zone: ZoneKind::Private,
-            zone_root: true,
-            count: None,
-            locked: true,
-            children: Vec::new(),
-        };
-        Ok(vec![public, private])
+        Ok(build(zone, root, root, "", root_count, &children, 0))
     }
 
     /// Creates a folder inside `parent_id` and returns its id.

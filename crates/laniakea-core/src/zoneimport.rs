@@ -316,6 +316,11 @@ mod tests {
         assert_eq!(library.list_item_ids(&query(&folder)).unwrap().len(), 1);
         assert_eq!(library.list_shapes(&query(&folder)).unwrap().len(), 1);
         assert_eq!(library.list_items(&query(root), 0, 50).unwrap().total, 0, "the root holds no items itself");
+        let tree = library.zone_tree(ZoneKind::Private).unwrap();
+        assert!(tree.zone_root && !tree.locked && tree.zone == ZoneKind::Private);
+        assert_eq!((tree.children[0].name.as_str(), tree.children[0].count, tree.children[0].zone), ("album", Some(1), ZoneKind::Private));
+        assert!(library.tree().unwrap().iter().all(|n| n.zone != ZoneKind::Private || n.locked), "the shared tree never shows a zone's folders");
+        assert!(matches!(library.zone_tree(ZoneKind::Hidden), Err(Error::Locked)));
         // Public never sees it, whatever it asks for.
         assert_eq!(library.list_items(&query(crate::PUBLIC_ROOT), 0, 50).unwrap().total, 0);
         assert_eq!(library.list_items(&query("root"), 0, 50).unwrap().total, 0);

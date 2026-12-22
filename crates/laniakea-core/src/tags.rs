@@ -79,7 +79,10 @@ fn info(conn: &Connection, name: &str) -> Result<TagInfo> {
 impl Library {
     /// Every tag, most used first, with how many files carry it.
     pub fn list_all_tags(&self) -> Result<Vec<TagInfo>> {
-        let conn = self.db();
+        Self::all_tags_in(&self.db())
+    }
+
+    pub(crate) fn all_tags_in(conn: &Connection) -> Result<Vec<TagInfo>> {
         let mut stmt = conn.prepare(
             "SELECT t.name, t.color, COUNT(it.item_id) AS n FROM tags t
              LEFT JOIN item_tags it ON it.tag_id = t.id GROUP BY t.id ORDER BY n DESC, t.name COLLATE NOCASE",
@@ -102,8 +105,12 @@ impl Library {
     /// Items that are not there are skipped. Returns how many items now carry them.
     pub fn tag_items(&self, item_ids: &[String], tags: &[String]) -> Result<u64> {
         let names: Vec<String> = tags.iter().map(|t| check_tag_name(t)).collect::<Result<_>>()?;
-        let mut conn = self.db();
-        let tx = conn.transaction()?;
+        Self::tag_items_in(&self.db(), item_ids, &names)
+    }
+
+    /// [`Library::tag_items`] on one index (Public's, or an open zone's).
+    pub(crate) fn tag_items_in(conn: &Connection, item_ids: &[String], names: &[String]) -> Result<u64> {
+        let tx = conn.unchecked_transaction()?;
         let mut touched = 0;
         {
             let mut exists = tx.prepare("SELECT 1 FROM items WHERE id = ?1")?;
@@ -128,16 +135,19 @@ impl Library {
 
     /// Takes `tag` off every one of `item_ids`. Returns the tags that have no files left because of it.
     pub fn untag_items(&self, item_ids: &[String], tag: &str) -> Result<Vec<String>> {
-        let name = check_tag_name(tag)?;
-        let conn = self.db();
-        let Some(id) = conn.query_row("SELECT id FROM tags WHERE name = ?1 COLLATE NOCASE", [&name], |r| r.get::<_, i64>(0)).optional()? else {
-            return Ok(Vec::new());
+        Self::untag_items_in(&self.db(), item_ids, &check_tag_name(tag)?)?;
+        self.orphan_tags()
+    }
+
+    /// [`Library::untag_items`] on one index, without the orphan question.
+    pub(crate) fn untag_items_in(conn: &Connection, item_ids: &[String], name: &str) -> Result<()> {
+        let Some(id) = conn.query_row("SELECT id FROM tags WHERE name = ?1 COLLATE NOCASE", [name], |r| r.get::<_, i64>(0)).optional()? else {
+            return Ok(());
         };
         for item in item_ids.iter().filter(|i| ids::is_valid_id(i)) {
             conn.execute("DELETE FROM item_tags WHERE item_id = ?1 AND tag_id = ?2", params![item, id])?;
         }
-        drop(conn);
-        self.orphan_tags()
+        Ok(())
     }
 
     /// Tags with no files that the user did not make empty on purpose or choose to keep.

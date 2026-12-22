@@ -10,13 +10,19 @@ use crate::model::TagInfo;
 
 const MAX_NAME_CHARS: usize = 64;
 
-/// A tag name as stored: trimmed, one to 64 characters, nothing that is not text.
+/// A tag name as stored: lowercase, with every run of spaces turned into one `_`, one to 64
+/// characters, nothing that is not text.
 pub fn check_tag_name(name: &str) -> Result<String> {
-    let name = name.trim();
+    let name = normalize_tag(name);
     if name.is_empty() || name.chars().count() > MAX_NAME_CHARS || name.chars().any(char::is_control) {
         return Err(Error::InvalidName);
     }
-    Ok(name.to_owned())
+    Ok(name)
+}
+
+/// The form a tag name is kept in, also used to read what someone types in a filter.
+pub fn normalize_tag(name: &str) -> String {
+    name.split_whitespace().collect::<Vec<_>>().join("_").to_lowercase()
 }
 
 fn now() -> i64 {

@@ -8,7 +8,7 @@ use rusqlite::Connection;
 use crate::error::{Error, Result};
 use crate::ids::PUBLIC_ROOT;
 
-const SCHEMA_VERSION: i32 = 12;
+const SCHEMA_VERSION: i32 = 13;
 
 const SCHEMA_V1: &str = "
 CREATE TABLE folders (
@@ -156,6 +156,32 @@ pub fn open(path: &Path) -> Result<Connection> {
     Ok(conn)
 }
 
+fn normalize_tag_names(conn: &Connection) -> Result<()> {
+    let tags: Vec<(i64, String)> = {
+        let mut stmt = conn.prepare("SELECT id, name FROM tags")?;
+        stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?
+    };
+    for (id, name) in tags {
+        let wanted = crate::tags::normalize_tag(&name);
+        if wanted == name || wanted.is_empty() {
+            continue;
+        }
+        let other: Option<i64> =
+            conn.query_row("SELECT id FROM tags WHERE name = ?1 COLLATE NOCASE AND id != ?2", rusqlite::params![wanted, id], |r| r.get(0)).ok();
+        match other {
+            Some(other) => {
+                conn.execute("INSERT OR IGNORE INTO item_tags (item_id, tag_id) SELECT item_id, ?2 FROM item_tags WHERE tag_id = ?1", rusqlite::params![id, other])?;
+                conn.execute("DELETE FROM item_tags WHERE tag_id = ?1", [id])?;
+                conn.execute("DELETE FROM tags WHERE id = ?1", [id])?;
+            }
+            None => {
+                conn.execute("UPDATE tags SET name = ?1 WHERE id = ?2", rusqlite::params![wanted, id])?;
+            }
+        }
+    }
+    Ok(())
+}
+
 fn migrate(conn: &Connection) -> Result<()> {
     let version: i32 = conn.query_row("PRAGMA user_version", [], |row| row.get(0))?;
     if version > SCHEMA_VERSION {
@@ -203,6 +229,15 @@ fn migrate(conn: &Connection) -> Result<()> {
     }
     if version < 12 {
         conn.execute_batch(&format!("BEGIN; {SCHEMA_V12} PRAGMA user_version = 12; COMMIT;"))?;
+    }
+    if version < 13 {
+        // Tag names are lowercase with `_` for spaces; names that become equal are joined.
+        conn.execute_batch("BEGIN")?;
+        let done = normalize_tag_names(conn).and_then(|()| Ok(conn.execute_batch("PRAGMA user_version = 13; COMMIT")?));
+        if done.is_err() {
+            let _ = conn.execute_batch("ROLLBACK");
+        }
+        done?;
     }
     Ok(())
 }

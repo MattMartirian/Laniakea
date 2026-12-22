@@ -67,7 +67,7 @@ fn filter(lib: &Library, conn: &Connection, query: &ItemQuery) -> Result<(String
         clauses.push(format!("(i.title LIKE ?{n} ESCAPE '\\' OR i.file_name LIKE ?{n} ESCAPE '\\')"));
     }
     for tag in &query.tags {
-        params.push(Value::Text(tag.tag.clone()));
+        params.push(Value::Text(crate::tags::normalize_tag(&tag.tag)));
         let n = params.len();
         let not = if tag.exclude { "NOT " } else { "" };
         clauses.push(format!(
@@ -80,7 +80,7 @@ fn filter(lib: &Library, conn: &Connection, query: &ItemQuery) -> Result<(String
             .any_tags
             .iter()
             .map(|tag| {
-                params.push(Value::Text(tag.clone()));
+                params.push(Value::Text(crate::tags::normalize_tag(tag)));
                 format!("?{}", params.len())
             })
             .collect();

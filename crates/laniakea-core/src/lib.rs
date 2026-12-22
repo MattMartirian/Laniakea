@@ -34,6 +34,6 @@ pub use layout::{FORMAT, Layout};
 pub use library::{Library, ROOT};
 pub use model::*;
 pub use scan::ScanReport;
-pub use tags::check_tag_name;
+pub use tags::{check_tag_name, normalize_tag};
 pub use trash::TRASH_DAYS;
 pub use views::{FolderView, ViewChange, ViewField};

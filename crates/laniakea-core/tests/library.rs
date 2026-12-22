@@ -467,11 +467,18 @@ fn tags_are_made_assigned_filtered_and_looked_after() {
     let (_tmp, library, outside) = setup();
     let ids = tagged(&library, &outside, &["a", "b", "c", "d"]);
     // A tag made on a file, in one step, and a name that differs only in capitals is the same tag.
-    assert_eq!(library.tag_items(&[ids[0].clone(), ids[1].clone()], &["Contrato".into()]).unwrap(), 2);
+    assert_eq!(library.tag_items(&[ids[0].clone(), ids[1].clone()], &["contrato".into()]).unwrap(), 2);
     library.tag_items(&[ids[1].clone(), ids[2].clone()], &["contrato".into(), "viajes".into()]).unwrap();
     let tags = library.list_all_tags().unwrap();
-    assert_eq!(tags.iter().map(|t| (t.name.as_str(), t.count)).collect::<Vec<_>>(), [("Contrato", 3), ("viajes", 2)]);
+    assert_eq!(tags.iter().map(|t| (t.name.as_str(), t.count)).collect::<Vec<_>>(), [("contrato", 3), ("viajes", 2)]);
     assert!(library.tag_items(&[ids[0].clone()], &["  ".into()]).is_err());
+    // Names are lowercase with `_` for spaces, whatever was typed, and a filter reads them the same way.
+    library.tag_items(&[ids[3].clone()], &["  Mi  Viaje Largo ".into()]).unwrap();
+    assert!(library.list_all_tags().unwrap().iter().any(|t| t.name == "mi_viaje_largo"));
+    let mut spaced = query(PUBLIC_ROOT, "");
+    spaced.tags = vec![TagFilter { tag: "Mi viaje largo".into(), exclude: false }];
+    assert_eq!(found(&library, spaced), ["d"]);
+    library.delete_tag("mi viaje largo").unwrap();
 
     // Combined filters: all of these, none of those, and any of a group.
     let with = |tag: &str, exclude: bool| TagFilter { tag: tag.into(), exclude };
@@ -498,17 +505,17 @@ fn tags_are_made_assigned_filtered_and_looked_after() {
     assert_eq!(library.untag_items(&[ids[3].clone()], "recetas").unwrap(), ["recetas"]);
 
     // Renaming onto an existing name joins the two; a name that is close to another is suggested.
-    library.tag_items(&[ids[3].clone()], &["Contratos".into()]).unwrap();
-    let joined = library.rename_tag("Contratos", "contrato").unwrap();
-    assert_eq!((joined.name.as_str(), joined.count), ("Contrato", 4));
-    assert_eq!(library.similar_tags("Contratos").unwrap(), ["Contrato"]);
+    library.tag_items(&[ids[3].clone()], &["contratos".into()]).unwrap();
+    let joined = library.rename_tag("contratos", "contrato").unwrap();
+    assert_eq!((joined.name.as_str(), joined.count), ("contrato", 4));
+    assert_eq!(library.similar_tags("contratos").unwrap(), ["contrato"]);
     assert_eq!(library.similar_tags("Rezetas").unwrap(), ["recetas"]);
     assert!(library.similar_tags("fotos").unwrap().is_empty());
 
-    library.set_tag_color("Contrato", Some("#ff8800")).unwrap();
-    assert!(library.set_tag_color("Contrato", Some("red")).is_err());
+    library.set_tag_color("contrato", Some("#ff8800")).unwrap();
+    assert!(library.set_tag_color("contrato", Some("red")).is_err());
     assert_eq!(library.list_all_tags().unwrap()[0].color.as_deref(), Some("#ff8800"));
     library.delete_tag("contrato").unwrap();
     assert!(found(&library, { let mut q = query(PUBLIC_ROOT, ""); q.tags = vec![with("contrato", false)]; q }).is_empty());
-    assert!(library.list_items(&query(PUBLIC_ROOT, ""), 0, 50).unwrap().items.iter().all(|i| !i.tags.iter().any(|t| t == "Contrato")));
+    assert!(library.list_items(&query(PUBLIC_ROOT, ""), 0, 50).unwrap().items.iter().all(|i| !i.tags.iter().any(|t| t == "contrato")));
 }

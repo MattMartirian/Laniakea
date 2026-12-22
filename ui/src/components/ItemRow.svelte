@@ -4,6 +4,7 @@
   import Thumb from './Thumb.svelte';
   import type { FolderNode, Item } from '../lib/api/types';
   import { t } from '../lib/i18n/index.svelte';
+  import { settings } from '../lib/state/settings.svelte';
   import { formatCount, formatDate, formatSize } from '../lib/format';
 
   export type RowData =
@@ -97,7 +98,7 @@
       {/if}
       <span class="text">
         <span class="name">{item.title}</span>
-        {#if item.zone !== 'public'}
+        {#if item.zone !== 'public' && settings.showZoneBadge}
           <span class="zone" title={t(`zone.${item.zone}`)}><Icon name="lock" size={12} /></span>
         {/if}
         <span class="meta">{itemMeta(item)}</span>

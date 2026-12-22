@@ -256,6 +256,14 @@
             {t('settings.masterSingle')}
           </label>
           <small class="hint">{t('settings.masterSingle.hint')}</small>
+          <label class="radio">
+            <input
+              type="checkbox"
+              checked={settings.showZoneBadge}
+              onchange={(e) => settings.setShowZoneBadge(e.currentTarget.checked)}
+            />
+            {t('settings.showZoneBadge')}
+          </label>
           <hr />
           <MasterSettings />
         {:else}

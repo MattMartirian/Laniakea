@@ -11,6 +11,7 @@ const HIDDEN_ZONE_KEY = 'laniakea.showHiddenZone';
 const OPEN_ON_CLICK_KEY = 'laniakea.openOnClick';
 const ORPHAN_TAGS_KEY = 'laniakea.orphanTags';
 const SUGGEST_TYPOS_KEY = 'laniakea.suggestTagTypos';
+const SHOW_ZONE_KEY = 'laniakea.showZoneBadge';
 const FAVORITE_THEMES_KEY = 'laniakea.favoriteThemes';
 
 /** The saved theme, or the default when nothing valid is saved. */
@@ -67,6 +68,8 @@ class Settings {
   );
   /** Suggest an existing tag when a new name looks like a typo of it. */
   suggestTagTypos = $state(readOn(SUGGEST_TYPOS_KEY));
+  /** Whether a file of a protected zone carries a small lock badge. */
+  showZoneBadge = $state(readOn(SHOW_ZONE_KEY));
 
   setOrphanPolicy(policy: OrphanPolicy): void {
     this.orphanPolicy = policy;
@@ -76,6 +79,11 @@ class Settings {
   setSuggestTagTypos(on: boolean): void {
     this.suggestTagTypos = on;
     writeOn(SUGGEST_TYPOS_KEY, on);
+  }
+
+  setShowZoneBadge(on: boolean): void {
+    this.showZoneBadge = on;
+    writeOn(SHOW_ZONE_KEY, on);
   }
 
   setOpenOnClick(on: boolean): void {

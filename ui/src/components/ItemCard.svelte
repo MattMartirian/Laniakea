@@ -9,6 +9,7 @@
   import type { Item } from '../lib/api/types';
   import { t } from '../lib/i18n/index.svelte';
   import { formatDate } from '../lib/format';
+  import { settings } from '../lib/state/settings.svelte';
 
   let {
     item,
@@ -41,7 +42,7 @@
   <div class="media">
     {#if item}
       <Preview {item} iconSize={28} />
-      {#if item.zone !== 'public'}
+      {#if item.zone !== 'public' && settings.showZoneBadge}
         <span class="zone" title={t(`zone.${item.zone}`)}><Icon name="lock" size={12} /></span>
       {/if}
       <!-- Mouse affordances; keyboard selection uses Space and Shift+F10. -->
@@ -128,8 +129,8 @@
   /* A small badge says the file lives in a protected zone. */
   .zone {
     position: absolute;
-    left: 6px;
-    top: 6px;
+    right: 6px;
+    bottom: 6px;
     display: grid;
     place-items: center;
     width: 20px;

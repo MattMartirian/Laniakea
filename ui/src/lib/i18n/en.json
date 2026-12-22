@@ -430,5 +430,6 @@
   "settings.themes.favorite": "Mark {name} as a favourite",
   "settings.themes.unfavorite": "Remove {name} from favourites",
   "settings.masterSingle": "The master password also opens single folders and files",
-  "settings.masterSingle.hint": "On: any zone, folder or file can be opened with its own password or with the master one. Off: each needs its own password, and one with none can only be opened with Unlock everything."
+  "settings.masterSingle.hint": "On: any zone, folder or file can be opened with its own password or with the master one. Off: each needs its own password, and one with none can only be opened with Unlock everything.",
+  "settings.showZoneBadge": "Show whether a file belongs to a secure folder"
 }

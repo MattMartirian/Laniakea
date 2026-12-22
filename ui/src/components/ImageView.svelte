@@ -53,6 +53,12 @@
     }
   });
 
+  /** Puts the image back in the middle without touching the zoom. */
+  export function center(): void {
+    panX = 0;
+    panY = 0;
+  }
+
   /** Changes zoom keeping the point at (x, y) from the box center still. */
   export function zoomTo(next: number, x = 0, y = 0): void {
     const clamped = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, next));
@@ -71,7 +77,7 @@
   }
 
   function onPointerDown(event: PointerEvent): void {
-    if (event.button !== 0 || zoom <= 1) return;
+    if (event.button !== 0) return;
     dragging = true;
     dragStart = { x: event.clientX, y: event.clientY, panX, panY };
     (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
@@ -95,7 +101,7 @@
   bind:this={box}
   bind:clientWidth={boxWidth}
   bind:clientHeight={boxHeight}
-  class={['box', { zoomed: zoom > 1, dragging }]}
+  class={['box', { dragging }]}
   role="presentation"
   onwheel={onWheel}
   onpointerdown={onPointerDown}
@@ -140,7 +146,7 @@
     touch-action: none;
     container-type: size;
   }
-  .box.zoomed {
+  .box {
     cursor: grab;
   }
   .box.dragging {

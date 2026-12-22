@@ -10,7 +10,7 @@ use std::path::Path;
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::error::{Error, Result};
-use crate::ids;
+use crate::ids::{self, root_of};
 use crate::import::{millis, now_millis, title_of};
 use crate::library::Library;
 use crate::media;
@@ -25,6 +25,17 @@ impl Library {
         let zones = self.zones.read().unwrap_or_else(|p| p.into_inner());
         let conn = zones.get(&kind).ok_or(Error::Locked)?.lock().unwrap_or_else(|p| p.into_inner());
         f(&conn)
+    }
+
+    /// The zone a folder belongs to: a zone root, or a folder found in an open zone's index. Anything else is
+    /// Public (an id from a zone that is not open is not found, which is the same as not existing).
+    pub fn zone_of_folder(&self, id: &str) -> ZoneKind {
+        for kind in [ZoneKind::Private, ZoneKind::Hidden] {
+            if id == root_of(kind) || self.with_zone(kind, |c| Self::zone_folder_exists(c, id)).unwrap_or(false) {
+                return kind;
+            }
+        }
+        ZoneKind::Public
     }
 
     fn zone_folder_exists(conn: &Connection, id: &str) -> Result<bool> {
@@ -148,7 +159,6 @@ impl Library {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ids::root_of;
     use crate::layout::Layout;
     use std::sync::Mutex;
 

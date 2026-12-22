@@ -11,7 +11,7 @@ use std::fs;
 
 use laniakea_core::{Error as CoreError, Layout, ZoneKind, ZoneRegistry, load_header, store_header};
 use laniakea_guardian::client::{ClientError, GuardianClient};
-use laniakea_guardian::{Kdf, is_master_header};
+use laniakea_guardian::{Failure, Kdf, is_master_header, is_zone_header};
 
 /// Why a setup did not finish.
 #[derive(Debug, PartialEq, Eq)]
@@ -33,6 +33,47 @@ impl From<CoreError> for SetupError {
         // Core errors carry codes only (INV-S15), so the text is safe to keep.
         SetupError::Core(err.to_string())
     }
+}
+
+/// Why a zone did not open. The API answers all of them the same way (OD-16, INV-S6).
+#[derive(Debug, PartialEq, Eq)]
+pub enum UnlockError {
+    /// No such zone, or no setup yet.
+    NoZone,
+    /// Neither the zone's own password nor the master password matched.
+    WrongPassword,
+    Guardian(ClientError),
+    Core(String),
+}
+
+impl From<ClientError> for UnlockError {
+    fn from(err: ClientError) -> Self {
+        UnlockError::Guardian(err)
+    }
+}
+
+/// Opens a protected zone with a password, in the guardian. The password may be the zone's own (when it has
+/// one) or the master password. Returns the zone's id as the guardian knows it (hex), to lock it later.
+///
+/// The master key is forgotten again as soon as the zone is open: only the zone's key stays in memory.
+pub fn unlock_zone(guardian: &GuardianClient, layout: &Layout, kind: ZoneKind, password: &[u8]) -> Result<String, UnlockError> {
+    let registry = ZoneRegistry::load(layout).map_err(|e| UnlockError::Core(e.to_string()))?;
+    let entry = registry.find(kind).ok_or(UnlockError::NoZone)?;
+    let zone_header = load_header(&layout.zone_header(&entry.dir), is_zone_header).map_err(|e| UnlockError::Core(e.to_string()))?;
+    match guardian.unlock(&zone_header, password) {
+        Ok(zone) => return Ok(zone),
+        Err(ClientError::Refused(Failure::WrongPassword)) => {}
+        Err(other) => return Err(other.into()),
+    }
+    let master_header = load_header(&layout.master_header(), is_master_header).map_err(|e| UnlockError::Core(e.to_string()))?;
+    match guardian.unlock_master(&master_header, password) {
+        Ok(_) => {}
+        Err(ClientError::Refused(Failure::WrongPassword)) => return Err(UnlockError::WrongPassword),
+        Err(other) => return Err(other.into()),
+    }
+    let opened = guardian.unlock_with_master(&zone_header);
+    let _ = guardian.lock_master();
+    Ok(opened?)
 }
 
 /// Argon2id cost for new password slots until calibration on the user's machine exists: 256 MiB, 4 lanes.
@@ -160,6 +201,55 @@ mod tests {
         // master.hdr, zones.json, and per zone the header and its copy.
         assert_eq!(files.len(), 2 + 1 + 2 + 2);
         assert!(layout.master_header().is_file() && fs::metadata(layout.master_header().with_extension("hdr.bak")).is_ok());
+    }
+
+    #[test]
+    fn a_zone_opens_with_its_own_password_or_the_master_and_with_nothing_else() {
+        let dir = tempfile::tempdir().unwrap();
+        let layout = Layout::new(dir.path());
+        let guardian = guardian();
+        setup(&guardian, &layout, b"master", None, Some(b"own"), FLOOR).unwrap();
+
+        // Private has only the master.
+        assert!(unlock_zone(&guardian, &layout, ZoneKind::Private, b"master").is_ok());
+        assert_eq!(unlock_zone(&guardian, &layout, ZoneKind::Private, b"own"), Err(UnlockError::WrongPassword));
+        assert_eq!(unlock_zone(&guardian, &layout, ZoneKind::Private, b""), Err(UnlockError::WrongPassword));
+        // Hidden opens with its own password and, as well, with the master.
+        assert!(unlock_zone(&guardian, &layout, ZoneKind::Hidden, b"own").is_ok());
+        assert!(unlock_zone(&guardian, &layout, ZoneKind::Hidden, b"master").is_ok());
+        assert_eq!(unlock_zone(&guardian, &layout, ZoneKind::Hidden, b"Own"), Err(UnlockError::WrongPassword));
+    }
+
+    #[test]
+    fn an_open_zone_has_its_key_in_the_guardian_and_the_master_key_is_gone() {
+        let dir = tempfile::tempdir().unwrap();
+        let layout = Layout::new(dir.path());
+        let guardian = guardian();
+        setup(&guardian, &layout, b"m", None, None, FLOOR).unwrap();
+        let zone = unlock_zone(&guardian, &layout, ZoneKind::Private, b"m").unwrap();
+        assert!(guardian.index_key(&zone).is_ok());
+        // The master key was forgotten: no new zone can be made without the password again.
+        assert_eq!(guardian.create_zone(None), Err(ClientError::Refused(Failure::Locked)));
+        guardian.lock(&zone).unwrap();
+        assert_eq!(guardian.index_key(&zone), Err(ClientError::Refused(Failure::Locked)));
+    }
+
+    #[test]
+    fn an_unknown_zone_or_a_library_without_setup_does_not_open() {
+        let dir = tempfile::tempdir().unwrap();
+        let layout = Layout::new(dir.path());
+        assert_eq!(unlock_zone(&guardian(), &layout, ZoneKind::Hidden, b"x"), Err(UnlockError::NoZone));
+    }
+
+    #[test]
+    fn a_damaged_zone_header_opens_from_its_copy() {
+        let dir = tempfile::tempdir().unwrap();
+        let layout = Layout::new(dir.path());
+        let guardian = guardian();
+        setup(&guardian, &layout, b"m", None, None, FLOOR).unwrap();
+        let registry = ZoneRegistry::load(&layout).unwrap();
+        fs::write(layout.zone_header(&registry.find(ZoneKind::Private).unwrap().dir), b"damaged").unwrap();
+        assert!(unlock_zone(&guardian, &layout, ZoneKind::Private, b"m").is_ok());
     }
 
     #[test]

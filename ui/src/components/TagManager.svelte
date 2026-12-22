@@ -1,0 +1,254 @@
+<script lang="ts">
+  /**
+   * Create, review, rename, colour and delete tags. It lists only tags this session can read, so a
+   * locked zone's tags are not here at all. A rename onto an existing name joins the two tags.
+   */
+  import Icon from './Icon.svelte';
+  import { t } from '../lib/i18n/index.svelte';
+  import { formatCount } from '../lib/format';
+  import { api } from '../lib/api';
+  import { library } from '../lib/state/library.svelte';
+  import { notices } from '../lib/state/notices.svelte';
+  import { tags } from '../lib/state/tags.svelte';
+
+  let dialog = $state<HTMLDialogElement>();
+  let fresh = $state('');
+  let similar = $state<string[]>([]);
+  let needle = $state('');
+  let editing = $state<string | null>(null);
+  let draft = $state('');
+
+  // The dialog opens and closes with the state, so any panel can ask for it.
+  $effect(() => {
+    if (tags.managerOpen && !dialog?.open) {
+      void tags.refresh();
+      dialog?.showModal();
+    } else if (!tags.managerOpen && dialog?.open) dialog.close();
+  });
+
+  const shown = $derived(tags.all.filter((x) => x.name.toLowerCase().includes(needle.trim().toLowerCase())));
+
+  async function create(force = false): Promise<void> {
+    const name = fresh.trim();
+    if (name === '') return;
+    if (!force && !tags.all.some((x) => x.name.toLowerCase() === name.toLowerCase())) {
+      similar = await tags.similar(name);
+      if (similar.length > 0) return;
+    }
+    await api.createTag(name);
+    fresh = '';
+    similar = [];
+    await tags.refresh();
+  }
+
+  async function rename(from: string): Promise<void> {
+    const to = draft.trim();
+    editing = null;
+    if (to === '' || to === from) return;
+    await tags.rename(from, to);
+    // A filter on the old name would now match nothing.
+    library.removeTag(from);
+  }
+
+  function remove(name: string, count: number): void {
+    notices.ask(t('tags.manager.confirmDelete', { tag: name, count }), [
+      {
+        label: t('tags.manager.delete'),
+        run: async () => {
+          await tags.delete(name);
+          library.removeTag(name);
+        },
+      },
+      { label: t('tags.manager.cancel'), run: () => {} },
+    ]);
+  }
+</script>
+
+<dialog bind:this={dialog} class="dialog" aria-labelledby="tag-manager-title" onclose={() => (tags.managerOpen = false)}>
+  <header>
+    <h2 id="tag-manager-title">{t('tags.manager.title')}</h2>
+    <button class="btn icon ghost" type="button" aria-label={t('tags.manager.close')} onclick={() => (tags.managerOpen = false)}>
+      <Icon name="close" size={16} />
+    </button>
+  </header>
+
+  <form
+    class="create"
+    onsubmit={(e) => {
+      e.preventDefault();
+      void create();
+    }}
+  >
+    <input
+      type="text"
+      maxlength="64"
+      placeholder={t('tags.manager.new')}
+      aria-label={t('tags.manager.new')}
+      autocomplete="off"
+      bind:value={fresh}
+      oninput={() => (similar = [])}
+    />
+    <button class="btn" type="submit" disabled={fresh.trim() === ''}>{t('tags.manager.create')}</button>
+  </form>
+  {#if similar.length > 0}
+    <p class="near" role="status">
+      {t('detail.didYouMean')}
+      {#each similar as name (name)}
+        <button type="button" class="link" onclick={() => { fresh = ''; similar = []; needle = name; }}>{name}</button>
+      {/each}
+      <button type="button" class="link" onclick={() => create(true)}>{t('detail.keepMine', { tag: fresh.trim() })}</button>
+    </p>
+  {/if}
+
+  <input class="find" type="search" placeholder={t('tags.filter')} aria-label={t('tags.filter')} bind:value={needle} />
+
+  {#if shown.length === 0}
+    <p class="empty">{t('tags.none')}</p>
+  {:else}
+    <ul>
+      {#each shown as tag (tag.name)}
+        <li>
+          <input
+            type="color"
+            class="color"
+            aria-label={t('tags.manager.color', { tag: tag.name })}
+            value={tag.color ?? '#7a7f87'}
+            onchange={async (e) => {
+              await api.setTagColor(tag.name, e.currentTarget.value);
+              await tags.refresh();
+            }}
+          />
+          {#if editing === tag.name}
+            <form class="grow" onsubmit={(e) => { e.preventDefault(); void rename(tag.name); }}>
+              <!-- svelte-ignore a11y_autofocus -->
+              <input type="text" maxlength="64" autofocus bind:value={draft} onblur={() => (editing = null)} />
+            </form>
+          {:else}
+            <span class="name grow">{tag.name}</span>
+          {/if}
+          <span class="count">{formatCount(tag.count)}</span>
+          <button
+            class="btn icon ghost"
+            type="button"
+            aria-label={t('tags.manager.rename', { tag: tag.name })}
+            title={t('tags.manager.rename', { tag: tag.name })}
+            onclick={() => { editing = tag.name; draft = tag.name; }}
+          >
+            <Icon name="edit" size={14} />
+          </button>
+          <button
+            class="btn icon ghost"
+            type="button"
+            aria-label={t('tags.manager.deleteTag', { tag: tag.name })}
+            title={t('tags.manager.deleteTag', { tag: tag.name })}
+            onclick={() => remove(tag.name, tag.count)}
+          >
+            <Icon name="trash" size={14} />
+          </button>
+        </li>
+      {/each}
+    </ul>
+  {/if}
+</dialog>
+
+<style>
+  .dialog {
+    width: min(520px, calc(100vw - 32px));
+    max-height: min(80vh, 640px);
+    padding: 16px 18px;
+    color: var(--text);
+    background: var(--surface-1);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-l);
+  }
+  .dialog::backdrop {
+    background: rgb(0 0 0 / 0.55);
+  }
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  h2 {
+    margin: 0;
+    font-size: 18px;
+  }
+  .create {
+    display: flex;
+    gap: 8px;
+    margin: 12px 0 6px;
+  }
+  input[type='text'],
+  input[type='search'] {
+    padding: 6px 9px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-m);
+    background: var(--surface-2);
+    color: var(--text);
+    font: inherit;
+    font-size: 13px;
+  }
+  .create input,
+  .find {
+    flex: 1;
+    width: 100%;
+  }
+  .find {
+    margin: 6px 0 8px;
+  }
+  .near {
+    margin: 0 0 6px;
+    font-size: 12px;
+    color: var(--text-3);
+  }
+  .link {
+    padding: 0 4px;
+    border: 0;
+    background: none;
+    color: var(--accent);
+    font: inherit;
+    cursor: pointer;
+  }
+  ul {
+    max-height: 46vh;
+    margin: 0;
+    padding: 0;
+    overflow-y: auto;
+    list-style: none;
+  }
+  li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 2px;
+  }
+  .grow {
+    flex: 1;
+    min-width: 0;
+  }
+  .grow input {
+    width: 100%;
+  }
+  .name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .count {
+    font-size: 12px;
+    color: var(--text-3);
+    font-variant-numeric: tabular-nums;
+  }
+  .color {
+    width: 22px;
+    height: 22px;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+  }
+  .empty {
+    color: var(--text-3);
+    font-size: 13px;
+  }
+</style>

@@ -13,6 +13,8 @@ import { settings } from './settings.svelte';
 class Tags {
   /** Every tag this session can read, most used first. */
   all = $state<TagInfo[]>([]);
+  /** The tag manager dialog is open. */
+  managerOpen = $state(false);
 
   async refresh(): Promise<void> {
     try {

@@ -4,6 +4,7 @@
   import HiddenDialog from './components/HiddenDialog.svelte';
   import LayoutSwitcher from './components/LayoutSwitcher.svelte';
   import SettingsDialog from './components/SettingsDialog.svelte';
+  import TagManager from './components/TagManager.svelte';
   import Toasts from './components/Toasts.svelte';
   import ContextMenu from './components/ContextMenu.svelte';
   import DeleteDialog from './components/DeleteDialog.svelte';
@@ -117,6 +118,7 @@
 <SettingsDialog bind:this={settingsDialog} onUnlockAll={() => masterDialog?.open()} />
 <MasterDialog bind:this={masterDialog} onOpenSettings={() => settingsDialog?.open()} />
 <NameDialog />
+<TagManager />
 <ImportDialog />
 <MoveDialog />
 <DeleteDialog />

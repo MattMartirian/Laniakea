@@ -86,6 +86,7 @@ impl Library {
     /// Creates a folder inside `parent_id` and returns its id.
     pub fn create_folder(&self, parent_id: &str, name: &str) -> Result<String> {
         let name = check_name(name)?;
+        self.unsettle();
         let conn = self.db();
         Self::require_folder(&conn, parent_id)?;
         if name_taken(&conn, parent_id, &name, None)? {

@@ -55,7 +55,10 @@ impl Library {
         let files = self.files_lock();
         let mut report = ScanReport::default();
         let mut dirs: HashMap<String, PathBuf> = HashMap::new();
+        self.unsettle();
         self.scan_dir(&self.layout.public_dir(), PUBLIC_ROOT, 0, &mut report, &mut dirs)?;
+        // Reads may have settled views while the scan inserted: settle again at the next read.
+        self.unsettle();
         report.missing = self.flag_missing(&dirs)?;
         drop(files);
         self.purge_trash()?;

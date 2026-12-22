@@ -146,6 +146,8 @@ impl Library {
                 hash,
             ],
         );
+        // Still holding the database: no read can settle a view between the insert and this.
+        self.unsettle();
         if let Err(err) = inserted {
             // Never lose the user's file: a moved original now lives at
             // `dest`, so only a plain copy is cleaned up.
@@ -165,6 +167,7 @@ impl Library {
         Self::require_folder(&conn, folder_id)?;
         let dir = self.folder_dir(&conn, folder_id)?;
         fs::create_dir_all(&dir)?;
+        self.unsettle();
         let mut moved = 0;
         for id in item_ids {
             if !ids::is_valid_id(id) || id == PUBLIC_ROOT {

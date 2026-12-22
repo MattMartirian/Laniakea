@@ -3,84 +3,146 @@
 //! item can sit differently in its own folder and in a parent that lists its
 //! subfolders' items. Moving an item to another folder resets its places
 //! (it then lands at the start of the new folder, like any new item).
+//!
+//! Every entry a view lists has a stored position, with gaps between them: a
+//! page reads the positions through an index instead of sorting the view, and
+//! moving something rewrites only what moved. Entries nobody placed yet get
+//! their position the first time the view is read ("settling"), at the start,
+//! newest first, folders before items.
 
 use std::collections::HashSet;
 
-use rusqlite::params;
+use rusqlite::{Connection, params};
 
 use crate::error::{Error, Result};
 use crate::ids;
 use crate::library::{Library, ROOT};
 use crate::query::SUBTREE;
 
+/// Distance between neighbours when positions are handed out.
+const GAP: i64 = 1 << 16;
+
 impl Library {
-    /// What a view can place, in the order the listing uses: its items
-    /// (`all_below` takes every item under the folder, otherwise only its
-    /// direct ones; the root always has them all) and its direct subfolders,
-    /// in one sequence. Unplaced entries come first, folders before items,
-    /// then the placed ones by position.
-    fn merged_order(conn: &rusqlite::Connection, view_id: &str, all_below: bool) -> Result<Vec<(String, bool)>> {
+    /// Gives a stored position to everything `view_id` lists that has none yet
+    /// (the items of subfolders too).
+    /// Cheap when nothing is new, and free once the view is known to be settled.
+    pub(crate) fn settle(&self, conn: &Connection, view_id: &str, _deep: bool) -> Result<()> {
+        // A folder is always settled with the items of its subfolders, so looking under it, filtering
+        // or reordering never needs a second pass.
+        let deep = true;
+        if self.is_settled(view_id, deep) {
+            return Ok(());
+        }
         let at_root = view_id == ROOT;
         let (head, items_where) = if at_root {
-            ("WITH sub(id) AS (SELECT ?1)", "")
-        } else if all_below {
-            (SUBTREE, "WHERE i.folder_id IN (SELECT id FROM sub)")
+            ("WITH sub(id) AS (SELECT ?1)", "1")
+        } else if deep {
+            (SUBTREE, "i.folder_id IN (SELECT id FROM sub)")
         } else {
-            ("WITH sub(id) AS (SELECT ?1)", "WHERE i.folder_id = ?1")
+            ("WITH sub(id) AS (SELECT ?1)", "i.folder_id = ?1")
         };
-        let folders = if at_root {
-            String::new()
-        } else {
-            "UNION ALL SELECT f.id, 1, vf.position, 0 FROM folders f
-             LEFT JOIN view_folder_order vf ON vf.view_id = ?2 AND vf.folder_id = f.id
-             WHERE f.parent_id = ?1"
-                .to_owned()
+        let lowest = |conn: &Connection| -> Result<i64> {
+            Ok(conn
+                .query_row(
+                    "SELECT MIN(p) FROM (SELECT MIN(position) p FROM view_order WHERE view_id = ?1
+                                         UNION ALL SELECT MIN(position) FROM view_folder_order WHERE view_id = ?1)",
+                    [view_id],
+                    |r| r.get::<_, Option<i64>>(0),
+                )?
+                .unwrap_or(0))
         };
+        let tx = conn.unchecked_transaction()?;
+        // Items first, in one statement, newest first and all below what is placed; then the
+        // subfolders go below those, so they come before the items.
+        let low = lowest(&tx)?;
+        tx.execute(
+            &format!(
+                "{head} INSERT INTO view_order (view_id, item_id, position)
+                 SELECT ?1, id, ?2 - ?3 * (total - n + 1) FROM (
+                    SELECT i.id AS id, ROW_NUMBER() OVER (ORDER BY i.added DESC, i.id) AS n, COUNT(*) OVER () AS total
+                    FROM items i WHERE {items_where}
+                    AND NOT EXISTS (SELECT 1 FROM view_order WHERE view_id = ?1 AND item_id = i.id))"
+            ),
+            params![view_id, low, GAP],
+        )?;
+        if !at_root {
+            let fresh: Vec<String> = {
+                let mut stmt = tx.prepare(
+                    "SELECT f.id FROM folders f WHERE f.parent_id = ?1
+                     AND NOT EXISTS (SELECT 1 FROM view_folder_order WHERE view_id = ?1 AND folder_id = f.id) ORDER BY f.id",
+                )?;
+                stmt.query_map([view_id], |r| r.get::<_, String>(0))?.collect::<rusqlite::Result<_>>()?
+            };
+            let low = lowest(&tx)?;
+            let mut folder = tx.prepare("INSERT INTO view_folder_order (view_id, folder_id, position) VALUES (?1, ?2, ?3)")?;
+            for (n, id) in fresh.iter().enumerate() {
+                folder.execute(params![view_id, id, low - GAP * (fresh.len() - n) as i64])?;
+            }
+        }
+        tx.commit()?;
+        self.mark_settled(view_id, deep);
+        Ok(())
+    }
+
+    /// What a view can place, in manual order: its items (`all_below` takes
+    /// every item under the folder, otherwise only its direct ones; the root
+    /// always has them all) and its direct subfolders, in one sequence.
+    fn merged_order(&self, conn: &Connection, view_id: &str, all_below: bool) -> Result<Vec<(String, bool)>> {
+        self.settle(conn, view_id, all_below)?;
+        let direct_only = if view_id == ROOT || all_below { "" } else { "AND i.folder_id = ?1" };
         let sql = format!(
-            "{head} SELECT id, is_folder FROM (
-                SELECT i.id AS id, 0 AS is_folder, vo.position AS pos, i.added AS added FROM items i
-                LEFT JOIN view_order vo ON vo.view_id = ?2 AND vo.item_id = i.id {items_where}
-                {folders}
-             ) ORDER BY (pos IS NOT NULL), pos, is_folder DESC, added DESC, id"
+            "SELECT id, is_folder FROM (
+                SELECT vo.item_id AS id, 0 AS is_folder, vo.position AS pos FROM view_order vo
+                JOIN items i ON i.id = vo.item_id WHERE vo.view_id = ?1 {direct_only}
+                UNION ALL
+                SELECT vf.folder_id, 1, vf.position FROM view_folder_order vf
+                JOIN folders f ON f.id = vf.folder_id WHERE vf.view_id = ?1 AND f.parent_id = ?1
+             ) ORDER BY pos, is_folder DESC, id"
         );
         let mut stmt = conn.prepare(&sql)?;
-        let rows = stmt.query_map(params![view_id, view_id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)? != 0)))?;
+        let rows = stmt.query_map([view_id], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)? != 0)))?;
         Ok(rows.collect::<std::result::Result<_, _>>()?)
     }
 
-    /// Puts `ids` (items or subfolders, in the given order) right before
-    /// `before`, or at the end when `before` is `None`, in the manual order
-    /// of the view `view_id` (a folder, or the root). Everything else keeps
-    /// its relative place, including items a search or tag filter currently
-    /// hides.
-    pub fn reorder_items(&self, view_id: &str, ids: &[String], before: Option<&str>) -> Result<()> {
-        if ids.iter().map(String::as_str).chain(before).any(|id| !ids::is_valid_id(id)) {
-            return Err(Error::InvalidRequest);
-        }
-        let mut conn = self.db();
-        if view_id != ROOT {
-            Self::require_folder(&conn, view_id)?;
-        }
-        // The same order the listing uses, so what the user saw is what moves.
-        let all = Self::merged_order(&conn, view_id, true)?;
-        let kind: std::collections::HashMap<&str, bool> = all.iter().map(|(id, f)| (id.as_str(), *f)).collect();
-        let moving: HashSet<&str> = ids.iter().map(String::as_str).collect();
-        if ids.iter().any(|id| !kind.contains_key(id.as_str())) || before.is_some_and(|b| moving.contains(b)) {
-            return Err(Error::InvalidRequest);
-        }
-        let mut order: Vec<&str> = all.iter().map(|(id, _)| id.as_str()).filter(|id| !moving.contains(id)).collect();
-        let at = match before {
-            Some(b) => order.iter().position(|id| *id == b).ok_or(Error::InvalidRequest)?,
-            None => order.len(),
+    fn place_of(conn: &Connection, view_id: &str, id: &str) -> Result<Option<i64>> {
+        let mut stmt = conn.prepare(
+            "SELECT position FROM view_order WHERE view_id = ?1 AND item_id = ?2
+             UNION ALL SELECT position FROM view_folder_order WHERE view_id = ?1 AND folder_id = ?2",
+        )?;
+        let mut rows = stmt.query(params![view_id, id])?;
+        Ok(rows.next()?.map(|r| r.get(0)).transpose()?)
+    }
+
+    /// The closest entry before (`below`) or after a position that is not among `skip`.
+    fn neighbour(conn: &Connection, view_id: &str, at: Option<i64>, before: bool, skip: &HashSet<&str>) -> Result<Option<i64>> {
+        let limit = skip.len() as i64 + 1;
+        let (cmp, dir) = if before { ("<", "DESC") } else { (">", "ASC") };
+        let bound = if at.is_some() { format!("AND position {cmp} ?2") } else { String::new() };
+        let sql = format!(
+            "SELECT id, position FROM (
+                SELECT * FROM (SELECT item_id AS id, position FROM view_order WHERE view_id = ?1 {bound}
+                               ORDER BY position {dir} LIMIT {limit})
+                UNION ALL
+                SELECT * FROM (SELECT folder_id, position FROM view_folder_order WHERE view_id = ?1 {bound}
+                               ORDER BY position {dir} LIMIT {limit})
+             ) ORDER BY position {dir}"
+        );
+        let mut stmt = conn.prepare(&sql)?;
+        let mut rows = match at {
+            Some(at) => stmt.query(params![view_id, at])?,
+            None => stmt.query([view_id])?,
         };
-        let mut moved: Vec<&str> = Vec::new();
-        for id in ids {
-            if !moved.contains(&id.as_str()) {
-                moved.push(id);
+        while let Some(row) = rows.next()? {
+            if !skip.contains(row.get::<_, String>(0)?.as_str()) {
+                return Ok(Some(row.get(1)?));
             }
         }
-        order.splice(at..at, moved);
-        let tx = conn.transaction()?;
+        Ok(None)
+    }
+
+    /// Stores `order` as the whole manual order of the view, evenly spaced.
+    fn rewrite(conn: &Connection, view_id: &str, order: &[(String, bool)]) -> Result<()> {
+        let tx = conn.unchecked_transaction()?;
         {
             let mut item = tx.prepare(
                 "INSERT INTO view_order (view_id, item_id, position) VALUES (?1, ?2, ?3)
@@ -90,13 +152,102 @@ impl Library {
                 "INSERT INTO view_folder_order (view_id, folder_id, position) VALUES (?1, ?2, ?3)
                  ON CONFLICT (view_id, folder_id) DO UPDATE SET position = excluded.position",
             )?;
-            for (position, id) in order.iter().enumerate() {
-                let stmt = if kind[id] { &mut folder } else { &mut item };
-                stmt.execute(params![view_id, id, position as i64])?;
+            for (n, (id, is_folder)) in order.iter().enumerate() {
+                let stmt = if *is_folder { &mut folder } else { &mut item };
+                stmt.execute(params![view_id, id, GAP * n as i64])?;
             }
         }
-        tx.commit()?;
-        Ok(())
+        Ok(tx.commit()?)
+    }
+
+    /// Puts `ids` (items or subfolders, in the given order) right before
+    /// `before`, or at the end when `before` is `None`, in the manual order
+    /// of the view `view_id` (a folder, or the root). Everything else keeps
+    /// its relative place, including items a search or tag filter currently
+    /// hides. Only the entries that move are written, unless the gap they
+    /// land in is too small, and then the view is spaced out again.
+    pub fn reorder_items(&self, view_id: &str, ids: &[String], before: Option<&str>) -> Result<()> {
+        if ids.iter().map(String::as_str).chain(before).any(|id| !ids::is_valid_id(id)) {
+            return Err(Error::InvalidRequest);
+        }
+        let conn = self.db();
+        if view_id != ROOT {
+            Self::require_folder(&conn, view_id)?;
+        }
+        self.settle(&conn, view_id, true)?;
+        let mut moved: Vec<&str> = Vec::new();
+        for id in ids {
+            if !moved.contains(&id.as_str()) {
+                moved.push(id);
+            }
+        }
+        let moving: HashSet<&str> = moved.iter().copied().collect();
+        if before.is_some_and(|b| moving.contains(b)) {
+            return Err(Error::InvalidRequest);
+        }
+        // Whether each entry is a folder, which also says it belongs to the view.
+        let mut kinds: Vec<bool> = Vec::new();
+        for id in &moved {
+            let is_folder = match Self::place_of(&conn, view_id, id)? {
+                Some(_) => conn
+                    .query_row("SELECT 1 FROM view_folder_order WHERE view_id = ?1 AND folder_id = ?2", params![view_id, id], |_| Ok(()))
+                    .is_ok(),
+                None => return Err(Error::InvalidRequest),
+            };
+            kinds.push(is_folder);
+        }
+        let k = moved.len() as i64;
+        for attempt in 0..2 {
+            // Looked up each time: spacing the view out moves everything.
+            let target = match before {
+                Some(b) => Some(Self::place_of(&conn, view_id, b)?.ok_or(Error::InvalidRequest)?),
+                None => None,
+            };
+            // Positions k entries can take: strictly between the entry before the spot and the one after.
+            let fits: Option<Vec<i64>> = match target {
+                Some(hi) => {
+                    let lo = Self::neighbour(&conn, view_id, Some(hi), true, &moving)?;
+                    match lo {
+                        None => Some((0..k).map(|n| hi - GAP * (k - n)).collect()),
+                        Some(lo) if (hi - lo) / (k + 1) >= 1 => {
+                            let step = (hi - lo) / (k + 1);
+                            Some((1..=k).map(|n| lo + step * n).collect())
+                        }
+                        Some(_) => None,
+                    }
+                }
+                None => {
+                    let last = Self::neighbour(&conn, view_id, None, true, &moving)?;
+                    Some((1..=k).map(|n| last.unwrap_or(-GAP) + GAP * n).collect())
+                }
+            };
+            if let Some(places) = fits {
+                let tx = conn.unchecked_transaction()?;
+                {
+                    let mut item = tx.prepare("UPDATE view_order SET position = ?3 WHERE view_id = ?1 AND item_id = ?2")?;
+                    let mut folder = tx.prepare("UPDATE view_folder_order SET position = ?3 WHERE view_id = ?1 AND folder_id = ?2")?;
+                    for ((id, is_folder), place) in moved.iter().zip(&kinds).zip(places) {
+                        let stmt = if *is_folder { &mut folder } else { &mut item };
+                        stmt.execute(params![view_id, id, place])?;
+                    }
+                }
+                return Ok(tx.commit()?);
+            }
+            if attempt == 0 {
+                // No room between the neighbours: space the whole view out and look again.
+                let all = self.merged_order(&conn, view_id, true)?;
+                Self::rewrite(&conn, view_id, &all)?;
+            }
+        }
+        // Still no room (more entries moved at once than the gap holds): write the whole order.
+        let all = self.merged_order(&conn, view_id, true)?;
+        let mut order: Vec<(String, bool)> = all.into_iter().filter(|(id, _)| !moving.contains(id.as_str())).collect();
+        let at = match before {
+            Some(b) => order.iter().position(|(id, _)| id == b).ok_or(Error::InvalidRequest)?,
+            None => order.len(),
+        };
+        order.splice(at..at, moved.iter().zip(&kinds).map(|(id, f)| ((*id).to_owned(), *f)));
+        Self::rewrite(&conn, view_id, &order)
     }
 
     /// For each direct subfolder of `view_id`, how many of the view's listed
@@ -108,16 +259,26 @@ impl Library {
         }
         let conn = self.db();
         Self::require_folder(&conn, view_id)?;
-        let mut items = 0u64;
-        let mut slots = Vec::new();
-        for (id, is_folder) in Self::merged_order(&conn, view_id, deep)? {
-            if is_folder {
-                slots.push((id, items));
-            } else {
-                items += 1;
-            }
+        self.settle(&conn, view_id, deep)?;
+        // Few subfolders, many items: count the items before each folder through the index, instead of
+        // walking the whole view. The view's own items only, unless it lists those of subfolders too.
+        let direct = if deep { "" } else { "AND i.folder_id = ?1" };
+        let folders: Vec<(String, i64)> = {
+            let mut stmt = conn.prepare(
+                "SELECT vf.folder_id, vf.position FROM view_folder_order vf JOIN folders f ON f.id = vf.folder_id
+                 WHERE vf.view_id = ?1 AND f.parent_id = ?1 ORDER BY vf.position, vf.folder_id",
+            )?;
+            stmt.query_map([view_id], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?
+        };
+        let mut count = conn.prepare(&format!(
+            "SELECT COUNT(*) FROM view_order vo JOIN items i ON i.id = vo.item_id
+             WHERE vo.view_id = ?1 AND vo.position < ?2 {direct}"
+        ))?;
+        let mut slots = Vec::with_capacity(folders.len());
+        for (id, position) in folders {
+            let before: i64 = count.query_row(params![view_id, position], |r| r.get(0))?;
+            slots.push((id, before.max(0) as u64));
         }
         Ok(slots)
     }
 }
-

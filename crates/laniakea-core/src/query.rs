@@ -34,7 +34,7 @@ fn escape_like(text: &str) -> String {
 }
 
 /// `WITH` prefix, `WHERE` clause, `ORDER BY` terms and parameters for a query.
-fn filter(conn: &Connection, query: &ItemQuery) -> Result<(String, String, String, Vec<Value>)> {
+fn filter(lib: &Library, conn: &Connection, query: &ItemQuery) -> Result<(String, String, String, String, Vec<Value>)> {
     let text = query.text.trim();
     let filtering = !text.is_empty() || !query.tags.is_empty();
     let at_root = query.folder_id == ROOT;
@@ -75,20 +75,21 @@ fn filter(conn: &Connection, query: &ItemQuery) -> Result<(String, String, Strin
              WHERE it.item_id = i.id AND t.name = ?{n})"
         ));
     }
+    let mut join = String::new();
     let order = match query.sort {
         // The user's own order belongs to the view being looked at, so the
         // same item can sit differently in a folder and in its parent.
-        // Unplaced items (NULL) come first, newest first, then the placed ones.
+        // Every listed item has a stored position, so the index serves the order.
         SortKey::Manual => {
+            lib.settle(conn, &query.folder_id, filtering || query.deep)?;
             params.push(Value::Text(query.folder_id.clone()));
             let n = params.len();
-            format!(
-                "(SELECT position FROM view_order WHERE view_id = ?{n} AND item_id = i.id), i.added DESC, i.id"
-            )
+            join = format!("JOIN view_order vo ON vo.view_id = ?{n} AND vo.item_id = i.id");
+            "vo.position, i.id".to_owned()
         }
         sort => order_by(sort).to_owned(),
     };
-    Ok((with, clauses.join(" AND "), order, params))
+    Ok((with, join, clauses.join(" AND "), order, params))
 }
 
 fn order_by(sort: SortKey) -> &'static str {
@@ -127,7 +128,7 @@ impl Library {
     /// One page of matching items, plus how many match in total.
     pub fn list_items(&self, query: &ItemQuery, offset: u64, limit: u64) -> Result<ItemPage> {
         let conn = self.db();
-        let (with, clause, order, mut params) = filter(&conn, query)?;
+        let (with, join, clause, order, mut params) = filter(self, &conn, query)?;
         // The manual order's view id is the last parameter and only the ORDER BY uses it.
         let counted = params.len() - usize::from(matches!(query.sort, SortKey::Manual));
         let total: i64 = conn.query_row(
@@ -139,7 +140,7 @@ impl Library {
         params.push(Value::Integer(offset.min(i64::MAX as u64) as i64));
         let (l, o) = (params.len() - 1, params.len());
         let sql = format!(
-            "{with} SELECT {ITEM_COLUMNS} FROM items i WHERE {clause} ORDER BY {} LIMIT ?{l} OFFSET ?{o}",
+            "{with} SELECT {ITEM_COLUMNS} FROM items i {join} WHERE {clause} ORDER BY {} LIMIT ?{l} OFFSET ?{o}",
             order
         );
         let mut stmt = conn.prepare(&sql)?;
@@ -169,8 +170,8 @@ impl Library {
         map: impl FnMut(&Row<'_>) -> rusqlite::Result<T>,
     ) -> Result<Vec<T>> {
         let conn = self.db();
-        let (with, clause, order, params) = filter(&conn, query)?;
-        let sql = format!("{with} SELECT {columns} FROM items i WHERE {clause} ORDER BY {order}");
+        let (with, join, clause, order, params) = filter(self, &conn, query)?;
+        let sql = format!("{with} SELECT {columns} FROM items i {join} WHERE {clause} ORDER BY {order}");
         let mut stmt = conn.prepare(&sql)?;
         let out = stmt
             .query_map(params_from_iter(params.iter()), map)?

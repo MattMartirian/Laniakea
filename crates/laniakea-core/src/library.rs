@@ -26,6 +26,10 @@ pub struct Library {
     files: Mutex<()>,
     /// Decodes untrusted images: the media worker, or a stand-in in tests.
     pub(crate) decoder: Box<dyn Decoder>,
+    /// Views whose every entry already has a stored place in the manual order
+    /// (`reorder.rs`), as (view, whether it was settled with subfolder items).
+    /// Anything that adds an entry to a view clears it.
+    settled: Mutex<std::collections::HashSet<(String, bool)>>,
 }
 
 impl Library {
@@ -39,7 +43,21 @@ impl Library {
         let layout = Layout::new(root);
         layout.prepare()?;
         let conn = db::open(&layout.public_db())?;
-        Ok(Self { layout, conn: Mutex::new(conn), files: Mutex::new(()), decoder })
+        Ok(Self { layout, conn: Mutex::new(conn), files: Mutex::new(()), decoder, settled: Mutex::new(Default::default()) })
+    }
+
+    /// Something was added that no view has placed yet.
+    pub(crate) fn unsettle(&self) {
+        self.settled.lock().unwrap_or_else(|p| p.into_inner()).clear();
+    }
+
+    pub(crate) fn is_settled(&self, view_id: &str, deep: bool) -> bool {
+        let set = self.settled.lock().unwrap_or_else(|p| p.into_inner());
+        set.contains(&(view_id.to_owned(), true)) || (!deep && set.contains(&(view_id.to_owned(), false)))
+    }
+
+    pub(crate) fn mark_settled(&self, view_id: &str, deep: bool) {
+        self.settled.lock().unwrap_or_else(|p| p.into_inner()).insert((view_id.to_owned(), deep));
     }
 
     pub fn root(&self) -> &Path {

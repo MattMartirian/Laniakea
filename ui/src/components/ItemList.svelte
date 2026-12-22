@@ -138,7 +138,7 @@
   const folderEntries = $derived(inlineFolders || rowsMode ? folders.length : 0);
   const foldersLast = $derived(inlineFolders && view.folders === 'last' && !among);
   /** The galaxy view, or the example galaxy, takes the place of the list. */
-  const galaxyOn = $derived(mode === 'galaxy' || galaxy.demo);
+  const galaxyOn = $derived(mode === 'galaxy' || (DEVTOOLS && galaxy.demo));
   /** The root with only its folders showing gets a screen of its own in the card views. */
   const orbit = $derived(
     !library.current && !library.filtering && !rowsMode && folders.length > 0 && ready && total === 0,

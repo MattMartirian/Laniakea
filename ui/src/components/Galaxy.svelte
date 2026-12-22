@@ -14,6 +14,8 @@
   import { clusterStars, starFor, type Star } from '../lib/galaxy-layout';
   import { t } from '../lib/i18n/index.svelte';
   import { motion } from '../lib/motion/index.svelte';
+  import { DEVTOOLS } from '../lib/devtools';
+  import { demoItems } from '../lib/devtools/demo-galaxy';
   import { galaxy } from '../lib/state/galaxy.svelte';
   import { library } from '../lib/state/library.svelte';
   import { view } from '../lib/state/view.svelte';
@@ -59,20 +61,9 @@
 
   const title = $derived(demo ? t('galaxy.demo') : (library.current?.name ?? t('zone.root')));
 
-  // --- the made-up galaxy ----------------------------------------------------
-  const WORDS = ['ember', 'orbit', 'fox', 'lantern', 'moss', 'cloud', 'stone', 'tide', 'window', 'meadow', 'copper', 'signal', 'quiet', 'harbor', 'knight', 'garden'];
-  const KINDS: ItemKind[] = ['image', 'image', 'image', 'image', 'video', 'audio', 'link', 'note'];
+  // --- the made-up galaxy: a devtool, see lib/devtools/demo-galaxy.ts ---------
   function demoEntries(count: number): Entry[] {
-    const out: Entry[] = [];
-    for (let i = 0; i < count; i++) {
-      const id = `demo-${i}`;
-      const a = WORDS[(i * 7) % WORDS.length];
-      const b = WORDS[(i * 13 + 5) % WORDS.length];
-      const kind = KINDS[i % KINDS.length];
-      const item = { id, zone: 'public', title: `${a} ${b}`, name: `${a}-${b}`, kind, size: Math.round(2000 * Math.pow(10, 4 * (((i * 2654435761) >>> 0) / 4294967296))), modified: Date.now() - (((i * 40503) >>> 0) % 1000) * 0.73 * 86400000, tags: [], width: 4, height: 3 } as Item;
-      out.push({ item, star: starFor(id), index: i, weight: 0, fresh: 0 });
-    }
-    return weighed(out);
+    return weighed(demoItems(count).map((item, i) => ({ item, star: starFor(item.id), index: i, weight: 0, fresh: 0 })));
   }
 
   /** Sets each star's weight from its file's size, spread over the sizes present. */
@@ -372,7 +363,7 @@
     const isDemo = demo;
     let cancelled = false;
     void (async () => {
-      const list = isDemo ? demoEntries(1500) : await folderEntries();
+      const list = DEVTOOLS && isDemo ? demoEntries(1500) : await folderEntries();
       if (cancelled) return;
       entries = list;
       focus = null;

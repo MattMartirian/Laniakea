@@ -15,5 +15,6 @@
  *
  * Current devtools:
  * - drag-debug: Ctrl + Alt + D shows how a drag's drop place is calculated.
+ * - demo-galaxy: the sparkle button in the view bar shows a galaxy of invented items.
  */
 export const DEVTOOLS: boolean = __DEVTOOLS__;

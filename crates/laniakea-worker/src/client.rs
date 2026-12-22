@@ -43,6 +43,7 @@ pub enum ClientError {
 
 struct Running {
     child: Child,
+    _confinement: Option<crate::sandbox::Confinement>,
     stdin: ChildStdin,
     stdout: BufReader<ChildStdout>,
 }
@@ -50,6 +51,7 @@ struct Running {
 pub struct WorkerPool {
     program: PathBuf,
     deadline: Duration,
+    confined: bool,
     slots: Vec<Mutex<Option<Running>>>,
     next: AtomicUsize,
     poisoned: Mutex<HashSet<[u8; 32]>>,
@@ -73,10 +75,18 @@ impl WorkerPool {
         Self {
             program: program.to_owned(),
             deadline,
+            confined: true,
             slots: (0..size.max(1)).map(|_| Mutex::new(None)).collect(),
             next: AtomicUsize::new(0),
             poisoned: Mutex::new(HashSet::new()),
         }
+    }
+
+    /// Starts the workers without the operating system's limits. For tests whose stand-in
+    /// worker starts other programs; the app never does this.
+    pub fn unconfined(mut self) -> Self {
+        self.confined = false;
+        self
     }
 
     /// A pool with the usual size and deadline, running the worker found by [`find_worker`].
@@ -114,7 +124,20 @@ impl WorkerPool {
             let _ = child.kill();
             return Err(ClientError::Unavailable);
         };
-        Ok(Running { child, stdin, stdout: BufReader::new(stdout) })
+        // A worker that cannot be confined is not used at all.
+        let confinement = if self.confined {
+            match crate::sandbox::confine(&child) {
+                Ok(held) => Some(held),
+                Err(_) => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err(ClientError::Unavailable);
+                }
+            }
+        } else {
+            None
+        };
+        Ok(Running { child, _confinement: confinement, stdin, stdout: BufReader::new(stdout) })
     }
 
     /// A free worker if there is one, else wait for the next in turn.
@@ -143,7 +166,7 @@ impl WorkerPool {
                 Some(running) => (running, false),
                 None => (self.spawn()?, true),
             };
-            let Running { mut child, mut stdin, mut stdout } = running;
+            let Running { mut child, _confinement, mut stdin, mut stdout } = running;
 
             // The worker's pipes move to a helper thread, so a worker that stops reading or
             // answering cannot block this one past the deadline.
@@ -157,7 +180,7 @@ impl WorkerPool {
 
             match rx.recv_timeout(self.deadline) {
                 Ok((stdin, stdout, Ok(Some(answer)))) => {
-                    *slot = Some(Running { child, stdin, stdout });
+                    *slot = Some(Running { child, _confinement, stdin, stdout });
                     return Ok(answer);
                 }
                 Ok(_) => {

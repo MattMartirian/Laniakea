@@ -79,7 +79,8 @@ fn fake(mode: &str, deadline: Duration) -> WorkerPool {
         use std::os::unix::fs::PermissionsExt;
         std::fs::set_permissions(&launcher, std::fs::Permissions::from_mode(0o755)).unwrap();
     }
-    WorkerPool::new(&launcher, 1, deadline)
+    // The launcher is a script that starts the example, which a confined worker may not do.
+    WorkerPool::new(&launcher, 1, deadline).unconfined()
 }
 
 #[test]

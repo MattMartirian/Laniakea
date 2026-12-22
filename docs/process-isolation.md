@@ -1,6 +1,6 @@
 # Process isolation: the media worker and the key guardian
 
-Status: design, not implemented. Order of work: the media worker first, then the key guardian.
+Status: the media worker is built and used by import, scan and thumbnails. The key guardian is built (`laniakea-guardian`) but nothing calls it yet, because protected zones are not in the service. Order of work: the media worker first, then the key guardian.
 Today everything runs in one process, the service (`laniakea-service`). `core/src/media.rs`
 already says decoding moves out once keys live in the service (OD-17).
 
@@ -58,9 +58,9 @@ that decodes in the service would remove the whole point.
 **What it does.** Holds zone keys in memory, derives them from the password (Argon2id), and does
 encryption and decryption of file blocks for the service. The service never sees a zone key.
 
-**Boundary.** Local IPC: a named pipe on Windows (ACL: current user only), a Unix socket with mode
-0600 elsewhere. The service gets its connection token from the process that starts both, passed at
-spawn and never written to disk. Narrow operations only: `unlock(zone, password)`, `lock(zone)`,
+**Boundary.** The guardian's stdin and stdout, which are anonymous pipes only the service holds: no
+other process can connect, so there is no name to guess and no token to keep. Same frames as the
+media worker. Narrow operations only: `unlock(zone, password)`, `lock(zone)`,
 `lock_all`, `open(file id)` and `read_block`, `write_block`. Passwords reach the guardian once and
 are wiped from the service's memory right after.
 
@@ -77,3 +77,22 @@ service gets only the index key for the zones that are unlocked; revisit once th
 
 No network service, no remote key storage, no custom cryptography (only the audited crates already in
 `laniakea-crypto`). Neither process adds telemetry or logs file names or keys.
+
+## What exists now (guardian, first version)
+
+`crates/laniakea-guardian`: the process, its protocol, a client and tests against the real process.
+
+- `unlock` (zone header and password; the password arrives as the payload and is wiped), `lock`, `lock_all`.
+- `new_file_key`: a random file key, wrapped by the zone key and bound to zone and file ids; the
+  service stores the wrapped key in the index. Folder keys (the middle of the hierarchy) come later.
+- `seal` and `open`: encrypt and decrypt a whole container with a wrapped file key. A wrong file id,
+  stream or key, or a modified byte, is `corrupt`; nothing reveals which.
+- `index_key`: the zone's SQLCipher raw key, so the service can open that zone's index. This is the
+  first-version trade-off from the open question: the service holds the index key of unlocked zones, not
+  the content keys.
+- On Windows the guardian runs in its own job object (memory cap, one process, no UI access, killed when
+  the service lets go). A guardian that times out, crashes or sends garbage is killed, which locks every
+  zone, since the keys die with it.
+
+Not done: wiring it into the service (needs protected zones in the library), keeping keys out of swap
+(`VirtualLock`), no core dumps, and moving the index connection into the guardian.

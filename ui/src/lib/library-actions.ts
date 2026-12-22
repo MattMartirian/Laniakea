@@ -28,9 +28,14 @@ export function folderLabel(folder: FolderNode): string {
   return folder.zoneRoot ? t(`zone.${folder.zone}`) : folder.name;
 }
 
-/** Only Public folders can change until encrypted zones exist. */
+/** Renaming, moving and deleting still work only in Public; zones get them in later steps. */
 export function canChange(folder: FolderNode | null): boolean {
   return folder !== null && folder.zone === 'public' && !folder.locked;
+}
+
+/** New folders and imports work in Public and in any zone that is open. */
+export function canAdd(folder: FolderNode | null): boolean {
+  return folder !== null && !folder.locked;
 }
 
 /** Folder that background actions act on: the open one, or Public at the root. */
@@ -39,7 +44,7 @@ export function currentTarget(): FolderNode | null {
 }
 
 export function newFolder(parent: FolderNode | null = currentTarget()): void {
-  if (!parent || !canChange(parent)) {
+  if (!parent || !canAdd(parent)) {
     toasts.show(t('folder.publicOnly'));
     return;
   }
@@ -89,7 +94,7 @@ export function editItemTitle(id: string, title: string, fileName: string): void
 
 /** Picks image files with the native dialog, then asks copy or move. */
 export async function importInto(folder: FolderNode | null = currentTarget()): Promise<void> {
-  if (!folder || !canChange(folder)) {
+  if (!folder || !canAdd(folder)) {
     toasts.show(t('folder.publicOnly'));
     return;
   }
@@ -134,7 +139,7 @@ export async function startImport(folder: FolderNode, paths: string[], mode: Imp
 /** Files dropped on the window are copied into the open folder (or Public). */
 export function importDropped(paths: string[]): void {
   const folder = currentTarget();
-  if (!folder || !canChange(folder)) {
+  if (!folder || !canAdd(folder)) {
     toasts.show(t('folder.publicOnly'));
     return;
   }

@@ -303,7 +303,7 @@
   "folder.new.submit": "Crear",
   "folder.rename.title": "Cambiar nombre de la carpeta",
   "folder.rename.submit": "Cambiar nombre",
-  "folder.publicOnly": "Por ahora las carpetas solo se pueden cambiar dentro de Pública.",
+  "folder.publicOnly": "Desbloquea primero la zona: una zona bloqueada no recibe archivos ni carpetas.",
   "folder.cannotRename": "Esta carpeta no se puede renombrar.",
   "folder.cannotDelete": "Esta carpeta no se puede borrar.",
   "import.title": "Importar imágenes",

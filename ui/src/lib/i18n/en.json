@@ -303,7 +303,7 @@
   "folder.new.submit": "Create",
   "folder.rename.title": "Rename folder",
   "folder.rename.submit": "Rename",
-  "folder.publicOnly": "For now, folders can only change inside Public.",
+  "folder.publicOnly": "Unlock the zone first: a locked zone cannot take files or folders.",
   "folder.cannotRename": "This folder cannot be renamed.",
   "folder.cannotDelete": "This folder cannot be deleted.",
   "import.title": "Import images",

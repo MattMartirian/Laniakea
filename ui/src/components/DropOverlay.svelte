@@ -6,7 +6,7 @@
   import { onDestroy, onMount } from 'svelte';
   import Icon from './Icon.svelte';
   import { t } from '../lib/i18n/index.svelte';
-  import { canChange, currentTarget, folderLabel, importDropped } from '../lib/library-actions';
+  import { canAdd, currentTarget, folderLabel, importDropped } from '../lib/library-actions';
   import { mFade } from '../lib/motion/transitions';
   import { onFileDrop } from '../lib/native';
 
@@ -15,7 +15,7 @@
   let destroyed = false;
 
   const target = $derived(currentTarget());
-  const allowed = $derived(canChange(target));
+  const allowed = $derived(canAdd(target));
 
   /** Dialogs own the screen while open: drops then do nothing. */
   function dialogOpen(): boolean {

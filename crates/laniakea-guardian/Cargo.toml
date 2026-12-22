@@ -1,0 +1,15 @@
+[package]
+name = "laniakea-guardian"
+version = "0.0.0"
+edition.workspace = true
+publish.workspace = true
+description = "Laniakea key guardian: holds zone keys in its own process and seals and opens file containers for the service (docs/process-isolation.md)"
+
+[dependencies]
+laniakea-crypto = { path = "../laniakea-crypto" }
+# Only the framing and the Windows confinement are shared with the media worker.
+laniakea-worker = { path = "../laniakea-worker", default-features = false, features = ["client"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+zeroize = "1.9"

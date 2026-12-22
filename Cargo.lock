@@ -2151,6 +2151,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "laniakea-guardian"
+version = "0.0.0"
+dependencies = [
+ "laniakea-crypto",
+ "laniakea-worker",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "zeroize",
+]
+
+[[package]]
 name = "laniakea-prototype"
 version = "0.0.0"
 dependencies = [

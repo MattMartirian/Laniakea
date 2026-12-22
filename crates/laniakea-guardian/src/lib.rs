@@ -1,0 +1,91 @@
+//! The key guardian and its protocol (docs/process-isolation.md, part 2).
+//!
+//! The guardian is a separate process that alone holds zone keys. The service
+//! never sees one: it sends the guardian a zone header and a password to unlock,
+//! and then asks it to seal and open file containers. The wire format is the
+//! media worker's frame (a JSON header and a payload), over the guardian's
+//! stdin and stdout, which are anonymous pipes only the service holds.
+//!
+//! First version: file keys are wrapped directly by the zone key (folder keys come
+//! later), and the service receives the zone's index key, so it can open that
+//! zone's index database. Closing that gap is a follow-up.
+
+pub mod service;
+
+use serde::{Deserialize, Serialize};
+
+pub use laniakea_worker::{MAX_HEADER, ProtocolError, read_frame, write_frame};
+
+/// Largest payload either side sends: one file.
+pub const MAX_PAYLOAD: u64 = 512 * 1024 * 1024;
+
+/// Which of a file's two streams.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Stream {
+    Content,
+    Thumbnail,
+}
+
+/// What the service asks. Hex strings carry ids and keys; secrets and file bytes travel as the payload.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case")]
+pub enum Request {
+    /// Payload: the password. `header` is the encoded zone header, in hex.
+    Unlock { header: String },
+    /// Forget one zone's key.
+    Lock { zone: String },
+    /// Forget every key.
+    LockAll,
+    /// A fresh random file key, wrapped by the zone key; the reply payload is the wrapped key.
+    NewFileKey { zone: String, file: String },
+    /// Payload: the plaintext. Reply payload: the encrypted container.
+    Seal { zone: String, file: String, stream: Stream, key: String },
+    /// Payload: the container. Reply payload: the plaintext.
+    Open { zone: String, file: String, stream: Stream, key: String },
+    /// The zone's SQLCipher raw key, as the reply payload.
+    IndexKey { zone: String },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "result", rename_all = "snake_case")]
+pub enum Reply {
+    Done,
+    Unlocked { zone: String },
+    Failed { failure: Failure },
+}
+
+/// Why the guardian refused. Never names a file or carries a key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, thiserror::Error)]
+#[serde(rename_all = "snake_case")]
+pub enum Failure {
+    /// The zone is not unlocked.
+    #[error("locked")]
+    Locked,
+    /// Wrong password, or a damaged keyslot (the two look the same on purpose).
+    #[error("wrong_password")]
+    WrongPassword,
+    /// The request does not make sense.
+    #[error("bad_request")]
+    BadRequest,
+    /// The data did not authenticate: wrong file, wrong key, or modified bytes.
+    #[error("corrupt")]
+    Corrupt,
+    #[error("internal")]
+    Internal,
+}
+
+pub(crate) fn to_hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+pub(crate) fn from_hex(text: &str) -> Option<Vec<u8>> {
+    if text.len() % 2 != 0 || !text.is_ascii() {
+        return None;
+    }
+    (0..text.len()).step_by(2).map(|i| u8::from_str_radix(&text[i..i + 2], 16).ok()).collect()
+}
+
+pub(crate) fn id_from_hex(text: &str) -> Option<laniakea_crypto::keys::Id> {
+    from_hex(text)?.try_into().ok()
+}

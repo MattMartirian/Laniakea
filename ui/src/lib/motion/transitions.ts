@@ -74,9 +74,11 @@ export function mSlide(
 export function mStep(_node: Element, { dir = 1, leaving = false }: { dir?: number; leaving?: boolean } = {}): TransitionConfig {
   const drift = motion.allowsMovement ? 28 : 0;
   const sign = leaving ? -dir : dir;
+  // The leaving step goes first and quickly; the arriving one waits for it, so the two never overlap.
+  const out = Math.round(motion.duration('view') * 0.6);
   return {
-    duration: Math.round(motion.duration('view') * 1.3),
-    delay: leaving ? 0 : Math.round(motion.duration('micro') * 0.6),
+    duration: leaving ? out : Math.round(motion.duration('view') * 1.1),
+    delay: leaving ? 0 : out,
     easing: cubicOut,
     css: (t, u) => `opacity: ${t}; transform: translateX(${sign * u * drift}px)`,
   };

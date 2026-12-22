@@ -58,8 +58,9 @@
     const get = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback;
     light = document.documentElement.dataset.scheme === 'light';
     core = get('--accent', core);
-    palette = [get('--kind-image-text', palette[0]), get('--kind-note-text', palette[1]), get('--kind-audio-text', palette[2]), get(light ? '--text-2' : '--text', palette[3])];
-    if (light) palette = [get('--accent-strong', palette[0]), get('--kind-note', palette[1]), get('--kind-audio', palette[2]), get('--text-2', palette[3])];
+    // The accent leads, so every theme's galaxy carries its own colour; the file colours and the text colour fill in.
+    palette = [core, get('--kind-image-text', palette[0]), get('--kind-note-text', palette[1]), get(light ? '--text-2' : '--text', palette[3])];
+    if (light) palette = [get('--accent-strong', core), get('--kind-note', palette[1]), get('--kind-audio', palette[2]), get('--text-2', palette[3])];
   }
 
   $effect(() => {

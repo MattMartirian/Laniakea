@@ -20,7 +20,7 @@ fn setup() -> (tempfile::TempDir, Library, PathBuf) {
     let tmp = tempfile::tempdir().unwrap();
     let outside = tmp.path().join("outside");
     fs::create_dir(&outside).unwrap();
-    let library = Library::open(&tmp.path().join("lib")).unwrap();
+    let library = Library::open_with(&tmp.path().join("lib"), Box::new(laniakea_core::InProcessDecoder)).unwrap();
     (tmp, library, outside)
 }
 
@@ -374,4 +374,31 @@ fn folder_views_are_stored_cleared_and_checked() {
     assert_eq!(lib.folder_views().unwrap().len(), 1);
     assert!(lib.set_folder_views(&[change(&"a".repeat(32), ViewField::Sort, Some("name"))]).is_err());
     assert!(lib.set_folder_views(&[change(&trips, ViewField::Mode, Some("<script>"))]).is_err());
+}
+
+/// The whole path through the real worker process. Needs the worker built and
+/// `LANIAKEA_WORKER` pointing at it (CI does both); without it the test says so and passes.
+#[test]
+fn import_and_thumbnails_go_through_the_real_worker() {
+    let Some(worker) = std::env::var_os("LANIAKEA_WORKER") else {
+        eprintln!("LANIAKEA_WORKER is not set: skipping the real worker test");
+        return;
+    };
+    let tmp = tempfile::tempdir().unwrap();
+    let outside = tmp.path().join("outside");
+    fs::create_dir(&outside).unwrap();
+    let pool = laniakea_worker::client::WorkerPool::new(Path::new(&worker), 2, std::time::Duration::from_secs(30));
+    let library = Library::open_with(&tmp.path().join("lib"), Box::new(pool)).unwrap();
+
+    let good = png(&outside.join("good.png"), 1000, 500);
+    let fake = outside.join("fake.png");
+    fs::write(&fake, b"this is not really a png").unwrap();
+    let report = library.import(PUBLIC_ROOT, &[good, fake], ImportMode::Copy).unwrap();
+    assert_eq!((report.imported, report.skipped + report.failed), (1, 1));
+
+    let item = library.list_items(&query(PUBLIC_ROOT, ""), 0, 10).unwrap().items.remove(0);
+    assert_eq!((item.width, item.height), (1000, 500));
+    let (path, mime) = library.thumbnail(&item.id).unwrap();
+    assert_eq!(mime, "image/jpeg");
+    assert_eq!(image::load_from_memory(&fs::read(path).unwrap()).unwrap().width(), 640);
 }

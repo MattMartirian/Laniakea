@@ -28,7 +28,7 @@
   aria-selected="false"
   aria-label={`${t('list.folder')}: ${name}${folder.locked ? `, ${t('tree.locked')}` : ''}`}
   title={name}
-  data-drop-folder={folder.zone === 'public' && !folder.locked ? folder.id : undefined}
+  data-drop-folder={!folder.locked ? folder.id : undefined}
 >
   <span class="icon"><Icon name={folder.locked ? 'lock' : 'folder'} size={32} /></span>
   <span class="caption">

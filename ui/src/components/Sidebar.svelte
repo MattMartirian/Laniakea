@@ -174,7 +174,7 @@
     <div
       class={['row', { current: library.currentId === node.id }]}
       style:--level={level}
-      data-drop-folder={node.zone === 'public' && !node.locked ? node.id : undefined}
+      data-drop-folder={!node.locked ? node.id : undefined}
     >
       <!-- Mouse shortcut only; keyboard users expand with the arrow keys. -->
       <span

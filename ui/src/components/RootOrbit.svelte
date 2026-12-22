@@ -77,7 +77,7 @@
       type="button"
       class={['body', { locked: folder.locked }]}
       style:transform={`translate(${placeOf(index).x}px, ${placeOf(index).y}px)`}
-      data-drop-folder={folder.zone === 'public' && !folder.locked ? folder.id : undefined}
+      data-drop-folder={!folder.locked ? folder.id : undefined}
       onclick={() => onOpen(folder)}
       oncontextmenu={(e) => onContext(e, folder)}
       onpointerenter={() => (paused = true)}

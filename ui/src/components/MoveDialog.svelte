@@ -15,12 +15,12 @@
 
   const request = $derived(dialogs.moving);
 
-  /** Public folders in tree order, with their depth for indentation. */
+  /** Folders you can move into (Public and any open zone) in tree order, with their depth for indentation. */
   const choices = $derived.by(() => {
     const out: { folder: FolderNode; depth: number }[] = [];
     const walk = (nodes: FolderNode[], depth: number) => {
       for (const folder of nodes) {
-        if (folder.zone !== 'public' || folder.locked) continue;
+        if (folder.locked) continue;
         out.push({ folder, depth });
         walk(folder.children, depth + 1);
       }

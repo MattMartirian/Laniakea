@@ -114,7 +114,8 @@
                   <span class="bar" style:background={theme.swatch[1]}></span>
                   <span class="dot" style:background={theme.swatch[2]}></span>
                 </span>
-                <span class="label">{t(`settings.theme.${theme.id}`)}</span>
+                <span class="label">{theme.name[i18n.locale]}</span>
+                <span class="desc">{theme.description[i18n.locale]}</span>
                 <span class="kind">{t(`settings.scheme.${theme.scheme}`)}</span>
               </label>
             {/each}
@@ -375,6 +376,11 @@
   .label {
     font-weight: 600;
     font-size: 13px;
+  }
+  .desc {
+    font-size: 12px;
+    line-height: 1.35;
+    color: var(--text-2);
   }
   .kind {
     font-size: 12px;

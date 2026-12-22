@@ -14,6 +14,7 @@
   import { library } from '../lib/state/library.svelte';
   import { listing } from '../lib/state/listing.svelte';
   import { mFade } from '../lib/motion/transitions';
+  import type { Item } from '../lib/api/types';
 
   let { index = $bindable(), onClose }: { index: number; onClose: () => void } = $props();
 
@@ -30,7 +31,14 @@
 
   const source = $derived(listing.source);
   const count = $derived(source?.count ?? 0);
-  const item = $derived(source?.at(index));
+  const fresh = $derived(source?.at(index));
+  // A refresh (a tag was added, say) empties the list for a moment. Keep showing the same file
+  // meanwhile, or the image is torn down and rebuilt, and visibly zooms and snaps back.
+  let held = $state<{ index: number; item: Item } | null>(null);
+  $effect(() => {
+    if (fresh) held = { index, item: fresh };
+  });
+  const item = $derived(fresh ?? (held?.index === index ? held.item : undefined));
 
   // The title can be edited in the panel; the list catches up after a refresh.
   let edited = $state<{ id: string; title: string } | null>(null);

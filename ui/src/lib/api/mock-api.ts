@@ -228,7 +228,7 @@ export class MockApi implements LibraryApi {
       this.itemCache.set(from, items.filter((i) => !wanted.has(i.id)));
       const source = this.find(from);
       if (source) source.count -= taken.length;
-      for (const item of taken) this.positions.delete(item.id);
+      for (const item of taken) this.forget(item.id);
       this.items(dest).push(...taken);
       dest.count += taken.length;
       moved += taken.length;
@@ -239,18 +239,23 @@ export class MockApi implements LibraryApi {
 
   /** Manual order: position of each placed item in its folder. */
   private positions = new Map<string, number>();
+  private placeKey = (view: string, id: string) => `${view}\u0000${id}`;
+  /** A moved item starts over in every view that placed it. */
+  private forget(id: string): void {
+    for (const key of [...this.positions.keys()]) if (key.endsWith(`\u0000${id}`)) this.positions.delete(key);
+  }
 
   async reorderItems(folderId: string, ids: string[], before: string | null): Promise<void> {
-    const folder = this.find(folderId);
-    if (!folder) throw new ApiError('not_found');
-    const place = (i: Item) => this.positions.get(i.id) ?? -1;
-    const all = [...this.items(folder)].sort((a, b) => place(a) - place(b) || b.modified - a.modified);
+    const folder = this.resolve(folderId);
+    const place = (i: Item) => this.positions.get(this.placeKey(folderId, i.id)) ?? -1;
+    // Everything this view can list: each view keeps its own manual order.
+    const all = [...this.subtreeItems(folder)].sort((a, b) => place(a) - place(b) || b.modified - a.modified);
     const moving = new Set(ids);
     const rest = all.filter((i) => !moving.has(i.id));
     const at = before === null ? rest.length : rest.findIndex((i) => i.id === before);
     if (at < 0 || all.length - rest.length !== moving.size) throw new ApiError('invalid_request');
     rest.splice(at, 0, ...all.filter((i) => moving.has(i.id)));
-    rest.forEach((item, position) => this.positions.set(item.id, position));
+    rest.forEach((item, position) => this.positions.set(this.placeKey(folderId, item.id), position));
     this.lastQuery = null;
   }
 
@@ -345,7 +350,7 @@ export class MockApi implements LibraryApi {
     }
     if (query.sort === 'manual') {
       // Unplaced items first (newest first), then the user's own order.
-      const place = (i: Item) => this.positions.get(i.id) ?? -1;
+      const place = (i: Item) => this.positions.get(this.placeKey(query.folderId, i.id)) ?? -1;
       items.sort((a, b) => place(a) - place(b) || b.modified - a.modified);
     } else {
       items.sort(COMPARE[query.sort]);

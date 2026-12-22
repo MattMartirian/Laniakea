@@ -24,6 +24,8 @@ impl Library {
         let entry = registry.find(kind).ok_or(Error::NotFound)?;
         let conn = db::open_zone(&self.layout.zone_index(&entry.dir), index_key, root_of(kind))?;
         self.zones.write().unwrap_or_else(|p| p.into_inner()).entry(kind).or_insert(std::sync::Mutex::new(conn));
+        // Whatever has waited out its 30 days in this zone's trash goes now that it can be reached.
+        let _ = self.purge_zone_trash(kind);
         Ok(())
     }
 

@@ -74,6 +74,11 @@ impl Layout {
         self.zone_dir(dir).join("thumbs").join(&item_id[..2]).join(item_id)
     }
 
+    /// Where a deleted item of a protected zone waits: `trash/<entry>/` inside the zone's folder.
+    pub fn zone_trash(&self, dir: &str, entry: &str) -> PathBuf {
+        self.zone_dir(dir).join("trash").join(entry)
+    }
+
     /// A protected zone's encrypted index, inside its folder.
     pub fn zone_index(&self, dir: &str) -> PathBuf {
         self.zone_dir(dir).join("index.db")

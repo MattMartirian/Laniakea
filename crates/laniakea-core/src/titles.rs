@@ -17,7 +17,15 @@ impl Library {
         if title.chars().count() > MAX_TITLE_CHARS || title.chars().any(char::is_control) {
             return Err(Error::InvalidName);
         }
-        let conn = self.db();
+        Self::set_title_in(&self.db(), id, title)
+    }
+
+    /// Sets a title on one index (Public's, or an open zone's).
+    pub(crate) fn set_title_in(conn: &rusqlite::Connection, id: &str, title: &str) -> Result<String> {
+        let title = title.trim();
+        if title.chars().count() > MAX_TITLE_CHARS || title.chars().any(char::is_control) {
+            return Err(Error::InvalidName);
+        }
         let file_name: String =
             conn.query_row("SELECT file_name FROM items WHERE id = ?1", [id], |r| r.get(0))?;
         let shown = if title.is_empty() { title_of(&file_name) } else { title.to_owned() };

@@ -12,6 +12,7 @@
   import Switch from './Switch.svelte';
   import { i18n, LOCALES, t } from '../../lib/i18n/index.svelte';
   import { mCollapse, mFade, mStep } from '../../lib/motion/transitions';
+  import { motion } from '../../lib/motion/index.svelte';
   import { settings } from '../../lib/state/settings.svelte';
   import { THEMES } from '../../lib/themes';
 
@@ -42,8 +43,20 @@
 
   const index = $derived((STEPS as readonly string[]).indexOf(step));
   const inFlow = $derived(index >= 0);
+  /**
+   * The step the card's frame (panel, header, footer) is drawn for. It trails `step` by the time the leaving
+   * page needs to fade out, so the frame never changes under a page that is still on screen.
+   */
+  let settled = $state<Step>('welcome');
+  const settling = $derived(step !== settled && (step === 'welcome' || settled === 'welcome'));
+  $effect(() => {
+    if (step === settled) return;
+    const wait = motion.level === 'none' ? 0 : Math.round(motion.duration('view') * 0.6) + 20;
+    const id = setTimeout(() => (settled = step), wait);
+    return () => clearTimeout(id);
+  });
   /** The welcome sits straight on the galaxy, without a panel. */
-  const bare = $derived(step === 'welcome');
+  const bare = $derived(settled === 'welcome');
   const progress = $derived(inFlow ? (index + 1) / STEPS.length : 1);
 
   const matches = $derived(master !== '' && master === repeat);
@@ -116,7 +129,7 @@
     </button>
   {/if}
 
-  <div class={['card', bare && 'bare']}>
+  <div class={['card', bare && 'bare', settling && 'settling']}>
     <header>
       <Logo size={26} />
       <div class="meta">
@@ -295,7 +308,7 @@
     </div>
 
     <footer>
-      {#if step === 'welcome'}
+      {#if settled === 'welcome'}
         <button class="btn primary start" type="button" onclick={next}>{t('wizard.start')}</button>
       {:else if inFlow}
         <button class="btn ghost" type="button" onclick={back}>{t('wizard.back')}</button>
@@ -382,6 +395,15 @@
     padding: 0 28px;
   }
 
+  header,
+  footer {
+    transition: opacity var(--m-micro) ease-out;
+  }
+  .settling header,
+  .settling footer {
+    opacity: 0;
+    pointer-events: none;
+  }
   header {
     display: flex;
     align-items: center;

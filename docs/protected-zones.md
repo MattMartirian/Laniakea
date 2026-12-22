@@ -2,8 +2,10 @@
 
 Status: plan, with the owner's decisions in section 3. Built so far: step 1 (registry), step 2 (master key,
 master slot, header copies, first-run setup in the service) and step 3 (the guardian opens and locks zones
-for each session), step 4 (encrypted index), step 5 (import) and step 6 (tree, listing, thumbnails and files).
-In an open zone you can create folders and import; rename, move, delete and tags are steps 8 to 10.
+for each session), step 4 (encrypted index), step 5 (import) and step 6 (tree, listing, thumbnails and files), step 7 (locking forgets the zone's jobs too) and step 8 (moving
+between Public and the zones, copy verified before the original goes; zone to zone goes through the
+clear in memory because the guardian has no re-wrap between zones). Rename, delete and tags in a zone are
+steps 9 and 10.
 Sources: the GDD (sections 5.1 to 5.5, invariants INV-S1 to S15 and INV-D4, D6), `docs/crypto-format.md`,
 `docs/process-isolation.md`, `docs/tags.md`. What exists: the crypto crate (zone header, wrapping, file
 container, SQLCipher raw key), the key guardian process (unlock, lock, new file key, seal, open, index key)

@@ -2,7 +2,8 @@
 
 Status: plan, with the owner's decisions in section 3. Built so far: step 1 (registry), step 2 (master key,
 master slot, header copies, first-run setup in the service) and step 3 (the guardian opens and locks zones
-for each session). Open zones still show nothing: steps 4 to 6 give them an encrypted index and files.
+for each session), step 4 (encrypted index), step 5 (import) and step 6 (tree, listing, thumbnails and files).
+In an open zone you can create folders and import; rename, move, delete and tags are steps 8 to 10.
 Sources: the GDD (sections 5.1 to 5.5, invariants INV-S1 to S15 and INV-D4, D6), `docs/crypto-format.md`,
 `docs/process-isolation.md`, `docs/tags.md`. What exists: the crypto crate (zone header, wrapping, file
 container, SQLCipher raw key), the key guardian process (unlock, lock, new file key, seal, open, index key)

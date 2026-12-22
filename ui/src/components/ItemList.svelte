@@ -536,16 +536,24 @@
         Object.assign(body, { scale: 1, lean: 0, vx: 0, vy: 0 });
       } else if (lively) {
         // Close to critically damped: weight and lag, hardly any bounce.
-        const k = settling ? 460 : 420;
-        const c = settling ? 42 : 38;
+        const k = settling ? 760 : 420;
+        const c = settling ? 55 : 38;
         for (let t = 0; t < dt; t += 0.004) {
           const h = Math.min(0.004, dt - t);
           body.vx += (k * (aim.x - body.x) - c * body.vx) * h;
           body.vy += (k * (aim.y - body.y) - c * body.vy) * h;
           body.x += body.vx * h;
           body.y += body.vy * h;
-          body.scaleV += (300 * (aim.scale - body.scale) - 36 * body.scaleV) * h;
+          body.scaleV += ((settling ? 520 : 300) * (aim.scale - body.scale) - (settling ? 46 : 36) * body.scaleV) * h;
           body.scale += body.scaleV * h;
+        }
+        // Close to its place the copy rides it: no tail to wait out, and a scroll or reflow is followed at once.
+        if (settling && Math.hypot(aim.x - body.x, aim.y - body.y) < 5 && Math.hypot(body.vx, body.vy) < 200) {
+          const pull = Math.min(1, dt * 40);
+          body.x += (aim.x - body.x) * pull;
+          body.y += (aim.y - body.y) * pull;
+          body.vx *= 1 - pull;
+          body.vy *= 1 - pull;
         }
         const lean = Math.max(-6, Math.min(6, body.vx * 0.005));
         body.lean += (lean - body.lean) * Math.min(1, dt * 12);
@@ -553,13 +561,13 @@
         Object.assign(body, { x: aim.x, y: aim.y, scale: aim.scale, lean: 0, vx: 0, vy: 0 });
       }
       // Size follows the place it is going to, so a zoom or reflow never leaves a jump at the end.
-      const sizeStep = lively ? Math.min(1, dt * 11) : 1;
+      const sizeStep = lively ? Math.min(1, dt * (settling ? 18 : 11)) : 1;
       body.w += ((settling ? aim.w : box.width) - body.w) * sizeStep;
       body.h += ((settling ? aim.h : box.height) - body.h) * sizeStep;
       ghost.style.width = `${body.w}px`;
       ghost.style.height = `${body.h}px`;
       ghost.style.transform = `translate3d(${body.x}px, ${body.y}px, 0) rotate(${body.lean}deg) scale(${body.scale})`;
-      body.fade += (aim.fade - body.fade) * (lively ? Math.min(1, dt * 12) : 1);
+      body.fade += (aim.fade - body.fade) * (lively ? Math.min(1, dt * (settling ? 18 : 12)) : 1);
       ghost.style.opacity = String(body.fade);
     };
 
@@ -619,7 +627,7 @@
           { opacity: 0.45, transform: 'scale(1)' },
           { opacity: 0, transform: `scale(${1 + 14 / Math.max(rect.width, 80)}, ${1 + 14 / Math.max(rect.height, 80)})` },
         ],
-        { duration: 560, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+        { duration: 760, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
       ).finished.then(() => ring.remove(), () => ring.remove());
     };
 

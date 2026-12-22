@@ -38,10 +38,33 @@ fn tag_id(conn: &Connection, name: &str, created_empty: bool) -> Result<i64> {
         return Ok(id);
     }
     conn.execute(
-        "INSERT INTO tags (name, updated, kept) VALUES (?1, ?2, ?3)",
-        params![name, now(), created_empty as i64],
+        "INSERT INTO tags (name, color, updated, kept) VALUES (?1, ?2, ?3, ?4)",
+        params![name, pastel(name), now(), created_empty as i64],
     )?;
     Ok(conn.last_insert_rowid())
+}
+
+/// A pastel colour for a new tag: a hue picked at random, with fixed saturation and lightness so the
+/// text on the tinted pill stays readable. Randomness is not secret here, only variety.
+fn pastel(name: &str) -> String {
+    use std::hash::{BuildHasher, Hasher};
+    let mut hasher = std::collections::hash_map::RandomState::new().build_hasher();
+    hasher.write(name.as_bytes());
+    let hue = (hasher.finish() % 360) as f64;
+    let (s, l) = (0.65_f64, 0.78_f64);
+    let c = (1.0 - (2.0 * l - 1.0).abs()) * s;
+    let x = c * (1.0 - ((hue / 60.0) % 2.0 - 1.0).abs());
+    let m = l - c / 2.0;
+    let (r, g, b) = match (hue / 60.0) as u32 {
+        0 => (c, x, 0.0),
+        1 => (x, c, 0.0),
+        2 => (0.0, c, x),
+        3 => (0.0, x, c),
+        4 => (x, 0.0, c),
+        _ => (c, 0.0, x),
+    };
+    let byte = |v: f64| ((v + m) * 255.0).round() as u8;
+    format!("#{:02x}{:02x}{:02x}", byte(r), byte(g), byte(b))
 }
 
 fn info(conn: &Connection, name: &str) -> Result<TagInfo> {

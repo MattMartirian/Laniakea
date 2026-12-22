@@ -483,6 +483,10 @@ fn tags_are_made_assigned_filtered_and_looked_after() {
     let listed = library.list_items(&query(PUBLIC_ROOT, ""), 0, 50).unwrap();
     let tags_of_d = &listed.items.iter().find(|i| i.id == ids[3]).unwrap().tags;
     assert_eq!(tags_of_d.last().map(String::as_str), Some("aaa"));
+    // A new tag gets a pastel colour of its own; the colour is a valid `#rrggbb`.
+    let made = library.list_all_tags().unwrap().into_iter().find(|t| t.name == "mi_viaje_largo").unwrap();
+    let color = made.color.expect("new tags are coloured");
+    assert!(color.len() == 7 && color.starts_with('#') && color[1..].bytes().all(|b| b.is_ascii_hexdigit()));
     library.delete_tag("mi viaje largo").unwrap();
 
     // Combined filters: all of these, none of those, and any of a group.

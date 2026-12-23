@@ -30,12 +30,13 @@ pub(crate) fn list(conn: &Connection, item_id: &str) -> Result<Vec<Mark>> {
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
+/// Marks belong to anything with a timeline: a video or a song.
 fn require_video(conn: &Connection, id: &str) -> Result<()> {
     if !ids::is_valid_id(id) || id == PUBLIC_ROOT {
         return Err(Error::NotFound);
     }
     let kind: String = conn.query_row("SELECT kind FROM items WHERE id = ?1", [id], |r| r.get(0))?;
-    if kind == "video" { Ok(()) } else { Err(Error::Unsupported) }
+    if kind == "video" || kind == "audio" { Ok(()) } else { Err(Error::Unsupported) }
 }
 
 impl Library {

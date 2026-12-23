@@ -23,8 +23,8 @@ impl Library {
                 let conn = self.db();
                 self.item_path(&conn, id)?
             };
-            // A video has no thumbnail until the player supplies a frame: nothing here decodes video.
-            if media::has_video_extension(&source) {
+            // A video has no thumbnail until the player supplies a frame: nothing here decodes video or audio.
+            if media::has_video_extension(&source) || media::has_audio_extension(&source) {
                 return Err(Error::NotFound);
             }
             let (_, data) = self.decoder.thumbnail(media::read_file(&source)?, media::THUMB_EDGE)?;
@@ -45,7 +45,7 @@ impl Library {
             let conn = self.db();
             self.item_path(&conn, id)?
         };
-        if media::has_video_extension(&source) {
+        if media::has_video_extension(&source) || media::has_audio_extension(&source) {
             return Err(Error::Unsupported);
         }
         let (_, data) = self.decoder.thumbnail(media::read_file(&source)?, media::PREVIEW_EDGE)?;
@@ -69,7 +69,7 @@ impl Library {
             let conn = self.db();
             self.item_path(&conn, id)?
         };
-        if media::has_video_extension(&source) {
+        if media::has_video_extension(&source) || media::has_audio_extension(&source) {
             return Ok(Vec::new());
         }
         self.decoder.exif(media::read_file(&source)?)
@@ -78,7 +78,7 @@ impl Library {
     /// Like [`Library::item_exif`], for an item of an open protected zone: the decrypted bytes stay in memory.
     pub fn zone_item_exif(&self, kind: crate::model::ZoneKind, id: &str, sealer: &dyn crate::sealer::Sealer) -> Result<Vec<laniakea_worker::ExifEntry>> {
         let (plain, mime) = self.zone_item_file(kind, id, sealer)?;
-        if mime.starts_with("video/") {
+        if mime.starts_with("video/") || mime.starts_with("audio/") {
             return Ok(Vec::new());
         }
         self.decoder.exif(plain.to_vec())
@@ -98,6 +98,19 @@ impl Library {
             "UPDATE items SET width = ?1, height = ?2, duration = ?3 WHERE id = ?4 AND kind = 'video'",
             rusqlite::params![width, height, duration_ms as i64, id],
         )?;
+        if changed == 0 { Err(Error::NotFound) } else { Ok(()) }
+    }
+
+    /// Records the length of a song the player opened. Only for audio.
+    pub fn set_audio_meta(&self, id: &str, duration_ms: u64) -> Result<()> {
+        if duration_ms > 7 * 24 * 3_600_000 {
+            return Err(Error::InvalidRequest);
+        }
+        if !ids::is_valid_id(id) || id == PUBLIC_ROOT {
+            return Err(Error::NotFound);
+        }
+        self.unsettle();
+        let changed = self.db().execute("UPDATE items SET duration = ?1 WHERE id = ?2 AND kind = 'audio'", rusqlite::params![duration_ms as i64, id])?;
         if changed == 0 { Err(Error::NotFound) } else { Ok(()) }
     }
 

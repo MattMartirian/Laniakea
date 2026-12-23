@@ -685,3 +685,37 @@ fn icons_and_tiffs_are_imported_and_a_tiff_gets_a_picture_the_browser_can_draw()
     assert!(mime == "image/jpeg" || mime == "image/png");
     assert!(data.starts_with(b"\xff\xd8") || data.starts_with(b"\x89PNG"));
 }
+
+#[test]
+fn a_song_is_imported_and_scanned_by_its_signature_and_learns_its_length() {
+    let (tmp, library, outside) = setup();
+    let mut mp3 = b"ID3\x04\x00\x00\x00\x00\x00\x00".to_vec();
+    mp3.extend_from_slice(&[9u8; 2048]);
+    fs::write(outside.join("song.mp3"), &mp3).unwrap();
+    // Right extension, wrong content.
+    fs::write(outside.join("fake.flac"), b"this is not audio").unwrap();
+
+    let report = library.import(PUBLIC_ROOT, &[&outside.join("song.mp3"), &outside.join("fake.flac")], ImportMode::Copy).unwrap();
+    assert_eq!((report.imported, report.skipped + report.failed), (1, 1));
+
+    let item = library.list_items(&query(PUBLIC_ROOT, ""), 0, 10).unwrap().items.remove(0);
+    assert_eq!((item.name.as_str(), item.kind.as_str(), item.duration), ("song.mp3", "audio", None));
+    assert!(item.width > 0 && item.height > 0);
+    assert_eq!(library.item_file(&item.id).unwrap().1, "audio/mpeg");
+    // Nothing here can draw a picture of a song, and nothing in a song is an image.
+    assert!(matches!(library.thumbnail(&item.id), Err(Error::NotFound)));
+
+    library.set_audio_meta(&item.id, 215_000).unwrap();
+    assert!(library.set_audio_meta(&item.id, u64::MAX).is_err());
+    let item = library.list_items(&query(PUBLIC_ROOT, ""), 0, 10).unwrap().items.remove(0);
+    assert_eq!(item.duration, Some(215_000));
+
+    // A song has a timeline, so it can carry marks like a video.
+    library.add_mark(&item.id, 12_000, "chorus").unwrap();
+    assert_eq!(library.marks(&item.id).unwrap().len(), 1);
+
+    // The scan adopts one dropped in the folder, and refuses a fake.
+    fs::write(tmp.path().join("lib/Public/dropped.wav"), [b"RIFF\0\0\0\0WAVEfmt ".as_slice(), &[0u8; 64]].concat()).unwrap();
+    fs::write(tmp.path().join("lib/Public/fake2.ogg"), b"nope").unwrap();
+    assert_eq!(library.scan().unwrap().items_added, 1);
+}

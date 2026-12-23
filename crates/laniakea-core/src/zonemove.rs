@@ -178,8 +178,9 @@ impl Library {
 
     fn read_carried(&self, zone: ZoneKind, id: &str, sealer: &dyn Sealer) -> Result<Carried> {
         let mut carried = self.with_index(zone, |conn| meta(conn, id))?;
-        // A protected zone seals a file whole, in memory: a video would not fit, so it stays where it is.
-        if carried.kind == ItemKind::Video.as_str() {
+        // A protected zone seals a file whole, in memory: a video would not fit, and audio waits for the
+        // block format that lets it be played without opening the whole file (0.2), so both stay where they are.
+        if carried.kind == ItemKind::Video.as_str() || carried.kind == ItemKind::Audio.as_str() {
             return Err(Error::Unsupported);
         }
         carried.plain = match zone {

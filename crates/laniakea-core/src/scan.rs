@@ -105,17 +105,22 @@ impl Library {
                     }
                 };
                 self.scan_dir(&path, &child, depth + 1, report, dirs)?;
-            } else if kind.is_file() && (media::has_image_extension(&path) || media::has_video_extension(&path)) {
+            } else if kind.is_file() && (media::has_image_extension(&path) || media::has_video_extension(&path) || media::has_audio_extension(&path)) {
                 if is_indexed(&self.db(), folder_id, &name)? {
                     continue;
                 }
-                let video = media::has_video_extension(&path);
-                let (width, height) = if video {
+                let mut item_kind = ItemKind::Image;
+                let (width, height) = if media::has_audio_extension(&path) || media::has_video_extension(&path) {
                     let Ok(head) = media::read_head(&path) else { continue };
-                    if media::sniff_video(&head).is_none() {
+                    if media::sniff_audio(&path, &head).is_some() {
+                        item_kind = ItemKind::Audio;
+                        media::AUDIO_PLACEHOLDER_SIZE
+                    } else if media::has_video_extension(&path) && media::sniff_video(&head).is_some() {
+                        item_kind = ItemKind::Video;
+                        media::VIDEO_PLACEHOLDER_SIZE
+                    } else {
                         continue;
                     }
-                    media::VIDEO_PLACEHOLDER_SIZE
                 } else {
                     let Ok(bytes) = media::read_file(&path) else { continue };
                     let Ok(size) = self.decoder.probe(bytes) else { continue };
@@ -131,7 +136,7 @@ impl Library {
                         folder_id,
                         name,
                         title_of(&name),
-                        if video { ItemKind::Video } else { ItemKind::Image }.as_str(),
+                        item_kind.as_str(),
                         meta.len() as i64,
                         millis(meta.modified()),
                         now_millis(),

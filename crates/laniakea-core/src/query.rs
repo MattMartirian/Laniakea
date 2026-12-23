@@ -234,7 +234,10 @@ impl Library {
         };
         let mut head = [0u8; 16];
         let n = std::io::Read::read(&mut std::fs::File::open(&path)?, &mut head)?;
-        let mime = sniff_mime(&head[..n]).or_else(|| media::sniff_video(&head[..n])).ok_or(Error::Unsupported)?;
+        let mime = sniff_mime(&head[..n])
+            .or_else(|| media::sniff_audio(&path, &head[..n]))
+            .or_else(|| media::sniff_video(&head[..n]))
+            .ok_or(Error::Unsupported)?;
         Ok((path, mime))
     }
 }

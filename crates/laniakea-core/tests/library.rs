@@ -606,3 +606,49 @@ fn a_video_learns_its_size_and_length_and_takes_a_frame_as_thumbnail_that_can_be
     assert_eq!(fs::read(library.thumbnail(&video).unwrap().0).unwrap(), kept);
     assert!(matches!(library.set_item_thumbnail(&still, vec![0]), Err(Error::Unsupported)));
 }
+
+#[test]
+fn a_video_keeps_named_marks_that_survive_the_trash_and_refuse_nonsense() {
+    let (_tmp, library, outside) = setup();
+    library.import(PUBLIC_ROOT, &[fake_mp4(&outside.join("clip.mp4")), png(&outside.join("still.png"), 8, 8)], ImportMode::Copy).unwrap();
+    let items = library.list_items(&query(PUBLIC_ROOT, ""), 0, 10).unwrap().items;
+    let video = items.iter().find(|i| i.name == "clip.mp4").unwrap().id.clone();
+    let still = items.iter().find(|i| i.name == "still.png").unwrap().id.clone();
+    library.set_video_meta(&video, 1280, 720, 60_000).unwrap();
+
+    // They come back earliest first, whatever order they were made in, and a name can be empty.
+    let late = library.add_mark(&video, 42_000, "  Kill 1 ").unwrap();
+    let early = library.add_mark(&video, 5_000, "").unwrap();
+    assert_eq!(late.name, "Kill 1", "names are trimmed");
+    let listed = library.marks(&video).unwrap();
+    assert_eq!(listed.iter().map(|m| m.at_ms).collect::<Vec<_>>(), vec![5_000, 42_000]);
+
+    library.rename_mark(&video, early.id, "momento epico").unwrap();
+    library.rename_mark(&video, late.id, "").unwrap();
+    let listed = library.marks(&video).unwrap();
+    assert_eq!((listed[0].name.as_str(), listed[1].name.as_str()), ("momento epico", ""));
+
+    // Nonsense is refused: images have no marks, names are short and plain, times are inside a video's range.
+    assert!(matches!(library.add_mark(&still, 1, "x"), Err(Error::Unsupported)));
+    assert!(matches!(library.add_mark(&video, u64::MAX, "x"), Err(Error::InvalidRequest)));
+    assert!(matches!(library.add_mark(&video, 1, &"a".repeat(121)), Err(Error::InvalidRequest)));
+    assert!(matches!(library.add_mark(&video, 1, "line\nbreak"), Err(Error::InvalidRequest)));
+    assert!(matches!(library.rename_mark(&video, 999_999, "x"), Err(Error::NotFound)));
+    assert!(matches!(library.marks("nope"), Err(Error::NotFound)));
+    // A mark of one video cannot be reached through another.
+    assert!(matches!(library.delete_mark(&still, early.id), Err(Error::Unsupported)));
+
+    // Deleting the video and bringing it back from the trash gives the marks and the length back too.
+    library.delete_item(&video).unwrap();
+    assert!(matches!(library.marks(&video), Err(Error::NotFound)));
+    let entry = library.list_trash(ZoneKind::Public).unwrap()[0].id.clone();
+    library.restore_trash(ZoneKind::Public, &entry).unwrap();
+    let back = library.marks(&video).unwrap();
+    assert_eq!(back.iter().map(|m| (m.at_ms, m.name.as_str())).collect::<Vec<_>>(), vec![(5_000, "momento epico"), (42_000, "")]);
+    let item = library.list_items(&query(PUBLIC_ROOT, ""), 0, 10).unwrap().items.into_iter().find(|i| i.id == video).unwrap();
+    assert_eq!(item.duration, Some(60_000));
+
+    library.delete_mark(&video, back[0].id).unwrap();
+    assert_eq!(library.marks(&video).unwrap().len(), 1);
+    assert!(matches!(library.delete_mark(&video, back[0].id), Err(Error::NotFound)));
+}

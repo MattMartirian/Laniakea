@@ -87,6 +87,17 @@ pub struct Item {
     pub missing: bool,
 }
 
+/// A moment the user marked in a video.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Mark {
+    pub id: i64,
+    /// Where in the video, in milliseconds.
+    pub at_ms: u64,
+    /// What the user called it; empty until they do.
+    pub name: String,
+}
+
 #[derive(Debug, Clone, Deserialize)]
 pub struct TagFilter {
     pub tag: String,

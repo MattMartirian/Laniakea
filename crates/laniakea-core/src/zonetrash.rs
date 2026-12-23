@@ -28,7 +28,7 @@ fn hex(bytes: &[u8]) -> String {
 /// Everything about an item row that a restore needs.
 pub(crate) fn item_note(conn: &Connection, id: &str) -> Result<(Value, String, String)> {
     let note = conn.query_row(
-        "SELECT folder_id, file_name, title, kind, size, modified, added, width, height, hash, wrapped_key FROM items WHERE id = ?1",
+        "SELECT folder_id, file_name, title, kind, size, modified, added, width, height, hash, wrapped_key, duration FROM items WHERE id = ?1",
         [id],
         |r| {
             let key: Option<Vec<u8>> = r.get(10)?;
@@ -37,7 +37,7 @@ pub(crate) fn item_note(conn: &Connection, id: &str) -> Result<(Value, String, S
                     "id": id, "folder": r.get::<_, String>(0)?, "name": r.get::<_, String>(1)?, "title": r.get::<_, String>(2)?,
                     "kind": r.get::<_, String>(3)?, "size": r.get::<_, i64>(4)?, "modified": r.get::<_, i64>(5)?,
                     "added": r.get::<_, i64>(6)?, "width": r.get::<_, i64>(7)?, "height": r.get::<_, i64>(8)?,
-                    "hash": r.get::<_, String>(9)?, "key": key.map(|k| hex(&k)),
+                    "hash": r.get::<_, String>(9)?, "key": key.map(|k| hex(&k)), "duration": r.get::<_, Option<i64>>(11)?,
                 }),
                 r.get::<_, String>(1)?,
                 r.get::<_, String>(0)?,
@@ -48,6 +48,8 @@ pub(crate) fn item_note(conn: &Connection, id: &str) -> Result<(Value, String, S
     let tags: Vec<String> = stmt.query_map([id], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
     let mut value = note.0;
     value["tags"] = json!(tags);
+    // A video's marks travel with it, so restoring it from the trash does not lose them.
+    value["marks"] = json!(crate::marks::list(conn, id)?.into_iter().map(|m| json!({"at": m.at_ms, "name": m.name})).collect::<Vec<_>>());
     Ok((value, note.1, note.2))
 }
 

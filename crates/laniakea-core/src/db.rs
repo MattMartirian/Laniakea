@@ -9,7 +9,7 @@ use rusqlite::Connection;
 use crate::error::{Error, Result};
 use crate::ids::PUBLIC_ROOT;
 
-const SCHEMA_VERSION: i32 = 19;
+const SCHEMA_VERSION: i32 = 20;
 
 const SCHEMA_V1: &str = "
 CREATE TABLE folders (
@@ -301,6 +301,21 @@ fn migrate(conn: &Connection, root_id: &str) -> Result<()> {
     if version < 19 {
         // Length of a video in milliseconds. NULL for images, and for a video until the app has played it once.
         conn.execute_batch("BEGIN; ALTER TABLE items ADD COLUMN duration INTEGER; PRAGMA user_version = 19; COMMIT;")?;
+    }
+    if version < 20 {
+        // Moments the user marked in a video ("something happened here"), with a name they can change. They
+        // live in the index of the zone that holds the video, so a protected zone's marks are encrypted with it.
+        conn.execute_batch(
+            "BEGIN;
+             CREATE TABLE marks (
+                 id      INTEGER PRIMARY KEY,
+                 item_id TEXT NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+                 at_ms   INTEGER NOT NULL,
+                 name    TEXT NOT NULL
+             );
+             CREATE INDEX marks_by_item ON marks (item_id, at_ms);
+             PRAGMA user_version = 20; COMMIT;",
+        )?;
     }
     Ok(())
 }

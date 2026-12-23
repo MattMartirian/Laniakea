@@ -158,11 +158,12 @@ fn unhex(text: &str) -> Option<Vec<u8>> {
 fn insert_item(conn: &Connection, note: &Value, id: &str, folder: &str, file_name: &str) -> Result<bool> {
     let key = note.get("key").and_then(Value::as_str).and_then(unhex);
     let added = conn.execute(
-        "INSERT OR IGNORE INTO items (id, folder_id, file_name, title, kind, size, modified, added, width, height, hash, wrapped_key)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+        "INSERT OR IGNORE INTO items (id, folder_id, file_name, title, kind, size, modified, added, width, height, hash, wrapped_key, duration)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
         params![
             id, folder, file_name, text(note, "title"), text(note, "kind"), number(note, "size"), number(note, "modified"),
             number(note, "added"), number(note, "width"), number(note, "height"), text(note, "hash"), key,
+            note.get("duration").and_then(Value::as_i64),
         ],
     )?;
     if added == 0 {
@@ -173,6 +174,14 @@ fn insert_item(conn: &Connection, note: &Value, id: &str, folder: &str, file_nam
         for (i, tag) in tags.iter().filter_map(Value::as_str).enumerate() {
             let tag_id = crate::tags::tag_id(conn, tag, false)?;
             conn.execute("INSERT OR IGNORE INTO item_tags (item_id, tag_id, added) VALUES (?1, ?2, ?3)", params![id, tag_id, base + i as i64])?;
+        }
+    }
+    if let Some(marks) = note.get("marks").and_then(Value::as_array) {
+        for mark in marks {
+            conn.execute(
+                "INSERT INTO marks (item_id, at_ms, name) VALUES (?1, ?2, ?3)",
+                params![id, number(mark, "at"), text(mark, "name")],
+            )?;
         }
     }
     Ok(true)

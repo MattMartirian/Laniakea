@@ -9,6 +9,9 @@
   import PasswordSettings from './PasswordSettings.svelte';
   import MenuSettings from './MenuSettings.svelte';
   import Icon from './Icon.svelte';
+  import Switch from './Switch.svelte';
+  import Reveal from './Reveal.svelte';
+  import { mRise } from '../lib/motion/transitions';
 
   let { onUnlockAll }: { onUnlockAll: () => void } = $props();
 
@@ -91,6 +94,8 @@
         role="tabpanel"
         aria-labelledby={`settings-tab-${category}`}
       >
+        {#key category}
+        <div class="page" in:mRise={{ kind: 'view', distance: 10 }}>
         <h3 class="pane-title">{t(`settings.cat.${category}`)}</h3>
 
         {#if category === 'general'}
@@ -109,6 +114,7 @@
 
           <fieldset class="field">
             <legend>{t('settings.motion')}</legend>
+            <div class="choices">
             {#each MOTION as option (option)}
               <label class="radio">
                 <input
@@ -121,6 +127,7 @@
                 {t(`settings.motion.${option}`)}
               </label>
             {/each}
+            </div>
           </fieldset>
         {:else if category === 'themes'}
           <p class="hint">{t('settings.themes.hint')}</p>
@@ -166,70 +173,41 @@
             {/each}
           </div>
         {:else if category === 'behavior'}
-          <fieldset class="field">
-            <label class="radio">
-              <input
-                type="checkbox"
-                checked={settings.openOnClick}
-                onchange={(e) => settings.setOpenOnClick(e.currentTarget.checked)}
-              />
-              {t('settings.openOnClick')}
-            </label>
-            <small class="hint">{t('settings.openOnClick.hint')}</small>
-            <label class="radio">
-              <input
-                type="checkbox"
-                checked={settings.askBeforeDelete}
-                onchange={(e) => settings.setAskBeforeDelete(e.currentTarget.checked)}
-              />
-              {t('settings.askBeforeDelete')}
-            </label>
-            <label class="radio">
-              <input
-                type="checkbox"
-                checked={settings.showJobsPopup}
-                onchange={(e) => settings.setShowJobsPopup(e.currentTarget.checked)}
-              />
-              {t('settings.showJobsPopup')}
-            </label>
-            <small class="hint">{t('settings.showJobsPopup.hint')}</small>
-            <label class="radio">
-              <input
-                type="checkbox"
-                checked={settings.showHiddenZone}
-                onchange={(e) => {
-                  settings.setShowHiddenZone(e.currentTarget.checked);
-                  void library.refresh();
-                }}
-              />
-              {t('settings.showHiddenZone')}
-            </label>
-            <small class="hint">{t('settings.showHiddenZone.hint')}</small>
-          </fieldset>
+          <div class="list">
+            <Switch flat label={t('settings.openOnClick')} hint={t('settings.openOnClick.hint')} checked={settings.openOnClick} onchange={(on) => settings.setOpenOnClick(on)} />
+            <Switch flat label={t('settings.askBeforeDelete')} checked={settings.askBeforeDelete} onchange={(on) => settings.setAskBeforeDelete(on)} />
+            <Switch flat label={t('settings.showJobsPopup')} hint={t('settings.showJobsPopup.hint')} checked={settings.showJobsPopup} onchange={(on) => settings.setShowJobsPopup(on)} />
+            <Switch
+              flat
+              label={t('settings.showHiddenZone')}
+              hint={t('settings.showHiddenZone.hint')}
+              checked={settings.showHiddenZone}
+              onchange={(on) => {
+                settings.setShowHiddenZone(on);
+                void library.refresh();
+              }}
+            />
+          </div>
           <fieldset class="field">
             <legend>{t('settings.orphanTags')}</legend>
-            {#each ORPHAN_POLICIES as option (option)}
-              <label class="radio">
-                <input
-                  type="radio"
-                  name="orphan-tags"
-                  value={option}
-                  checked={settings.orphanPolicy === option}
-                  onchange={() => settings.setOrphanPolicy(option)}
-                />
-                {t(`settings.orphanTags.${option}`)}
-              </label>
-            {/each}
-            <label class="radio">
-              <input
-                type="checkbox"
-                checked={settings.suggestTagTypos}
-                onchange={(e) => settings.setSuggestTagTypos(e.currentTarget.checked)}
-              />
-              {t('settings.suggestTagTypos')}
-            </label>
-            <small class="hint">{t('settings.suggestTagTypos.hint')}</small>
+            <div class="choices">
+              {#each ORPHAN_POLICIES as option (option)}
+                <label class="radio">
+                  <input
+                    type="radio"
+                    name="orphan-tags"
+                    value={option}
+                    checked={settings.orphanPolicy === option}
+                    onchange={() => settings.setOrphanPolicy(option)}
+                  />
+                  {t(`settings.orphanTags.${option}`)}
+                </label>
+              {/each}
+            </div>
           </fieldset>
+          <div class="list">
+            <Switch flat label={t('settings.suggestTagTypos')} hint={t('settings.suggestTagTypos.hint')} checked={settings.suggestTagTypos} onchange={(on) => settings.setSuggestTagTypos(on)} />
+          </div>
         {:else if category === 'library'}
           <LibrarySettings />
         {:else if category === 'security'}
@@ -246,51 +224,44 @@
               {t('master.unlockAll')}
             </button>
           </fieldset>
-          <label class="radio">
-            <input
-              type="checkbox"
-              checked={masterSingle}
+          <div class="list">
+            <Switch
+              flat
+              label={t('settings.masterSingle')}
+              hint={t('settings.masterSingle.hint')}
+              checked={masterSingle === true}
               disabled={masterSingle === null}
-              onchange={(e) => setMasterSingle(e.currentTarget.checked)}
+              onchange={(on) => void setMasterSingle(on)}
             />
-            {t('settings.masterSingle')}
-          </label>
-          <small class="hint">{t('settings.masterSingle.hint')}</small>
-          <label class="radio">
-            <input
-              type="checkbox"
+            <Switch
+              flat
+              label={t('settings.autoLock')}
+              hint={t('settings.autoLock.hint')}
               checked={settings.autoLockMinutes > 0}
-              onchange={(e) => settings.setAutoLockMinutes(e.currentTarget.checked ? 15 : 0)}
+              onchange={(on) => settings.setAutoLockMinutes(on ? 15 : 0)}
             />
-            {t('settings.autoLock')}
-          </label>
-          <small class="hint">{t('settings.autoLock.hint')}</small>
-          {#if settings.autoLockMinutes > 0}
-            <label class="minutes">
-              <input
-                class="input"
-                type="number"
-                min="1"
-                max={MAX_AUTO_LOCK}
-                value={settings.autoLockMinutes}
-                onchange={(e) => settings.setAutoLockMinutes(Number(e.currentTarget.value) || 1)}
-              />
-              {t('settings.autoLock.minutes')}
-            </label>
-          {/if}
-          <label class="radio">
-            <input
-              type="checkbox"
-              checked={settings.showZoneBadge}
-              onchange={(e) => settings.setShowZoneBadge(e.currentTarget.checked)}
-            />
-            {t('settings.showZoneBadge')}
-          </label>
+            <Reveal open={settings.autoLockMinutes > 0}>
+              <label class="minutes">
+                <input
+                  class="input"
+                  type="number"
+                  min="1"
+                  max={MAX_AUTO_LOCK}
+                  value={settings.autoLockMinutes || 15}
+                  onchange={(e) => settings.setAutoLockMinutes(Number(e.currentTarget.value) || 1)}
+                />
+                {t('settings.autoLock.minutes')}
+              </label>
+            </Reveal>
+            <Switch flat label={t('settings.showZoneBadge')} checked={settings.showZoneBadge} onchange={(on) => settings.setShowZoneBadge(on)} />
+          </div>
           <hr />
           <PasswordSettings />
         {:else}
           <MenuSettings />
         {/if}
+        </div>
+        {/key}
       </div>
 
       <div class="footer">
@@ -384,30 +355,64 @@
   }
   legend,
   .field > span {
-    margin-bottom: 4px;
+    margin-bottom: 6px;
+    font-size: 13px;
     font-weight: 600;
+    color: var(--text-2);
+  }
+  /* Switch rows: the thin dividers come from the rows themselves, so a list reads as one block. */
+  .list {
+    display: flex;
+    flex-direction: column;
+    margin: 0 0 20px;
+    padding: 0;
+    border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+    border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+  }
+  .list :global(.row.flat:last-child) {
+    border-bottom: 0;
   }
   .minutes {
     display: flex;
     align-items: center;
-    gap: 8px;
-    margin-left: 26px;
+    gap: 10px;
+    margin: -4px 0 12px;
+    padding-left: 2px;
     color: var(--text-2);
   }
   .minutes .input {
     width: 80px;
   }
+  .choices {
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-m);
+    background: var(--surface-2);
+    overflow: hidden;
+  }
   .radio {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 10px;
+    padding: 9px 12px;
+    cursor: pointer;
+    transition: background var(--m-micro) ease-out;
   }
-  .hint {
-    margin-left: 26px;
-    color: var(--text-3);
+  .radio + .radio {
+    border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+  }
+  .radio:hover {
+    background: var(--surface-3);
+  }
+  .radio input {
+    accent-color: var(--accent);
+  }
+  .page {
+    min-width: 0;
   }
   hr {
-    margin: 4px 0 16px;
+    margin: 4px 0 20px;
     border: 0;
     border-top: 1px solid var(--border);
   }

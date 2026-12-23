@@ -1,6 +1,7 @@
 <script lang="ts">
   /** Choose which actions each right-click menu shows, and their order. */
   import Icon from './Icon.svelte';
+  import Switch from './Switch.svelte';
   import { MENU_ACTIONS } from '../lib/menu-actions';
   import { t } from '../lib/i18n/index.svelte';
   import { MENU_TARGETS, menus } from '../lib/state/menus.svelte';
@@ -20,14 +21,8 @@
       <ol>
         {#each menus.config[target] as entry, i (entry.id)}
           <li>
-            <label>
-              <input
-                type="checkbox"
-                checked={entry.enabled}
-                onchange={() => menus.toggle(target, entry.id)}
-              />
-              {label(target, entry.id)}
-            </label>
+            <Switch flat label={label(target, entry.id)} checked={entry.enabled} onchange={() => menus.toggle(target, entry.id)}>
+              {#snippet actions()}
             <button
               type="button"
               class="btn icon ghost"
@@ -46,6 +41,8 @@
             >
               <Icon name="down" size={14} />
             </button>
+              {/snippet}
+            </Switch>
           </li>
         {/each}
       </ol>
@@ -66,30 +63,20 @@
     color: var(--text-2);
   }
   fieldset {
-    margin: 0 0 12px;
-    padding: 8px 10px;
+    margin: 0 0 16px;
+    padding: 4px 14px 10px;
     border: 1px solid var(--border);
     border-radius: var(--radius-m);
   }
   legend {
-    padding: 0 4px;
+    padding: 0 6px;
+    font-size: 13px;
     font-weight: 600;
   }
   ol {
     margin: 0;
     padding: 0;
     list-style: none;
-  }
-  li {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-  }
-  label {
-    display: flex;
-    flex: 1;
-    align-items: center;
-    gap: 8px;
   }
   .reset {
     height: 28px;

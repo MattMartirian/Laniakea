@@ -74,7 +74,7 @@
   {/if}
   {#if src && !failed}
     <img
-      class={{ loaded, tiny }}
+      class={{ loaded: loaded && !liveLoaded, tiny }}
       {src}
       alt=""
       loading="lazy"
@@ -97,7 +97,7 @@
     {#if item.duration}<span class="length">{formatDuration(item.duration)}</span>{/if}
   {:else if item.kind === 'image' && !item.missing && /\.gif$/i.test(item.name)}
     <!-- A GIF may move; the thumbnail is its first frame. -->
-    <span class="gif-tag">.gif</span>
+    <span class={['gif-tag', { corner: liveLoaded }]}>.gif</span>
   {/if}
 </span>
 
@@ -166,6 +166,16 @@
     background: rgb(0 0 0 / 0.45);
     backdrop-filter: blur(2px);
     pointer-events: none;
+  }
+  /* While the GIF moves the tag steps aside to a corner, so it does not sit over the animation. */
+  .gif-tag.corner {
+    top: auto;
+    left: auto;
+    right: 6px;
+    bottom: 6px;
+    transform: none;
+    font-size: 11px;
+    padding: 1px 6px;
   }
   .gif-tag {
     z-index: 2;

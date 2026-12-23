@@ -1,146 +1,282 @@
 <script lang="ts">
   /**
-   * Controls under a video: play and pause, the timeline, volume, speed, full screen and "use this frame as the
-   * thumbnail". They are our own, not the browser's, so the video itself is free for the wheel (zoom) and the
-   * drag. The bar only reads the player's state and calls its methods.
+   * Controls under a video. They are our own, not the browser's, so the video itself is free for the wheel (zoom)
+   * and the drag. Buttons that hide more choices open a panel with a right click (see MenuButton). All of them read
+   * and change a `VideoControls`, the same one the viewer's keys use.
    */
+  import MenuButton, { type MenuGroup } from './MenuButton.svelte';
   import Icon from './Icon.svelte';
   import { t } from '../lib/i18n/index.svelte';
   import { formatDuration } from '../lib/format';
-  import { nextSpeed, toggleMute, togglePlay } from '../lib/player';
+  import { SKIPS, type VideoControls } from '../lib/video-controls.svelte';
+  import { SPEED_STEPS, formatRate } from '../lib/player-math';
 
   let {
-    video,
+    controls,
     onfullscreen,
     onframe,
-  }: { video: HTMLVideoElement | undefined; onfullscreen: () => void; onframe: () => void } = $props();
+  }: { controls: VideoControls; onfullscreen: () => void; onframe: () => void } = $props();
 
-  let time = $state(0);
-  let length = $state(0);
-  let paused = $state(true);
-  let muted = $state(false);
-  let volume = $state(1);
-  let rate = $state(1);
-  let scrubbing = false;
+  const c = $derived(controls);
+  const rate = $derived(formatRate(c.rate));
+  const left = $derived(c.length > 0 ? c.time / c.length : 0);
+  const sectionA = $derived(c.length > 0 && c.section.a !== null ? c.section.a / c.length : null);
+  const sectionB = $derived(c.length > 0 && c.section.b !== null ? c.section.b / c.length : null);
+  const sectionOn = $derived(c.section.a !== null && c.section.b !== null && c.section.b > c.section.a);
 
-  $effect(() => {
-    const v = video;
-    if (!v) return;
-    const sync = () => {
-      if (!scrubbing) time = v.currentTime;
-      length = Number.isFinite(v.duration) ? v.duration : 0;
-      paused = v.paused;
-      muted = v.muted;
-      volume = v.volume;
-      rate = v.playbackRate;
-    };
-    sync();
-    const events = ['timeupdate', 'durationchange', 'loadedmetadata', 'play', 'pause', 'ended', 'volumechange', 'ratechange', 'seeked'];
-    for (const e of events) v.addEventListener(e, sync);
-    // `timeupdate` is slow (a few times a second); while playing the timeline follows the frames.
-    let frame = 0;
-    const follow = () => {
-      sync();
-      frame = requestAnimationFrame(follow);
-    };
-    const start = () => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(follow);
-    };
-    const stop = () => cancelAnimationFrame(frame);
-    v.addEventListener('play', start);
-    v.addEventListener('pause', stop);
-    v.addEventListener('ended', stop);
-    if (!v.paused) start();
-    return () => {
-      for (const e of events) v.removeEventListener(e, sync);
-      v.removeEventListener('play', start);
-      v.removeEventListener('pause', stop);
-      v.removeEventListener('ended', stop);
-      cancelAnimationFrame(frame);
-    };
-  });
+  const skipGroups = (dir: 1 | -1): MenuGroup[] => [
+    {
+      items: SKIPS.map((s) => ({
+        id: String(s),
+        icon: dir === 1 ? 'fast' : 'rewind',
+        label: t('viewer.skip.seconds', { s }),
+        checked: c.skip === s,
+        onselect: () => {
+          c.setSkip(s);
+          c.skipBy(dir * s);
+        },
+      })),
+    },
+  ];
 
-  function seek(value: number): void {
-    time = value;
-    if (video) video.currentTime = value;
-  }
+  const volumeGroups = $derived<MenuGroup[]>([
+    {
+      items: [
+        { id: 'mute', icon: 'mute', label: t('viewer.volume.silent'), checked: c.shownLevel === 0, onselect: () => c.setLevel(0) },
+        ...[0.25, 0.5, 0.75, 1].map((level) => ({
+          id: String(level),
+          icon: 'volume' as const,
+          label: `${level * 100}%`,
+          checked: Math.abs(c.shownLevel - level) < 0.01,
+          onselect: () => c.setLevel(level),
+        })),
+      ],
+    },
+  ]);
 
-  const shownVolume = $derived(muted ? 0 : volume);
+  const speedGroups = $derived<MenuGroup[]>([
+    {
+      columns: 4,
+      items: SPEED_STEPS.map((s) => ({
+        id: String(s),
+        label: formatRate(s),
+        checked: Math.abs(c.rate - s) < 0.005,
+        onselect: () => c.setRate(s),
+      })),
+    },
+    {
+      items: [
+        { id: 'keep', icon: 'audio', label: t('viewer.pitch.keep'), checked: c.keepPitch, onselect: () => c.setKeepPitch(true) },
+        { id: 'free', icon: 'wave', label: t('viewer.pitch.free'), checked: !c.keepPitch, onselect: () => c.setKeepPitch(false) },
+      ],
+    },
+  ]);
+
+  const loopGroups = $derived<MenuGroup[]>([
+    {
+      items: [
+        { id: 'a', icon: 'markStart', label: t('viewer.loop.markStart'), onselect: () => c.markStartHere() },
+        { id: 'b', icon: 'markEnd', label: t('viewer.loop.markEnd'), onselect: () => c.markEndHere() },
+        { id: 'clear', icon: 'close', label: t('viewer.loop.clear'), onselect: () => c.clearSection() },
+      ],
+    },
+    {
+      items: [
+        {
+          id: 'all',
+          icon: 'repeat',
+          label: t('viewer.loop.all'),
+          checked: c.repeatAll,
+          onselect: () => c.setRepeatAll(!c.repeatAll),
+        },
+      ],
+    },
+  ]);
+
+  const loopLabel = $derived(
+    c.section.a === null
+      ? t('viewer.loop.setStart')
+      : c.section.b === null
+        ? t('viewer.loop.setEnd')
+        : t('viewer.loop.remove'),
+  );
 </script>
 
-<div class="bar" role="group" aria-label={t('viewer.timeline')}>
-  <button class="btn icon ghost" type="button" aria-label={t(paused ? 'viewer.play' : 'viewer.pause')} onclick={() => togglePlay(video)}>
-    <Icon name={paused ? 'play' : 'pause'} />
-  </button>
-  <span class="time">{formatDuration(time * 1000)}</span>
-  <input
-    class="line"
-    type="range"
-    min="0"
-    max={length || 1}
-    step="0.01"
-    value={time}
-    aria-label={t('viewer.timeline')}
-    style:--done={`${length ? (time / length) * 100 : 0}%`}
-    onpointerdown={() => (scrubbing = true)}
-    onpointerup={() => (scrubbing = false)}
-    onpointercancel={() => (scrubbing = false)}
-    oninput={(e) => seek(Number(e.currentTarget.value))}
-  />
-  <span class="time">{formatDuration(length * 1000)}</span>
-  <button class="btn icon ghost" type="button" aria-label={t(muted ? 'viewer.unmute' : 'viewer.mute')} onclick={() => toggleMute(video)}>
-    <Icon name={muted || volume === 0 ? 'mute' : 'volume'} />
-  </button>
-  <input
-    class="volume"
-    type="range"
-    min="0"
-    max="1"
-    step="0.02"
-    value={shownVolume}
-    aria-label={t('viewer.volume')}
-    style:--done={`${shownVolume * 100}%`}
-    oninput={(e) => {
-      if (!video) return;
-      video.volume = Number(e.currentTarget.value);
-      video.muted = video.volume === 0;
-    }}
-  />
-  <button class="btn ghost speed" type="button" aria-label={t('viewer.speed', { rate })} title={t('viewer.speed', { rate })} onclick={() => video && (video.playbackRate = nextSpeed(rate))}>
-    {rate}x
-  </button>
-  <button class="btn icon ghost" type="button" aria-label={t('viewer.frameThumb')} title={t('viewer.frameThumb')} onclick={onframe}>
-    <Icon name="camera" />
-  </button>
-  <button class="btn icon ghost" type="button" aria-label={t('viewer.fullscreen')} title={t('viewer.fullscreen')} onclick={onfullscreen}>
-    <Icon name="expand" />
-  </button>
+<div class="bar" role="group" aria-label={t('viewer.controls')}>
+  <div class="row">
+    <span class="time">{formatDuration(c.time * 1000)}</span>
+    <div class="track">
+      {#if sectionOn && sectionA !== null && sectionB !== null}
+        <span class="section" style:--a={sectionA} style:--b={sectionB} aria-hidden="true"></span>
+      {/if}
+      {#if sectionA !== null}<span class="mark" style:--at={sectionA} aria-hidden="true"></span>{/if}
+      {#if sectionB !== null}<span class="mark" style:--at={sectionB} aria-hidden="true"></span>{/if}
+      <input
+        class="line"
+        type="range"
+        min="0"
+        max={c.length || 1}
+        step="0.01"
+        value={c.time}
+        aria-label={t('viewer.timeline')}
+        style:--done={`${left * 100}%`}
+        onpointerdown={() => c.scrub(true)}
+        onpointerup={() => c.scrub(false)}
+        onpointercancel={() => c.scrub(false)}
+        oninput={(e) => c.seek(Number(e.currentTarget.value))}
+      />
+    </div>
+    <button class="time end" type="button" title={t('viewer.remaining')} aria-pressed={c.remaining} onclick={() => c.toggleRemaining()}>
+      {c.remaining ? '-' + formatDuration(Math.max(0, c.length - c.time) * 1000) : formatDuration(c.length * 1000)}
+    </button>
+  </div>
+
+  <div class="row controls">
+    <div class="group">
+      <button class="btn icon ghost play" type="button" aria-label={t(c.paused ? 'viewer.play' : 'viewer.pause')} onclick={() => c.togglePlay()}>
+        <Icon name={c.paused ? 'play' : 'pause'} size={20} />
+      </button>
+      <MenuButton
+        icon="rewind"
+        text={`${c.skip}s`}
+        label={t('viewer.skip.back', { s: c.skip })}
+        groups={skipGroups(-1)}
+        onclick={() => c.skipBy(-c.skip)}
+      />
+      <MenuButton
+        icon="fast"
+        text={`${c.skip}s`}
+        label={t('viewer.skip.forward', { s: c.skip })}
+        groups={skipGroups(1)}
+        onclick={() => c.skipBy(c.skip)}
+      />
+      <MenuButton icon="framePrev" label={t('viewer.frame.prev')} onclick={() => c.step(-1)} />
+      <MenuButton icon="frameNext" label={t('viewer.frame.next')} onclick={() => c.step(1)} />
+    </div>
+
+    <div class="group">
+      <MenuButton
+        icon="section"
+        label={loopLabel}
+        active={sectionOn || c.repeatAll}
+        groups={loopGroups}
+        onclick={() => c.cycleMark()}
+      />
+      <MenuButton
+        icon={c.shownLevel === 0 ? 'mute' : 'volume'}
+        label={t(c.muted ? 'viewer.unmute' : 'viewer.mute')}
+        groups={volumeGroups}
+        onclick={() => c.toggleMute()}
+      />
+      <input
+        class="volume"
+        type="range"
+        min="0"
+        max="1"
+        step="0.01"
+        value={c.shownLevel}
+        aria-label={t('viewer.volume')}
+        aria-valuetext={`${Math.round(c.shownLevel * 100)}%`}
+        style:--done={`${c.shownLevel * 100}%`}
+        oninput={(e) => c.setLevel(Number(e.currentTarget.value))}
+      />
+      <MenuButton
+        icon="speed"
+        text={rate}
+        label={t('viewer.speed', { rate })}
+        active={Math.abs(c.rate - 1) > 0.005}
+        align="end"
+        groups={speedGroups}
+        onclick={() => c.setRate(1)}
+      />
+      <MenuButton icon="camera" label={t('viewer.frameThumb')} onclick={onframe} />
+      <MenuButton icon="expand" label={t('viewer.fullscreen')} align="end" onclick={onfullscreen} />
+    </div>
+  </div>
 </div>
 
 <style>
   .bar {
     display: flex;
-    align-items: center;
-    gap: 6px;
+    flex-direction: column;
+    gap: 2px;
     width: min(100%, 880px);
     margin: 0 auto;
-    padding: 6px 10px;
+    padding: 6px 10px 4px;
     border-radius: var(--radius-m);
     background: rgb(255 255 255 / 0.06);
   }
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .controls {
+    justify-content: space-between;
+  }
+  .group {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+  }
+  .group :global(.btn),
+  .play {
+    color: inherit;
+  }
+  .play {
+    width: 36px;
+    height: 32px;
+  }
   .time {
-    min-width: 40px;
+    min-width: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
     font-size: 12.5px;
     font-variant-numeric: tabular-nums;
     text-align: center;
     color: rgb(255 255 255 / 0.75);
   }
-  .speed {
-    min-width: 44px;
-    padding-inline: 6px;
-    font-size: 12.5px;
-    font-variant-numeric: tabular-nums;
+  button.time {
+    cursor: pointer;
+    border-radius: 4px;
+  }
+  button.time:hover {
+    color: #fff;
+  }
+  .track {
+    position: relative;
+    flex: 1;
+    min-width: 80px;
+    display: flex;
+    align-items: center;
+  }
+  .line {
+    flex: 1;
+    min-width: 0;
+  }
+  /* The repeated section: a band on the timeline and a tick at each end. */
+  .section {
+    position: absolute;
+    left: calc(6px + var(--a) * (100% - 12px));
+    width: calc((var(--b) - var(--a)) * (100% - 12px));
+    height: 8px;
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--accent) 38%, transparent);
+    pointer-events: none;
+  }
+  .mark {
+    position: absolute;
+    left: calc(6px + var(--at) * (100% - 12px) - 1px);
+    width: 2px;
+    height: 12px;
+    border-radius: 1px;
+    background: var(--accent);
+    pointer-events: none;
+  }
+  .volume {
+    width: 72px;
   }
   input[type='range'] {
     appearance: none;
@@ -148,13 +284,6 @@
     margin: 0;
     background: transparent;
     cursor: pointer;
-  }
-  .line {
-    flex: 1;
-    min-width: 80px;
-  }
-  .volume {
-    width: 72px;
   }
   input[type='range']::-webkit-slider-runnable-track {
     height: 4px;

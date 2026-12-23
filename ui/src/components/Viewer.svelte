@@ -16,7 +16,8 @@
   import { listing } from '../lib/state/listing.svelte';
   import { toasts } from '../lib/state/toasts.svelte';
   import { bumpThumb } from '../lib/state/thumbversion.svelte';
-  import { captureFrame, rememberVolume, seekBy, toggleMute, togglePlay } from '../lib/player';
+  import { captureFrame } from '../lib/player';
+  import { VideoControls } from '../lib/video-controls.svelte';
   import { mFade } from '../lib/motion/transitions';
   import type { Item } from '../lib/api/types';
 
@@ -121,7 +122,8 @@
   const isVideo = $derived(item?.kind === 'video');
 
   // The volume the user left is kept from one video to the next.
-  $effect(() => (video ? rememberVolume(video) : undefined));
+  const controls = new VideoControls();
+  $effect(() => (video ? controls.attach(video) : undefined));
 
   function toggleFullscreen(): void {
     if (document.fullscreenElement) void document.exitFullscreen();
@@ -178,10 +180,18 @@
     const typing = target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
     if (typing && event.key !== 'Escape') return;
     if (event.key === 'Escape') onClose();
-    else if (isVideo && (event.key === ' ' || event.key === 'k')) togglePlay(video);
-    else if (isVideo && event.shiftKey && event.key === 'ArrowLeft') seekBy(video, -5);
-    else if (isVideo && event.shiftKey && event.key === 'ArrowRight') seekBy(video, 5);
-    else if (isVideo && event.key === 'm') toggleMute(video);
+    else if (isVideo && (event.key === ' ' || event.key === 'k')) controls.togglePlay();
+    else if (isVideo && event.shiftKey && event.key === 'ArrowLeft') controls.skipBy(-controls.skip);
+    else if (isVideo && event.shiftKey && event.key === 'ArrowRight') controls.skipBy(controls.skip);
+    else if (isVideo && event.key === ',') controls.step(-1);
+    else if (isVideo && event.key === '.') controls.step(1);
+    else if (isVideo && event.key === '[') controls.nudgeRate(-1);
+    else if (isVideo && event.key === ']') controls.nudgeRate(1);
+    else if (isVideo && event.key === '\\') controls.setRate(1);
+    else if (isVideo && event.key === 'l') controls.cycleMark();
+    else if (isVideo && event.key === 'ArrowUp') controls.nudgeLevel(0.05);
+    else if (isVideo && event.key === 'ArrowDown') controls.nudgeLevel(-0.05);
+    else if (isVideo && event.key === 'm') controls.toggleMute();
     else if (isVideo && event.key === 'f') toggleFullscreen();
     else if (event.key === 'ArrowLeft') go(-1);
     else if (event.key === 'ArrowRight') go(1);
@@ -282,7 +292,7 @@
                   bind:video
                   bind:failed={mediaFailed}
                   {pixelArt}
-                  ontap={() => togglePlay(video)}
+                  ontap={() => controls.togglePlay()}
                 />
               </div>
             {/key}
@@ -292,7 +302,7 @@
           {#if mediaFailed}
             <p class="unplayable" role="alert">{t('viewer.videoFailed')}</p>
           {:else}
-            <VideoBar {video} onfullscreen={toggleFullscreen} onframe={useFrame} />
+            <VideoBar {controls} onfullscreen={toggleFullscreen} onframe={useFrame} />
           {/if}
         {/if}
       </div>

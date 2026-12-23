@@ -101,6 +101,13 @@
   onMount(() => {
     returnTo = document.activeElement;
     closeButton?.focus();
+    // The wheel belongs to the viewer: only the details panel scrolls (the image uses it to zoom), so nothing
+    // reaches the list behind. A listener set here, because Svelte's own wheel handlers are passive.
+    const keepWheel = (event: WheelEvent) => {
+      if (!(event.target instanceof Element) || !event.target.closest('.info')) event.preventDefault();
+    };
+    dialog?.addEventListener('wheel', keepWheel, { passive: false });
+    return () => dialog?.removeEventListener('wheel', keepWheel);
   });
 
   // Give focus back unless something else already took it.
@@ -536,6 +543,7 @@
     width: 300px;
     padding: 8px 20px 20px;
     overflow: auto;
+    overscroll-behavior: contain;
     border-left: 1px solid rgb(255 255 255 / 0.08);
     background: var(--surface-1);
     color: var(--text);

@@ -4,6 +4,7 @@ import {
   MAX_SPEED,
   MIN_SPEED,
   clampTime,
+  cycleSpeed,
   formatRate,
   frameLength,
   frameStepTarget,
@@ -97,4 +98,15 @@ test('a frame step lands in the middle of the next or previous frame', () => {
   near(frameStepTarget(1.0, f, -1, 60), 24 * f + f / 2);
   assert.equal(frameStepTarget(0, f, -1, 60), 0);
   assert.equal(frameStepTarget(59.99, f, 1, 60), 60);
+});
+
+test('a click on the speed goes through the usual speeds and wraps to the slowest', () => {
+  assert.equal(cycleSpeed(1), 1.25);
+  assert.equal(cycleSpeed(1.5), 2);
+  assert.equal(cycleSpeed(2), 0.5);
+  assert.equal(cycleSpeed(0.5), 0.75);
+  // From a speed the cycle does not hold (chosen in the menu), it goes to the next one above.
+  assert.equal(cycleSpeed(0.2), 0.5);
+  assert.equal(cycleSpeed(1.1), 1.25);
+  assert.equal(cycleSpeed(5), 0.5);
 });

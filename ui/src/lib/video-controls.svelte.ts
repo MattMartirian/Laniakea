@@ -6,6 +6,7 @@
 import {
   type Section,
   clampTime,
+  cycleSpeed,
   frameLength,
   frameStepTarget,
   levelToGain,
@@ -24,14 +25,13 @@ export type Skip = (typeof SKIPS)[number];
 interface Saved {
   level: number;
   muted: boolean;
-  rate: number;
   keepPitch: boolean;
   skip: Skip;
   repeatAll: boolean;
   remaining: boolean;
 }
 
-const DEFAULTS: Saved = { level: 1, muted: false, rate: 1, keepPitch: true, skip: 5, repeatAll: false, remaining: false };
+const DEFAULTS: Saved = { level: 1, muted: false, keepPitch: true, skip: 5, repeatAll: false, remaining: false };
 
 function load(): Saved {
   try {
@@ -41,7 +41,6 @@ function load(): Saved {
     return {
       level: num(raw.level, 0, 1, DEFAULTS.level),
       muted: raw.muted === true,
-      rate: num(raw.rate, 0.2, 5, DEFAULTS.rate),
       keepPitch: raw.keepPitch !== false,
       skip: SKIPS.includes(raw.skip as Skip) ? (raw.skip as Skip) : DEFAULTS.skip,
       repeatAll: raw.repeatAll === true,
@@ -82,7 +81,8 @@ export class VideoControls {
     const saved = load();
     this.level = saved.level;
     this.muted = saved.muted;
-    this.rate = saved.rate;
+    // A video always opens at normal speed; only the pitch choice is remembered.
+    this.rate = 1;
     this.keepPitch = saved.keepPitch;
     this.skip = saved.skip;
     this.repeatAll = saved.repeatAll;
@@ -161,7 +161,6 @@ export class VideoControls {
     const saved: Saved = {
       level: this.level,
       muted: this.muted,
-      rate: this.rate,
       keepPitch: this.keepPitch,
       skip: this.skip,
       repeatAll: this.repeatAll,
@@ -244,7 +243,11 @@ export class VideoControls {
   setRate(rate: number): void {
     this.rate = rate;
     this.apply();
-    this.save();
+  }
+
+  /** A click on the speed button: 0.5x, 0.75x, 1x, 1.25x, 1.5x, 2x, and back to 0.5x. */
+  cycleRate(): void {
+    this.setRate(cycleSpeed(this.rate));
   }
 
   nudgeRate(dir: 1 | -1): void {

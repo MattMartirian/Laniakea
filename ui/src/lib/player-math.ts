@@ -29,6 +29,14 @@ export function stepSpeed(rate: number, dir: 1 | -1): number {
   return [...SPEED_STEPS].reverse().find((s) => s < rate - 1e-6) ?? MIN_SPEED;
 }
 
+/** The speeds a click on the speed button goes through, the ones used most. */
+export const CYCLE_SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2] as const;
+
+/** The next speed of the cycle after `rate`; after the last one it goes back to the slowest. */
+export function cycleSpeed(rate: number): number {
+  return CYCLE_SPEEDS.find((s) => s > rate + 1e-6) ?? CYCLE_SPEEDS[0];
+}
+
 /** A speed as text: 1.5x, 2x, 0.33x. */
 export function formatRate(rate: number): string {
   return `${Number(rate.toFixed(2))}x`;

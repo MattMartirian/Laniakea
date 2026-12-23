@@ -187,7 +187,7 @@
         active={Math.abs(c.rate - 1) > 0.005}
         align="end"
         groups={speedGroups}
-        onclick={() => c.setRate(1)}
+        onclick={() => c.cycleRate()}
       />
       <MenuButton icon="camera" label={t('viewer.frameThumb')} onclick={onframe} />
       <MenuButton icon="expand" label={t('viewer.fullscreen')} align="end" onclick={onfullscreen} />

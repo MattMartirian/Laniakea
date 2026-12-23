@@ -6,16 +6,29 @@
    */
   import MenuButton, { type MenuGroup } from './MenuButton.svelte';
   import Icon from './Icon.svelte';
+  import MarkPin from './MarkPin.svelte';
   import { t } from '../lib/i18n/index.svelte';
+  import type { VideoMark } from '../lib/api/types';
   import { formatDuration } from '../lib/format';
   import { SKIPS, type VideoControls } from '../lib/video-controls.svelte';
   import { SPEED_STEPS, formatRate } from '../lib/player-math';
 
   let {
     controls,
+    marks,
+    onmark,
+    onjump,
     onfullscreen,
     onframe,
-  }: { controls: VideoControls; onfullscreen: () => void; onframe: () => void } = $props();
+  }: {
+    controls: VideoControls;
+    /** The moments flagged in this video, earliest first. */
+    marks: VideoMark[];
+    onmark: () => void;
+    onjump: (mark: VideoMark) => void;
+    onfullscreen: () => void;
+    onframe: () => void;
+  } = $props();
 
   const c = $derived(controls);
   const rate = $derived(formatRate(c.rate));
@@ -171,6 +184,21 @@
           e.currentTarget.value = String(c.time);
         }}
       />
+      <!-- A pin for each flagged moment, numbered as in the list of the details panel. -->
+      {#each marks as mark, i (mark.id)}
+        {#if c.length > 0 && mark.atMs / 1000 <= c.length}
+          <button
+            class="pin"
+            type="button"
+            style:--at={mark.atMs / 1000 / c.length}
+            title={t('viewer.mark.goto', { name: mark.name || t('viewer.mark.default', { n: i + 1 }), time: formatDuration(mark.atMs) })}
+            aria-label={t('viewer.mark.goto', { name: mark.name || t('viewer.mark.default', { n: i + 1 }), time: formatDuration(mark.atMs) })}
+            onclick={() => onjump(mark)}
+          >
+            <MarkPin n={i + 1} size={18} />
+          </button>
+        {/if}
+      {/each}
       <!-- Holding a mark of the section moves the mark; it is not a click on the timeline. -->
       {#each [{ edge: 'a', at: sectionA, name: 'viewer.loop.startMark' }, { edge: 'b', at: sectionB, name: 'viewer.loop.endMark' }] as const as handle (handle.edge)}
         {#if handle.at !== null}
@@ -219,6 +247,7 @@
       />
       <MenuButton icon="framePrev" label={t('viewer.frame.prev')} onclick={() => c.step(-1)} />
       <MenuButton icon="frameNext" label={t('viewer.frame.next')} onclick={() => c.step(1)} />
+      <MenuButton icon="pin" label={t('viewer.mark.add')} onclick={onmark} />
     </div>
 
     <div class="group">
@@ -269,7 +298,8 @@
     gap: 2px;
     width: min(100%, 880px);
     margin: 0 auto;
-    padding: 6px 10px 4px;
+    /* The extra room above the timeline is for the pins of the marks. */
+    padding: 20px 10px 4px;
     border-radius: var(--radius-m);
     background: rgb(255 255 255 / 0.06);
   }
@@ -332,6 +362,26 @@
     border-radius: 2px;
     background: color-mix(in srgb, var(--accent) 38%, transparent);
     pointer-events: none;
+  }
+  /* A pin stands on the timeline with its tip at the moment it marks. */
+  .pin {
+    position: absolute;
+    left: calc(6px + var(--at) * (100% - 12px) - 7px);
+    bottom: calc(50% + 2px);
+    z-index: 1;
+    display: block;
+    width: 14px;
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+    transform-origin: 50% 100%;
+    transition: transform var(--m-micro) ease-out;
+  }
+  .pin:hover,
+  .pin:focus-visible {
+    transform: scale(1.25);
+    outline: none;
   }
   /* A wide, invisible grip around a thin line, so the mark is easy to take hold of. */
   .edge {

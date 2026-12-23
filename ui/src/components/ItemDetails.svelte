@@ -1,5 +1,6 @@
 <script lang="ts">
   /** Metadata of one item and its tags; a tag click adds it as a filter. */
+  import type { Snippet } from 'svelte';
   import type { Item } from '../lib/api/types';
   import { t } from '../lib/i18n/index.svelte';
   import { formatDate, formatDuration, formatSize } from '../lib/format';
@@ -7,7 +8,8 @@
   import { library } from '../lib/state/library.svelte';
   import { folderLabel } from '../lib/library-actions';
 
-  let { item }: { item: Item } = $props();
+  /** `extra` is shown between the details and the tags (the marks of a video). */
+  let { item, extra }: { item: Item; extra?: Snippet } = $props();
 
   /** Where the file sits inside the app: the zone, the folders and its name. Never a path on disk. */
   const internalPath = $derived.by(() => {
@@ -42,6 +44,8 @@
     <dd>{item.source}</dd>
   {/if}
 </dl>
+
+{@render extra?.()}
 
 <TagEditor id={item.id} current={item.tags} />
 

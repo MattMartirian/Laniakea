@@ -9,6 +9,7 @@
   import ImageView, { stepZoom } from './ImageView.svelte';
   import ItemDetails from './ItemDetails.svelte';
   import VideoBar from './VideoBar.svelte';
+  import MarkList from './MarkList.svelte';
   import { t } from '../lib/i18n/index.svelte';
   import { api } from '../lib/api';
   import { errorText } from '../lib/library-actions';
@@ -18,8 +19,9 @@
   import { bumpThumb } from '../lib/state/thumbversion.svelte';
   import { captureFrame } from '../lib/player';
   import { VideoControls } from '../lib/video-controls.svelte';
+  import { VideoMarks } from '../lib/state/video-marks.svelte';
   import { mFade } from '../lib/motion/transitions';
-  import type { Item } from '../lib/api/types';
+  import type { Item, VideoMark } from '../lib/api/types';
 
   let { index = $bindable(), onClose }: { index: number; onClose: () => void } = $props();
 
@@ -131,6 +133,52 @@
   }
 
   /** The frame on screen becomes the video's thumbnail, and the message offers to take that back. */
+  // Marks: moments flagged in the video, kept with it.
+  const marks = new VideoMarks();
+  $effect(() => {
+    void marks.load(isVideo && item ? item.id : null);
+  });
+
+  async function addMark(): Promise<void> {
+    if (!isVideo) return;
+    try {
+      await marks.add(controls.time);
+    } catch {
+      toasts.show(t('viewer.mark.failed'));
+    }
+  }
+
+  function jumpToMark(mark: VideoMark): void {
+    controls.seek(mark.atMs / 1000);
+  }
+
+  async function renameMark(mark: VideoMark, name: string): Promise<void> {
+    try {
+      await marks.rename(mark, name);
+    } catch {
+      toasts.show(t('viewer.mark.failed'));
+    }
+  }
+
+  async function removeMark(mark: VideoMark): Promise<void> {
+    try {
+      await marks.remove(mark);
+    } catch {
+      toasts.show(t('viewer.mark.failed'));
+      return;
+    }
+    toasts.show(t('viewer.mark.deleted'), {
+      label: t('viewer.mark.undo'),
+      run: async () => {
+        try {
+          await marks.add(mark.atMs / 1000, mark.name);
+        } catch {
+          toasts.show(t('viewer.mark.failed'));
+        }
+      },
+    });
+  }
+
   async function useFrame(): Promise<void> {
     if (!item || !video) return;
     const id = item.id;
@@ -189,6 +237,7 @@
     else if (isVideo && event.key === ']') controls.nudgeRate(1);
     else if (isVideo && event.key === '\\') controls.setRate(1);
     else if (isVideo && event.key === 'l') controls.touchSection();
+    else if (isVideo && event.key === 'b') void addMark();
     else if (isVideo && event.key === 'ArrowUp') controls.nudgeLevel(0.05);
     else if (isVideo && event.key === 'ArrowDown') controls.nudgeLevel(-0.05);
     else if (isVideo && event.key === 'm') controls.toggleMute();
@@ -302,7 +351,7 @@
           {#if mediaFailed}
             <p class="unplayable" role="alert">{t('viewer.videoFailed')}</p>
           {:else}
-            <VideoBar {controls} onfullscreen={toggleFullscreen} onframe={useFrame} />
+            <VideoBar {controls} marks={marks.list} onmark={addMark} onjump={jumpToMark} onfullscreen={toggleFullscreen} onframe={useFrame} />
           {/if}
         {/if}
       </div>
@@ -349,7 +398,13 @@
             </button>
           </div>
         {/if}
-        <ItemDetails {item} />
+        <ItemDetails {item}>
+          {#snippet extra()}
+            {#if isVideo}
+              <MarkList marks={marks.list} onjump={jumpToMark} onrename={renameMark} onremove={removeMark} />
+            {/if}
+          {/snippet}
+        </ItemDetails>
       </aside>
     {/if}
   </div>

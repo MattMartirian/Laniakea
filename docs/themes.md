@@ -51,3 +51,16 @@ A theme that is removed later simply drops out of the saved list.
 
 Design language: calm surfaces one small step apart, one accent, readable text. The pastel set is
 low in saturation; the pop-culture set may be bolder.
+
+## The fade between themes
+
+Choosing a theme fades the colours over 0.7 s (`ui/src/lib/theme-fade.ts`). Every colour variable is blended in
+OKLCH (`color-lerp.ts`): the hue takes the short way round the wheel and chroma and lightness move in a line, so the
+colours in between stay clean instead of passing through grey as they would in RGB. A grey end has no hue, so it
+borrows the other end's; a colour that falls outside sRGB loses chroma until it fits.
+
+A `requestAnimationFrame` loop writes only the variables that differ, as inline custom properties. Switching again
+mid-fade starts from the colours on screen at that moment and restarts the 0.7 s clock, so two similar themes just
+fade slowly. When the fade ends the inline values are removed, so the final colours are the theme's own tokens, and
+the contrast check still holds. With animations reduced or off, the switch is instant. The fade needs `#rrggbb`
+values; a variable written any other way switches at once.

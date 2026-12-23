@@ -3,7 +3,7 @@
   import './styles/base.css';
   import HiddenDialog from './components/HiddenDialog.svelte';
   import LayoutSwitcher from './components/LayoutSwitcher.svelte';
-  import { applyTheme } from './lib/themes';
+  import { fadeToTheme } from './lib/theme-fade';
   import SettingsDialog from './components/SettingsDialog.svelte';
   import TagManager from './components/TagManager.svelte';
   import Toasts from './components/Toasts.svelte';
@@ -79,7 +79,7 @@
   });
 
   $effect(() => {
-    applyTheme(settings.theme);
+    fadeToTheme(settings.theme);
     document.documentElement.lang = i18n.locale;
   });
 

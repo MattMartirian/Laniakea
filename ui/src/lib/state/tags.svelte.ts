@@ -75,6 +75,12 @@ class Tags {
     }
   }
 
+  /** Takes the question out of the popup. Nothing is decided: the tags wait, kept, in the tasks list. */
+  postpone(): void {
+    clearTimeout(this.pendingTimer);
+    this.pendingPopup = false;
+  }
+
   /** Answers for some of the pending tags. Only the ones that still have no files are touched. */
   async settle(names: string[], action: 'keep' | 'delete'): Promise<void> {
     this.pending = this.pending.filter((p) => !names.includes(p));

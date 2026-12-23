@@ -316,6 +316,7 @@
   "jobs.title": "Tareas en curso",
   "jobs.none": "No hay tareas en curso.",
   "jobs.dismiss": "Cerrar",
+  "jobs.later": "Decidir más tarde (queda pendiente en tareas)",
   "jobs.files.one": "{count} archivo",
   "jobs.files.other": "{count} archivos",
   "jobs.items.one": "{count} elemento",

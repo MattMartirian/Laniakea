@@ -29,6 +29,15 @@
     if (!open) jobs.popupHeight = 0;
   });
 
+  /**
+   * The X on a question never decides it, so nothing is lost or deleted by closing it. In the popup it
+   * sends the question to the tasks list, where it keeps waiting; in the tasks list it only hides the list.
+   */
+  function later(postpone: () => void): void {
+    if (jobs.peek) jobs.peek = false;
+    else postpone();
+  }
+
   function title(job: TrackedJob): string {
     const vars = { name: job.subject, folder: job.folderLabel, count: job.total };
     if (!job.finished) return t(`jobs.${job.kind}.running`, vars);
@@ -59,6 +68,9 @@
       {#if orphans}
         <li class="notice orphans" transition:mRise>
           <div class="body">
+            <button class="btn icon ghost close" type="button" aria-label={t('jobs.later')} title={t('jobs.later')} onclick={() => later(() => tags.postpone())}>
+              <Icon name="close" size={14} />
+            </button>
             <p class="title">
               {tags.pending.length === 1
                 ? t('tags.orphan', { tag: tags.pending[0] })
@@ -98,6 +110,9 @@
       {#each waiting as notice (notice.id)}
         <li class="notice" transition:mRise>
           <div class="body">
+            <button class="btn icon ghost close" type="button" aria-label={t('jobs.later')} title={t('jobs.later')} onclick={() => later(() => notices.postpone(notice.id))}>
+              <Icon name="close" size={14} />
+            </button>
             <p class="title">{notice.text}</p>
             <div class="answers">
               {#each notice.actions as action (action.label)}
@@ -146,7 +161,16 @@
 {/if}
 
 <style>
+  .notice .body {
+    position: relative;
+  }
+  .notice .close {
+    position: absolute;
+    top: -4px;
+    right: -6px;
+  }
   .notice .title {
+    padding-right: 26px;
     white-space: normal;
     overflow-wrap: anywhere;
   }

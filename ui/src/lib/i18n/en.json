@@ -316,6 +316,7 @@
   "jobs.title": "Tasks in progress",
   "jobs.none": "No tasks in progress.",
   "jobs.dismiss": "Dismiss",
+  "jobs.later": "Decide later (it stays pending in tasks)",
   "jobs.files.one": "{count} file",
   "jobs.files.other": "{count} files",
   "jobs.items.one": "{count} item",

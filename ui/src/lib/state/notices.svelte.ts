@@ -48,6 +48,12 @@ class Notices {
     }, POPUP_MS);
   }
 
+  /** Takes a notice out of the popup without answering it: it keeps waiting in the tasks list. */
+  postpone(id: number): void {
+    const notice = this.list.find((n) => n.id === id);
+    if (notice) notice.popup = false;
+  }
+
   close(id: number): void {
     this.list = this.list.filter((n) => n.id !== id);
   }

@@ -8,6 +8,7 @@
 use std::fs;
 
 use rusqlite::{Connection, OptionalExtension, params};
+use serde::Serialize;
 use zeroize::Zeroizing;
 
 use crate::error::{Error, Result};
@@ -17,6 +18,23 @@ use crate::library::Library;
 use crate::model::ZoneKind;
 use crate::sealer::{SealStream, Sealer};
 use crate::zones::ZoneRegistry;
+
+/// What one move did, so the app can say it and take it back.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MovedItem {
+    /// The id before the move.
+    pub from: String,
+    /// The id after it. A move between zones makes a new item, so it differs there.
+    pub to: String,
+    pub from_zone: ZoneKind,
+    pub to_zone: ZoneKind,
+    /// The folder the item was in, to put it back.
+    pub from_folder: String,
+    pub tags: Vec<String>,
+    /// Tags the target zone did not have before this move (the move made them visible there).
+    pub new_tags: Vec<String>,
+}
 
 /// An item with its bytes in the clear, in memory only, on its way from one zone to another.
 struct Carried {
@@ -94,28 +112,54 @@ impl Library {
     /// Moves items to a folder of any zone. `open` lists the protected zones the caller may touch; an item or
     /// folder of another zone is skipped as if it did not exist. Returns how many were moved.
     pub fn move_items_across(&self, item_ids: &[String], folder_id: &str, sealer: &dyn Sealer, open: &[ZoneKind]) -> Result<u64> {
+        Ok(self.move_items_traced(item_ids, folder_id, sealer, open)?.len() as u64)
+    }
+
+    /// Like [`Library::move_items_across`], but says what happened to each item that moved.
+    pub fn move_items_traced(&self, item_ids: &[String], folder_id: &str, sealer: &dyn Sealer, open: &[ZoneKind]) -> Result<Vec<MovedItem>> {
         let target = self.zone_of_folder(folder_id);
         if target != ZoneKind::Public && !open.contains(&target) {
             return Err(Error::NotFound);
         }
         self.with_index(target, |conn| Self::require_folder(conn, folder_id))?;
-        let mut moved = 0;
+        let mut moved = Vec::new();
         for id in item_ids.iter().filter(|id| ids::is_valid_id(id)) {
             let source = self.zone_of_item(id);
             if source != ZoneKind::Public && !open.contains(&source) {
                 continue;
             }
-            let done = match (source, target) {
-                (ZoneKind::Public, ZoneKind::Public) => self.move_items(std::slice::from_ref(id), folder_id).map(|n| n > 0),
-                (s, t) if s == t => self.move_within_zone(s, id, folder_id),
-                (s, t) => self.transfer(s, t, id, folder_id, sealer),
+            let from_folder = self.with_index(source, |conn| Ok(conn.query_row("SELECT folder_id FROM items WHERE id = ?1", [id], |r| r.get::<_, String>(0)).optional()?)).ok().flatten();
+            let Some(from_folder) = from_folder else { continue };
+            let tags = self.with_index(source, |conn| Ok(meta(conn, id)?.tags)).unwrap_or_default();
+            let (done, to, new_tags) = match (source, target) {
+                (ZoneKind::Public, ZoneKind::Public) => (self.move_items(std::slice::from_ref(id), folder_id).map(|n| n > 0), id.clone(), Vec::new()),
+                (s, t) if s == t => (self.move_within_zone(s, id, folder_id), id.clone(), Vec::new()),
+                (s, t) => match self.transfer(s, t, id, folder_id, sealer) {
+                    Ok((new_id, new_tags)) => (Ok(true), new_id, new_tags),
+                    Err(err) => (Err(err), String::new(), Vec::new()),
+                },
             };
             if done.unwrap_or(false) {
-                moved += 1;
+                moved.push(MovedItem { from: id.clone(), to, from_zone: source, to_zone: target, from_folder, tags, new_tags });
             }
         }
         self.unsettle();
         Ok(moved)
+    }
+
+    /// Removes tags a move made in `zone` and that no file there uses, so taking a move back leaves no trace of
+    /// the names in the more visible zone. A tag that has files, or that was there before, stays.
+    pub fn forget_new_tags(&self, zone: ZoneKind, names: &[String]) -> Result<u64> {
+        self.with_index(zone, |conn| {
+            let mut gone = 0;
+            for name in names {
+                gone += conn.execute(
+                    "DELETE FROM tags WHERE name = ?1 COLLATE NOCASE AND NOT EXISTS (SELECT 1 FROM item_tags WHERE tag_id = tags.id)",
+                    [name],
+                )? as u64;
+            }
+            Ok(gone)
+        })
     }
 
     fn move_within_zone(&self, zone: ZoneKind, id: &str, folder_id: &str) -> Result<bool> {
@@ -220,15 +264,21 @@ impl Library {
         Ok(())
     }
 
-    fn transfer(&self, from: ZoneKind, to: ZoneKind, id: &str, folder_id: &str, sealer: &dyn Sealer) -> Result<bool> {
+    /// Returns the new id and the tags the target did not have.
+    fn transfer(&self, from: ZoneKind, to: ZoneKind, id: &str, folder_id: &str, sealer: &dyn Sealer) -> Result<(String, Vec<String>)> {
         let carried = self.read_carried(from, id, sealer)?;
-        let (_, written) = self.write_carried(to, folder_id, &carried, sealer)?;
+        let known: Vec<String> = self.with_index(to, |conn| {
+            let mut stmt = conn.prepare("SELECT name FROM tags")?;
+            Ok(stmt.query_map([], |r| r.get::<_, String>(0))?.collect::<rusqlite::Result<_>>()?)
+        })?;
+        let new_tags: Vec<String> = carried.tags.iter().filter(|tag| !known.iter().any(|k| k.to_lowercase() == tag.to_lowercase())).cloned().collect();
+        let (new_id, written) = self.write_carried(to, folder_id, &carried, sealer)?;
         if let Err(err) = self.remove_carried(from, id) {
             // Two copies are better than none, but the user asked for one: take the new one back out.
             let _ = fs::remove_file(written);
             return Err(err);
         }
-        Ok(true)
+        Ok((new_id, new_tags))
     }
 }
 
@@ -302,6 +352,41 @@ mod tests {
         assert_eq!(fs::read(dir.path().join("Public/Back/pic.png")).unwrap(), pic);
         let back: String = library.db().query_row("SELECT id FROM items", [], |r| r.get(0)).unwrap();
         assert_eq!(library.db().query_row("SELECT COUNT(*) FROM item_tags WHERE item_id = ?1", [&back], |r| r.get::<_, i64>(0)).unwrap(), 2);
+    }
+
+    #[test]
+    fn a_traced_move_says_what_moved_and_which_tags_became_visible_and_undoing_it_leaves_no_tag_behind() {
+        let (_dir, library, id) = setup();
+        let sealer = FakeSealer(Mutex::new(0));
+        let private = root_of(ZoneKind::Private);
+        // Public -> Private: a less visible zone, the tags are new there but nothing becomes more visible.
+        let first = library.move_items_traced(&[id.clone()], private, &sealer, &BOTH).unwrap();
+        assert_eq!(first.len(), 1);
+        assert_eq!((first[0].from_zone, first[0].to_zone), (ZoneKind::Public, ZoneKind::Private));
+        assert_eq!(first[0].from_folder, crate::PUBLIC_ROOT);
+        assert_ne!(first[0].from, first[0].to);
+        assert_eq!(first[0].tags, ["holiday", "sun"]);
+        assert_eq!(first[0].new_tags, ["holiday", "sun"]);
+        // Public already has "holiday" and "sun" as unused tags, so moving back adds none there...
+        let back = library.move_items_traced(&[first[0].to.clone()], crate::PUBLIC_ROOT, &sealer, &BOTH).unwrap();
+        assert!(back[0].new_tags.is_empty(), "the Public index still knew both names");
+        // ...but a tag that Public never had is reported, and taking the move back forgets it.
+        library.tag_items(&[back[0].to.clone()], &["secret".into()]).unwrap();
+        let again = library.move_items_traced(&[back[0].to.clone()], private, &sealer, &BOTH).unwrap();
+        let there = library.move_items_traced(&[again[0].to.clone()], crate::PUBLIC_ROOT, &sealer, &BOTH).unwrap();
+        assert!(there[0].new_tags.is_empty(), "Public kept the names from the earlier trip");
+        let tag_names = |zone| -> Vec<String> {
+            library.with_index(zone, |c| Ok(c.prepare("SELECT name FROM tags ORDER BY name").unwrap().query_map([], |r| r.get(0)).unwrap().collect::<std::result::Result<_, _>>().unwrap())).unwrap()
+        };
+        assert!(tag_names(ZoneKind::Public).contains(&"secret".to_owned()));
+        // Moving the file out of Public and forgetting the new names removes only unused ones.
+        let gone = library.move_items_traced(&[there[0].to.clone()], root_of(ZoneKind::Hidden), &sealer, &BOTH).unwrap();
+        assert_eq!(library.forget_new_tags(ZoneKind::Public, &["secret".into(), "nonexistent".into()]).unwrap(), 1);
+        assert!(!tag_names(ZoneKind::Public).contains(&"secret".to_owned()));
+        assert_eq!(gone[0].new_tags, ["holiday", "sun", "secret"]);
+        // A tag still in use is never forgotten.
+        library.tag_items(&[gone[0].to.clone()], &["live".into()]).unwrap();
+        assert_eq!(library.forget_new_tags(ZoneKind::Hidden, &["holiday".into()]).unwrap(), 0);
     }
 
     #[test]

@@ -48,6 +48,7 @@ pub use scan::ScanReport;
 pub use tags::{check_tag_name, normalize_tag};
 pub use trash::TRASH_DAYS;
 pub use trashbin::TrashEntry;
+pub use zonemove::MovedItem;
 pub use views::{FolderView, ViewChange, ViewField};
 pub use headers::{load_header, store_header};
 pub use zones::{ZoneEntry, ZoneRegistry};

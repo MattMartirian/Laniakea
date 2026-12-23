@@ -140,8 +140,8 @@ writes nothing.
 What the service does (`crates/laniakea-service/src/setup.rs`, routes in `api.rs`):
 
 - `POST /api/setup/check {path}` looks at a folder and changes nothing: it is empty (or missing, or an
-  unfinished library of ours), writable (a probe file is created and removed in the folder, or in the nearest
-  existing parent), and has at least 1 GiB free.
+  unfinished library of ours), writable (a probe folder with a file in it is made and removed in the folder, or in the nearest
+  existing parent; a folder, because a normal user can make folders but not files in a drive root), and has at least 1 GiB free.
 - `POST /api/setup {path, masterPassword, privatePassword?, hiddenPassword?, masterUnlocksSingle}` re-checks
   all of that, creates the library, runs the zone setup in the key guardian (see above) and only then writes the
   service's settings file. A zone without its own password opens with the master.

@@ -52,7 +52,9 @@ fn nearest_existing(path: &Path) -> Option<&Path> {
     path.ancestors().find(|p| p.exists())
 }
 
-/// True when a file can be created and removed inside `dir`.
+/// True when a folder, and a file inside it, can be made and removed under `dir`. A folder is probed rather
+/// than a file because the nearest existing parent of a new library is often a drive root such as `C:\`,
+/// where an ordinary Windows user may create folders but not files. The library is made as folders there.
 fn writable(dir: &Path) -> bool {
     let mut bytes = [0u8; 6];
     if getrandom::fill(&mut bytes).is_err() {
@@ -60,8 +62,8 @@ fn writable(dir: &Path) -> bool {
     }
     let name: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
     let probe = dir.join(format!(".laniakea-probe-{name}"));
-    let made = fs::File::create(&probe).is_ok();
-    let _ = fs::remove_file(&probe);
+    let made = fs::create_dir(&probe).is_ok() && fs::File::create(probe.join("probe")).is_ok();
+    let _ = fs::remove_dir_all(&probe);
     made
 }
 

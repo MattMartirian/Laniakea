@@ -652,3 +652,16 @@ fn a_video_keeps_named_marks_that_survive_the_trash_and_refuse_nonsense() {
     assert_eq!(library.marks(&video).unwrap().len(), 1);
     assert!(matches!(library.delete_mark(&video, back[0].id), Err(Error::NotFound)));
 }
+
+#[test]
+fn a_photo_with_no_camera_data_and_a_video_give_none_and_a_wrong_id_is_refused() {
+    let (_tmp, library, outside) = setup();
+    library.import(PUBLIC_ROOT, &[fake_mp4(&outside.join("clip.mp4")), png(&outside.join("still.png"), 8, 8)], ImportMode::Copy).unwrap();
+    let items = library.list_items(&query(PUBLIC_ROOT, ""), 0, 10).unwrap().items;
+    let video = items.iter().find(|i| i.name == "clip.mp4").unwrap().id.clone();
+    let still = items.iter().find(|i| i.name == "still.png").unwrap().id.clone();
+    assert!(library.item_exif(&still).unwrap().is_empty());
+    assert!(library.item_exif(&video).unwrap().is_empty());
+    assert!(matches!(library.item_exif("not-an-id"), Err(Error::NotFound)));
+    assert!(matches!(library.item_exif(PUBLIC_ROOT), Err(Error::NotFound)));
+}

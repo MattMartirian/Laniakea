@@ -35,6 +35,31 @@ impl Library {
         Ok((dest, media::thumb_mime(&head[..n])))
     }
 
+    /// The camera data and place of a public photo, read by the media worker. Nothing is stored: it is read
+    /// when asked and only shown. A video, or a file with none, gives an empty list.
+    pub fn item_exif(&self, id: &str) -> Result<Vec<laniakea_worker::ExifEntry>> {
+        if !ids::is_valid_id(id) || id == PUBLIC_ROOT {
+            return Err(Error::NotFound);
+        }
+        let source = {
+            let conn = self.db();
+            self.item_path(&conn, id)?
+        };
+        if media::has_video_extension(&source) {
+            return Ok(Vec::new());
+        }
+        self.decoder.exif(media::read_file(&source)?)
+    }
+
+    /// Like [`Library::item_exif`], for an item of an open protected zone: the decrypted bytes stay in memory.
+    pub fn zone_item_exif(&self, kind: crate::model::ZoneKind, id: &str, sealer: &dyn crate::sealer::Sealer) -> Result<Vec<laniakea_worker::ExifEntry>> {
+        let (plain, mime) = self.zone_item_file(kind, id, sealer)?;
+        if mime.starts_with("video/") {
+            return Ok(Vec::new());
+        }
+        self.decoder.exif(plain.to_vec())
+    }
+
     /// Records what the player learned about a video it opened: its real size and length. Only for a video.
     pub fn set_video_meta(&self, id: &str, width: u32, height: u32, duration_ms: u64) -> Result<()> {
         // Generous limits, only to refuse nonsense from a damaged file.

@@ -2,7 +2,7 @@
 //! process without keys (docs/process-isolation.md); there is no decoding
 //! inside this process. Tests may use `InProcessDecoder` (feature `test-decoder`).
 
-use laniakea_worker::Failure;
+use laniakea_worker::{ExifEntry, Failure};
 use laniakea_worker::client::{ClientError, WorkerPool};
 
 use crate::error::{Error, Result};
@@ -12,6 +12,8 @@ pub trait Decoder: Send + Sync {
     fn probe(&self, bytes: Vec<u8>) -> Result<(u32, u32)>;
     /// A thumbnail that fits `max_edge`: its content type and bytes.
     fn thumbnail(&self, bytes: Vec<u8>, max_edge: u32) -> Result<(String, Vec<u8>)>;
+    /// The camera data and place of a photo, as rows of text; empty when there is none.
+    fn exif(&self, bytes: Vec<u8>) -> Result<Vec<ExifEntry>>;
 }
 
 fn failure(failure: Failure) -> Error {
@@ -39,6 +41,10 @@ impl Decoder for WorkerPool {
     fn thumbnail(&self, bytes: Vec<u8>, max_edge: u32) -> Result<(String, Vec<u8>)> {
         Ok(WorkerPool::thumbnail(self, bytes, max_edge)?)
     }
+
+    fn exif(&self, bytes: Vec<u8>) -> Result<Vec<ExifEntry>> {
+        Ok(WorkerPool::exif(self, bytes)?)
+    }
 }
 
 /// Decodes in this process. For tests only: it is the very thing the worker exists to avoid.
@@ -53,5 +59,9 @@ impl Decoder for InProcessDecoder {
 
     fn thumbnail(&self, bytes: Vec<u8>, max_edge: u32) -> Result<(String, Vec<u8>)> {
         laniakea_worker::decode::thumbnail(&bytes, max_edge).map(|(_, _, mime, data)| (mime.to_owned(), data)).map_err(failure)
+    }
+
+    fn exif(&self, bytes: Vec<u8>) -> Result<Vec<ExifEntry>> {
+        laniakea_worker::decode::exif(&bytes).map_err(failure)
     }
 }

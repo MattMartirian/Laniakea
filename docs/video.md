@@ -50,12 +50,16 @@ tested with `npm test` (Node's own runner, no extra dependency).
 | Frame by frame | Pauses and moves one frame. The frame length is measured from the frames shown (30 per second until it is). |
 | Marks | B, or the pin button, flags the moment on screen. Marks show as numbered pins on the timeline and as a list above the tags in the details panel, where each can be renamed (pencil, double click; Enter keeps, Escape drops) or removed (with Undo). A click on a pin or a row goes to that moment. |
 
+Full screen has two kinds, chosen from the panel of its button and remembered: the viewer as it is, and
+**immersive**, where the video is enlarged to fill the screen and the title bar, the controls and the pointer hide
+after three seconds without movement (any move or key brings them back).
+
 A right click, or a click with Ctrl held, on a button with more choices opens a panel above it (the context-menu key does too). Arrows, Home
 and End move through it, Enter or Space chooses, Escape closes only the panel.
 
 Keys: Space or K play and pause; Shift with the arrows skips; `,` and `.` step a frame; `[` and `]` change the
 speed and `\` puts it back to 1x; L marks the section; Up and Down change the volume; M mutes; F is full screen;
-B adds a mark; zoom, rotation and pixel art are the viewer's own. Volume, pitch mode, skip amount and the other choices
+F goes to full screen and back, in the kind last chosen; Shift + F switches the kind. B adds a mark; zoom, rotation and pixel art are the viewer's own. Volume, pitch mode, skip amount and the other choices
 are remembered between videos (speed is not: each video opens at 1x).
 
 ## Marks

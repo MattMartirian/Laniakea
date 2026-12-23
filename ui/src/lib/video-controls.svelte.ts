@@ -32,9 +32,10 @@ interface Saved {
   skip: Skip;
   repeatAll: boolean;
   remaining: boolean;
+  immersive: boolean;
 }
 
-const DEFAULTS: Saved = { level: 1, muted: false, keepPitch: true, skip: 5, repeatAll: false, remaining: false };
+const DEFAULTS: Saved = { level: 1, muted: false, keepPitch: true, skip: 5, repeatAll: false, remaining: false, immersive: false };
 
 function load(): Saved {
   try {
@@ -48,6 +49,7 @@ function load(): Saved {
       skip: SKIPS.includes(raw.skip as Skip) ? (raw.skip as Skip) : DEFAULTS.skip,
       repeatAll: raw.repeatAll === true,
       remaining: raw.remaining === true,
+      immersive: raw.immersive === true,
     };
   } catch {
     // A damaged value is just ignored.
@@ -72,6 +74,8 @@ export class VideoControls {
   repeatAll = $state(false);
   /** The playhead refuses to leave the section: a click before or after it leaves the video where it was. */
   confined = $state(false);
+  /** Full screen the immersive way: the video takes the whole screen and the controls hide when nothing moves. */
+  immersive = $state(false);
   /** The right-hand time shows what is left instead of the total. */
   remaining = $state(false);
   /** How long one frame lasts, measured while the video plays. */
@@ -92,6 +96,7 @@ export class VideoControls {
     this.skip = saved.skip;
     this.repeatAll = saved.repeatAll;
     this.remaining = saved.remaining;
+    this.immersive = saved.immersive;
     this.section = { a: null, b: null };
     this.confined = false;
     this.apply();
@@ -182,6 +187,7 @@ export class VideoControls {
       skip: this.skip,
       repeatAll: this.repeatAll,
       remaining: this.remaining,
+      immersive: this.immersive,
     };
     try {
       localStorage.setItem(KEY, JSON.stringify(saved));
@@ -324,6 +330,11 @@ export class VideoControls {
   setRepeatAll(on: boolean): void {
     this.repeatAll = on;
     this.apply();
+    this.save();
+  }
+
+  setImmersive(on: boolean): void {
+    this.immersive = on;
     this.save();
   }
 

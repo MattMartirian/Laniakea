@@ -18,7 +18,9 @@
     marks,
     onmark,
     onjump,
+    immersive,
     onfullscreen,
+    onfullscreenmode,
     onframe,
   }: {
     controls: VideoControls;
@@ -26,7 +28,10 @@
     marks: VideoMark[];
     onmark: () => void;
     onjump: (mark: VideoMark) => void;
+    /** The remembered kind of full screen: false is the viewer as it is, true hides the controls when still. */
+    immersive: boolean;
     onfullscreen: () => void;
+    onfullscreenmode: (immersive: boolean) => void;
     onframe: () => void;
   } = $props();
 
@@ -146,6 +151,15 @@
           checked: c.repeatAll,
           onselect: () => c.setRepeatAll(!c.repeatAll),
         },
+      ],
+    },
+  ]);
+
+  const fullscreenGroups = $derived<MenuGroup[]>([
+    {
+      items: [
+        { id: 'window', icon: 'expand', label: t('viewer.fullscreen.window'), checked: !immersive, onselect: () => onfullscreenmode(false) },
+        { id: 'immersive', icon: 'eye', label: t('viewer.fullscreen.immersive'), checked: immersive, onselect: () => onfullscreenmode(true) },
       ],
     },
   ]);
@@ -293,7 +307,7 @@
         onclick={() => c.cycleRate()}
       />
       <MenuButton icon="camera" label={t('viewer.frameThumb')} onclick={onframe} />
-      <MenuButton icon="expand" label={t('viewer.fullscreen')} align="end" onclick={onfullscreen} />
+      <MenuButton icon="expand" label={t('viewer.fullscreen')} align="end" groups={fullscreenGroups} onclick={onfullscreen} />
     </div>
   </div>
 </div>

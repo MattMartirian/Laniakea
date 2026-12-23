@@ -509,6 +509,8 @@
   "viewer.unmute": "Activar el sonido (M)",
   "viewer.speed": "Velocidad: {rate}",
   "viewer.fullscreen": "Pantalla completa (F)",
+  "viewer.fullscreen.window": "Pantalla completa",
+  "viewer.fullscreen.immersive": "Inmersiva (Mayús + F)",
   "viewer.moreOptions": "clic derecho o Ctrl + clic: más opciones",
   "viewer.controls": "Controles del video",
   "viewer.remaining": "Mostrar el tiempo restante",

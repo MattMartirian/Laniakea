@@ -107,7 +107,12 @@
       if (!(event.target instanceof Element) || !event.target.closest('.info')) event.preventDefault();
     };
     dialog?.addEventListener('wheel', keepWheel, { passive: false });
-    return () => dialog?.removeEventListener('wheel', keepWheel);
+    const onFullscreen = () => (fullscreen = document.fullscreenElement === dialog);
+    document.addEventListener('fullscreenchange', onFullscreen);
+    return () => {
+      dialog?.removeEventListener('wheel', keepWheel);
+      document.removeEventListener('fullscreenchange', onFullscreen);
+    };
   });
 
   // Give focus back unless something else already took it.
@@ -138,6 +143,43 @@
     if (document.fullscreenElement) void document.exitFullscreen();
     else void dialog?.requestFullscreen().catch(() => undefined);
   }
+
+  /** Chooses the kind of full screen, remembers it, and goes to full screen (or changes it if already there). */
+  function setFullscreenMode(immersive: boolean): void {
+    controls.setImmersive(immersive);
+    if (!document.fullscreenElement) void dialog?.requestFullscreen().catch(() => undefined);
+  }
+
+  // Immersive full screen: the video fills the screen and the controls, the bar and the pointer hide when
+  // nothing has moved for a few seconds; any movement or key brings them back.
+  const IDLE_MS = 3000;
+  let fullscreen = $state(false);
+  const immersive = $derived(fullscreen && controls.immersive && isVideo);
+  let idle = $state(false);
+  let idleTimer: ReturnType<typeof setTimeout> | undefined;
+  let pointerAt = { x: -1, y: -1 };
+
+  function wake(): void {
+    idle = false;
+    clearTimeout(idleTimer);
+    if (immersive) idleTimer = setTimeout(() => (idle = true), IDLE_MS);
+  }
+
+  function onPointerActivity(event: PointerEvent): void {
+    // Hiding the pointer can make the browser report a move with no distance: that is not the user.
+    if (event.type === 'pointermove' && Math.hypot(event.clientX - pointerAt.x, event.clientY - pointerAt.y) < 3) return;
+    pointerAt = { x: event.clientX, y: event.clientY };
+    wake();
+  }
+
+  $effect(() => {
+    if (immersive) wake();
+    else {
+      clearTimeout(idleTimer);
+      idle = false;
+    }
+    return () => clearTimeout(idleTimer);
+  });
 
   /** The frame on screen becomes the video's thumbnail, and the message offers to take that back. */
   // Marks: moments flagged in the video, kept with it.
@@ -230,6 +272,7 @@
   }
 
   function onKeydown(event: KeyboardEvent): void {
+    wake();
     // Typing in a field (a tag, a title) is not a shortcut: R must write an r, not rotate the image.
     const target = event.target;
     const slider = target instanceof HTMLInputElement && target.type === 'range';
@@ -253,6 +296,7 @@
     else if (isVideo && event.key === 'ArrowDown') controls.nudgeLevel(-0.05);
     else if (isVideo && event.key === 'm') controls.toggleMute();
     else if (isVideo && event.key === 'f') toggleFullscreen();
+    else if (isVideo && event.key === 'F') setFullscreenMode(!controls.immersive);
     else if (event.key === 'ArrowLeft') go(-1);
     else if (event.key === 'ArrowRight') go(1);
     else if (event.key === 'i') showInfo = !showInfo;
@@ -270,12 +314,14 @@
 
 <div
   bind:this={dialog}
-  class="viewer"
+  class={['viewer', { immersive, idle: immersive && idle }]}
   role="dialog"
   aria-modal="true"
   aria-label={t('viewer.label')}
   tabindex="-1"
   onkeydown={onKeydown}
+  onpointermove={onPointerActivity}
+  onpointerdown={onPointerActivity}
   transition:mFade={{ kind: 'view' }}
 >
   <header class="bar">
@@ -352,6 +398,7 @@
                   bind:video
                   bind:failed={mediaFailed}
                   {pixelArt}
+                  fill={immersive}
                   ontap={() => controls.togglePlay()}
                 />
               </div>
@@ -362,7 +409,18 @@
           {#if mediaFailed}
             <p class="unplayable" role="alert">{t('viewer.videoFailed')}</p>
           {:else}
-            <VideoBar {controls} marks={marks.list} onmark={addMark} onjump={jumpToMark} onfullscreen={toggleFullscreen} onframe={useFrame} />
+            <div class="dock">
+              <VideoBar
+                {controls}
+                marks={marks.list}
+                immersive={controls.immersive}
+                onmark={addMark}
+                onjump={jumpToMark}
+                onfullscreen={toggleFullscreen}
+                onfullscreenmode={setFullscreenMode}
+                onframe={useFrame}
+              />
+            </div>
           {/if}
         {/if}
       </div>
@@ -488,6 +546,45 @@
     width: 100%;
     min-height: 0;
     container-type: size;
+  }
+  .dock {
+    display: contents;
+  }
+  /* Immersive: the video takes the screen; the title bar and the controls float over it and fade when still. */
+  .viewer.immersive .info,
+  .viewer.immersive .nav {
+    display: none;
+  }
+  .viewer.immersive .stage {
+    padding: 0;
+  }
+  .viewer.immersive .column {
+    gap: 0;
+  }
+  .viewer.immersive > .bar {
+    position: absolute;
+    inset: 0 0 auto;
+    z-index: 2;
+    background: linear-gradient(rgb(0 0 0 / 0.65), transparent);
+  }
+  .viewer.immersive .dock {
+    position: absolute;
+    inset: auto 0 16px;
+    z-index: 2;
+    display: block;
+    padding: 0 16px;
+  }
+  .viewer.immersive > .bar,
+  .viewer.immersive .dock {
+    transition: opacity var(--m-view) ease-out;
+  }
+  .viewer.idle {
+    cursor: none;
+  }
+  .viewer.idle > .bar,
+  .viewer.idle .dock {
+    opacity: 0;
+    pointer-events: none;
   }
   .unplayable {
     margin: 0;

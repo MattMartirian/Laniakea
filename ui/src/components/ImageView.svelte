@@ -34,6 +34,7 @@
     zoom = $bindable(1),
     rotation = $bindable(0),
     pixelArt = false,
+    fill = false,
     video = $bindable(),
     failed = $bindable(false),
     ontap,
@@ -42,6 +43,8 @@
     zoom?: number;
     rotation?: number;
     pixelArt?: boolean;
+    /** Fit the box even when that enlarges the picture (immersive full screen). */
+    fill?: boolean;
     /** The player of a video item, for the bar and the keys. */
     video?: HTMLVideoElement;
     /** A quick press and release on a video (not a drag). */
@@ -112,12 +115,12 @@
   const src = $derived(api.fileUrl(item));
   const quarter = $derived(((rotation % 360) + 360) % 360);
   const sideways = $derived(quarter === 90 || quarter === 270);
-  /** Scale that fits the whole image in the box, never enlarging it. */
+  /** Scale that fits the whole image in the box. It does not enlarge the image unless `fill` is set. */
   const fit = $derived.by(() => {
     const w = sideways ? contentHeight : contentWidth;
     const h = sideways ? contentWidth : contentHeight;
     if (!w || !h || !boxWidth || !boxHeight) return 1;
-    return Math.min(1, boxWidth / w, boxHeight / h);
+    return Math.min(fill ? Infinity : 1, boxWidth / w, boxHeight / h);
   });
   const scale = $derived(fit * zoom);
 

@@ -1,7 +1,7 @@
 /**
  * A small tooltip that shows at once, on hover and on keyboard focus. It lives on <body>, above everything, so no
- * card or list can clip it, and it is placed by `placeTip`: above its anchor, flipped below when there is no room,
- * and kept inside the window. Use it as `{@attach tip(text)}` on an element; the element also needs its own
+ * card or list can clip it, and it is placed by `placeTip`: below its anchor, so it never covers the thing the
+ * anchor belongs to, flipped above only when there is no room below, and kept inside the window. Use it as `{@attach tip(text)}` on an element; the element also needs its own
  * aria-label, because the tooltip is only for the eye.
  */
 
@@ -14,7 +14,7 @@ export interface Box {
 
 /** Where a tooltip of size `tip` goes for an `anchor`, inside a window of `view`. Pure, so it can be tested. */
 export function placeTip(anchor: Box, tip: { w: number; h: number }, view: { w: number; h: number }, gap = 6, edge = 4): { x: number; y: number; below: boolean } {
-  const below = anchor.y - tip.h - gap < edge;
+  const below = anchor.y + anchor.h + gap + tip.h <= view.h - edge;
   const y = below ? anchor.y + anchor.h + gap : anchor.y - tip.h - gap;
   const centred = anchor.x + anchor.w / 2 - tip.w / 2;
   const x = Math.max(edge, Math.min(centred, view.w - tip.w - edge));

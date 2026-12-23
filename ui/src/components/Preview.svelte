@@ -58,6 +58,9 @@
   {#if item.kind === 'video' && !item.missing}
     <span class="play" style:--size={`${Math.max(22, iconSize * 1.6)}px`} aria-hidden="true"><Icon name="play" size={Math.max(12, iconSize * 0.8)} /></span>
     {#if item.duration}<span class="length">{formatDuration(item.duration)}</span>{/if}
+  {:else if item.kind === 'image' && !item.missing && /\.gif$/i.test(item.name)}
+    <!-- A GIF may move; the thumbnail is its first frame. -->
+    <span class="length">GIF</span>
   {/if}
 </span>
 

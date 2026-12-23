@@ -1,12 +1,13 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
-  import Icon from '../Icon.svelte';
-  import { t } from '../../lib/i18n/index.svelte';
-  import { motion } from '../../lib/motion/index.svelte';
+  import { untrack, type Snippet } from 'svelte';
+  import Icon from './Icon.svelte';
+  import { t } from '../lib/i18n/index.svelte';
+  import { motion } from '../lib/motion/index.svelte';
 
   /**
    * A pill switch with a label and an optional short hint. `onhelp` adds a "?" button; the caller shows
-   * the explanation. The knob follows a spring: it stretches while it moves, squashes a little as it
+   * the explanation. `flat` drops the card: the switch sits on the right of a plain row with a thin divider
+   * under it (the last one has none), for lists such as Settings. `actions` adds controls after the label. The knob follows a spring: it stretches while it moves, squashes a little as it
    * lands and settles with a small bounce. A click in the middle of the motion simply gives the spring
    * a new target, so it turns around from where it is. Reduced motion uses the same spring without
    * the bounce or the stretch; no motion jumps. It is a real checkbox with role "switch", so the
@@ -18,7 +19,20 @@
     hint = '',
     onhelp,
     disabled = false,
-  }: { checked?: boolean; label: string; hint?: string; onhelp?: () => void; disabled?: boolean } = $props();
+    flat = false,
+    actions,
+    onchange,
+  }: {
+    checked?: boolean;
+    label: string;
+    hint?: string;
+    onhelp?: () => void;
+    disabled?: boolean;
+    flat?: boolean;
+    actions?: Snippet;
+    /** Called with the new value after the user flips the switch (not when `checked` is set from outside). */
+    onchange?: (on: boolean) => void;
+  } = $props();
 
   /** The knob's place, 0 (off) to 1 (on), and its speed. */
   let x = $state(untrack(() => (checked ? 1 : 0)));
@@ -56,9 +70,9 @@
   const stretch = $derived(motion.level === 'full' ? 1 + Math.min(Math.abs(v) * 0.07, 0.32) : 1);
 </script>
 
-<div class={['row', disabled && 'disabled']}>
+<div class={['row', flat && 'flat', disabled && 'disabled']}>
   <label class="main">
-    <input class="box" type="checkbox" role="switch" bind:checked {disabled} />
+    <input class="box" type="checkbox" role="switch" bind:checked {disabled} onchange={(e) => onchange?.(e.currentTarget.checked)} />
     <span class="pill" style:--p={Math.max(0, Math.min(1, x))} aria-hidden="true">
       <span class="knob" style:transform="translateX({x * 16}px) scale({stretch}, {1 / stretch})"></span>
     </span>
@@ -67,6 +81,7 @@
       {#if hint}<small>{hint}</small>{/if}
     </span>
   </label>
+  {@render actions?.()}
   {#if onhelp}
     <button class="btn icon ghost ask" type="button" aria-label={t('wizard.help')} title={t('wizard.help')} onclick={onhelp}>
       <Icon name="help" size={20} />
@@ -90,6 +105,32 @@
   }
   .row.disabled {
     opacity: 0.55;
+  }
+  .flat {
+    padding: 12px 2px;
+    border: 0;
+    border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+    border-radius: 0;
+    background: none;
+  }
+  .flat:last-child {
+    border-bottom: 0;
+  }
+  .flat:hover {
+    border-color: color-mix(in srgb, var(--border) 70%, transparent);
+  }
+  .flat .main {
+    flex-direction: row-reverse;
+    justify-content: space-between;
+    gap: 18px;
+  }
+  .flat .text {
+    flex: 1;
+  }
+  .flat small {
+    font-size: 12.5px;
+    line-height: 1.45;
+    color: var(--text-3);
   }
   .main {
     flex: 1;

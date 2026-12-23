@@ -9,9 +9,9 @@
   import Logo from '../Logo.svelte';
   import StrengthMeter from '../StrengthMeter.svelte';
   import HelpDialog from './HelpDialog.svelte';
-  import Reveal from './Reveal.svelte';
+  import Reveal from '../Reveal.svelte';
   import WizardGalaxy from './WizardGalaxy.svelte';
-  import Switch from './Switch.svelte';
+  import Switch from '../Switch.svelte';
   import { api } from '../../lib/api';
   import type { FolderCheck } from '../../lib/api/types';
   import { i18n, LOCALES, t } from '../../lib/i18n/index.svelte';

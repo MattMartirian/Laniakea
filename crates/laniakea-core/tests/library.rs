@@ -564,3 +564,45 @@ fn a_video_is_imported_and_scanned_by_its_signature_without_being_decoded() {
     let scan = library.scan().unwrap();
     assert_eq!(scan.items_added, 1);
 }
+
+#[test]
+fn a_video_learns_its_size_and_length_and_takes_a_frame_as_thumbnail_that_can_be_taken_back() {
+    let (_tmp, library, outside) = setup();
+    library.import(PUBLIC_ROOT, &[fake_mp4(&outside.join("clip.mp4")), png(&outside.join("still.png"), 8, 8)], ImportMode::Copy).unwrap();
+    let items = library.list_items(&query(PUBLIC_ROOT, ""), 0, 10).unwrap().items;
+    let video = items.iter().find(|i| i.name == "clip.mp4").unwrap().id.clone();
+    let still = items.iter().find(|i| i.name == "still.png").unwrap().id.clone();
+
+    // The player reports what it saw; nonsense and images are refused.
+    library.set_video_meta(&video, 1920, 1080, 93_500).unwrap();
+    let item = library.list_items(&query(PUBLIC_ROOT, ""), 0, 10).unwrap().items.into_iter().find(|i| i.id == video).unwrap();
+    assert_eq!((item.width, item.height, item.duration), (1920, 1080, Some(93_500)));
+    assert!(matches!(library.set_video_meta(&video, 0, 1080, 1), Err(Error::InvalidRequest)));
+    assert!(matches!(library.set_video_meta(&video, 10, 10, u64::MAX), Err(Error::InvalidRequest)));
+    assert!(matches!(library.set_video_meta(&still, 10, 10, 1), Err(Error::NotFound)));
+
+    // First frame, then a better one, then taken back twice: the second undo has nothing left.
+    let mut first = Vec::new();
+    ImageBuffer::from_pixel(64, 36, Rgb([10u8, 200, 30])).write_to(&mut std::io::Cursor::new(&mut first), image::ImageFormat::Png).unwrap();
+    let mut second = Vec::new();
+    ImageBuffer::from_pixel(64, 36, Rgb([200u8, 10, 30])).write_to(&mut std::io::Cursor::new(&mut second), image::ImageFormat::Png).unwrap();
+    assert!(matches!(library.thumbnail(&video), Err(Error::NotFound)));
+    library.set_item_thumbnail(&video, first).unwrap();
+    let (path, _) = library.thumbnail(&video).unwrap();
+    let kept = fs::read(&path).unwrap();
+    library.set_item_thumbnail(&video, second).unwrap();
+    assert_ne!(fs::read(&path).unwrap(), kept, "the new frame replaced it");
+    library.restore_thumbnail(&video).unwrap();
+    assert_eq!(fs::read(&path).unwrap(), kept, "taking it back returns the earlier frame");
+    assert!(matches!(library.restore_thumbnail(&video), Err(Error::NotFound)));
+
+    // Undoing the very first frame leaves the video without one again.
+    let mut third = Vec::new();
+    ImageBuffer::from_pixel(8, 8, Rgb([1u8, 2, 3])).write_to(&mut std::io::Cursor::new(&mut third), image::ImageFormat::Png).unwrap();
+    library.set_item_thumbnail(&video, third).unwrap();
+    library.restore_thumbnail(&video).unwrap();
+    // Not an image at all: refused, nothing changes.
+    assert!(library.set_item_thumbnail(&video, b"not a picture".to_vec()).is_err());
+    assert_eq!(fs::read(library.thumbnail(&video).unwrap().0).unwrap(), kept);
+    assert!(matches!(library.set_item_thumbnail(&still, vec![0]), Err(Error::Unsupported)));
+}

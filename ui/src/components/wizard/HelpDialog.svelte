@@ -99,6 +99,9 @@
     line-height: 1.55;
   }
   .content :global(p) {
+    margin: 0 0 10px;
+  }
+  .content :global(p:last-child) {
     margin: 0;
   }
   footer {

@@ -134,7 +134,7 @@
   ];
 
   /** The explanation window: which topic, and whether it is showing (the topic stays while it fades out). */
-  type Topic = 'public' | 'private' | 'hidden' | 'showHidden' | 'autoLock';
+  type Topic = 'public' | 'private' | 'hidden' | 'showHidden' | 'autoLock' | 'ownPassword' | 'masterSingle';
   let topic = $state<Topic>('hidden');
   let helpOpen = $state(false);
   function explain(which: Topic): void {
@@ -142,7 +142,15 @@
     helpOpen = true;
   }
   const topicTitle = (id: Topic) =>
-    id === 'showHidden' ? t('wizard.zones.showHidden') : id === 'autoLock' ? t('wizard.prefs.autoLock') : t(`wizard.zones.${id}`);
+    id === 'showHidden'
+      ? t('wizard.zones.showHidden')
+      : id === 'autoLock'
+        ? t('wizard.prefs.autoLock')
+        : id === 'ownPassword'
+          ? t('wizard.zonepw.own')
+          : id === 'masterSingle'
+            ? t('wizard.prefs.masterSingle')
+            : t(`wizard.zones.${id}`);
 
   function onKey(event: KeyboardEvent): void {
     if (helpOpen) return;
@@ -275,9 +283,9 @@
                     <strong>{zoneName(zone.id as 'private' | 'hidden')}</strong>
                   </div>
                   {#if zone.id === 'private'}
-                    <Switch bind:checked={ownPrivate} label={t('wizard.zonepw.own')} />
+                    <Switch bind:checked={ownPrivate} label={t('wizard.zonepw.own')} onhelp={() => explain('ownPassword')} />
                   {:else}
-                    <Switch bind:checked={ownHidden} label={t('wizard.zonepw.own')} />
+                    <Switch bind:checked={ownHidden} label={t('wizard.zonepw.own')} onhelp={() => explain('ownPassword')} />
                   {/if}
                   <Reveal open={zone.id === 'private' ? ownPrivate : ownHidden}>
                     <input class="input" type="password" autocomplete="new-password" spellcheck="false" aria-label={t('wizard.zonepw.field', { zone: zoneName(zone.id as 'private' | 'hidden') })} placeholder={t('wizard.zonepw.field', { zone: zoneName(zone.id as 'private' | 'hidden') })} bind:value={() => (zone.id === 'private' ? pwPrivate : pwHidden), (v) => (zone.id === 'private' ? (pwPrivate = v) : (pwHidden = v))} />
@@ -292,7 +300,7 @@
             <h2 id="wizard-title">{t('wizard.prefs.title')}</h2>
             <p class="lead">{t('wizard.prefs.body')}</p>
             <div class="own">
-              <Switch bind:checked={masterSingle} label={t('wizard.prefs.masterSingle')} hint={t('wizard.prefs.masterSingle.hint')} />
+              <Switch bind:checked={masterSingle} label={t('wizard.prefs.masterSingle')} hint={t('wizard.prefs.masterSingle.hint')} onhelp={() => explain('masterSingle')} />
               <Switch bind:checked={badge} label={t('wizard.prefs.badge')} hint={t('wizard.prefs.badge.hint')} />
               <Switch bind:checked={autoLock} label={t('wizard.prefs.autoLock')} hint={t('wizard.prefs.autoLock.hint')} onhelp={() => explain('autoLock')} />
               <div class="pull ten">
@@ -384,7 +392,9 @@
   </div>
 
   <HelpDialog open={helpOpen} title={topicTitle(topic)} onClose={() => (helpOpen = false)}>
-    <p>{t(`wizard.help.${topic}`)}</p>
+    {#each t(`wizard.help.${topic}`).split('\n\n') as paragraph (paragraph)}
+      <p>{paragraph}</p>
+    {/each}
   </HelpDialog>
 </div>
 

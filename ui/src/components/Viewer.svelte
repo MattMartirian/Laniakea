@@ -14,6 +14,7 @@
   import { api } from '../lib/api';
   import { errorText } from '../lib/library-actions';
   import { library } from '../lib/state/library.svelte';
+  import { settings } from '../lib/state/settings.svelte';
   import { listing } from '../lib/state/listing.svelte';
   import { toasts } from '../lib/state/toasts.svelte';
   import { bumpThumb } from '../lib/state/thumbversion.svelte';
@@ -151,6 +152,12 @@
 
   /** Chooses the kind of full screen, remembers it, and goes to full screen (or changes it if already there). */
   function setFullscreenMode(immersive: boolean): void {
+    // Choosing the immersive kind while already in it puts the video back at 100%, in the middle.
+    if (immersive && fullscreen && controls.immersive) {
+      imageView?.zoomTo(1);
+      imageView?.center();
+      return;
+    }
     controls.setImmersive(immersive);
     if (!document.fullscreenElement) void dialog?.requestFullscreen().catch(() => undefined);
   }
@@ -176,6 +183,14 @@
     pointerAt = { x: event.clientX, y: event.clientY };
     wake();
   }
+
+  // Entering immersive with zoom off leaves the video fitted: whatever zoom it had before is dropped.
+  $effect(() => {
+    if (immersive && !settings.immersiveZoom) {
+      imageView?.zoomTo(1);
+      imageView?.center();
+    }
+  });
 
   $effect(() => {
     if (immersive) wake();
@@ -258,6 +273,7 @@
   }
 
   function zoomBy(up: boolean): void {
+    if (immersive && !settings.immersiveZoom) return;
     imageView?.zoomTo(stepZoom(zoom, up));
   }
 
@@ -301,7 +317,7 @@
     else if (isVideo && event.key === 'ArrowDown') controls.nudgeLevel(-0.05);
     else if (isVideo && event.key === 'm') controls.toggleMute();
     else if (isVideo && event.key === 'f') toggleFullscreen();
-    else if (isVideo && event.key === 'F') setFullscreenMode(!controls.immersive);
+    else if (isVideo && event.key === 'F') setFullscreenMode(true);
     else if (event.key === 'ArrowLeft') go(-1);
     else if (event.key === 'ArrowRight') go(1);
     else if (event.key === 'i') showInfo = !showInfo;
@@ -404,6 +420,7 @@
                   bind:failed={mediaFailed}
                   {pixelArt}
                   fill={immersive}
+                  zoomable={!immersive || settings.immersiveZoom}
                   ontap={() => controls.togglePlay()}
                 />
               </div>

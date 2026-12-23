@@ -35,6 +35,7 @@
     rotation = $bindable(0),
     pixelArt = false,
     fill = false,
+    zoomable = true,
     video = $bindable(),
     failed = $bindable(false),
     ontap,
@@ -45,6 +46,8 @@
     pixelArt?: boolean;
     /** Fit the box even when that enlarges the picture (immersive full screen). */
     fill?: boolean;
+    /** The wheel zooms and a drag moves the picture. Off, both do nothing (a press can still be a tap). */
+    zoomable?: boolean;
     /** The player of a video item, for the bar and the keys. */
     video?: HTMLVideoElement;
     /** A quick press and release on a video (not a drag). */
@@ -150,6 +153,7 @@
   function onWheel(event: WheelEvent): void {
     if (!box) return;
     event.preventDefault();
+    if (!zoomable) return;
     const rect = box.getBoundingClientRect();
     const factor = Math.exp(-event.deltaY * 0.0015);
     zoomTo(zoom * factor, event.clientX - rect.left - rect.width / 2, event.clientY - rect.top - rect.height / 2);
@@ -190,6 +194,7 @@
       if (Math.hypot(event.clientX - press.x, event.clientY - press.y) < TAP_SLOP) return;
       press = null;
     }
+    if (!zoomable) return;
     panX = dragStart.panX + event.clientX - dragStart.x;
     panY = dragStart.panY + event.clientY - dragStart.y;
   }
@@ -201,7 +206,7 @@
   }
 
   function onDoubleClick(event: MouseEvent): void {
-    if (!box) return;
+    if (!box || !zoomable) return;
     const rect = box.getBoundingClientRect();
     if (zoom !== 1) zoomTo(1);
     else zoomTo(1 / fit > 1 ? 1 / fit : 2, event.clientX - rect.left - rect.width / 2, event.clientY - rect.top - rect.height / 2);

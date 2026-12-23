@@ -204,6 +204,13 @@
           </div>
           </section>
           <section class="group">
+          <h4 class="group-title">{t('settings.group.video')}</h4>
+          <p class="group-desc">{t('settings.group.video.hint')}</p>
+          <div class="list">
+            <Switch flat label={t('settings.immersiveZoom')} hint={t('settings.immersiveZoom.hint')} checked={settings.immersiveZoom} onchange={(on) => settings.setImmersiveZoom(on)} />
+          </div>
+          </section>
+          <section class="group">
           <h4 class="group-title">{t('settings.group.tags')}</h4>
           <p class="group-desc">{t('settings.group.tags.hint')}</p>
           <fieldset class="field">

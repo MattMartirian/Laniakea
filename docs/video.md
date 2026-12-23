@@ -52,7 +52,8 @@ tested with `npm test` (Node's own runner, no extra dependency).
 
 Full screen has two kinds, chosen from the panel of its button and remembered: the viewer as it is, and
 **immersive**, where the video is enlarged to fill the screen and the title bar, the controls and the pointer hide
-after three seconds without movement (any move or key brings them back).
+after three seconds without movement (any move or key brings them back). The video cannot be zoomed or dragged there unless
+you turn on "Zoom and drag in immersive full screen" in Settings; choosing immersive again puts it back at 100%, centred.
 
 A right click, or a click with Ctrl held, on a button with more choices opens a panel above it (the context-menu key does too). Arrows, Home
 and End move through it, Enter or Space chooses, Escape closes only the panel.

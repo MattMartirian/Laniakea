@@ -14,6 +14,7 @@ const SUGGEST_TYPOS_KEY = 'laniakea.suggestTagTypos';
 const SHOW_ZONE_KEY = 'laniakea.showZoneBadge';
 const AUTO_LOCK_KEY = 'laniakea.autoLockMinutes';
 const FAVORITE_THEMES_KEY = 'laniakea.favoriteThemes';
+const IMMERSIVE_ZOOM_KEY = 'laniakea.immersiveZoom';
 
 /** The saved theme, or the default when nothing valid is saved. */
 export function storedTheme(): Theme {
@@ -79,6 +80,14 @@ class Settings {
   suggestTagTypos = $state(readOn(SUGGEST_TYPOS_KEY));
   /** Whether a file of a protected zone carries a small lock badge. */
   showZoneBadge = $state(readOn(SHOW_ZONE_KEY));
+
+  /** Zoom and drag the video in immersive full screen. Off by default: nothing should move it by accident. */
+  immersiveZoom = $state(readFlag(IMMERSIVE_ZOOM_KEY, false));
+
+  setImmersiveZoom(on: boolean): void {
+    this.immersiveZoom = on;
+    localStorage.setItem(IMMERSIVE_ZOOM_KEY, on ? 'on' : 'off');
+  }
 
   /** Minutes without activity before the protected zones lock by themselves; 0 is off. */
   autoLockMinutes = $state(readMinutes(AUTO_LOCK_KEY));

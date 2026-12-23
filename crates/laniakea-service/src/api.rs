@@ -54,6 +54,7 @@ pub fn routes() -> Router<Shared> {
         .route("/folders/slots", post(folder_slots))
         .route("/items/{id}/title", post(set_item_title))
         .route("/items/{id}/video-meta", post(set_video_meta))
+        .route("/items/{id}/audio-meta", post(set_audio_meta))
         .route("/items/{id}/marks", get(list_marks).post(add_mark))
         .route("/items/{id}/marks/{mark}/rename", post(rename_mark))
         .route("/items/{id}/marks/{mark}/delete", post(delete_mark))
@@ -581,6 +582,19 @@ fn public_item(state: &Shared, headers: &HeaderMap, id: &str) -> ApiResult<()> {
 async fn set_video_meta(State(state): State<Shared>, headers: HeaderMap, Path(id): Path<String>, Json(body): Json<VideoMeta>) -> ApiResult<Json<Value>> {
     public_item(&state, &headers, &id)?;
     blocking(&state, move |l| l.set_video_meta(&id, body.width, body.height, body.duration_ms)).await?;
+    Ok(Json(json!({})))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AudioMeta {
+    duration_ms: u64,
+}
+
+/// What the player saw when it opened a song: its length.
+async fn set_audio_meta(State(state): State<Shared>, headers: HeaderMap, Path(id): Path<String>, Json(body): Json<AudioMeta>) -> ApiResult<Json<Value>> {
+    public_item(&state, &headers, &id)?;
+    blocking(&state, move |l| l.set_audio_meta(&id, body.duration_ms)).await?;
     Ok(Json(json!({})))
 }
 

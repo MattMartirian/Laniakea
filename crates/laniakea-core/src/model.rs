@@ -79,6 +79,9 @@ pub struct Item {
     pub tags: Vec<String>,
     pub width: u32,
     pub height: u32,
+    /// Length of a video in milliseconds, once known.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub duration: Option<u64>,
     /// The file is gone from disk (shown in red, GDD 5.5).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub missing: bool,

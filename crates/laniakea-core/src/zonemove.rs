@@ -15,7 +15,7 @@ use crate::error::{Error, Result};
 use crate::ids;
 use crate::import::hash_file;
 use crate::library::Library;
-use crate::model::ZoneKind;
+use crate::model::{ItemKind, ZoneKind};
 use crate::sealer::{SealStream, Sealer};
 use crate::zones::ZoneRegistry;
 
@@ -178,6 +178,10 @@ impl Library {
 
     fn read_carried(&self, zone: ZoneKind, id: &str, sealer: &dyn Sealer) -> Result<Carried> {
         let mut carried = self.with_index(zone, |conn| meta(conn, id))?;
+        // A protected zone seals a file whole, in memory: a video would not fit, so it stays where it is.
+        if carried.kind == ItemKind::Video.as_str() {
+            return Err(Error::Unsupported);
+        }
         carried.plain = match zone {
             ZoneKind::Public => {
                 let path = self.with_index(zone, |conn| self.item_path(conn, id))?;
@@ -321,6 +325,22 @@ mod tests {
     }
 
     const BOTH: [ZoneKind; 2] = [ZoneKind::Private, ZoneKind::Hidden];
+
+    #[test]
+    fn a_video_stays_in_public_because_a_protected_zone_seals_files_whole_in_memory() {
+        let (dir, library, _) = setup();
+        let sealer = FakeSealer(Mutex::new(0));
+        let clip = dir.path().join("clip.mp4");
+        let mut bytes = vec![0, 0, 0, 0x18, b'f', b't', b'y', b'p', b'i', b's', b'o', b'm', 0, 0, 2, 0];
+        bytes.extend_from_slice(&[1u8; 64]);
+        fs::write(&clip, bytes).unwrap();
+        library.import(crate::PUBLIC_ROOT, &[&clip], crate::model::ImportMode::Copy).unwrap();
+        let id: String = library.db().query_row("SELECT id FROM items WHERE kind = 'video'", [], |r| r.get(0)).unwrap();
+
+        assert_eq!(library.move_items_across(&[id], root_of(ZoneKind::Private), &sealer, &BOTH).unwrap(), 0);
+        assert!(dir.path().join("Public/clip.mp4").is_file());
+        assert!(names(&library, ZoneKind::Private).is_empty());
+    }
 
     #[test]
     fn an_item_goes_from_public_to_a_zone_and_to_another_and_back_keeping_bytes_and_tags() {

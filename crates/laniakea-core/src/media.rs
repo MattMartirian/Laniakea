@@ -21,6 +21,37 @@ pub fn has_image_extension(path: &Path) -> bool {
     path.extension().and_then(|e| e.to_str()).is_some_and(|e| EXTENSIONS.iter().any(|x| x.eq_ignore_ascii_case(e)))
 }
 
+/// Extensions of the video files a player in the app may be able to show.
+const VIDEO_EXTENSIONS: &[&str] = &["mp4", "m4v", "mov", "webm", "ogv"];
+
+pub fn has_video_extension(path: &Path) -> bool {
+    path.extension().and_then(|e| e.to_str()).is_some_and(|e| VIDEO_EXTENSIONS.iter().any(|x| x.eq_ignore_ascii_case(e)))
+}
+
+/// Width and height a video is laid out with until the player has seen the real ones.
+pub const VIDEO_PLACEHOLDER_SIZE: (u32, u32) = (1280, 720);
+
+/// Content type of a video from its first bytes. Nothing inside the container is read here: that is left to
+/// the player, so no untrusted video is parsed by this process.
+pub fn sniff_video(head: &[u8]) -> Option<&'static str> {
+    Some(match head {
+        // ISO base media: a box named `ftyp` right after its 4-byte size. `qt  ` is QuickTime.
+        [_, _, _, _, b'f', b't', b'y', b'p', b'q', b't', b' ', b' ', ..] => "video/quicktime",
+        [_, _, _, _, b'f', b't', b'y', b'p', ..] => "video/mp4",
+        // EBML header: WebM (and Matroska, which the player may or may not accept).
+        [0x1a, 0x45, 0xdf, 0xa3, ..] => "video/webm",
+        [b'O', b'g', b'g', b'S', ..] => "video/ogg",
+        _ => return None,
+    })
+}
+
+/// The first bytes of a file, for a signature check.
+pub fn read_head(path: &Path) -> Result<Vec<u8>> {
+    let mut head = Vec::with_capacity(16);
+    File::open(path)?.take(16).read_to_end(&mut head)?;
+    Ok(head)
+}
+
 /// The whole file, for the worker; refused when it is too big to hand over.
 pub fn read_file(path: &Path) -> Result<Vec<u8>> {
     let file = File::open(path)?;

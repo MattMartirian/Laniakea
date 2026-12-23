@@ -528,3 +528,39 @@ fn tags_are_made_assigned_filtered_and_looked_after() {
     assert!(found(&library, { let mut q = query(PUBLIC_ROOT, ""); q.tags = vec![with("contrato", false)]; q }).is_empty());
     assert!(library.list_items(&query(PUBLIC_ROOT, ""), 0, 50).unwrap().items.iter().all(|i| !i.tags.iter().any(|t| t == "contrato")));
 }
+
+/// The first bytes of an MP4 file: the app only checks the signature, never the rest of the container.
+fn fake_mp4(path: &Path) -> PathBuf {
+    let mut bytes = vec![0, 0, 0, 0x18, b'f', b't', b'y', b'p', b'i', b's', b'o', b'm', 0, 0, 2, 0];
+    bytes.extend_from_slice(&[7u8; 4096]);
+    fs::write(path, bytes).unwrap();
+    path.to_owned()
+}
+
+#[test]
+fn a_video_is_imported_and_scanned_by_its_signature_without_being_decoded() {
+    let (tmp, library, outside) = setup();
+    let good = fake_mp4(&outside.join("clip.mp4"));
+    // Right extension, wrong content; and a video extension on an image.
+    let fake = outside.join("fake.mp4");
+    fs::write(&fake, b"this is not a video").unwrap();
+
+    let report = library.import(PUBLIC_ROOT, &[&good, &fake], ImportMode::Copy).unwrap();
+    assert_eq!((report.imported, report.skipped + report.failed), (1, 1));
+
+    let page = library.list_items(&query(PUBLIC_ROOT, ""), 0, 10).unwrap();
+    let item = &page.items[0];
+    assert_eq!((item.name.as_str(), item.kind.as_str(), item.duration), ("clip.mp4", "video", None));
+    assert!(item.width > 0 && item.height > 0, "a placeholder size keeps the layout working");
+    let (path, mime) = library.item_file(&item.id).unwrap();
+    assert_eq!(mime, "video/mp4");
+    assert!(path.is_file());
+    // Nothing here can draw a frame: the player supplies one.
+    assert!(matches!(library.thumbnail(&item.id), Err(Error::NotFound)));
+
+    // Explorer drops another one in the folder: the scan adopts it, and still refuses the fake.
+    fake_mp4(&tmp.path().join("lib/Public/dropped.mp4"));
+    fs::write(tmp.path().join("lib/Public/fake2.webm"), b"nope").unwrap();
+    let scan = library.scan().unwrap();
+    assert_eq!(scan.items_added, 1);
+}

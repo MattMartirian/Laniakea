@@ -23,6 +23,10 @@ impl Library {
                 let conn = self.db();
                 self.item_path(&conn, id)?
             };
+            // A video has no thumbnail until the player supplies a frame: nothing here decodes video.
+            if media::has_video_extension(&source) {
+                return Err(Error::NotFound);
+            }
             let (_, data) = self.decoder.thumbnail(media::read_file(&source)?, media::THUMB_EDGE)?;
             media::store_thumbnail(&dest, &data)?;
         }

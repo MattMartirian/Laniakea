@@ -9,7 +9,7 @@ use rusqlite::Connection;
 use crate::error::{Error, Result};
 use crate::ids::PUBLIC_ROOT;
 
-const SCHEMA_VERSION: i32 = 18;
+const SCHEMA_VERSION: i32 = 19;
 
 const SCHEMA_V1: &str = "
 CREATE TABLE folders (
@@ -297,6 +297,10 @@ fn migrate(conn: &Connection, root_id: &str) -> Result<()> {
              CREATE TABLE tag_renames (id TEXT PRIMARY KEY, old TEXT NOT NULL, new TEXT NOT NULL, at INTEGER NOT NULL, applied TEXT NOT NULL);
              PRAGMA user_version = 18; COMMIT;",
         )?;
+    }
+    if version < 19 {
+        // Length of a video in milliseconds. NULL for images, and for a video until the app has played it once.
+        conn.execute_batch("BEGIN; ALTER TABLE items ADD COLUMN duration INTEGER; PRAGMA user_version = 19; COMMIT;")?;
     }
     Ok(())
 }

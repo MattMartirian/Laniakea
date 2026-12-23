@@ -105,10 +105,12 @@ impl Library {
 
     fn import_one(&self, folder_id: &str, dir: &Path, source: &Path, mode: ImportMode) -> Result<()> {
         let meta = fs::metadata(source)?;
-        if !meta.is_file() || !media::has_image_extension(source) {
+        let video = meta.is_file() && media::has_video_extension(source) && media::sniff_video(&media::read_head(source)?).is_some();
+        if !meta.is_file() || !(video || media::has_image_extension(source)) {
             return Err(Error::Unsupported);
         }
-        let (width, height) = self.decoder.probe(media::read_file(source)?)?;
+        // A video is not decoded here: its size is a placeholder until the player has seen it.
+        let (width, height) = if video { media::VIDEO_PLACEHOLDER_SIZE } else { self.decoder.probe(media::read_file(source)?)? };
         let wanted = source.file_name().ok_or(Error::InvalidName)?.to_string_lossy().into_owned();
         let wanted = crate::names::check_name(&wanted)?;
 
@@ -137,7 +139,7 @@ impl Library {
                 folder_id,
                 file_name,
                 title_of(&file_name),
-                ItemKind::Image.as_str(),
+                if video { ItemKind::Video } else { ItemKind::Image }.as_str(),
                 meta.len() as i64,
                 millis(meta.modified()),
                 now_millis(),

@@ -105,12 +105,22 @@ impl Library {
                     }
                 };
                 self.scan_dir(&path, &child, depth + 1, report, dirs)?;
-            } else if kind.is_file() && media::has_image_extension(&path) {
+            } else if kind.is_file() && (media::has_image_extension(&path) || media::has_video_extension(&path)) {
                 if is_indexed(&self.db(), folder_id, &name)? {
                     continue;
                 }
-                let Ok(bytes) = media::read_file(&path) else { continue };
-                let Ok((width, height)) = self.decoder.probe(bytes) else { continue };
+                let video = media::has_video_extension(&path);
+                let (width, height) = if video {
+                    let Ok(head) = media::read_head(&path) else { continue };
+                    if media::sniff_video(&head).is_none() {
+                        continue;
+                    }
+                    media::VIDEO_PLACEHOLDER_SIZE
+                } else {
+                    let Ok(bytes) = media::read_file(&path) else { continue };
+                    let Ok(size) = self.decoder.probe(bytes) else { continue };
+                    size
+                };
                 let Ok(meta) = entry.metadata() else { continue };
                 // The hash is filled in later; it is only needed to verify moves.
                 self.db().execute(
@@ -121,7 +131,7 @@ impl Library {
                         folder_id,
                         name,
                         title_of(&name),
-                        ItemKind::Image.as_str(),
+                        if video { ItemKind::Video } else { ItemKind::Image }.as_str(),
                         meta.len() as i64,
                         millis(meta.modified()),
                         now_millis(),

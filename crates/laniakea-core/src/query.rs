@@ -8,6 +8,7 @@ use rusqlite::{Connection, Row, params_from_iter};
 use crate::error::{Error, Result};
 use crate::ids::PUBLIC_ROOT;
 use crate::library::{Library, ROOT};
+use crate::media;
 use crate::model::{Item, ItemKind, ItemPage, ItemQuery, SortKey, TagCount, ZoneKind};
 
 /// Separates tag names inside one SQL value; tags never contain it.
@@ -15,7 +16,7 @@ const TAG_SEP: char = '\u{1f}';
 
 const ITEM_COLUMNS: &str = "i.id, i.title, i.file_name, i.kind, i.size, i.modified, i.width, i.height, i.missing,
     (SELECT group_concat(name, char(31)) FROM (SELECT t.name FROM item_tags it JOIN tags t ON t.id = it.tag_id
-     WHERE it.item_id = i.id ORDER BY it.added, t.id)), i.folder_id";
+     WHERE it.item_id = i.id ORDER BY it.added, t.id)), i.folder_id, i.duration";
 
 pub(crate) const SUBTREE: &str = "WITH RECURSIVE sub(id) AS (
     SELECT ?1 UNION ALL SELECT f.id FROM folders f JOIN sub ON f.parent_id = sub.id)";
@@ -137,6 +138,7 @@ fn item_from_row(row: &Row<'_>) -> rusqlite::Result<Item> {
         tags,
         width: row.get(6)?,
         height: row.get(7)?,
+        duration: row.get::<_, Option<i64>>(11)?.map(|d| d.max(0) as u64),
         missing: row.get::<_, i64>(8)? != 0,
     })
 }
@@ -232,7 +234,8 @@ impl Library {
         };
         let mut head = [0u8; 16];
         let n = std::io::Read::read(&mut std::fs::File::open(&path)?, &mut head)?;
-        Ok((path, sniff_mime(&head[..n]).ok_or(Error::Unsupported)?))
+        let mime = sniff_mime(&head[..n]).or_else(|| media::sniff_video(&head[..n])).ok_or(Error::Unsupported)?;
+        Ok((path, mime))
     }
 }
 

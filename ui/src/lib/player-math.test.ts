@@ -22,10 +22,11 @@ import {
 
 const near = (a: number, b: number, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, `${a} is not near ${b}`);
 
-test('the volume follows a cubic curve and both ends are exact', () => {
+test('the volume follows the square of the slider and both ends are exact', () => {
   assert.equal(levelToGain(0), 0);
   assert.equal(levelToGain(1), 1);
-  near(levelToGain(0.5), 0.125);
+  near(levelToGain(0.5), 0.25);
+  near(levelToGain(0.8), 0.64);
   assert.equal(levelToGain(-3), 0);
   assert.equal(levelToGain(7), 1);
 });

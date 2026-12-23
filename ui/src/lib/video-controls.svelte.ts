@@ -60,7 +60,7 @@ export class VideoControls {
   time = $state(0);
   length = $state(0);
   paused = $state(true);
-  /** The volume slider position, 0 to 1. The player gets its cube (see `levelToGain`). */
+  /** The volume slider position, 0 to 1. The player gets its square (see `levelToGain`). */
   level = $state(1);
   muted = $state(false);
   rate = $state(1);

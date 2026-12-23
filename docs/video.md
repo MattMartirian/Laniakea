@@ -43,7 +43,7 @@ tested with `npm test` (Node's own runner, no extra dependency).
 
 | Control | What it does |
 | --- | --- |
-| Volume | The slider follows a cubic curve like VLC's: half the slider is about a ninth of the amplitude. It stops at 100%. Going above would need Web Audio, which for a cross-origin file only works if the service sends CORS headers; they are left off on purpose. |
+| Volume | The amplitude is the square of the slider (80% is 0.64, half is a quarter, -12 dB), a gentle fit of the decibel curve; a cube like VLC's leaves the lower third nearly silent. The percentage shown is the slider's, and the presets 25, 50, 75 and 100% sit on it. It stops at 100%. Going above would need Web Audio, which for a cross-origin file only works if the service sends CORS headers; they are left off on purpose. |
 | Speed | 0.2x to 5x from the panel, kept with or without pitch correction (`preservesPitch`). A click on the button goes 0.5x, 0.75x, 1x, 1.25x, 1.5x, 2x and back to 0.5x. Every video opens at 1x; only the pitch choice is remembered. Playing backwards is not offered: a browser cannot play a video in reverse. |
 | Repeat a section | The button marks the start, then the end, then moves the nearest mark to where the video is (a time outside the section moves the mark on that side). Both marks can be dragged on the timeline: holding one moves it and does not seek. The panel clears the section and can **confine the player** to it: a click on the timeline outside the section is refused, and skips and frame steps stop at its ends. "Repeat the whole video" is separate. |
 | Skip | 2, 5 or 10 seconds, back and forward; the last amount chosen is kept. |

@@ -5,17 +5,20 @@
 
 /**
  * A volume slider position (0 to 1) to the amplitude given to the player. Ears hear loudness on a
- * logarithmic scale, so a straight slider would feel like it does nothing in its upper half. Like VLC,
- * the amplitude follows the cube of the position: half the slider is about a ninth of the amplitude.
+ * logarithmic scale (20·log10 of the amplitude, in decibels), so a straight slider would feel like it does
+ * nothing in its upper half. The exact curve would make the lowest part of the slider silent, so the
+ * amplitude follows the square of the position instead, a close and gentler fit: 80% on the slider is
+ * 0.8 × 0.8 = 0.64 of the amplitude, and half the slider is a quarter of it (-12 dB). A cube, as VLC's own
+ * slider has, drops to -18 dB at half and leaves the lower third of the slider nearly inaudible.
  */
 export function levelToGain(level: number): number {
   const l = Math.min(1, Math.max(0, level));
-  return l * l * l;
+  return l * l;
 }
 
 /** The slider position that gives `gain`, the inverse of `levelToGain`. */
 export function gainToLevel(gain: number): number {
-  return Math.cbrt(Math.min(1, Math.max(0, gain)));
+  return Math.sqrt(Math.min(1, Math.max(0, gain)));
 }
 
 /** Playback speeds the menu offers: five times slower to five times faster. */

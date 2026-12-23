@@ -3,7 +3,8 @@
 What the app imports, what it can show, and why some common formats are not there. A file is accepted when its
 extension is on the list **and** its first bytes match (the name alone is never trusted). Nothing in an image is decoded
 in the service: the media worker does it, without keys (process-isolation.md). Videos are not decoded by the app at all:
-the player of the window plays them.
+the player of the window plays them. Songs are played by the window too; the worker only reads their tags and draws
+their waveform.
 
 ## Images
 
@@ -26,6 +27,27 @@ mp4, m4v, mov, webm, ogv, mkv, 3gp. The signature is checked (an ISO base media 
 Matroska, `OggS`) and nothing inside the container is parsed by the app. Whether one plays depends on the codecs of the
 window's player: H.264 with AAC, VP8 and VP9 with Opus or Vorbis, and AV1 usually do; HEVC depends on the machine.
 A video the player refuses shows a message in the viewer, and keeps its place in the library.
+
+## Songs
+
+mp3, wav, flac, ogg (oga), opus, m4a and aac. The signature is checked on the first bytes (`ID3` or an MPEG frame header,
+`RIFF…WAVE`, `fLaC`, `OggS`, an `ftyp` box, an ADTS header) and the service never parses inside the file. Playing is up to
+the window's player.
+
+The media worker reads each song once, with no keys and a hard limit on time and memory, and gives back:
+
+| What | How it is read | Notes |
+| --- | --- | --- |
+| Tags and properties | `lofty` | title, artist, album, year and the like; every other tag too, cleaned of control characters and cut to a sane length |
+| Cover | `lofty`, drawn again by the image decoder | the front cover, else the first picture; it becomes the thumbnail. The embedded bytes are never served as they are |
+| Waveform and spectrogram | `symphonia` | 1024 loudness peaks and a 192 × 64 spectrogram, kept as a small JSON beside the thumbnail |
+
+`symphonia` decodes mp3, flac, wav, ogg Vorbis, aac and m4a (aac and alac). **It does not decode Opus**, so an Opus file
+has its tags and cover but no real waveform; the viewer then draws a made-up one, the same for the same file. The
+spectrogram is simply not offered for it.
+
+What the worker read is kept next to the thumbnail and read again when the file's size or date changes. Songs stay out of
+the protected zones until audio and video are supported there (0.2): a song cannot be moved into Privada or Oculta.
 
 ## Left out on purpose
 

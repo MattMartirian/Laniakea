@@ -379,22 +379,25 @@
     {#if showInfo && item}
       <aside class="info" aria-label={t('detail.label')} transition:mFade>
         {#if editing}
+          <div class="title-edit">
+          <label class="title-label" for="viewer-title">{t('item.title.label')}</label>
           <!-- svelte-ignore a11y_autofocus -->
           <input
+            id="viewer-title"
             class="input title-input"
             type="text"
             maxlength="200"
             autocomplete="off"
             spellcheck="false"
             autofocus
-            aria-label={t('item.title.label')}
             aria-invalid={titleError !== ''}
             bind:value={draft}
             onkeydown={onTitleKey}
             onblur={() => (editing = false)}
           />
-          <small class="hint">{t('item.title.hint', { file: item.name })}</small>
+          <p class="hint">{t('item.title.hint', { file: item.name })}</p>
           {#if titleError}<p class="error" role="alert">{titleError}</p>{/if}
+          </div>
         {:else}
           <div class="title-row">
             <h2>{shownTitle}</h2>
@@ -558,8 +561,36 @@
     min-width: 0;
     overflow-wrap: anywhere;
   }
+  /* The title being edited: a label, the field, then the help in a quieter voice, set apart from the details. */
+  .title-edit {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 8px 0 22px;
+    padding-bottom: 18px;
+    border-bottom: 1px solid rgb(255 255 255 / 0.08);
+  }
+  .title-label {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-3);
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
   .title-input {
     width: 100%;
+    font-size: 14px;
+  }
+  .title-edit .hint {
+    margin: 2px 0 0;
+    font-size: 12px;
+    line-height: 1.5;
+    color: var(--text-3);
+    overflow-wrap: anywhere;
+  }
+  .title-edit .error {
+    margin: 0;
+    font-size: 12px;
   }
   .info h2 {
     margin: 4px 0 16px;

@@ -1,0 +1,19 @@
+/* Plastic Shore: Deep sea navy, sky blue and sunny yellow. */
+:root[data-theme='plastic'] {
+  color-scheme: dark;
+  --bg: #0a1730;
+  --surface-1: #102042;
+  --surface-2: #172b56;
+  --surface-3: #20386b;
+  --border: #35508a;
+  --text: #eef3ff;
+  --text-2: #bccae8;
+  --text-3: #98aad0;
+  --accent: #6fc4dd;
+  --accent-strong: #52b0cb;
+  --accent-text: #04202a;
+  --danger: #ff9aa8;
+  --warning: #f0c76c;
+  --success: #8bd5b0;
+  --focus: #9ad8ec;
+}

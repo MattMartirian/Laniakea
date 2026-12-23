@@ -1,0 +1,19 @@
+/* Urban Erosion: Weathered grey, brown and sand on black. */
+:root[data-theme='meteora'] {
+  color-scheme: dark;
+  --bg: #1a1917;
+  --surface-1: #222120;
+  --surface-2: #2c2a28;
+  --surface-3: #373432;
+  --border: #524e4a;
+  --text: #ece5da;
+  --text-2: #c3bbae;
+  --text-3: #9e968a;
+  --accent: #d1ac7d;
+  --accent-strong: #bf9565;
+  --accent-text: #21160a;
+  --danger: #ff9a8c;
+  --warning: #e0c070;
+  --success: #a3c78f;
+  --focus: #e0be92;
+}

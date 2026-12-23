@@ -1,0 +1,19 @@
+/* Violet Hood: Indigo, violet and lavender with a red gem. */
+:root[data-theme='hood'] {
+  color-scheme: dark;
+  --bg: #0f0b22;
+  --surface-1: #171132;
+  --surface-2: #20184a;
+  --surface-3: #2b2062;
+  --border: #46388a;
+  --text: #efe9fa;
+  --text-2: #c6b9de;
+  --text-3: #a496c2;
+  --accent: #c58cf0;
+  --accent-strong: #b373e6;
+  --accent-text: #1d0a2e;
+  --danger: #ff8aa0;
+  --warning: #e8c27a;
+  --success: #8fd3b4;
+  --focus: #d9b0ff;
+}

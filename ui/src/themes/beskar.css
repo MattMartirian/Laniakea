@@ -1,0 +1,19 @@
+/* Beskar Steel: Steel green-grey, military green and bronze. */
+:root[data-theme='beskar'] {
+  color-scheme: dark;
+  --bg: #14181a;
+  --surface-1: #1b2022;
+  --surface-2: #252c2e;
+  --surface-3: #303839;
+  --border: #4a5558;
+  --text: #e6e8e2;
+  --text-2: #bcc3bb;
+  --text-3: #98a19a;
+  --accent: #d89a58;
+  --accent-strong: #c4843f;
+  --accent-text: #1f1204;
+  --danger: #ff9a86;
+  --warning: #e6c070;
+  --success: #9bc59a;
+  --focus: #e3ad76;
+}

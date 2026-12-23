@@ -19,6 +19,8 @@
     controls,
     marks,
     onmark,
+    following = false,
+    onfollow,
     onjump,
     immersive,
     onfullscreen,
@@ -33,6 +35,9 @@
     /** The moments flagged in this video, earliest first. */
     marks: VideoMark[];
     onmark: () => void;
+    /** The user wants this file to open where it stopped. */
+    following?: boolean;
+    onfollow?: () => void;
     onjump: (mark: VideoMark) => void;
     /** The remembered kind of full screen: false is the viewer as it is, true hides the controls when still. */
     immersive: boolean;
@@ -357,6 +362,9 @@
         <MenuButton icon="frameNext" label={hint(t('viewer.frame.next'), 'frameNext')} onclick={() => c.step(1)} />
       {/if}
       {#if !gif}<MenuButton icon="pin" label={hint(t('viewer.mark.add'), 'mark')} onclick={onmark} />{/if}
+      {#if !gif && onfollow}
+        <MenuButton icon="follow" label={t(following ? 'viewer.follow.off' : 'viewer.follow.on')} active={following} pressed={following} onclick={onfollow} />
+      {/if}
     </div>
 
     <div class="group">

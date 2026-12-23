@@ -10,6 +10,8 @@
   import AudioView from './AudioView.svelte';
   import ItemDetails from './ItemDetails.svelte';
   import AudioTags from './AudioTags.svelte';
+  import { Resume } from '../lib/state/resume.svelte';
+  import { startPoint } from '../lib/resume-point';
   import VideoBar from './VideoBar.svelte';
   import MarkList from './MarkList.svelte';
   import AdvancedInfo from './AdvancedInfo.svelte';
@@ -195,7 +197,9 @@
     return untrack(() => {
       const detach = controls.attach(player);
       // Opens playing or paused as Settings say, one choice for videos and one for GIFs (which also wait with motion reduced).
-      const start = player instanceof HTMLMediaElement ? settings.videoAutoplay : settings.gifAutoplay && motion.level === 'full';
+      const handedOver = playNext && isAudio;
+      playNext = false;
+      const start = handedOver || (player instanceof HTMLMediaElement ? settings.videoAutoplay : settings.gifAutoplay && motion.level === 'full');
       if (start) controls.togglePlay();
       return detach;
     });
@@ -266,6 +270,61 @@
   });
 
   /** The frame on screen becomes the video's thumbnail, and the message offers to take that back. */
+  // Following a file: the user marked this video or song to open where it stopped.
+  const resume = new Resume();
+  $effect(() => {
+    void resume.load(isTimed && item ? item.id : null);
+  });
+  /** The item the saved point was already applied to, so it is applied once per opening. */
+  let resumed = '';
+  $effect(() => {
+    const player = video;
+    const id = item?.id;
+    if (!isTimed || !id || !resume.ready || !resume.following || !(player instanceof HTMLMediaElement) || resumed === id) return;
+    resumed = id;
+    const apply = () => {
+      const at = startPoint(resume.startAt, player.duration);
+      if (at > 0) player.currentTime = at;
+    };
+    if (player.readyState >= 1) apply();
+    else player.addEventListener('loadedmetadata', apply, { once: true });
+  });
+  $effect(() => {
+    if (isTimed && resume.following) resume.save(controls.time);
+  });
+  // Pausing, or leaving, saves the exact place.
+  $effect(() => {
+    const player = video;
+    if (!(player instanceof HTMLMediaElement)) return undefined;
+    const keep = () => resume.save(player.currentTime, true);
+    player.addEventListener('pause', keep);
+    return () => {
+      player.removeEventListener('pause', keep);
+      keep();
+    };
+  });
+  async function toggleFollow(): Promise<void> {
+    try {
+      await resume.set(!resume.following, controls.time);
+    } catch {
+      toasts.show(t('viewer.follow.failed'));
+    }
+  }
+
+  // A song that ends can hand over to the next one in the folder, if Settings say so.
+  let playNext = false;
+  $effect(() => {
+    const player = video;
+    if (!isAudio || !(player instanceof HTMLMediaElement)) return undefined;
+    const advance = () => {
+      if (!settings.audioNext || index >= count - 1) return;
+      playNext = true;
+      go(1);
+    };
+    player.addEventListener('ended', advance);
+    return () => player.removeEventListener('ended', advance);
+  });
+
   // Marks: moments flagged in the video, kept with it.
   const marks = new VideoMarks();
   $effect(() => {
@@ -583,6 +642,8 @@
                 onframe={useFrame}
                 gif={!isTimed}
                 audio={isAudio}
+                following={resume.following}
+                onfollow={() => void toggleFollow()}
                 view={settings.audioView}
                 onview={(v) => settings.setAudioView(v)}
               />

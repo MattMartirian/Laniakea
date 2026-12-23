@@ -71,6 +71,7 @@
     repeat: 'M17 3l3 3-3 3M20 6H8a4 4 0 0 0-4 4v1M7 21l-3-3 3-3M4 18h12a4 4 0 0 0 4-4v-1',
     markStart: 'M7 5v14M7 5h4M7 19h4M12 12h8M17 9l3 3-3 3',
     markEnd: 'M17 5v14M17 5h-4M17 19h-4M12 12H4M7 9l-3 3 3 3',
+    follow: 'M5 4v16M5 5h11l-2 3.5 2 3.5H5',
     pin: 'M12 21s-6-5.6-6-10.5a6 6 0 0 1 12 0C18 15.4 12 21 12 21zM12 8.5a2 2 0 1 1 0 4 2 2 0 0 1 0-4z',
     wave: 'M3 12h2l2-6 3 12 3-12 3 12 2-6h3',
     pixels: 'M4 4h4v4H4zM12 4h4v4h-4zM8 8h4v4H8zM16 8h4v4h-4zM4 12h4v4H4zM12 12h4v4h-4zM8 16h4v4H8zM16 16h4v4h-4z',

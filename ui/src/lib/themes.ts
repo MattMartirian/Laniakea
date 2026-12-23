@@ -29,6 +29,8 @@ const ORDER = [
   'dark', 'light',
   'dusk', 'forest', 'ocean', 'sand', 'mint', 'lavender', 'rose',
   'rip', 'unit', 'campfire', 'signal', 'rain', 'lab', 'vader', 'chamber', 'grid', 'neon', 'boca',
+  'underworld', 'foundry', 'engine', 'spacejazz', 'idol', 'mist', 'jumpsuit', 'freighter',
+  'beskar', 'plastic', 'meteora', 'hood', 'reactor', 'stage', 'wings', 'realm',
 ];
 const rank = (id: string): number => (ORDER.includes(id) ? ORDER.indexOf(id) : ORDER.length);
 

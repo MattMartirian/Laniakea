@@ -1,0 +1,19 @@
+/* Blood Engine: Blood red, mechanical orange and bone. */
+:root[data-theme='engine'] {
+  color-scheme: dark;
+  --bg: #1a0a0c;
+  --surface-1: #230f11;
+  --surface-2: #301619;
+  --surface-3: #3f1e22;
+  --border: #5f2f33;
+  --text: #f3e4d8;
+  --text-2: #d4b9a8;
+  --text-3: #b39a8a;
+  --accent: #ff7a4a;
+  --accent-strong: #ee6434;
+  --accent-text: #2a0c02;
+  --danger: #ff9a8c;
+  --warning: #f0c070;
+  --success: #9fd391;
+  --focus: #ffa882;
+}

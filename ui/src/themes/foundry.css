@@ -1,0 +1,19 @@
+/* Red Meets Blue: Warm beige paper, brick red and a steel blue. */
+:root[data-theme='foundry'] {
+  color-scheme: light;
+  --bg: #ece3d3;
+  --surface-1: #faf5ea;
+  --surface-2: #e2d7c2;
+  --surface-3: #d4c7ad;
+  --border: #a99a7c;
+  --text: #26221c;
+  --text-2: #4b443a;
+  --text-3: #5c5448;
+  --accent: #a8342a;
+  --accent-strong: #922b21;
+  --accent-text: #ffffff;
+  --danger: #a8262c;
+  --warning: #7d5200;
+  --success: #265f8c;
+  --focus: #922b21;
+}

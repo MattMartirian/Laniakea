@@ -1,0 +1,19 @@
+/* Underworld Escape: Plum-black stone, blood crimson edges and one gold. */
+:root[data-theme='underworld'] {
+  color-scheme: dark;
+  --bg: #17101a;
+  --surface-1: #20141f;
+  --surface-2: #2d1a26;
+  --surface-3: #3c2231;
+  --border: #5c3445;
+  --text: #f6eae3;
+  --text-2: #d9bdb4;
+  --text-3: #b8999a;
+  --accent: #e6b85c;
+  --accent-strong: #d4a244;
+  --accent-text: #231503;
+  --danger: #ff8f86;
+  --warning: #f0c878;
+  --success: #a3d68f;
+  --focus: #f2c470;
+}

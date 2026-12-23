@@ -1,0 +1,19 @@
+/* Space Jazz: Petrol blue, faded green, mustard and terracotta. */
+:root[data-theme='spacejazz'] {
+  color-scheme: dark;
+  --bg: #0e1a22;
+  --surface-1: #14232d;
+  --surface-2: #1c2f3b;
+  --surface-3: #263d4b;
+  --border: #3c5666;
+  --text: #efe6cf;
+  --text-2: #c4c8b8;
+  --text-3: #9fb0ad;
+  --accent: #e0bc53;
+  --accent-strong: #cfa83d;
+  --accent-text: #1d1503;
+  --danger: #ee8a72;
+  --warning: #e0bc53;
+  --success: #7fb89a;
+  --focus: #f0d27c;
+}

@@ -48,9 +48,32 @@ impl Config {
     }
 }
 
+/// Where an existing library is when the user picks `chosen`: the folder itself, or a `Laniakea` folder
+/// inside it. Only libraries that exist are found: a new one is made by the first-run wizard.
+pub fn library_location(chosen: &Path) -> io::Result<PathBuf> {
+    if !chosen.is_absolute() {
+        return Err(io::Error::new(io::ErrorKind::InvalidInput, "relative"));
+    }
+    for candidate in [chosen.to_owned(), chosen.join("Laniakea")] {
+        if laniakea_core::Layout::exists(&candidate) {
+            return Ok(candidate);
+        }
+    }
+    Err(io::Error::new(io::ErrorKind::NotFound, "no library"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn finds_an_existing_library_in_the_folder_or_its_laniakea_subfolder() {
+        let tmp = tempfile::tempdir().unwrap();
+        assert!(library_location(tmp.path()).is_err(), "an empty folder is not a library");
+        assert!(library_location(Path::new("relative")).is_err());
+        drop(laniakea_core::Library::open(&tmp.path().join("Laniakea")).unwrap());
+        assert_eq!(library_location(tmp.path()).unwrap(), tmp.path().join("Laniakea"));
+    }
 
     #[test]
     fn round_trips() {

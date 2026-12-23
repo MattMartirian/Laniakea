@@ -16,6 +16,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio_util::io::ReaderStream;
 
+use crate::config::library_location;
 use crate::guard::session_of;
 use crate::jobs::JobKind;
 use crate::state::Shared;
@@ -26,6 +27,7 @@ const UNLOCK_TIME: Duration = Duration::from_millis(700);
 pub fn routes() -> Router<Shared> {
     Router::new()
         .route("/status", get(status))
+        .route("/library", post(choose_library))
         .route("/setup/check", post(setup_check))
         .route("/setup", post(setup_library))
         .route("/scan", post(scan))
@@ -129,6 +131,38 @@ async fn status(State(state): State<Shared>) -> Json<Value> {
 }
 
 #[derive(Deserialize)]
+struct ChooseLibrary {
+    path: PathBuf,
+}
+
+/// Switches to a library that already exists in the chosen folder (or its `Laniakea` subfolder) and
+/// remembers it. A new library is made by the first-run setup, with its master password; this never
+/// makes one, so a folder cannot end up as a library nobody can unlock.
+async fn choose_library(State(state): State<Shared>, Json(body): Json<ChooseLibrary>) -> ApiResult<Json<Value>> {
+    require_set_up(&state)?;
+    let config_path = state.config_path.clone();
+    let opened = tokio::task::spawn_blocking(move || {
+        let root = library_location(&body.path).map_err(|err| match err.kind() {
+            std::io::ErrorKind::InvalidInput => ApiError(StatusCode::BAD_REQUEST, "invalid_path"),
+            _ => ApiError(StatusCode::CONFLICT, "not_a_library"),
+        })?;
+        if !crate::protected::is_set_up(&laniakea_core::Layout::new(&root)) {
+            return Err(ApiError(StatusCode::CONFLICT, "not_a_library"));
+        }
+        let library = Library::open(&root)?;
+        let mut config = crate::config::Config::load(&config_path);
+        config.library = Some(root);
+        config.save(&config_path).map_err(|_| ApiError(StatusCode::INTERNAL_SERVER_ERROR, "config"))?;
+        Ok::<_, ApiError>(library)
+    })
+    .await
+    .map_err(|_| ApiError(StatusCode::INTERNAL_SERVER_ERROR, "panic"))??;
+    let root = opened.root().to_owned();
+    state.set_library(opened);
+    Ok(Json(json!({ "library": root })))
+}
+
+#[derive(Deserialize)]
 struct SetupCheckBody {
     path: PathBuf,
 }
@@ -151,6 +185,14 @@ fn setup_error(failure: crate::setup::Failure) -> ApiError {
 fn require_first_run(state: &Shared) -> ApiResult<()> {
     if state.is_set_up() {
         return Err(ApiError(StatusCode::CONFLICT, "already_set_up"));
+    }
+    Ok(())
+}
+
+/// Switching libraries needs a library that is already set up: before that, the wizard is the way in.
+fn require_set_up(state: &Shared) -> ApiResult<()> {
+    if !state.is_set_up() {
+        return Err(ApiError(StatusCode::CONFLICT, "setup_required"));
     }
     Ok(())
 }

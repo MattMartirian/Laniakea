@@ -16,6 +16,7 @@ mod library;
 #[cfg(test)]
 mod load_tests;
 mod marks;
+mod resume;
 mod media;
 mod model;
 mod names;

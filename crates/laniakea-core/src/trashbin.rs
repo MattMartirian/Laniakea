@@ -184,6 +184,9 @@ fn insert_item(conn: &Connection, note: &Value, id: &str, folder: &str, file_nam
             )?;
         }
     }
+    if let Some(at) = note.get("resume").and_then(Value::as_i64) {
+        conn.execute("INSERT OR IGNORE INTO resume (item_id, at_ms) VALUES (?1, ?2)", params![id, at])?;
+    }
     Ok(true)
 }
 

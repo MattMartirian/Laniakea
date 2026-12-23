@@ -50,6 +50,8 @@ pub(crate) fn item_note(conn: &Connection, id: &str) -> Result<(Value, String, S
     value["tags"] = json!(tags);
     // A video's marks travel with it, so restoring it from the trash does not lose them.
     value["marks"] = json!(crate::marks::list(conn, id)?.into_iter().map(|m| json!({"at": m.at_ms, "name": m.name})).collect::<Vec<_>>());
+    // So does the choice to follow it, and where it was left.
+    value["resume"] = json!(crate::resume::get(conn, id)?);
     Ok((value, note.1, note.2))
 }
 

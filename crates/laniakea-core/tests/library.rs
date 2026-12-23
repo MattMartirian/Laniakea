@@ -770,3 +770,39 @@ fn a_song_is_described_once_kept_beside_the_thumbnails_and_read_again_when_it_ch
     assert!(matches!(library.audio_info(&still.id), Err(Error::Unsupported)));
     assert!(matches!(library.audio_info("../etc/passwd"), Err(Error::NotFound)));
 }
+
+#[test]
+fn a_followed_file_remembers_where_it_stopped_and_keeps_it_through_the_trash() {
+    let (_tmp, library, outside) = setup();
+    library.import(PUBLIC_ROOT, &[fake_mp4(&outside.join("clip.mp4")), png(&outside.join("still.png"), 8, 8)], ImportMode::Copy).unwrap();
+    let items = library.list_items(&query(PUBLIC_ROOT, ""), 0, 10).unwrap().items;
+    let video = items.iter().find(|i| i.name == "clip.mp4").unwrap().id.clone();
+    let still = items.iter().find(|i| i.name == "still.png").unwrap().id.clone();
+
+    // Nothing is followed by default, and a stray save does not turn it on.
+    assert_eq!(library.resume_point(&video).unwrap(), None);
+    library.save_resume_point(&video, 9_000).unwrap();
+    assert_eq!(library.resume_point(&video).unwrap(), None);
+
+    // Following starts at the beginning; saving moves the point; following again keeps it.
+    library.set_following(&video, true, None).unwrap();
+    assert_eq!(library.resume_point(&video).unwrap(), Some(0));
+    library.save_resume_point(&video, 12_345).unwrap();
+    library.set_following(&video, true, None).unwrap();
+    assert_eq!(library.resume_point(&video).unwrap(), Some(12_345));
+
+    // Only what has a timeline can be followed, and times stay inside a video's range.
+    assert!(matches!(library.set_following(&still, true, None), Err(Error::Unsupported)));
+    assert!(matches!(library.save_resume_point(&video, u64::MAX), Err(Error::InvalidRequest)));
+    assert!(matches!(library.resume_point("nope"), Err(Error::NotFound)));
+
+    // The choice and the point come back with the file from the trash.
+    library.delete_item(&video).unwrap();
+    let entry = library.list_trash(ZoneKind::Public).unwrap()[0].id.clone();
+    library.restore_trash(ZoneKind::Public, &entry).unwrap();
+    assert_eq!(library.resume_point(&video).unwrap(), Some(12_345));
+
+    // Stopping forgets the point.
+    library.set_following(&video, false, None).unwrap();
+    assert_eq!(library.resume_point(&video).unwrap(), None);
+}

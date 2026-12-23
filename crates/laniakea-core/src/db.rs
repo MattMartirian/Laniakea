@@ -9,7 +9,7 @@ use rusqlite::Connection;
 use crate::error::{Error, Result};
 use crate::ids::PUBLIC_ROOT;
 
-const SCHEMA_VERSION: i32 = 20;
+const SCHEMA_VERSION: i32 = 21;
 
 const SCHEMA_V1: &str = "
 CREATE TABLE folders (
@@ -315,6 +315,18 @@ fn migrate(conn: &Connection, root_id: &str) -> Result<()> {
              );
              CREATE INDEX marks_by_item ON marks (item_id, at_ms);
              PRAGMA user_version = 20; COMMIT;",
+        )?;
+    }
+    if version < 21 {
+        // A video or song the user wants to pick up where it stopped: a row means "follow it", and `at_ms` is
+        // where it was left. No row (the default) means it always starts at the beginning.
+        conn.execute_batch(
+            "BEGIN;
+             CREATE TABLE resume (
+                 item_id TEXT PRIMARY KEY REFERENCES items(id) ON DELETE CASCADE,
+                 at_ms   INTEGER NOT NULL
+             );
+             PRAGMA user_version = 21; COMMIT;",
         )?;
     }
     Ok(())

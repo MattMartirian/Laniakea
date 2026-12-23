@@ -225,8 +225,12 @@
   function onKeydown(event: KeyboardEvent): void {
     // Typing in a field (a tag, a title) is not a shortcut: R must write an r, not rotate the image.
     const target = event.target;
-    const typing = target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
+    const slider = target instanceof HTMLInputElement && target.type === 'range';
+    const typing = target instanceof HTMLElement && !slider && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
     if (typing && event.key !== 'Escape') return;
+    // A slider (the timeline, the volume) that has the focus keeps its own keys; every other shortcut still works,
+    // so a click on the timeline does not silence B, L or the space bar.
+    if (slider && /^(Arrow(Left|Right|Up|Down)|Home|End|Page(Up|Down))$/.test(event.key)) return;
     if (event.key === 'Escape') onClose();
     else if (isVideo && (event.key === ' ' || event.key === 'k')) controls.togglePlay();
     else if (isVideo && event.shiftKey && event.key === 'ArrowLeft') controls.skipBy(-controls.skip);

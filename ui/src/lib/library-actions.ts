@@ -4,7 +4,7 @@
  * views; imports and deletes run as background jobs.
  */
 import { api } from './api';
-import { ApiError, type FolderNode, type ImportMode, type ZoneKind } from './api/types';
+import { ApiError, type FolderNode, type ImportMode, type MoveResult, type ZoneKind } from './api/types';
 import { t } from './i18n/index.svelte';
 import { hasNativeDialogs, pickImages } from './native';
 import { deletePolicy } from './state/deletepolicy.svelte';
@@ -108,11 +108,40 @@ export async function importInto(folder: FolderNode | null = currentTarget()): P
   dialogs.importing = { folderId: folder.id, folderLabel: folderLabel(folder), paths };
 }
 
+/** How visible a zone is: Hidden shows nowhere, Public shows everywhere. */
+const VISIBILITY: Record<ZoneKind, number> = { hidden: 0, private: 1, public: 2 };
+
+/**
+ * Says what a move did. When files go to a more visible zone, their tags go with them and become visible
+ * there, so the message says so and offers to take the move back (which also forgets the names it made).
+ */
+export function announceMove(result: MoveResult): void {
+  const exposed = result.items.filter((item) => VISIBILITY[item.toZone] > VISIBILITY[item.fromZone] && item.tags.length > 0);
+  if (exposed.length === 0) {
+    toasts.show(t('move.done', { count: result.moved }));
+    return;
+  }
+  const tags = [...new Set(exposed.flatMap((item) => item.tags))];
+  const shown = tags.slice(0, 3).join(', ') + (tags.length > 3 ? '…' : '');
+  const undo = async () => {
+    try {
+      await api.undoMove(result.items);
+      toasts.show(t('move.undone', { count: result.moved }));
+      await library.refresh();
+    } catch (err) {
+      toasts.show(errorText(err));
+    }
+  };
+  toasts.show(t('move.visible', { count: result.moved, zone: t(`zone.${exposed[0].toZone}`), tags: shown }), {
+    label: t('move.undo'),
+    run: undo,
+  });
+}
+
 /** Moves items into a folder right away (dropped on it), with a note of the result. */
 export async function moveInto(ids: string[], folderId: string): Promise<void> {
   try {
-    const moved = await api.moveItems(ids, folderId);
-    toasts.show(t('move.done', { count: moved }));
+    announceMove(await api.moveItems(ids, folderId));
     await library.refresh();
   } catch (err) {
     toasts.show(errorText(err));

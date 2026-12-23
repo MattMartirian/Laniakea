@@ -19,6 +19,8 @@ import {
   type ItemQuery,
   type LibraryApi,
   type LibraryStatus,
+  type MovedItem,
+  type MoveResult,
   type SetupRequest,
   type SortKey,
   type TagCount,
@@ -277,11 +279,18 @@ export class MockApi implements LibraryApi {
     }
   }
 
-  async moveItems(ids: string[], folderId: string): Promise<number> {
+  async undoMove(items: MovedItem[]): Promise<number> {
+    let back = 0;
+    for (const item of items) back += (await this.moveItems([item.to], item.fromFolder)).moved;
+    return back;
+  }
+
+  async moveItems(ids: string[], folderId: string): Promise<MoveResult> {
     const dest = this.find(folderId);
     if (!dest) throw new ApiError('not_found');
     const wanted = new Set(ids);
     let moved = 0;
+    const traced: MovedItem[] = [];
     for (const [from, items] of this.itemCache) {
       if (from === folderId) continue;
       const taken = items.filter((i) => wanted.has(i.id));
@@ -289,13 +298,17 @@ export class MockApi implements LibraryApi {
       this.itemCache.set(from, items.filter((i) => !wanted.has(i.id)));
       const source = this.find(from);
       if (source) source.count -= taken.length;
-      for (const item of taken) this.forget(item.id);
+      for (const item of taken) {
+        traced.push({ from: item.id, to: item.id, fromZone: item.zone, toZone: dest.zone, fromFolder: from, tags: [...item.tags], newTags: item.zone === dest.zone ? [] : [...item.tags] });
+        item.zone = dest.zone;
+        this.forget(item.id);
+      }
       this.items(dest).push(...taken);
       dest.count += taken.length;
       moved += taken.length;
     }
     this.lastQuery = null;
-    return moved;
+    return { moved, items: traced };
   }
 
   /** Manual order: position of each placed item in its folder. */

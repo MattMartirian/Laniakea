@@ -9,7 +9,22 @@
 
 <div class="toasts" role="status" aria-live="polite" style:bottom="{bottom}px">
   {#each toasts.list as toast (toast.id)}
-    <div class="toast" transition:mRise={{ distance: 10 }}>{toast.text}</div>
+    <div class="toast" transition:mRise={{ distance: 10 }}>
+      <span>{toast.text}</span>
+      {#if toast.action}
+        {const action = $derived(toast.action)}
+        <button
+          class="btn ghost"
+          type="button"
+          onclick={() => {
+            toasts.dismiss(toast.id);
+            void action.run();
+          }}
+        >
+          {action.label}
+        </button>
+      {/if}
+    </div>
   {/each}
 </div>
 
@@ -25,7 +40,11 @@
     pointer-events: none;
   }
   .toast {
-    max-width: 360px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    max-width: 420px;
+    pointer-events: auto;
     padding: 10px 14px;
     background: var(--surface-3);
     border: 1px solid var(--border);

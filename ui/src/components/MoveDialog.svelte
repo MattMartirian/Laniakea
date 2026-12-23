@@ -3,10 +3,9 @@
   import { api } from '../lib/api';
   import type { FolderNode } from '../lib/api/types';
   import { t } from '../lib/i18n/index.svelte';
-  import { errorText, folderLabel } from '../lib/library-actions';
+  import { announceMove, errorText, folderLabel } from '../lib/library-actions';
   import { dialogs } from '../lib/state/dialogs.svelte';
   import { library } from '../lib/state/library.svelte';
-  import { toasts } from '../lib/state/toasts.svelte';
 
   let dialog = $state<HTMLDialogElement>();
   let target = $state('');
@@ -47,10 +46,10 @@
     busy = true;
     error = '';
     try {
-      const moved = await api.moveItems(request.ids, target);
+      const result = await api.moveItems(request.ids, target);
       busy = false;
       dialog?.close();
-      toasts.show(t('move.done', { count: moved }));
+      announceMove(result);
       await library.refresh();
     } catch (err) {
       busy = false;

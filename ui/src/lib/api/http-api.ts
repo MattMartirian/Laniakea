@@ -17,6 +17,8 @@ import {
   type ItemQuery,
   type LibraryApi,
   type LibraryStatus,
+  type MovedItem,
+  type MoveResult,
   type SetupRequest,
   type TagCount,
   type TagInfo,
@@ -135,8 +137,23 @@ export class HttpApi implements LibraryApi {
     await post('/views', { changes });
   }
 
-  async moveItems(ids: string[], folderId: string): Promise<number> {
-    return (await post<{ moved: number }>('/items/move', { ids, folderId })).moved;
+  moveItems(ids: string[], folderId: string): Promise<MoveResult> {
+    return post<MoveResult>('/items/move', { ids, folderId });
+  }
+
+  async undoMove(items: MovedItem[]): Promise<number> {
+    const byZone = new Map<ZoneKind, Set<string>>();
+    for (const item of items) {
+      if (item.newTags.length === 0) continue;
+      const names = byZone.get(item.toZone) ?? new Set<string>();
+      item.newTags.forEach((tag) => names.add(tag));
+      byZone.set(item.toZone, names);
+    }
+    const body = {
+      moves: items.map((item) => ({ id: item.to, folderId: item.fromFolder })),
+      newTags: [...byZone].map(([zone, names]) => ({ zone, names: [...names] })),
+    };
+    return (await post<{ moved: number }>('/items/undo-move', body)).moved;
   }
 
   async reorderItems(folderId: string, ids: string[], before: string | null): Promise<void> {

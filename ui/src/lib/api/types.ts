@@ -105,6 +105,24 @@ export interface LibraryStatus {
   defaultLibrary: string;
 }
 
+/** What a move did to one item. A move between zones makes a new item, so the id changes. */
+export interface MovedItem {
+  from: string;
+  to: string;
+  fromZone: ZoneKind;
+  toZone: ZoneKind;
+  /** The folder it was in, to put it back. */
+  fromFolder: string;
+  tags: string[];
+  /** Tags the target zone did not have before: the move made these names visible there. */
+  newTags: string[];
+}
+
+export interface MoveResult {
+  moved: number;
+  items: MovedItem[];
+}
+
 /** One line of the trash screen: an item or a folder that was deleted. */
 export interface TrashEntry {
   id: string;
@@ -236,7 +254,9 @@ export interface LibraryApi {
   /** Applies all the changes or none. Only for the root and Public folders. */
   setViews(changes: ViewChange[]): Promise<void>;
   /** Returns how many items were moved. */
-  moveItems(ids: string[], folderId: string): Promise<number>;
+  moveItems(ids: string[], folderId: string): Promise<MoveResult>;
+  /** Takes a move back: the items return to where they were and the tags it made visible are forgotten. */
+  undoMove(items: MovedItem[]): Promise<number>;
   /** Sets the title shown for an item; empty goes back to the file name. Returns the title now shown. */
   setItemTitle(id: string, title: string): Promise<string>;
   /** Puts items right before `before` (or last) in the folder's manual order. */

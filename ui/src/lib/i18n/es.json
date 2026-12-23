@@ -524,6 +524,7 @@
   "viewer.skip.seconds": "{s} s",
   "viewer.skip.back": "Retroceder {s} s (Mayús + ←)",
   "viewer.skip.forward": "Avanzar {s} s (Mayús + →)",
+  "viewer.goto": "Ir a un momento (clic, o G). Escribe 83, 1:23 o 1:02:03",
   "viewer.frame.prev": "Fotograma anterior ( , o Ctrl + ← )",
   "viewer.frame.next": "Fotograma siguiente ( . o Ctrl + → )",
   "viewer.volume.silent": "Silencio",

@@ -60,7 +60,7 @@ and End move through it, Enter or Space chooses, Escape closes only the panel.
 
 Keys: Space or K play and pause; Shift with the arrows skips; `,` and `.` (or Ctrl with the arrows) step a frame; `[` and `]` change the
 speed and `\` puts it back to 1x; L marks the section; Up and Down change the volume; M mutes; F is full screen;
-F goes to full screen and back, in the kind last chosen; Shift + F switches the kind. B adds a mark; zoom, rotation and pixel art are the viewer's own. Volume, pitch mode, skip amount and the other choices
+F goes to full screen and back, in the kind last chosen; Shift + F switches the kind. G (or a click on the current time) opens a field to type a moment: 83, 1:23 or 1:02:03. B adds a mark; zoom, rotation and pixel art are the viewer's own. Volume, pitch mode, skip amount and the other choices
 are remembered between videos (speed is not: each video opens at 1x).
 
 ## Marks

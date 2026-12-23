@@ -524,6 +524,7 @@
   "viewer.skip.seconds": "{s} s",
   "viewer.skip.back": "Back {s} s (Shift + ←)",
   "viewer.skip.forward": "Forward {s} s (Shift + →)",
+  "viewer.goto": "Go to a time (click, or G). Type 83, 1:23 or 1:02:03",
   "viewer.frame.prev": "Previous frame ( , or Ctrl + ← )",
   "viewer.frame.next": "Next frame ( . or Ctrl + → )",
   "viewer.volume.silent": "Silent",

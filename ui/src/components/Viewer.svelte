@@ -327,6 +327,7 @@
     else if (isVideo && event.key === 'ArrowUp') controls.nudgeLevel(0.05);
     else if (isVideo && event.key === 'ArrowDown') controls.nudgeLevel(-0.05);
     else if (isVideo && event.key === 'm') controls.toggleMute();
+    else if (isVideo && event.key === 'g') controls.jumping = true;
     else if (event.key === 'f') toggleFullscreen();
     else if (event.key === 'F') setFullscreenMode(true);
     else if (event.key === 'ArrowLeft') go(-1);

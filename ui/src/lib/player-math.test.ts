@@ -10,6 +10,7 @@ import {
   formatRate,
   frameLength,
   frameStepTarget,
+  parseTime,
   gainToLevel,
   levelToGain,
   loopTarget,
@@ -143,4 +144,23 @@ test('dragging a mark keeps it inside the video and apart from the other one', (
   near(moveEdge(s, 'b', 2, 60).b as number, 10.1);
   // A lone start can go anywhere in the video.
   assert.deepEqual(moveEdge({ a: 10, b: null }, 'a', 70, 60), { a: 60, b: null });
+});
+
+test('a typed time is read as seconds, minutes and seconds, or hours too', () => {
+  assert.equal(parseTime('83'), 83);
+  assert.equal(parseTime('1:23'), 83);
+  assert.equal(parseTime(' 01:02:03 '), 3723);
+  near(parseTime('1:23.5') as number, 83.5);
+  near(parseTime('1:23,5') as number, 83.5);
+  assert.equal(parseTime('0:00'), 0);
+  // The first part may be any size; the ones after it stay under 60.
+  assert.equal(parseTime('90:00'), 5400);
+  assert.equal(parseTime('1:75'), null);
+  assert.equal(parseTime('1:2:75'), null);
+  assert.equal(parseTime(''), null);
+  assert.equal(parseTime('abc'), null);
+  assert.equal(parseTime('1::3'), null);
+  assert.equal(parseTime('1:2:3:4'), null);
+  assert.equal(parseTime('-5'), null);
+  assert.equal(parseTime('1.5:20'), null);
 });

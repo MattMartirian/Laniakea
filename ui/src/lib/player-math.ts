@@ -118,6 +118,26 @@ export function confineStep(section: Section, time: number): number {
 }
 
 /** Keeps a time inside the video. */
+/**
+ * Reads a time typed by the user: "83" (seconds), "1:23", "1:02:03", with decimals on the last part ("1:23.5").
+ * Returns the seconds, or null when it is not a time.
+ */
+export function parseTime(text: string): number | null {
+  const parts = text.trim().replace(',', '.').split(':');
+  if (parts.length > 3 || parts.some((p) => p.trim() === '')) return null;
+  let total = 0;
+  for (let i = 0; i < parts.length; i++) {
+    const last = i === parts.length - 1;
+    // Only the last part may carry decimals; the others are whole numbers, and minutes and seconds stay under 60
+    // when there is a larger unit in front of them.
+    if (!(last ? /^\d+(\.\d+)?$/ : /^\d+$/).test(parts[i])) return null;
+    const value = Number(parts[i]);
+    if (i > 0 && value >= 60) return null;
+    total = total * 60 + value;
+  }
+  return Number.isFinite(total) ? total : null;
+}
+
 export function clampTime(time: number, duration: number): number {
   const top = Number.isFinite(duration) ? duration : Math.max(0, time);
   return Math.min(top, Math.max(0, time));

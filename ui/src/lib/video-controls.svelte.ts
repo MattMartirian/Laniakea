@@ -74,6 +74,9 @@ export class VideoControls {
   repeatAll = $state(false);
   /** The playhead refuses to leave the section: a click before or after it leaves the video where it was. */
   confined = $state(false);
+  /** The time field of the bar is open, to type a moment to jump to. */
+  jumping = $state(false);
+
   /** Full screen the immersive way: the video takes the whole screen and the controls hide when nothing moves. */
   immersive = $state(false);
   /** The right-hand time shows what is left instead of the total. */

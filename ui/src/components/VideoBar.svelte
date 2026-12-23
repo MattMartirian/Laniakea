@@ -11,7 +11,7 @@
   import type { VideoMark } from '../lib/api/types';
   import { formatDuration } from '../lib/format';
   import { SKIPS, type VideoControls } from '../lib/video-controls.svelte';
-  import { SPEED_STEPS, formatRate } from '../lib/player-math';
+  import { SPEED_STEPS, formatRate, parseTime } from '../lib/player-math';
 
   let {
     controls,
@@ -37,6 +37,42 @@
 
   const c = $derived(controls);
   const rate = $derived(formatRate(c.rate));
+  let jumpText = $state('');
+  let jumpBad = $state(false);
+
+  function openJump(): void {
+    jumpText = formatDuration(c.time * 1000);
+    jumpBad = false;
+    c.jumping = true;
+  }
+
+  function focusSelect(node: HTMLInputElement): void {
+    node.focus();
+    node.select();
+  }
+
+  function onJumpKey(event: KeyboardEvent): void {
+    // The viewer's own shortcuts must not see what is typed here.
+    event.stopPropagation();
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      c.jumping = false;
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      const time = parseTime(jumpText);
+      if (time === null || time > c.length) {
+        jumpBad = true;
+        return;
+      }
+      if (!c.canSeek(time)) {
+        jumpBad = true;
+        return;
+      }
+      c.seek(time);
+      c.jumping = false;
+    } else jumpBad = false;
+  }
+
   const left = $derived(c.length > 0 ? c.time / c.length : 0);
   const sectionA = $derived(c.length > 0 && c.section.a !== null ? c.section.a / c.length : null);
   const sectionB = $derived(c.length > 0 && c.section.b !== null ? c.section.b / c.length : null);
@@ -175,7 +211,26 @@
 
 <div class="bar" role="group" aria-label={t('viewer.controls')}>
   <div class="row">
-    <span class="time">{formatDuration(c.time * 1000)}</span>
+    {#if c.jumping}
+      <input
+        class="time-input"
+        type="text"
+        inputmode="decimal"
+        autocomplete="off"
+        spellcheck="false"
+        aria-label={t('viewer.goto')}
+        aria-invalid={jumpBad}
+        placeholder={formatDuration(c.length * 1000)}
+        {@attach focusSelect}
+        bind:value={jumpText}
+        onkeydown={onJumpKey}
+        onblur={() => (c.jumping = false)}
+      />
+    {:else}
+      <button class="time" type="button" title={t('viewer.goto')} aria-label={t('viewer.goto')} onclick={openJump}>
+        {formatDuration(c.time * 1000)}
+      </button>
+    {/if}
     <div class="track" bind:this={track}>
       {#if sectionOn && sectionA !== null && sectionB !== null}
         <span class="section" style:--a={sectionA} style:--b={sectionB} aria-hidden="true"></span>
@@ -359,6 +414,22 @@
     font-variant-numeric: tabular-nums;
     text-align: center;
     color: rgb(255 255 255 / 0.9);
+  }
+  .time-input {
+    width: 64px;
+    padding: 1px 4px;
+    border: 1px solid var(--accent);
+    border-radius: 4px;
+    background: rgb(0 0 0 / 0.4);
+    font: inherit;
+    font-size: 12.5px;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+    color: #fff;
+    outline: none;
+  }
+  .time-input[aria-invalid='true'] {
+    border-color: var(--danger);
   }
   button.time {
     cursor: pointer;

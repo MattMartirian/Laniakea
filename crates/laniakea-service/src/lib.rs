@@ -54,7 +54,9 @@ impl Options {
         if cfg!(debug_assertions)
             && let Some(home) = std::env::var_os("LANIAKEA_HOME")
         {
-            base = PathBuf::from(home);
+            // CMD's `set A=B && cmd` keeps the space before `&&` in the value, and a Windows folder name
+            // cannot end in a space.
+            base = PathBuf::from(home.to_string_lossy().trim());
         }
         Options { config_dir: base.join("service"), default_library: base.join("Library") }
     }

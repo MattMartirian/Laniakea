@@ -412,7 +412,7 @@
     display: flex;
     flex-direction: column;
     gap: 6px;
-    margin: 0 0 20px;
+    margin: 0 0 18px;
     padding: 0;
     border: 0;
   }
@@ -423,16 +423,17 @@
     font-weight: 500;
     color: var(--text);
   }
-  /* A block of related settings: a clear title, what it is for, then its options. */
+  /*
+   * One pattern for every screen: a section has a title and a short description, then its options sit in a card.
+   * Thin lines only ever separate options inside a card; sections are separated by space alone.
+   */
   .group {
-    margin: 0 0 12px;
-    padding-top: 26px;
-    border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+    margin: 0 0 38px;
+    padding: 0;
   }
-  .group:first-of-type,
-  .group.first {
-    padding-top: 0;
-    border-top: 0;
+  .group > :global(:last-child),
+  .group > .field:last-child {
+    margin-bottom: 0;
   }
   .group-title {
     margin: 0 0 4px;
@@ -451,14 +452,22 @@
     line-height: 1.45;
     color: var(--text-3);
   }
-  /* Switch rows: the thin dividers come from the rows themselves, so a list reads as one block. */
+  /* Switch rows: the card holds them and each row's own line divides it from the next. */
   .list {
     display: flex;
     flex-direction: column;
-    margin: 0 0 20px;
-    padding: 0;
-    border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
-    border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+    margin: 0 0 18px;
+    padding: 0 14px;
+    border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
+    border-radius: var(--radius-m);
+    background: var(--surface-2);
+  }
+  .group > .list:last-child {
+    margin-bottom: 0;
+  }
+  .list :global(.row.flat) {
+    padding-right: 0;
+    padding-left: 0;
   }
   .list :global(.row.flat:last-child) {
     border-bottom: 0;
@@ -467,8 +476,9 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    margin: -4px 0 12px;
-    padding-left: 2px;
+    margin: 0;
+    padding: 4px 0 14px;
+    border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
     color: var(--text-2);
   }
   .minutes .input {
@@ -477,7 +487,7 @@
   .choices {
     display: flex;
     flex-direction: column;
-    border: 1px solid var(--border);
+    border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
     border-radius: var(--radius-m);
     background: var(--surface-2);
     overflow: hidden;
@@ -486,7 +496,7 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 9px 12px;
+    padding: 11px 14px;
     cursor: pointer;
     transition: background var(--m-micro) ease-out;
   }

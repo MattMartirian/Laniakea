@@ -188,7 +188,7 @@
     else if (isVideo && event.key === '[') controls.nudgeRate(-1);
     else if (isVideo && event.key === ']') controls.nudgeRate(1);
     else if (isVideo && event.key === '\\') controls.setRate(1);
-    else if (isVideo && event.key === 'l') controls.cycleMark();
+    else if (isVideo && event.key === 'l') controls.touchSection();
     else if (isVideo && event.key === 'ArrowUp') controls.nudgeLevel(0.05);
     else if (isVideo && event.key === 'ArrowDown') controls.nudgeLevel(-0.05);
     else if (isVideo && event.key === 'm') controls.toggleMute();

@@ -13,8 +13,8 @@ import {
   loopTarget,
   markEnd,
   markStart,
-  nextMark,
   stepSpeed,
+  touchSection,
 } from './player-math';
 
 const KEY = 'laniakea.player';
@@ -262,9 +262,9 @@ export class VideoControls {
 
   // Repeating.
 
-  /** The single mark button: the start here, then the end here, then the section is cleared. */
-  cycleMark(): void {
-    this.section = nextMark(this.section, this.time);
+  /** The section button: the start here, then the end here, then the nearest of the two moves here. */
+  touchSection(): void {
+    this.section = touchSection(this.section, this.time);
   }
 
   markStartHere(): void {

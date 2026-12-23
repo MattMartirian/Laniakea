@@ -522,7 +522,7 @@
   "viewer.pitch.free": "Con distorsión",
   "viewer.loop.setStart": "Repetir una sección: marcar el inicio aquí (L)",
   "viewer.loop.setEnd": "Repetir una sección: marcar el final aquí (L)",
-  "viewer.loop.remove": "Dejar de repetir la sección (L)",
+  "viewer.loop.moveNearest": "Mover aquí la marca más cercana (L)",
   "viewer.loop.markStart": "Inicio aquí",
   "viewer.loop.markEnd": "Fin aquí",
   "viewer.loop.clear": "Quitar",

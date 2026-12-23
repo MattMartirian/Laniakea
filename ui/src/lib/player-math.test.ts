@@ -13,7 +13,7 @@ import {
   loopTarget,
   markEnd,
   markStart,
-  nextMark,
+  touchSection,
   stepSpeed,
 } from './player-math.ts';
 
@@ -57,15 +57,18 @@ test('a section only repeats with both marks in order, and jumps back at its end
   assert.equal(loopTarget(8.4, { a: 2, b: 8 }), 2);
 });
 
-test('the mark button sets the start, then the end, then clears', () => {
-  let s = nextMark({ a: null, b: null }, 3);
+test('the section button sets the start, then the end, then moves the nearest mark', () => {
+  let s = touchSection({ a: null, b: null }, 3);
   assert.deepEqual(s, { a: 3, b: null });
-  s = nextMark(s, 9);
+  s = touchSection(s, 9);
   assert.deepEqual(s, { a: 3, b: 9 });
-  s = nextMark(s, 12);
-  assert.deepEqual(s, { a: null, b: null });
+  // Inside the section the nearer mark moves; outside it, the mark on that side does.
+  assert.deepEqual(touchSection(s, 4), { a: 4, b: 9 });
+  assert.deepEqual(touchSection(s, 8), { a: 3, b: 8 });
+  assert.deepEqual(touchSection(s, 1), { a: 1, b: 9 });
+  assert.deepEqual(touchSection(s, 12), { a: 3, b: 12 });
   // A second press before the start moves the start instead of making an empty section.
-  assert.deepEqual(nextMark({ a: 5, b: null }, 2), { a: 2, b: null });
+  assert.deepEqual(touchSection({ a: 5, b: null }, 2), { a: 2, b: null });
 });
 
 test('marking the start or the end keeps the section valid', () => {

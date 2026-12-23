@@ -98,7 +98,7 @@
       ? t('viewer.loop.setStart')
       : c.section.b === null
         ? t('viewer.loop.setEnd')
-        : t('viewer.loop.remove'),
+        : t('viewer.loop.moveNearest'),
   );
 </script>
 
@@ -160,7 +160,7 @@
         label={loopLabel}
         active={sectionOn || c.repeatAll}
         groups={loopGroups}
-        onclick={() => c.cycleMark()}
+        onclick={() => c.touchSection()}
       />
       <MenuButton
         icon={c.shownLevel === 0 ? 'mute' : 'volume'}

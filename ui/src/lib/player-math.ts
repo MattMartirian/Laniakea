@@ -57,11 +57,18 @@ export function loopTarget(time: number, { a, b }: Section): number | null {
   return time >= b ? a : null;
 }
 
-/** The section after the single "mark" button is pressed at `time`: start, then end, then cleared. */
-export function nextMark(section: Section, time: number): Section {
-  if (section.a === null) return { a: time, b: null };
-  if (section.b === null) return time > section.a ? { a: section.a, b: time } : { a: time, b: null };
-  return { a: null, b: null };
+/**
+ * The section after the single section button is pressed at `time`. With nothing marked it sets the start; with
+ * only the start it sets the end (a time before the start becomes the new start instead); with both it moves the
+ * mark nearest to `time`, and a time outside the section moves the mark on that side.
+ */
+export function touchSection(section: Section, time: number): Section {
+  const { a, b } = section;
+  if (a === null) return { a: time, b: null };
+  if (b === null) return time > a ? { a, b: time } : { a: time, b: null };
+  if (time <= a) return { a: time, b };
+  if (time >= b) return { a, b: time };
+  return time - a < b - time ? { a: time, b } : { a, b: time };
 }
 
 /** Marks the start at `time`; an end that is no longer after it is dropped. */

@@ -8,9 +8,7 @@ to zone passes through the service's memory because the guardian has no re-wrap 
 own per zone, renaming and titling, tags in each zone's index (listed together, renamed, deleted and recoloured
 across the zones a session has open, colours caught up after an unlock), changing the master password, giving a
 zone its own password or taking it away, and a test that scans the whole library after a lock for any trace.
-Not built: the
-pending list that reconciles renames made while another zone was locked (a rename only reaches the zones that
-are open).
+Everything listed in this document is now built except what section 4 names.
 Sources: the GDD (sections 5.1 to 5.5, invariants INV-S1 to S15 and INV-D4, D6), `docs/crypto-format.md`,
 `docs/process-isolation.md`, `docs/tags.md`. What exists: the crypto crate (zone header, wrapping, file
 container, SQLCipher raw key), the key guardian process (unlock, lock, new file key, seal, open, index key)
@@ -208,6 +206,25 @@ Undo (`POST /api/items/undo-move`) moves each item back to its folder and then f
 tags that move had created if no file there uses them, so taking a move back leaves no tag name behind. It only
 reaches zones the session has open; a locked one answers 404 as always. A tag that was already there, or that a
 file still uses, is never removed.
+
+## 3d. Tags renamed while a zone is locked
+
+Renaming a tag changes it in Public and in every open zone that has it. A locked zone cannot be read, so the
+change is kept for it: each **open protected zone that held the tag** writes a row in its own encrypted index
+(`tag_renames`: old name, new name, time, and the zones that already followed). The Public index never gets
+one, because it has no key and would show the names. If every protected zone is open there is nothing to keep.
+
+When a zone opens, the rows of the other open zones that name a tag it has (and that it did not touch after
+the rename) are pending for it. A setting in the service's configuration (`tagSync`, Settings, Behavior) decides:
+
+- `auto` (the default): the zone follows the rename by itself, in the unlock call, merging into a tag that
+  already has the new name.
+- `ask`: nothing changes; `GET /api/tags/pending` lists them and a dialog asks, once per rename, to join or keep
+  the tags apart (`POST /api/tags/pending/resolve {zone, id, join}`). Either answer marks it handled.
+
+A row is deleted when every protected zone has handled it. A row that cannot be matched stays harmlessly
+until then. Limit: a tag that exists only in Public and in a locked zone leaves no row anywhere (Public cannot
+hold one), so that zone keeps its old name; the user can rename it there.
 
 ## 4. Still open
 

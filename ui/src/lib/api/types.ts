@@ -123,6 +123,18 @@ export interface MoveResult {
   items: MovedItem[];
 }
 
+/** A tag that was renamed in another zone while this one was locked. */
+export interface PendingTagRename {
+  id: string;
+  old: string;
+  new: string;
+  /** The zone that has the old name and could follow. */
+  zone: ZoneKind;
+}
+
+/** How a renamed tag reaches a zone that was locked at the time. */
+export type TagSyncMode = 'auto' | 'ask';
+
 /** One line of the trash screen: an item or a folder that was deleted. */
 export interface TrashEntry {
   id: string;
@@ -245,6 +257,12 @@ export interface LibraryApi {
   purgeTrash(zone: ZoneKind, id: string): Promise<void>;
   /** Deletes everything in a zone's trash for good; returns how many lines it had. */
   emptyTrash(zone: ZoneKind): Promise<number>;
+  tagSync(): Promise<TagSyncMode>;
+  setTagSync(mode: TagSyncMode): Promise<void>;
+  /** Renames the open zones have not followed yet. */
+  pendingTagRenames(): Promise<PendingTagRename[]>;
+  /** Follows a rename (`join`) or keeps the tags apart; either way it is not asked again. */
+  resolveTagRename(zone: ZoneKind, id: string, join: boolean): Promise<void>;
   deletePolicy(): Promise<DeletePolicy>;
   setDeletePolicy(zone: ZoneKind, on: boolean): Promise<void>;
   /** Running jobs and the ones that finished in the last minute. */

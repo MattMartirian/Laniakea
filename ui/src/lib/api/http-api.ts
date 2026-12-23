@@ -19,6 +19,8 @@ import {
   type LibraryStatus,
   type MovedItem,
   type MoveResult,
+  type PendingTagRename,
+  type TagSyncMode,
   type SetupRequest,
   type TagCount,
   type TagInfo,
@@ -114,6 +116,22 @@ export class HttpApi implements LibraryApi {
 
   async emptyTrash(zone: ZoneKind): Promise<number> {
     return (await post<{ purged: number }>('/trash/empty', { zone })).purged;
+  }
+
+  async tagSync(): Promise<TagSyncMode> {
+    return (await get<{ tagSync?: TagSyncMode }>('/status')).tagSync ?? 'auto';
+  }
+
+  async setTagSync(mode: TagSyncMode): Promise<void> {
+    await post('/tags/sync-mode', { mode });
+  }
+
+  pendingTagRenames(): Promise<PendingTagRename[]> {
+    return get('/tags/pending');
+  }
+
+  async resolveTagRename(zone: ZoneKind, id: string, join: boolean): Promise<void> {
+    await post('/tags/pending/resolve', { zone, id, join });
   }
 
   async deletePolicy(): Promise<DeletePolicy> {

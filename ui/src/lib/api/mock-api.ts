@@ -21,6 +21,8 @@ import {
   type LibraryStatus,
   type MovedItem,
   type MoveResult,
+  type PendingTagRename,
+  type TagSyncMode,
   type SetupRequest,
   type SortKey,
   type TagCount,
@@ -223,6 +225,25 @@ export class MockApi implements LibraryApi {
     const gone = this.trash.filter((entry) => entry.zone === zone).length;
     this.trash = this.trash.filter((entry) => entry.zone !== zone);
     return gone;
+  }
+
+  private syncMode: TagSyncMode = 'auto';
+  private pendingRenames: PendingTagRename[] = [{ id: 'r1', old: 'contracts', new: 'agreements', zone: 'private' }];
+
+  async tagSync(): Promise<TagSyncMode> {
+    return this.syncMode;
+  }
+
+  async setTagSync(mode: TagSyncMode): Promise<void> {
+    this.syncMode = mode;
+  }
+
+  async pendingTagRenames(): Promise<PendingTagRename[]> {
+    return this.pendingRenames.filter((p) => this.open.has(p.zone));
+  }
+
+  async resolveTagRename(_zone: ZoneKind, id: string, _join: boolean): Promise<void> {
+    this.pendingRenames = this.pendingRenames.filter((p) => p.id !== id);
   }
 
   async deletePolicy(): Promise<DeletePolicy> {

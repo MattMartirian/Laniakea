@@ -6,6 +6,7 @@
   import type { ZoneKind } from '../lib/api/types';
   import { library } from '../lib/state/library.svelte';
   import { deletePolicy } from '../lib/state/deletepolicy.svelte';
+  import { tagSync } from '../lib/state/tagsync.svelte';
   import { api, isLive } from '../lib/api';
   import LibrarySettings from './LibrarySettings.svelte';
   import PasswordSettings from './PasswordSettings.svelte';
@@ -56,7 +57,10 @@
   const FOREVER_ZONES: ZoneKind[] = ['public', 'private', 'hidden'];
 
   $effect(() => {
-    if (category === 'behavior') void deletePolicy.load();
+    if (category === 'behavior') {
+      void deletePolicy.load();
+      void tagSync.load().catch(() => undefined);
+    }
   });
 
   type SchemeFilter = 'all' | 'light' | 'dark';
@@ -215,6 +219,24 @@
           <div class="list">
             <Switch flat label={t('settings.suggestTagTypos')} hint={t('settings.suggestTagTypos.hint')} checked={settings.suggestTagTypos} onchange={(on) => settings.setSuggestTagTypos(on)} />
           </div>
+          <fieldset class="field">
+            <legend>{t('settings.tagSync')}</legend>
+            <p class="note">{t('settings.tagSync.hint')}</p>
+            <div class="choices">
+              {#each ['auto', 'ask'] as const as option (option)}
+                <label class="radio">
+                  <input
+                    type="radio"
+                    name="tag-sync"
+                    value={option}
+                    checked={tagSync.mode === option}
+                    onchange={() => void tagSync.setMode(option).catch(() => undefined)}
+                  />
+                  {t(`settings.tagSync.${option}`)}
+                </label>
+              {/each}
+            </div>
+          </fieldset>
           <fieldset class="field">
             <legend>{t('settings.forever')}</legend>
             <p class="note">{t('settings.forever.hint')}</p>

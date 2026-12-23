@@ -10,6 +10,8 @@
   import ContextMenu from './components/ContextMenu.svelte';
   import DeleteDialog from './components/DeleteDialog.svelte';
   import TrashDialog from './components/TrashDialog.svelte';
+  import TagSyncDialog from './components/TagSyncDialog.svelte';
+  import { tagSync } from './lib/state/tagsync.svelte';
   import { deletePolicy } from './lib/state/deletepolicy.svelte';
   import DropOverlay from './components/DropOverlay.svelte';
   import JobsWidget from './components/JobsWidget.svelte';
@@ -57,6 +59,7 @@
     await Promise.all([library.refresh(), view.load()]);
     phase = 'ready';
     void deletePolicy.load().catch(() => undefined);
+    void tagSync.load().catch(() => undefined);
     // Files added or removed in the Explorer show up once the scan ends.
     api.scan().then(() => library.refresh(), () => {});
   }
@@ -143,6 +146,7 @@
 <MoveDialog />
 <DeleteDialog />
 <TrashDialog />
+{#if phase === 'ready'}<TagSyncDialog />{/if}
 <ContextMenu />
 <JobsWidget />
 <Toasts />

@@ -149,6 +149,7 @@ impl Library {
             if dir.exists() && fs::remove_dir_all(&dir).is_err() {
                 continue;
             }
+            let _ = fs::remove_file(self.layout.trash_thumb(&entry));
             conn.execute("DELETE FROM trash WHERE id = ?1", [&entry])?;
             purged += 1;
         }

@@ -66,7 +66,7 @@ impl Library {
         key.ok_or(Error::NotFound)
     }
 
-    fn zone_dir_name(&self, kind: ZoneKind) -> Result<String> {
+    pub(crate) fn zone_dir_name(&self, kind: ZoneKind) -> Result<String> {
         Ok(ZoneRegistry::load(&self.layout)?.find(kind).ok_or(Error::NotFound)?.dir.clone())
     }
 

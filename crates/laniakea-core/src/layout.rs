@@ -102,6 +102,11 @@ impl Layout {
         self.root.join("trash").join(entry_id)
     }
 
+    /// The thumbnail kept beside a trashed Public item, so the trash screen draws it once.
+    pub fn trash_thumb(&self, entry_id: &str) -> PathBuf {
+        self.root.join("trash").join(format!("{entry_id}.thumb"))
+    }
+
     /// Thumbnails are spread over 256 subfolders by the first id byte.
     pub fn thumb_path(&self, item_id: &str) -> PathBuf {
         self.index_dir().join("thumbs").join(&item_id[..2]).join(item_id)

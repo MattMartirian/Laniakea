@@ -89,8 +89,28 @@
     zoomTo(zoom * factor, event.clientX - rect.left - rect.width / 2, event.clientY - rect.top - rect.height / 2);
   }
 
+  /**
+   * A zoom animates through a CSS transition while the state already holds its end value. Dragging turns
+   * the transition off, which would make the image jump to that end value. Take the animated position,
+   * size included, as the new state first, so the drag starts exactly where the image is on screen.
+   */
+  function settleAnimation(): void {
+    const image = box?.querySelector<HTMLElement>('.image');
+    if (!image) return;
+    const matrix = new DOMMatrixReadOnly(getComputedStyle(image).transform);
+    const shown = Math.hypot(matrix.a, matrix.b);
+    if (!(shown > 0) || fit <= 0) return;
+    const x = matrix.e + item.width / 2;
+    const y = matrix.f + item.height / 2;
+    if (Math.abs(shown - scale) < 1e-9 && Math.abs(x - panX) < 0.01 && Math.abs(y - panY) < 0.01) return;
+    zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, shown / fit));
+    panX = x;
+    panY = y;
+  }
+
   function onPointerDown(event: PointerEvent): void {
     if (event.button !== 0) return;
+    settleAnimation();
     dragging = true;
     dragStart = { x: event.clientX, y: event.clientY, panX, panY };
     (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);

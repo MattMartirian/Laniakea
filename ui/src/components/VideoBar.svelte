@@ -315,6 +315,7 @@
       <button class="btn icon ghost play" type="button" aria-label={hint(t(c.paused ? 'viewer.play' : 'viewer.pause'), 'playPause')} onclick={() => c.togglePlay()}>
         <Icon name={c.paused ? 'play' : 'pause'} size={20} />
       </button>
+      <MenuButton icon="reverse" label={hint(t(c.reverse ? 'viewer.reverse.off' : 'viewer.reverse.on'), 'reverse')} active={c.reverse} onclick={() => c.setReverse(!c.reverse)} />
       <MenuButton
         icon="rewind"
         text={`${c.skip}s`}

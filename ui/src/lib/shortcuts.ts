@@ -49,6 +49,7 @@ export const SHORTCUTS: readonly ShortcutDef[] = [
   { id: 'speedDown', scope: 'video', combo: c('[', 'ctrl') },
   { id: 'speedUp', scope: 'video', combo: c(']', 'ctrl') },
   { id: 'speedReset', scope: 'video', combo: c('\\', 'ctrl') },
+  { id: 'reverse', scope: 'video', combo: c('Space', 'ctrl', 'shift') },
   { id: 'section', scope: 'video', combo: c('l', 'ctrl') },
   { id: 'mark', scope: 'video', combo: c('b', 'ctrl') },
   { id: 'volumeUp', scope: 'video', combo: c('ArrowUp', 'ctrl') },

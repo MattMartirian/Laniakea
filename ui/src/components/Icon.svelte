@@ -58,6 +58,7 @@
     expand: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
     camera: 'M4 8h3.5l1.5-2h6l1.5 2H20v11H4zM12 11a3 3 0 1 1 0 6 3 3 0 0 1 0-6z',
     fast: 'M4 6l7 6-7 6zM13 6l7 6-7 6z',
+    reverse: 'M3 12h18M9 6l-6 6 6 6',
     rewind: 'M20 6l-7 6 7 6zM11 6l-7 6 7 6z',
     frameNext: 'M5 6l9 6-9 6zM19 6v12',
     framePrev: 'M19 6l-9 6 9 6zM5 6v12',

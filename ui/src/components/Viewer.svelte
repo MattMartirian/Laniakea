@@ -378,6 +378,7 @@
       case 'speedDown': controls.nudgeRate(-1); return true;
       case 'speedUp': controls.nudgeRate(1); return true;
       case 'speedReset': controls.setRate(1); return true;
+      case 'reverse': controls.setReverse(!controls.reverse); return true;
       case 'section': controls.touchSection(); return true;
       case 'mark': void addMark(); return true;
       case 'volumeUp': controls.nudgeLevel(0.05); return true;

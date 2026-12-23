@@ -7,6 +7,8 @@ export interface Playable extends EventTarget {
   readonly duration: number;
   readonly paused: boolean;
   readonly ended: boolean;
+  /** A seek is still on its way: reverse playback waits for it before asking for the next one. */
+  readonly seeking?: boolean;
   muted: boolean;
   volume: number;
   playbackRate: number;

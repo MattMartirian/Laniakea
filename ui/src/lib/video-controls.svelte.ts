@@ -12,6 +12,7 @@ import {
   cycleSpeed,
   frameLength,
   frameStepTarget,
+  reverseStep,
   levelToGain,
   loopTarget,
   markEnd,
@@ -75,6 +76,10 @@ export class VideoControls {
   repeatAll = $state(false);
   /** The playhead refuses to leave the section: a click before or after it leaves the video where it was. */
   confined = $state(false);
+  /** Plays backwards: the browser cannot, so the playhead is moved back frame by frame while the player is paused. */
+  reverse = $state(false);
+  /** Backwards playback is running (the player itself is paused then). */
+  backing = $state(false);
   /** The time field of the bar is open, to type a moment to jump to. */
   jumping = $state(false);
 
@@ -87,6 +92,7 @@ export class VideoControls {
 
   private video: Playable | undefined;
   private scrubbing = false;
+  private backRaf = 0;
 
   /** Follows `video` until the returned function is called. */
   attach(video: Playable): () => void {
@@ -103,12 +109,14 @@ export class VideoControls {
     this.immersive = saved.immersive;
     this.section = { a: null, b: null };
     this.confined = false;
+    this.reverse = false;
+    this.stopBack();
     this.apply();
 
     const sync = () => {
       if (!this.scrubbing) this.time = video.currentTime;
       this.length = Number.isFinite(video.duration) ? video.duration : 0;
-      this.paused = video.paused;
+      this.paused = video.paused && !this.backing;
       this.muted = video.muted;
       this.rate = video.playbackRate;
     };
@@ -168,6 +176,7 @@ export class VideoControls {
       video.removeEventListener('pause', stop);
       video.removeEventListener('ended', stop);
       cancelAnimationFrame(raf);
+      this.stopBack();
       if (element) element.cancelVideoFrameCallback(frameCallback);
       if (this.video === video) this.video = undefined;
     };
@@ -205,6 +214,14 @@ export class VideoControls {
   togglePlay(): void {
     const v = this.video;
     if (!v) return;
+    if (this.backing) {
+      this.stopBack();
+      return;
+    }
+    if (this.reverse) {
+      this.startBack();
+      return;
+    }
     // A rejected play() (the file cannot be decoded) is shown by the viewer through the error event.
     if (v.paused || v.ended) void v.play().catch(() => undefined);
     else v.pause();
@@ -251,8 +268,58 @@ export class VideoControls {
   step(dir: 1 | -1): void {
     const v = this.video;
     if (!v) return;
+    this.stopBack();
     v.pause();
     this.move(v.stepTarget ? v.stepTarget(dir) : frameStepTarget(v.currentTime, this.frame, dir, v.duration));
+  }
+
+  // Playing backwards. A browser plays forward only, so while this runs the player is paused and the playhead
+  // is moved back by the time that went by (at the chosen speed), one seek after another. It is as smooth as the
+  // player can seek: a GIF, or a video with frequent keyframes, moves well; a video with long groups of pictures
+  // shows fewer, uneven frames. There is no sound.
+
+  /** Chooses the direction. A playing video turns around where it is. */
+  setReverse(on: boolean): void {
+    if (this.reverse === on) return;
+    const wasPlaying = this.backing || (this.video ? !this.video.paused : false);
+    this.reverse = on;
+    this.stopBack();
+    this.video?.pause();
+    if (wasPlaying) this.togglePlay();
+  }
+
+  private startBack(): void {
+    const v = this.video;
+    if (!v) return;
+    v.pause();
+    // At the very beginning there is nowhere to go back to: start over from the end (of the section, if marked).
+    if (v.currentTime <= 0.001) this.go(this.section.b !== null && this.section.a !== null && this.section.b > this.section.a ? this.section.b : v.duration);
+    this.backing = true;
+    this.paused = false;
+    let last = performance.now();
+    const tick = (now: number) => {
+      if (!this.backing || !this.video) return;
+      // One seek at a time; the time that passes meanwhile is not lost, it is taken at the next one.
+      if (!v.seeking) {
+        const step = reverseStep(v.currentTime, ((now - last) / 1000) * v.playbackRate, this.section, Number.isFinite(v.duration) ? v.duration : 0, this.repeatAll);
+        last = now;
+        this.go(step.time);
+        if (step.stop) {
+          this.stopBack();
+          return;
+        }
+      }
+      this.backRaf = requestAnimationFrame(tick);
+    };
+    this.backRaf = requestAnimationFrame(tick);
+  }
+
+  private stopBack(): void {
+    cancelAnimationFrame(this.backRaf);
+    if (this.backing) {
+      this.backing = false;
+      this.paused = true;
+    }
   }
 
   // Sound.

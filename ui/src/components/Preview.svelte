@@ -187,12 +187,12 @@
     background: rgb(0 0 0 / 0.55);
     pointer-events: none;
   }
-  /* A video's length sits top left; a card that shows a selection box there moves it aside with --length-left. */
+  /* A video's length sits bottom left; the extension takes the bottom right. */
   .length {
     z-index: 2;
     position: absolute;
-    top: 6px;
-    left: var(--length-left, 6px);
+    bottom: 6px;
+    left: 6px;
     padding: 1px 6px;
     border-radius: 999px;
     font-size: 11px;

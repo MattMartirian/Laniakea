@@ -33,6 +33,7 @@ export const SHORTCUTS: readonly ShortcutDef[] = [
   { id: 'nextFile', scope: 'viewer', combo: c('PageDown', 'ctrl') },
   { id: 'info', scope: 'viewer', combo: c('i', 'ctrl') },
   { id: 'advanced', scope: 'viewer', combo: c('a', 'ctrl', 'shift') },
+  { id: 'compare', scope: 'viewer', combo: c('e', 'ctrl') },
   { id: 'zoomIn', scope: 'viewer', combo: c('=', 'ctrl') },
   { id: 'zoomOut', scope: 'viewer', combo: c('-', 'ctrl') },
   { id: 'zoomFit', scope: 'viewer', combo: c('0', 'ctrl') },

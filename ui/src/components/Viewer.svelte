@@ -11,6 +11,7 @@
   import VideoBar from './VideoBar.svelte';
   import MarkList from './MarkList.svelte';
   import AdvancedInfo from './AdvancedInfo.svelte';
+  import ComparePicker from './ComparePicker.svelte';
   import MenuButton, { type MenuGroup } from './MenuButton.svelte';
   import { t } from '../lib/i18n/index.svelte';
   import { api } from '../lib/api';
@@ -34,6 +35,9 @@
   let showInfo = $state(true);
   let returnTo: Element | null = null;
   let imageView = $state<ImageView>();
+  /** The image the main one is compared with, a visitor: the title, details, tags and arrows stay the main image's. */
+  let visitor = $state<Item | null>(null);
+  let picking = $state(false);
   let video = $state<HTMLVideoElement>();
   let mediaFailed = $state(false);
   let zoom = $state(1);
@@ -283,6 +287,12 @@
     });
   }
 
+  /** Starts a comparison (asking for the image), or ends the one that is on. */
+  function toggleCompare(): void {
+    if (visitor) visitor = null;
+    else picking = true;
+  }
+
   function zoomBy(up: boolean): void {
     if (immersive && isVideo && !settings.immersiveZoom) return;
     imageView?.zoomTo(stepZoom(zoom, up));
@@ -331,6 +341,10 @@
       case 'prevFile': go(-1); return true;
       case 'nextFile': go(1); return true;
       case 'info': showInfo = !showInfo; return true;
+      case 'compare':
+        if (isVideo) return false;
+        toggleCompare();
+        return true;
       case 'advanced':
         if (!settings.advancedAvailable) return false;
         settings.setAdvancedOn(!settings.advancedOn);
@@ -410,6 +424,17 @@
         <MenuButton icon="expand" label={hint(t('viewer.fullscreen'), 'fullscreen')} below align="end" groups={fullscreenGroups} onclick={toggleFullscreen} />
       {/if}
     </div>
+    {#if !isVideo}
+      <button
+        class="btn icon ghost"
+        type="button"
+        aria-label={hint(t(visitor ? 'compare.exit' : 'compare.start'), 'compare')}
+        aria-pressed={visitor !== null}
+        onclick={toggleCompare}
+      >
+        <Icon name="compare" />
+      </button>
+    {/if}
     {#if settings.advancedAvailable}
       <button
         class="btn icon ghost"
@@ -455,6 +480,13 @@
       >
         <Icon name="chevron" size={28} />
       </button>
+      {#if visitor && !isVideo}
+        <div class="chip" role="status">
+          <span class="chip-name">{t('compare.with', { name: visitor.title })}</span>
+          <button class="btn ghost" type="button" onclick={() => (picking = true)}>{t('compare.change')}</button>
+          <button class="btn ghost" type="button" onclick={() => (visitor = null)}>{t('compare.exit')}</button>
+        </div>
+      {/if}
       <div class="column">
         <div class="fit">
           {#if item}
@@ -470,6 +502,7 @@
                   {pixelArt}
                   fill={immersive}
                   zoomable={!immersive || !isVideo || settings.immersiveZoom}
+                  visitor={isVideo ? null : visitor}
                   ontap={() => controls.togglePlay()}
                 />
               </div>
@@ -554,6 +587,17 @@
       </aside>
     {/if}
   </div>
+  {#if picking && item}
+    <ComparePicker
+      startFolder={item.folderId}
+      exclude={item.id}
+      onpick={(picked) => {
+        visitor = picked;
+        picking = false;
+      }}
+      onclose={() => (picking = false)}
+    />
+  {/if}
 </div>
 
 <style>
@@ -592,6 +636,37 @@
     display: flex;
     flex: 1;
     min-height: 0;
+  }
+  .chip {
+    position: absolute;
+    top: 6px;
+    left: 50%;
+    z-index: 4;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    max-width: calc(100% - 140px);
+    padding: 2px 4px 2px 12px;
+    border-radius: 999px;
+    background: rgb(10 12 20 / 0.82);
+    backdrop-filter: blur(12px);
+    box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1);
+    font-size: 12.5px;
+    translate: -50% 0;
+  }
+  .chip :global(.btn) {
+    flex: none;
+    height: 28px;
+    padding: 0 10px;
+    white-space: nowrap;
+  }
+  .chip-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .viewer.immersive .chip {
+    display: none;
   }
   .stage {
     position: relative;

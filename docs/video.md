@@ -91,3 +91,12 @@ date, exposure, aperture, ISO, focal length, flash, software, orientation, colou
 as one "lat, lon" row), cleans the text and caps the rows. Nothing else of the file is passed on. The answer is shown and
 forgotten: it is never put in an index, a listing or a zone's header, so a protected zone's index holds none of it. The
 position is real data about where a photo was taken: it is shown only in this panel, when the user asked for the mode.
+
+## Comparing two images
+
+In the image viewer, the compare button (Ctrl + E) opens a small picker: the folders on the left (Public and the zones
+that are open; a locked zone is not offered), the images of the chosen folder on the right. The image picked is a
+visitor: it is drawn to the right of a draggable divider, over the main image, with the same zoom, position and rotation,
+so a detail can be checked on both. Everything else stays the main image's: the title, the details panel, the tags and
+the arrows. The visitor stays while the user goes to other files, until they leave the comparison. Nothing is written
+anywhere. It needs the visitor's file, so it works with what the file route serves to this session.

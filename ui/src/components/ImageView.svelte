@@ -27,6 +27,7 @@
    */
   import Preview from './Preview.svelte';
   import { api } from '../lib/api';
+  import { t } from '../lib/i18n/index.svelte';
   import type { Item } from '../lib/api/types';
 
   let {
@@ -36,6 +37,7 @@
     pixelArt = false,
     fill = false,
     zoomable = true,
+    visitor = null,
     video = $bindable(),
     failed = $bindable(false),
     ontap,
@@ -48,6 +50,8 @@
     fill?: boolean;
     /** The wheel zooms and a drag moves the picture. Off, both do nothing (a press can still be a tap). */
     zoomable?: boolean;
+    /** Another image shown on the right of a divider, over this one, with the same zoom and position. */
+    visitor?: Item | null;
     /** The player of a video item, for the bar and the keys. */
     video?: HTMLVideoElement;
     /** A quick press and release on a video (not a drag). */
@@ -205,6 +209,28 @@
     dragging = false;
   }
 
+  // The comparison: where the divider is, as a fraction of the box's width.
+  let split = $state(0.5);
+  let dividing = $state(false);
+  const visitorSrc = $derived(visitor && !isVideo ? api.fileUrl(visitor) : null);
+  const transformCss = $derived(`translate(-50%, -50%) translate(${panX}px, ${panY}px) rotate(${rotation}deg) scale(${scale})`);
+
+  function moveDivider(event: PointerEvent): void {
+    if (!dividing || !box) return;
+    const rect = box.getBoundingClientRect();
+    split = Math.min(0.98, Math.max(0.02, (event.clientX - rect.left) / rect.width));
+  }
+
+  function onDividerKey(event: KeyboardEvent): void {
+    const step = event.shiftKey ? 0.1 : 0.02;
+    if (event.key === 'ArrowLeft') split = Math.max(0.02, split - step);
+    else if (event.key === 'ArrowRight') split = Math.min(0.98, split + step);
+    else if (event.key === 'Home') split = 0.02;
+    else if (event.key === 'End') split = 0.98;
+    else return;
+    event.preventDefault();
+  }
+
   function onDoubleClick(event: MouseEvent): void {
     if (!box || !zoomable) return;
     const rect = box.getBoundingClientRect();
@@ -238,7 +264,7 @@
       class={['image', { pixelArt }]}
       style:width={`${contentWidth}px`}
       style:height={`${contentHeight}px`}
-      style:transform={`translate(-50%, -50%) translate(${panX}px, ${panY}px) rotate(${rotation}deg) scale(${scale})`}
+      style:transform={transformCss}
     >
       {#if isVideo}
         <!-- No native controls: they would take the wheel and the drag. The bar below the stage drives it. -->
@@ -276,9 +302,96 @@
       {/if}
     </div>
   {/if}
+  {#if visitorSrc}
+    <!-- The visitor is clipped to the right of the divider in screen space; inside, it moves exactly as the image does. -->
+    <div class="visitor" style:clip-path={`inset(0 0 0 ${split * 100}%)`}>
+      <div
+        class={['image', { pixelArt }]}
+        style:width={`${contentWidth}px`}
+        style:height={`${contentHeight}px`}
+        style:transform={transformCss}
+      >
+        <img class="visitor-img" src={visitorSrc} alt="" decoding="async" draggable="false" />
+      </div>
+    </div>
+    <div class="divider" style:left={`${split * 100}%`}>
+      <span class="line"></span>
+      <button
+        class="grip"
+        type="button"
+        role="slider"
+        aria-label={t('compare.divider')}
+        aria-valuemin="0"
+        aria-valuemax="100"
+        aria-valuenow={Math.round(split * 100)}
+        onpointerdown={(e) => {
+          e.stopPropagation();
+          dividing = true;
+          (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+        }}
+        onpointermove={moveDivider}
+        onpointerup={() => (dividing = false)}
+        onpointercancel={() => (dividing = false)}
+        ondblclick={(e) => e.stopPropagation()}
+        onkeydown={onDividerKey}
+      ></button>
+    </div>
+  {/if}
 </div>
 
 <style>
+  .visitor {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+  /* Opaque, so the bars around a visitor of another shape do not show the main image through. */
+  .visitor :global(.image) {
+    background: var(--surface-1, #0b0d14);
+  }
+  .visitor-img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    opacity: 1;
+  }
+  .divider {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 0;
+    z-index: 3;
+  }
+  .divider .line {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: -1px;
+    width: 2px;
+    background: var(--accent);
+    box-shadow: 0 0 0 1px rgb(0 0 0 / 0.4);
+    pointer-events: none;
+  }
+  .grip {
+    position: absolute;
+    top: 50%;
+    left: -14px;
+    width: 28px;
+    height: 44px;
+    padding: 0;
+    border: 2px solid var(--accent);
+    border-radius: 14px;
+    background: rgb(10 12 20 / 0.85);
+    cursor: ew-resize;
+    touch-action: none;
+    translate: 0 -50%;
+  }
+  .grip:focus-visible {
+    outline: 2px solid #fff;
+  }
   .box {
     position: relative;
     width: 100%;

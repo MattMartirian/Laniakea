@@ -165,9 +165,11 @@ export class MockApi implements LibraryApi {
     return null;
   }
 
-  /** Only a video can have one, and only when a test hands it a file (`globalThis.__mockVideo`). */
+  /** Only when a test hands it a file: `globalThis.__mockVideo` for videos, `__mockImages` (by id, else `*`) for images. */
   fileUrl(item: Item): string | null {
-    return item.kind === 'video' ? ((globalThis as { __mockVideo?: string }).__mockVideo ?? null) : null;
+    const hooks = globalThis as { __mockVideo?: string; __mockImages?: Record<string, string> };
+    if (item.kind === 'video') return hooks.__mockVideo ?? null;
+    return item.kind === 'image' ? (hooks.__mockImages?.[item.id] ?? hooks.__mockImages?.['*'] ?? null) : null;
   }
 
   async setVideoMeta(id: string, meta: { width: number; height: number; duration: number }): Promise<void> {

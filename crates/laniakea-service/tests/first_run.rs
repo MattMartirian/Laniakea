@@ -112,6 +112,18 @@ fn a_clean_install_is_set_up_through_the_wizard_calls_and_then_closes() {
     assert_eq!(unlock("private", "wrong"), json!(false));
     call(addr, "POST", "/api/lock", Some(session), Some(&json!({})));
 
+    // A zone's trash is as out of reach as the zone: a locked one is not found, an open one answers.
+    let trash = |zone: &str| call(addr, "GET", &format!("/api/trash?zone={zone}"), Some(session), None);
+    assert_eq!(trash("private").status, 404);
+    assert_eq!(trash("public").body, json!([]));
+    assert_eq!(unlock("private", "canary-master-secret"), json!(true));
+    assert_eq!(trash("private").body, json!([]));
+    let gone = call(addr, "POST", "/api/trash/restore", Some(session), Some(&json!({ "zone": "private", "id": "0".repeat(32) })));
+    assert_eq!(gone.status, 404);
+    assert_eq!(call(addr, "POST", "/api/trash/empty", Some(session), Some(&json!({ "zone": "public" }))).body["purged"], json!(0));
+    call(addr, "POST", "/api/lock", Some(session), Some(&json!({})));
+    assert_eq!(call(addr, "POST", "/api/trash/restore", Some(session), Some(&json!({ "zone": "private", "id": "0".repeat(32) }))).status, 404);
+
     // No password is on disk, in the library or in the settings file.
     let mut files = Vec::new();
     files_under(tmp.path(), &mut files);

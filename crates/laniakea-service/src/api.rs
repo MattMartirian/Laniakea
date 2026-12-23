@@ -57,6 +57,11 @@ pub fn routes() -> Router<Shared> {
         .route("/jobs", get(jobs))
         .route("/jobs/import", post(import_job))
         .route("/jobs/delete", post(delete_job))
+        .route("/trash", get(trash_list))
+        .route("/trash/thumb", get(trash_thumb))
+        .route("/trash/restore", post(trash_restore))
+        .route("/trash/purge", post(trash_purge))
+        .route("/trash/empty", post(trash_empty))
         .route("/unlock", post(unlock))
         .route("/unlock-all", post(unlock_all))
         .route("/protected/settings", post(set_protected_settings))
@@ -681,9 +686,12 @@ struct DeleteBody {
     item_ids: Vec<String>,
     #[serde(default)]
     folder_ids: Vec<String>,
+    /// Delete for good, without passing through the trash. The UI sets it per zone.
+    #[serde(default)]
+    permanent: bool,
 }
 
-/// Starts sending items and folders to the app trash. Returns the job id.
+/// Starts sending items and folders to the app trash, or deleting them for good. Returns the job id.
 async fn delete_job(State(state): State<Shared>, headers: HeaderMap, Json(body): Json<DeleteBody>) -> ApiResult<Json<Value>> {
     let library = library(&state)?;
     let total = (body.item_ids.len() + body.folder_ids.len()) as u64;
@@ -697,7 +705,9 @@ async fn delete_job(State(state): State<Shared>, headers: HeaderMap, Json(body):
             let zone = library.zone_of_item(item);
             let done = match zone {
                 z if !reachable(z) => Err(laniakea_core::Error::NotFound),
+                ZoneKind::Public if body.permanent => library.delete_item_forever(item),
                 ZoneKind::Public => library.delete_item(item),
+                z if body.permanent => library.delete_zone_item_forever(z, item),
                 z => library.delete_zone_item(z, item),
             };
             match done {
@@ -709,7 +719,9 @@ async fn delete_job(State(state): State<Shared>, headers: HeaderMap, Json(body):
             let zone = library.zone_of_folder(folder);
             let done = match zone {
                 z if !reachable(z) => Err(laniakea_core::Error::NotFound),
+                ZoneKind::Public if body.permanent => library.delete_folder_forever(folder),
                 ZoneKind::Public => library.delete_folder(folder),
+                z if body.permanent => library.delete_zone_folder_forever(z, folder),
                 z => library.delete_zone_folder(z, folder),
             };
             match done {
@@ -720,6 +732,58 @@ async fn delete_job(State(state): State<Shared>, headers: HeaderMap, Json(body):
         jobs.jobs.finish(&job);
     });
     Ok(Json(json!({ "id": id })))
+}
+
+#[derive(Deserialize)]
+struct TrashParam {
+    zone: ZoneKind,
+    id: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct TrashBody {
+    zone: ZoneKind,
+    #[serde(default)]
+    id: String,
+}
+
+/// What a zone's trash holds. A protected zone's trash is only reachable while this session has it open.
+async fn trash_list(State(state): State<Shared>, headers: HeaderMap, Query(q): Query<TrashParam>) -> ApiResult<Json<Value>> {
+    let zone = allowed(&state, &headers, q.zone)?;
+    let entries = blocking(&state, move |l| l.list_trash(zone)).await?;
+    Ok(Json(json!(entries)))
+}
+
+async fn trash_thumb(State(state): State<Shared>, headers: HeaderMap, Query(q): Query<TrashParam>) -> ApiResult<Response> {
+    let _slot = state.thumb_jobs.acquire().await.map_err(|_| ApiError(StatusCode::SERVICE_UNAVAILABLE, "busy"))?;
+    let zone = allowed(&state, &headers, q.zone)?;
+    let id = q.id.ok_or(ApiError(StatusCode::BAD_REQUEST, "invalid_request"))?;
+    let sealer = crate::protected::GuardianSealer(state.clone());
+    let (bytes, mime) = blocking(&state, move |l| match zone {
+        ZoneKind::Public => l.trash_thumbnail(&id),
+        z => l.zone_trash_thumbnail(z, &id, &sealer),
+    })
+    .await?;
+    Ok(send_bytes(bytes, mime))
+}
+
+async fn trash_restore(State(state): State<Shared>, headers: HeaderMap, Json(body): Json<TrashBody>) -> ApiResult<Json<Value>> {
+    let zone = allowed(&state, &headers, body.zone)?;
+    blocking(&state, move |l| l.restore_trash(zone, &body.id)).await?;
+    Ok(Json(json!({ "ok": true })))
+}
+
+/// Deletes one entry of a trash for good. This cannot be undone.
+async fn trash_purge(State(state): State<Shared>, headers: HeaderMap, Json(body): Json<TrashBody>) -> ApiResult<Json<Value>> {
+    let zone = allowed(&state, &headers, body.zone)?;
+    blocking(&state, move |l| l.purge_trash_entry(zone, &body.id)).await?;
+    Ok(Json(json!({ "ok": true })))
+}
+
+async fn trash_empty(State(state): State<Shared>, headers: HeaderMap, Json(body): Json<TrashBody>) -> ApiResult<Json<Value>> {
+    let zone = allowed(&state, &headers, body.zone)?;
+    let purged = blocking(&state, move |l| l.empty_trash(zone)).await?;
+    Ok(Json(json!({ "purged": purged })))
 }
 
 #[derive(Deserialize)]

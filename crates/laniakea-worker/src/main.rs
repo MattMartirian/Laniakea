@@ -13,6 +13,10 @@ fn answer(request: Request, bytes: &[u8]) -> (Reply, Vec<u8>) {
             Ok((width, height)) => (Reply::Probed { width, height }, Vec::new()),
             Err(failure) => (Reply::Failed { failure }, Vec::new()),
         },
+        Request::Exif => match decode::exif(bytes).and_then(|entries| serde_json::to_vec(&entries).map_err(|_| Failure::Internal)) {
+            Ok(json) => (Reply::Exif, json),
+            Err(failure) => (Reply::Failed { failure }, Vec::new()),
+        },
         Request::Thumbnail { max_edge } => match decode::thumbnail(bytes, max_edge) {
             Ok((width, height, mime, data)) => (Reply::Thumbnail { width, height, mime: mime.into() }, data),
             Err(failure) => (Reply::Failed { failure }, Vec::new()),

@@ -37,6 +37,9 @@ pub enum Request {
     Probe,
     /// A thumbnail whose longest side is at most `max_edge`.
     Thumbnail { max_edge: u32 },
+    /// The camera and shooting data of a photo, as a few `ExifEntry` rows in the payload (JSON). An empty list
+    /// is a file with none.
+    Exif,
 }
 
 /// The worker's answer. A thumbnail's bytes travel as the payload.
@@ -45,7 +48,16 @@ pub enum Request {
 pub enum Reply {
     Probed { width: u32, height: u32 },
     Thumbnail { width: u32, height: u32, mime: String },
+    /// The entries travel as the payload.
+    Exif,
     Failed { failure: Failure },
+}
+
+/// One line of a photo's metadata, ready to show. `key` names the tag (the interface words it), `value` is text.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExifEntry {
+    pub key: String,
+    pub value: String,
 }
 
 /// Why the worker could not do it. The service maps these to its own errors.

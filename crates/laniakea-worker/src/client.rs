@@ -113,6 +113,15 @@ impl WorkerPool {
         }
     }
 
+    /// The camera and shooting data of a photo; empty when it has none.
+    pub fn exif(&self, bytes: Vec<u8>) -> Result<Vec<crate::ExifEntry>, ClientError> {
+        match self.call(Request::Exif, bytes)? {
+            (Reply::Exif, data) => serde_json::from_slice(&data).map_err(|_| ClientError::Crashed),
+            (Reply::Failed { failure }, _) => Err(ClientError::Failed(failure)),
+            _ => Err(ClientError::Crashed),
+        }
+    }
+
     fn spawn(&self) -> Result<Running, ClientError> {
         let mut child = Command::new(&self.program)
             .stdin(Stdio::piped())

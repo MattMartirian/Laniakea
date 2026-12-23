@@ -63,6 +63,7 @@ pub fn routes() -> Router<Shared> {
         .route("/items/{id}/thumb", get(thumb))
         .route("/items/{id}/file", get(file))
         .route("/items/{id}/exif", get(exif))
+        .route("/items/{id}/audio-info", get(audio_info))
         .route("/items/{id}/preview", get(preview))
         .route("/folders", post(create_folder))
         .route("/folders/{id}/rename", post(rename_folder))
@@ -763,6 +764,13 @@ async fn exif(State(state): State<Shared>, headers: HeaderMap, Path(id): Path<St
         blocking(&state, move |l| l.item_exif(&id)).await?
     };
     Ok(Json(json!({ "entries": entries })))
+}
+
+/// What a song says about itself and how it looks, read by the media worker and kept. Songs live in Public
+/// only for now, so a protected zone's answer is the one for an item that is not there.
+async fn audio_info(State(state): State<Shared>, headers: HeaderMap, Path(id): Path<String>) -> ApiResult<Json<laniakea_core::AudioInfo>> {
+    public_item(&state, &headers, &id)?;
+    Ok(Json(blocking(&state, move |l| l.audio_info(&id)).await?))
 }
 
 #[derive(Deserialize)]

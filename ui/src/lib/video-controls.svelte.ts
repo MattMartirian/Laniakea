@@ -15,6 +15,7 @@ import {
   loopTarget,
   markEnd,
   markStart,
+  moveEdge,
   stepSpeed,
   touchSection,
 } from './player-math';
@@ -289,6 +290,11 @@ export class VideoControls {
 
   markEndHere(): void {
     this.section = markEnd(this.section, this.time);
+  }
+
+  /** Drags one mark of the section to `time`; the video does not move. */
+  setEdge(edge: 'a' | 'b', time: number): void {
+    if (this.length > 0) this.section = moveEdge(this.section, edge, time, this.length);
   }
 
   clearSection(): void {

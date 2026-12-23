@@ -15,6 +15,7 @@ import {
   loopTarget,
   markEnd,
   markStart,
+  moveEdge,
   touchSection,
   stepSpeed,
 } from './player-math.ts';
@@ -129,4 +130,16 @@ test('a confined player refuses a jump outside the section and stops a step at i
   assert.equal(confineJump({ a: 10, b: null }, 3), 3);
   assert.equal(confineStep({ a: null, b: null }, 3), 3);
   assert.equal(confineJump({ a: 20, b: 10 }, 3), 3);
+});
+
+test('dragging a mark keeps it inside the video and apart from the other one', () => {
+  const s = { a: 10, b: 20 };
+  assert.deepEqual(moveEdge(s, 'a', 4, 60), { a: 4, b: 20 });
+  assert.deepEqual(moveEdge(s, 'a', -5, 60), { a: 0, b: 20 });
+  near(moveEdge(s, 'a', 25, 60).a as number, 19.9);
+  assert.deepEqual(moveEdge(s, 'b', 45, 60), { a: 10, b: 45 });
+  assert.deepEqual(moveEdge(s, 'b', 99, 60), { a: 10, b: 60 });
+  near(moveEdge(s, 'b', 2, 60).b as number, 10.1);
+  // A lone start can go anywhere in the video.
+  assert.deepEqual(moveEdge({ a: 10, b: null }, 'a', 70, 60), { a: 60, b: null });
 });

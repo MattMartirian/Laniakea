@@ -24,6 +24,43 @@
   const sectionB = $derived(c.length > 0 && c.section.b !== null ? c.section.b / c.length : null);
   const sectionOn = $derived(c.section.a !== null && c.section.b !== null && c.section.b > c.section.a);
 
+  // Dragging a mark of the section.
+  let dragging = $state<'a' | 'b' | null>(null);
+  let track = $state<HTMLDivElement>();
+
+  /** The time under the pointer. The slider's handle is 12px wide, so its travel is the width minus that. */
+  function timeAt(event: PointerEvent): number {
+    const rect = track?.getBoundingClientRect();
+    if (!rect || rect.width <= 12) return 0;
+    const share = (event.clientX - rect.left - 6) / (rect.width - 12);
+    return Math.min(1, Math.max(0, share)) * c.length;
+  }
+
+  function startDrag(event: PointerEvent, edge: 'a' | 'b'): void {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+    dragging = edge;
+  }
+
+  function drag(event: PointerEvent, edge: 'a' | 'b'): void {
+    if (dragging === edge) c.setEdge(edge, timeAt(event));
+  }
+
+  function endDrag(): void {
+    dragging = null;
+  }
+
+  function nudgeEdge(event: KeyboardEvent, edge: 'a' | 'b'): void {
+    const step = event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0;
+    if (!step) return;
+    // The viewer's own arrows (previous and next item) must not take these.
+    event.preventDefault();
+    event.stopPropagation();
+    c.setEdge(edge, (c.section[edge] ?? 0) + step * (event.shiftKey ? 5 : 1));
+  }
+
   const skipGroups = (dir: 1 | -1): MenuGroup[] => [
     {
       items: SKIPS.map((s) => ({
@@ -112,12 +149,10 @@
 <div class="bar" role="group" aria-label={t('viewer.controls')}>
   <div class="row">
     <span class="time">{formatDuration(c.time * 1000)}</span>
-    <div class="track">
+    <div class="track" bind:this={track}>
       {#if sectionOn && sectionA !== null && sectionB !== null}
         <span class="section" style:--a={sectionA} style:--b={sectionB} aria-hidden="true"></span>
       {/if}
-      {#if sectionA !== null}<span class="mark" style:--at={sectionA} aria-hidden="true"></span>{/if}
-      {#if sectionB !== null}<span class="mark" style:--at={sectionB} aria-hidden="true"></span>{/if}
       <input
         class="line"
         type="range"
@@ -136,6 +171,27 @@
           e.currentTarget.value = String(c.time);
         }}
       />
+      <!-- Holding a mark of the section moves the mark; it is not a click on the timeline. -->
+      {#each [{ edge: 'a', at: sectionA, name: 'viewer.loop.startMark' }, { edge: 'b', at: sectionB, name: 'viewer.loop.endMark' }] as const as handle (handle.edge)}
+        {#if handle.at !== null}
+          <div
+            class={['edge', { dragging: dragging === handle.edge }]}
+            style:--at={handle.at}
+            role="slider"
+            tabindex="0"
+            aria-label={t(handle.name)}
+            aria-valuemin="0"
+            aria-valuemax={c.length}
+            aria-valuenow={c.section[handle.edge] ?? 0}
+            aria-valuetext={formatDuration((c.section[handle.edge] ?? 0) * 1000)}
+            onpointerdown={(e) => startDrag(e, handle.edge)}
+            onpointermove={(e) => drag(e, handle.edge)}
+            onpointerup={endDrag}
+            onpointercancel={endDrag}
+            onkeydown={(e) => nudgeEdge(e, handle.edge)}
+          ></div>
+        {/if}
+      {/each}
     </div>
     <button class="time end" type="button" title={t('viewer.remaining')} aria-pressed={c.remaining} onclick={() => c.toggleRemaining()}>
       {c.remaining ? '-' + formatDuration(Math.max(0, c.length - c.time) * 1000) : formatDuration(c.length * 1000)}
@@ -277,14 +333,34 @@
     background: color-mix(in srgb, var(--accent) 38%, transparent);
     pointer-events: none;
   }
-  .mark {
+  /* A wide, invisible grip around a thin line, so the mark is easy to take hold of. */
+  .edge {
     position: absolute;
-    left: calc(6px + var(--at) * (100% - 12px) - 1px);
+    left: calc(6px + var(--at) * (100% - 12px) - 7px);
+    width: 14px;
+    height: 22px;
+    cursor: ew-resize;
+    touch-action: none;
+  }
+  .edge::before {
+    content: '';
+    position: absolute;
+    left: 6px;
+    top: 5px;
     width: 2px;
     height: 12px;
     border-radius: 1px;
     background: var(--accent);
-    pointer-events: none;
+    transition: transform var(--m-micro) ease-out;
+  }
+  .edge:hover::before,
+  .edge.dragging::before {
+    transform: scaleX(2);
+  }
+  .edge:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+    border-radius: 3px;
   }
   .volume {
     width: 72px;

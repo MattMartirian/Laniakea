@@ -83,6 +83,20 @@ export function markEnd(section: Section, time: number): Section {
   return { a, b: time };
 }
 
+/** The least a section may last, so its marks cannot be dragged onto each other. */
+export const MIN_SECTION = 0.1;
+
+/** `section` with one mark moved to `time`, kept inside the video and apart from the other mark. */
+export function moveEdge(section: Section, edge: 'a' | 'b', time: number, duration: number): Section {
+  const { a, b } = section;
+  if (edge === 'a') {
+    const top = b === null ? duration : b - MIN_SECTION;
+    return { a: Math.max(0, Math.min(top, time)), b };
+  }
+  const low = a === null ? 0 : a + MIN_SECTION;
+  return { a, b: Math.min(duration, Math.max(low, time)) };
+}
+
 /** True when both marks are set, in order. */
 export function isSection({ a, b }: Section): boolean {
   return a !== null && b !== null && b > a;

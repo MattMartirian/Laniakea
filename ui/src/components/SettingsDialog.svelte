@@ -272,15 +272,20 @@
               checked={settings.extensionsAll || settings.extensionsRare}
               onchange={(on) => settings.setExtensionsRare(on)}
             />
-            {#each COMMON_EXTENSIONS as ext (ext)}
-              <Switch
-                flat
-                label={t('settings.ext.one', { ext })}
-                disabled={settings.extensionsAll}
-                checked={settings.extensionsAll || settings.extensionsOn.includes(ext)}
-                onchange={(on) => settings.setExtension(ext, on)}
-              />
-            {/each}
+            <details class="more">
+              <summary><Icon name="chevron" size={14} />{t('settings.extList')}</summary>
+              <div class="more-body">
+                {#each COMMON_EXTENSIONS as ext (ext)}
+                  <Switch
+                    flat
+                    label={t('settings.ext.one', { ext })}
+                    disabled={settings.extensionsAll}
+                    checked={settings.extensionsAll || settings.extensionsOn.includes(ext)}
+                    onchange={(on) => settings.setExtension(ext, on)}
+                  />
+                {/each}
+              </div>
+            </details>
           </div>
           </section>
           <section class="group">
@@ -560,6 +565,43 @@
   }
   .list :global(.row.flat:last-child) {
     border-bottom: 0;
+  }
+  /* A group of radio buttons inside a card: room above and below. The row above it already draws the line. */
+  .list > .field {
+    margin: 0;
+    padding: 14px 0;
+  }
+  .list .choices {
+    background: var(--surface-1);
+  }
+  /* The long list of extension switches folds away under one line. */
+  .more > summary {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 14px 0;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--text);
+    cursor: pointer;
+    list-style: none;
+  }
+  .more > summary::-webkit-details-marker {
+    display: none;
+  }
+  .more > summary :global(svg) {
+    color: var(--text-3);
+    transition: transform var(--m-micro) ease-out;
+  }
+  .more[open] > summary :global(svg) {
+    transform: rotate(90deg);
+  }
+  .more > summary:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+  .more-body {
+    border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
   }
   .minutes {
     display: flex;

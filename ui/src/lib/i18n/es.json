@@ -513,6 +513,7 @@
   "settings.extRare": "Mostrar extensiones menos comunes",
   "settings.extRare.hint": "Abarca todas las extensiones que no tienen su propio interruptor más abajo (por ejemplo .heic, .svg, .zip o .xyz).",
   "settings.ext.one": "Mostrar extensión .{ext}",
+  "settings.extList": "Mostrar lista de extensiones",
   "settings.group.video": "Video",
   "settings.group.video.hint": "Cómo se comporta el reproductor.",
   "settings.immersiveHide": "Ocultar los controles tras",

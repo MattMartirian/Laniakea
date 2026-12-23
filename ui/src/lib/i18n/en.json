@@ -513,6 +513,7 @@
   "settings.extRare": "Show less common extensions",
   "settings.extRare.hint": "Covers every extension that has no switch of its own below (for example .heic, .svg, .zip or .xyz).",
   "settings.ext.one": "Show extension .{ext}",
+  "settings.extList": "Show list of extensions",
   "settings.group.video": "Video",
   "settings.group.video.hint": "How the player behaves.",
   "settings.immersiveHide": "Hide the controls after",

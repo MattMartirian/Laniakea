@@ -26,6 +26,11 @@ const EXT_RARE_KEY = 'laniakea.extensionsRare';
 const VIDEO_AUTOPLAY_KEY = 'laniakea.videoAutoplay';
 const GIF_AUTOPLAY_KEY = 'laniakea.gifAutoplay';
 const CRISP_BELOW_KEY = 'laniakea.crispBelow';
+const AUDIO_VIEW_KEY = 'laniakea.audioView';
+
+/** The ways a song is drawn in the viewer, in the order the button cycles through them. */
+export const AUDIO_VIEWS = ['bars', 'wave', 'spectrum', 'live'] as const;
+export type AudioView = (typeof AUDIO_VIEWS)[number];
 
 /** Seconds without movement before the immersive full screen hides its controls. */
 export const IMMERSIVE_HIDE_CHOICES = [1, 2, 3, 5, 10];
@@ -155,6 +160,14 @@ class Settings {
   setGifThumbs(on: boolean): void {
     this.gifThumbs = on;
     localStorage.setItem(GIF_THUMBS_KEY, on ? 'on' : 'off');
+  }
+
+  /** How a song is drawn in the viewer; the one last chosen is kept. */
+  audioView = $state<AudioView>(((v) => (AUDIO_VIEWS.includes(v as AudioView) ? (v as AudioView) : 'bars'))(localStorage.getItem(AUDIO_VIEW_KEY)));
+
+  setAudioView(view: AudioView): void {
+    this.audioView = view;
+    localStorage.setItem(AUDIO_VIEW_KEY, view);
   }
 
   /** Pictures whose longest side is at most this are drawn with hard pixels (pixel art mode) without being asked. */

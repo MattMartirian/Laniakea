@@ -116,19 +116,15 @@
     width: 100%;
     height: 100%;
     overflow: hidden;
-    color: hsl(var(--hue) 30% 82% / 0.75);
+    /*
+     * Each card gets a tint from its own hue, mixed into the theme's surface and text colours, so it follows the
+     * theme fade with everything else and needs no light or dark rule of its own.
+     */
+    color: color-mix(in oklch, hsl(var(--hue) 60% 60%) 45%, var(--text-2));
     background: linear-gradient(
       var(--angle),
-      hsl(var(--hue) 22% 34%),
-      hsl(calc(var(--hue) + 40) 26% 24%)
-    );
-  }
-  :global([data-scheme='light']) .preview {
-    color: hsl(var(--hue) 30% 30% / 0.7);
-    background: linear-gradient(
-      var(--angle),
-      hsl(var(--hue) 30% 84%),
-      hsl(calc(var(--hue) + 40) 28% 74%)
+      color-mix(in oklch, hsl(var(--hue) 55% 50%) 24%, var(--surface-3)),
+      color-mix(in oklch, hsl(calc(var(--hue) + 40) 55% 50%) 18%, var(--surface-2))
     );
   }
   /* Missing file (GDD 5.5): red tint plus an icon, never color alone (V-06). */

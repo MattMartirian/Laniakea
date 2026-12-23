@@ -30,6 +30,12 @@
   --kind-link-text: #f5d590;
   --kind-note: #b98cff;
   --kind-note-text: #d2b6ff;
+  /* The Shelf layout's amber, and the pole the Wall layout darkens or lightens the page toward. They are variables so a theme fade carries them too. */
+  --amber: #e3a95c;
+  --amber-strong: #d49444;
+  --amber-text: #1d1408;
+  --amber-focus: #f0c98f;
+  --pole: #000000;
 
   --radius-s: 6px;
   --radius-m: 10px;
@@ -46,4 +52,9 @@
   --kind-audio-text: #17705c;
   --kind-link-text: #7d5200;
   --kind-note-text: #6638b8;
+  --amber: #b66d12;
+  --amber-strong: #9c5c0c;
+  --amber-text: #ffffff;
+  --amber-focus: #b66d12;
+  --pole: #ffffff;
 }

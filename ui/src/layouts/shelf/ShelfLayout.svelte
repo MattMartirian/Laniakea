@@ -144,10 +144,10 @@
 <style>
   /* Calmer palette and tighter radii, scoped to this layout. */
   .shelf {
-    --accent: #e3a95c;
-    --accent-strong: #d49444;
-    --accent-text: #1d1408;
-    --focus: #f0c98f;
+    --accent: var(--amber);
+    --accent-strong: var(--amber-strong);
+    --accent-text: var(--amber-text);
+    --focus: var(--amber-focus);
     --radius-m: 6px;
     --radius-l: 8px;
     display: grid;
@@ -155,12 +155,6 @@
     height: 100%;
     font-size: 13px;
     background: var(--bg);
-  }
-  :global([data-scheme='light']) .shelf {
-    --accent: #b66d12;
-    --accent-strong: #9c5c0c;
-    --accent-text: #ffffff;
-    --focus: #b66d12;
   }
   .side {
     display: flex;

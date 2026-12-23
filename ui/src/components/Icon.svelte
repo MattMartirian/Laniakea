@@ -28,6 +28,7 @@
     home: 'M4 11l8-7 8 7v9h-5v-6H9v6H4z',
     move: 'M5 12h14M14 7l5 5-5 5',
     trash: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13',
+    restore: 'M4 12a8 8 0 1 0 2.3-5.7M4 4v4h4',
     masonry: 'M4 4h7v9H4zM13 4h7v5h-7zM13 11h7v9h-7zM4 15h7v5H4z',
     cards: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
     list: 'M4 6h3v3H4zM9 7.5h11M4 15h3v3H4zM9 16.5h11',

@@ -3,6 +3,7 @@
   import Icon from './Icon.svelte';
   import JobsIndicator from './JobsIndicator.svelte';
   import { t } from '../lib/i18n/index.svelte';
+  import { dialogs } from '../lib/state/dialogs.svelte';
   import { library } from '../lib/state/library.svelte';
 
   let {
@@ -27,6 +28,9 @@
     <Icon name="shield" />
   </button>
   <JobsIndicator />
+  <button class="btn icon" type="button" title={t('trash.open')} aria-label={t('trash.open')} onclick={() => (dialogs.trashOpen = true)}>
+    <Icon name="trash" />
+  </button>
   <button class="btn icon" type="button" aria-label={t('settings.open')} onclick={onOpenSettings}>
     <Icon name="gear" />
   </button>

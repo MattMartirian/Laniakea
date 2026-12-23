@@ -16,6 +16,15 @@ export interface FolderNode {
   children: FolderNode[];
 }
 
+/** A moment the user marked in a video ("something happened here"). */
+export interface VideoMark {
+  id: number;
+  /** Where in the video, in milliseconds. */
+  atMs: number;
+  /** What the user called it; empty until they do. */
+  name: string;
+}
+
 export interface Item {
   id: string;
   /** The folder that holds it. */
@@ -283,6 +292,11 @@ export interface LibraryApi {
   setThumbnail(id: string, frame: Blob): Promise<void>;
   /** Puts back the thumbnail that the last replacement took away. */
   restoreThumbnail(id: string): Promise<void>;
+  /** The marks of a video, earliest first. */
+  listMarks(id: string): Promise<VideoMark[]>;
+  addMark(id: string, atMs: number, name: string): Promise<VideoMark>;
+  renameMark(id: string, markId: number, name: string): Promise<void>;
+  deleteMark(id: string, markId: number): Promise<void>;
   /** Sets the title shown for an item; empty goes back to the file name. Returns the title now shown. */
   setItemTitle(id: string, title: string): Promise<string>;
   /** Puts items right before `before` (or last) in the folder's manual order. */

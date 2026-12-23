@@ -28,6 +28,7 @@ import {
   type TrashEntry,
   type ViewChange,
   type ZoneKind,
+  type VideoMark,
 } from './types';
 
 async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
@@ -204,6 +205,22 @@ export class HttpApi implements LibraryApi {
 
   restoreThumbnail(id: string): Promise<void> {
     return post(`/items/${encodeURIComponent(id)}/thumb/undo`).then(() => undefined);
+  }
+
+  async listMarks(id: string): Promise<VideoMark[]> {
+    return (await get<{ marks: VideoMark[] }>(`/items/${encodeURIComponent(id)}/marks`)).marks;
+  }
+
+  addMark(id: string, atMs: number, name: string): Promise<VideoMark> {
+    return post<VideoMark>(`/items/${encodeURIComponent(id)}/marks`, { atMs: Math.round(atMs), name });
+  }
+
+  async renameMark(id: string, markId: number, name: string): Promise<void> {
+    await post(`/items/${encodeURIComponent(id)}/marks/${markId}/rename`, { name });
+  }
+
+  async deleteMark(id: string, markId: number): Promise<void> {
+    await post(`/items/${encodeURIComponent(id)}/marks/${markId}/delete`, {});
   }
 
   async setItemTitle(id: string, title: string): Promise<string> {

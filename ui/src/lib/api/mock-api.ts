@@ -30,6 +30,7 @@ import {
   type TrashEntry,
   type ViewChange,
   type ZoneKind,
+  type VideoMark,
 } from './types';
 import { MOCK_PASSWORDS, ZONES, type FolderSpec } from '../mock/fixtures';
 import { generateItems } from '../mock/items';
@@ -178,6 +179,31 @@ export class MockApi implements LibraryApi {
   async setThumbnail(): Promise<void> {}
 
   async restoreThumbnail(): Promise<void> {}
+
+  private marks = new Map<string, VideoMark[]>();
+  private nextMark = 1;
+
+  async listMarks(id: string): Promise<VideoMark[]> {
+    return [...(this.marks.get(id) ?? [])].sort((a, b) => a.atMs - b.atMs || a.id - b.id);
+  }
+
+  async addMark(id: string, atMs: number, name: string): Promise<VideoMark> {
+    const mark = { id: this.nextMark++, atMs: Math.round(atMs), name: name.trim() };
+    this.marks.set(id, [...(this.marks.get(id) ?? []), mark]);
+    return mark;
+  }
+
+  async renameMark(id: string, markId: number, name: string): Promise<void> {
+    const mark = this.marks.get(id)?.find((m) => m.id === markId);
+    if (!mark) throw new ApiError('not_found');
+    mark.name = name.trim();
+  }
+
+  async deleteMark(id: string, markId: number): Promise<void> {
+    const list = this.marks.get(id) ?? [];
+    if (!list.some((m) => m.id === markId)) throw new ApiError('not_found');
+    this.marks.set(id, list.filter((m) => m.id !== markId));
+  }
 
   async createFolder(parentId: string, name: string): Promise<string> {
     const parent = this.find(parentId);

@@ -1,0 +1,19 @@
+/* Eternal Mist: Warm white, mist blue and a hint of lavender grey. */
+:root[data-theme='mist'] {
+  color-scheme: light;
+  --bg: #f1f4f8;
+  --surface-1: #fbfcfd;
+  --surface-2: #e5ebf2;
+  --surface-3: #d6dfea;
+  --border: #aebbcc;
+  --text: #1e2633;
+  --text-2: #46536a;
+  --text-3: #566277;
+  --accent: #3a62a0;
+  --accent-strong: #2f5390;
+  --accent-text: #ffffff;
+  --danger: #b3282f;
+  --warning: #7d5200;
+  --success: #2d6a4c;
+  --focus: #2f5390;
+}

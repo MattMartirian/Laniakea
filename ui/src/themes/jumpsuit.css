@@ -1,0 +1,19 @@
+/* Yellow Jumpsuit: Black, bone white, one loud yellow and a red edge. */
+:root[data-theme='jumpsuit'] {
+  color-scheme: dark;
+  --bg: #121214;
+  --surface-1: #19191c;
+  --surface-2: #232327;
+  --surface-3: #2e2e33;
+  --border: #46464d;
+  --text: #f1ede0;
+  --text-2: #c9c4b3;
+  --text-3: #a29d8e;
+  --accent: #f4d52d;
+  --accent-strong: #e0c016;
+  --accent-text: #1a1500;
+  --danger: #ff8a80;
+  --warning: #f0b860;
+  --success: #98d49a;
+  --focus: #f9e17a;
+}

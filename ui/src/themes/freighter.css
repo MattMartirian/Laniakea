@@ -1,0 +1,19 @@
+/* Deep Space Freighter: Dark green, grey green and bone. */
+:root[data-theme='freighter'] {
+  color-scheme: dark;
+  --bg: #0c1210;
+  --surface-1: #121b18;
+  --surface-2: #1a2622;
+  --surface-3: #24342e;
+  --border: #3a5148;
+  --text: #dfe3d2;
+  --text-2: #b6bfae;
+  --text-3: #94a08f;
+  --accent: #c9b98a;
+  --accent-strong: #b8a771;
+  --accent-text: #1a1608;
+  --danger: #ff9086;
+  --warning: #e0b060;
+  --success: #8fc79b;
+  --focus: #dccd9e;
+}

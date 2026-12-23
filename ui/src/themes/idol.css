@@ -1,0 +1,19 @@
+/* Teal Idol: Mint white, turquoise and deep teal ink. */
+:root[data-theme='idol'] {
+  color-scheme: light;
+  --bg: #eef8f8;
+  --surface-1: #fafefe;
+  --surface-2: #e0f0f0;
+  --surface-3: #cfe6e7;
+  --border: #9fc3c6;
+  --text: #17242b;
+  --text-2: #3a5058;
+  --text-3: #4b6770;
+  --accent: #0b7680;
+  --accent-strong: #0a636b;
+  --accent-text: #ffffff;
+  --danger: #b3282f;
+  --warning: #7d5200;
+  --success: #1f7a4d;
+  --focus: #0a636b;
+}

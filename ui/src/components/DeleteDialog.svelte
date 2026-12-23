@@ -28,7 +28,7 @@
     event.preventDefault();
     if (!request) return;
     request.confirm();
-    if (dontAsk) {
+    if (dontAsk && !request.forever) {
       settings.setAskBeforeDelete(false);
       step = 'notice';
     } else {
@@ -45,16 +45,29 @@
 >
   {#if request && step === 'ask'}
     <form onsubmit={submit}>
-      <h2 id="delete-title">{t(request.folder ? 'delete.folderTitle' : 'delete.title')}</h2>
-      <p>{t(request.folder ? 'delete.folderBody' : 'delete.body', { name: request.subject })}</p>
-      <label class="check">
-        <input type="checkbox" bind:checked={dontAsk} />
-        {t('delete.dontAsk')}
-      </label>
-      <div class="footer">
-        <button class="btn" type="button" onclick={close}>{t('common.cancel')}</button>
-        <button class="btn danger" type="submit">{t('delete.submit')}</button>
-      </div>
+      {#if request.forever}
+        <h2 id="delete-title">{t(request.folder ? 'delete.foreverFolderTitle' : 'delete.foreverTitle')}</h2>
+        <p>
+          {request.forever === 'mixed'
+            ? t('delete.foreverMixed')
+            : t(request.folder ? 'delete.foreverFolderBody' : 'delete.foreverBody', { name: request.subject })}
+        </p>
+        <div class="footer">
+          <button class="btn" type="button" onclick={close}>{t('common.cancel')}</button>
+          <button class="btn danger" type="submit">{t('delete.foreverSubmit')}</button>
+        </div>
+      {:else}
+        <h2 id="delete-title">{t(request.folder ? 'delete.folderTitle' : 'delete.title')}</h2>
+        <p>{t(request.folder ? 'delete.folderBody' : 'delete.body', { name: request.subject })}</p>
+        <label class="check">
+          <input type="checkbox" bind:checked={dontAsk} />
+          {t('delete.dontAsk')}
+        </label>
+        <div class="footer">
+          <button class="btn" type="button" onclick={close}>{t('common.cancel')}</button>
+          <button class="btn danger" type="submit">{t('delete.submit')}</button>
+        </div>
+      {/if}
     </form>
   {:else if request}
     <h2 id="delete-title">{t('delete.noticeTitle')}</h2>

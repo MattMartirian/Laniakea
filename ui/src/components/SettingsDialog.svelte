@@ -3,7 +3,9 @@
   import { motion, type MotionPreference } from '../lib/motion/index.svelte';
   import { MAX_AUTO_LOCK, ORPHAN_POLICIES, settings } from '../lib/state/settings.svelte';
   import { THEMES } from '../lib/themes';
+  import type { ZoneKind } from '../lib/api/types';
   import { library } from '../lib/state/library.svelte';
+  import { deletePolicy } from '../lib/state/deletepolicy.svelte';
   import { api, isLive } from '../lib/api';
   import LibrarySettings from './LibrarySettings.svelte';
   import PasswordSettings from './PasswordSettings.svelte';
@@ -51,6 +53,11 @@
   }
 
   const MOTION: MotionPreference[] = ['system', 'full', 'reduced', 'none'];
+  const FOREVER_ZONES: ZoneKind[] = ['public', 'private', 'hidden'];
+
+  $effect(() => {
+    if (category === 'behavior') void deletePolicy.load();
+  });
 
   type SchemeFilter = 'all' | 'light' | 'dark';
   const SCHEME_FILTERS: SchemeFilter[] = ['all', 'light', 'dark'];
@@ -208,6 +215,23 @@
           <div class="list">
             <Switch flat label={t('settings.suggestTagTypos')} hint={t('settings.suggestTagTypos.hint')} checked={settings.suggestTagTypos} onchange={(on) => settings.setSuggestTagTypos(on)} />
           </div>
+          <fieldset class="field">
+            <legend>{t('settings.forever')}</legend>
+            <p class="note">{t('settings.forever.hint')}</p>
+            <div class="list">
+              {#each FOREVER_ZONES as zone (zone)}
+                {#if zone !== 'hidden' || library.tree.some((node) => node.zone === 'hidden')}
+                  <Switch
+                    flat
+                    label={t(`zone.${zone}`)}
+                    hint={t(`settings.forever.${zone}`)}
+                    checked={deletePolicy.policy[zone]}
+                    onchange={(on) => void deletePolicy.set(zone, on).catch(() => undefined)}
+                  />
+                {/if}
+              {/each}
+            </div>
+          </fieldset>
         {:else if category === 'library'}
           <LibrarySettings />
         {:else if category === 'security'}
@@ -410,6 +434,12 @@
   }
   .page {
     min-width: 0;
+  }
+  .note {
+    margin: 0 0 8px;
+    font-size: 12.5px;
+    line-height: 1.45;
+    color: var(--text-3);
   }
   hr {
     margin: 4px 0 20px;

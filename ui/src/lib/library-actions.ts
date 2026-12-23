@@ -4,9 +4,10 @@
  * views; imports and deletes run as background jobs.
  */
 import { api } from './api';
-import { ApiError, type FolderNode, type ImportMode } from './api/types';
+import { ApiError, type FolderNode, type ImportMode, type ZoneKind } from './api/types';
 import { t } from './i18n/index.svelte';
 import { hasNativeDialogs, pickImages } from './native';
+import { deletePolicy } from './state/deletepolicy.svelte';
 import { dialogs } from './state/dialogs.svelte';
 import { jobs } from './state/jobs.svelte';
 import { library } from './state/library.svelte';
@@ -147,9 +148,11 @@ export function importDropped(paths: string[]): void {
 }
 
 /** Asks first unless the user turned that off, then runs `work`. */
-function confirmDelete(subject: string, folder: boolean, work: () => Promise<void>): void {
+function confirmDelete(subject: string, folder: boolean, zone: ZoneKind | null, work: () => Promise<void>): void {
   const run = () => void work().catch((err) => toasts.show(errorText(err)));
-  if (settings.askBeforeDelete) dialogs.deleting = { subject, folder, confirm: run };
+  // A final delete is always confirmed, whatever the setting for the trash says.
+  if (deletePolicy.forever(zone)) dialogs.deleting = { subject, folder, forever: zone ? 'yes' : 'mixed', confirm: run };
+  else if (settings.askBeforeDelete) dialogs.deleting = { subject, folder, confirm: run };
   else run();
 }
 
@@ -157,7 +160,7 @@ function confirmDelete(subject: string, folder: boolean, work: () => Promise<voi
 export function deleteItems(ids: string[], name?: string): void {
   if (ids.length === 0) return;
   const subject = ids.length === 1 && name ? name : t('jobs.items', { count: ids.length });
-  confirmDelete(subject, false, async () => {
+  confirmDelete(subject, false, library.current?.zone ?? null, async () => {
     const id = await api.startDelete(ids, []);
     for (const item of ids) selection.ids.delete(item);
     jobs.track(id, 'delete', subject);
@@ -170,7 +173,7 @@ export function deleteFolder(folder: FolderNode): void {
     toasts.show(t('folder.cannotDelete'));
     return;
   }
-  confirmDelete(folder.name, true, async () => {
+  confirmDelete(folder.name, true, folder.zone, async () => {
     const id = await api.startDelete([], [folder.id]);
     jobs.track(id, 'delete', folder.name);
   });

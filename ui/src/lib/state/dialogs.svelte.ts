@@ -31,6 +31,8 @@ export interface DeleteRequest {
   /** What goes to the trash, as the dialog names it. */
   subject: string;
   folder: boolean;
+  /** Not the trash: the delete is final (`mixed` when the view lists several zones and some are final). */
+  forever?: 'yes' | 'mixed';
   confirm: () => void;
 }
 
@@ -39,6 +41,8 @@ class Dialogs {
   importing = $state.raw<ImportRequest | null>(null);
   moving = $state.raw<MoveRequest | null>(null);
   deleting = $state.raw<DeleteRequest | null>(null);
+  /** The trash screen is open. */
+  trashOpen = $state(false);
 }
 
 export const dialogs = new Dialogs();

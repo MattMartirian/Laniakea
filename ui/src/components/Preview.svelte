@@ -15,6 +15,7 @@
   import { motion } from '../lib/motion/index.svelte';
   import { settings } from '../lib/state/settings.svelte';
   import { badgeFor } from '../lib/extensions';
+  import { downsample, pseudoPeaks } from '../lib/audio-visual';
 
   let { item, iconSize = 22, still = false, badge = true }: { item: Item; iconSize?: number; still?: boolean; badge?: boolean } = $props();
 
@@ -33,6 +34,11 @@
 
   let loaded = $state(false);
   let failed = $state(false);
+
+  /** A song without a cover gets a made-up waveform behind its note: the same for the same file. */
+  const isSong = $derived(item.kind === 'audio' && !item.missing);
+  const waveBars = $derived(isSong ? downsample(pseudoPeaks(item.id, 256), 21) : []);
+  const showWave = $derived(isSong && (!src || failed) && iconSize >= 22);
 
   // A GIF in view moves, a few at a time (see gif-live.ts), unless motion is reduced or it is too big to bother.
   const isGif = $derived(item.kind === 'image' && !item.missing && /\.gif$/i.test(item.name));
@@ -77,7 +83,7 @@
   style:--hue={hue}
   style:--angle={`${angle}deg`}
 >
-  {#if !loaded && (item.kind !== 'video' || item.missing)}
+  {#if !loaded && ((item.kind !== 'video' && !isSong) || item.missing)}
     <Icon name={item.missing ? 'close' : item.kind} size={iconSize} />
   {/if}
   {#if src && !failed}
@@ -91,14 +97,23 @@
       onload={() => (loaded = true)}
       onerror={() => {
         failed = true;
-        // A video has no thumbnail until the window draws one from its own player.
-        requestFrame(item);
+        // A video has no thumbnail until the window draws one from its own player; a song without a cover has none at all.
+        if (item.kind === 'video') requestFrame(item);
       }}
     />
   {/if}
   {#if liveSrc}
     <!-- The GIF itself, over its still thumbnail, once it has loaded: the browser animates it. -->
     <img class={['live', { loaded: liveLoaded, tiny }]} src={liveSrc} alt="" decoding="async" draggable="false" onload={() => (liveLoaded = true)} />
+  {/if}
+  {#if showWave}
+    <span class="wave" aria-hidden="true">
+      {#each waveBars as bar, i (i)}<i style:height={`${14 + (bar / 255) * 70}%`}></i>{/each}
+    </span>
+  {/if}
+  {#if isSong}
+    <span class="play" style:--size={`${Math.max(22, iconSize * 1.6)}px`} aria-hidden="true"><Icon name="audio" size={Math.max(12, iconSize * 0.8)} /></span>
+    {#if item.duration}<span class="length">{formatDuration(item.duration)}</span>{/if}
   {/if}
   {#if item.kind === 'video' && !item.missing}
     <span class="play" style:--size={`${Math.max(22, iconSize * 1.6)}px`} aria-hidden="true"><Icon name="play" size={Math.max(12, iconSize * 0.8)} /></span>
@@ -168,6 +183,23 @@
     background: rgb(0 0 0 / 0.45);
     backdrop-filter: blur(2px);
     pointer-events: none;
+  }
+  /* The made-up waveform of a song with no cover: thin bars, centred, in the card's own tint. */
+  .wave {
+    position: absolute;
+    inset: 18% 10%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 3%;
+    opacity: 0.4;
+    pointer-events: none;
+  }
+  .wave i {
+    flex: 1;
+    max-width: 6px;
+    border-radius: 3px;
+    background: currentColor;
   }
   /* The file's extension, bottom right. */
   .ext {

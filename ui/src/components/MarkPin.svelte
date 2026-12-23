@@ -21,7 +21,7 @@
     overflow: visible;
   }
   .pin path {
-    fill: var(--danger);
+    fill: var(--accent);
     stroke: rgb(0 0 0 / 0.35);
     stroke-width: 0.8;
   }

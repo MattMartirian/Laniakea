@@ -77,3 +77,17 @@ milliseconds and a name of at most 120 characters, no control characters, 500 pe
 is encrypted, so its marks are too; Public is the only zone with videos today. `GET /api/items/{id}/marks` lists
 them; `POST` adds one, `POST .../{mark}/rename` and `.../delete` change one. Moving a video to the trash carries its
 marks and length in the entry's note, and restoring it brings them back.
+
+## Advanced mode (images and videos)
+
+Settings, Behaviour, "Advanced mode" allows it; nothing shows until then. Once allowed, the viewers get a button
+(Ctrl + Shift + A) that adds an "Advanced" block to the details panel and stays on or off as the user left it when
+moving to another file. The block has the colour histogram (worked out in the page from the thumbnail, or from the
+frame on screen for a video: it never leaves the page) and, for a photo, its camera data.
+
+The camera data comes from `GET /items/{id}/exif`, which needs the same access as the file. The service hands the bytes
+to the media worker (`Request::Exif`, process-isolation.md), which reads only a fixed set of Exif tags (make, model, lens,
+date, exposure, aperture, ISO, focal length, flash, software, orientation, colour space, white balance, and the GPS position
+as one "lat, lon" row), cleans the text and caps the rows. Nothing else of the file is passed on. The answer is shown and
+forgotten: it is never put in an index, a listing or a zone's header, so a protected zone's index holds none of it. The
+position is real data about where a photo was taken: it is shown only in this panel, when the user asked for the mode.

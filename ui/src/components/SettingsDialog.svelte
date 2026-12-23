@@ -232,6 +232,13 @@
           </div>
           </section>
           <section class="group">
+          <h4 class="group-title">{t('settings.group.advanced')}</h4>
+          <p class="group-desc">{t('settings.group.advanced.hint')}</p>
+          <div class="list">
+            <Switch flat label={t('settings.advanced')} hint={t('settings.advanced.hint')} checked={settings.advancedAvailable} onchange={(on) => settings.setAdvancedAvailable(on)} />
+          </div>
+          </section>
+          <section class="group">
           <h4 class="group-title">{t('settings.group.tags')}</h4>
           <p class="group-desc">{t('settings.group.tags.hint')}</p>
           <fieldset class="field">

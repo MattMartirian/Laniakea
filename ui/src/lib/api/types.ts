@@ -16,6 +16,12 @@ export interface FolderNode {
   children: FolderNode[];
 }
 
+/** One line of a photo's camera data. `key` names the tag (the interface words it); `value` is ready text. */
+export interface ExifEntry {
+  key: string;
+  value: string;
+}
+
 /** A moment the user marked in a video ("something happened here"). */
 export interface VideoMark {
   id: number;
@@ -292,6 +298,8 @@ export interface LibraryApi {
   setThumbnail(id: string, frame: Blob): Promise<void>;
   /** Puts back the thumbnail that the last replacement took away. */
   restoreThumbnail(id: string): Promise<void>;
+  /** The camera data and place of a photo, read when asked and never kept. Empty when it has none. */
+  itemExif(id: string): Promise<ExifEntry[]>;
   /** The marks of a video, earliest first. */
   listMarks(id: string): Promise<VideoMark[]>;
   addMark(id: string, atMs: number, name: string): Promise<VideoMark>;

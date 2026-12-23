@@ -28,6 +28,7 @@ import {
   type TrashEntry,
   type ViewChange,
   type ZoneKind,
+  type ExifEntry,
   type VideoMark,
 } from './types';
 
@@ -205,6 +206,10 @@ export class HttpApi implements LibraryApi {
 
   restoreThumbnail(id: string): Promise<void> {
     return post(`/items/${encodeURIComponent(id)}/thumb/undo`).then(() => undefined);
+  }
+
+  async itemExif(id: string): Promise<ExifEntry[]> {
+    return (await get<{ entries: ExifEntry[] }>(`/items/${encodeURIComponent(id)}/exif`)).entries;
   }
 
   async listMarks(id: string): Promise<VideoMark[]> {

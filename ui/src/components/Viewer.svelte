@@ -10,6 +10,7 @@
   import ItemDetails from './ItemDetails.svelte';
   import VideoBar from './VideoBar.svelte';
   import MarkList from './MarkList.svelte';
+  import AdvancedInfo from './AdvancedInfo.svelte';
   import MenuButton, { type MenuGroup } from './MenuButton.svelte';
   import { t } from '../lib/i18n/index.svelte';
   import { api } from '../lib/api';
@@ -330,6 +331,11 @@
       case 'prevFile': go(-1); return true;
       case 'nextFile': go(1); return true;
       case 'info': showInfo = !showInfo; return true;
+      case 'advanced':
+        if (!settings.advancedAvailable) return false;
+        settings.setAdvancedOn(!settings.advancedOn);
+        showInfo = true;
+        return true;
       case 'zoomIn': zoomBy(true); return true;
       case 'zoomOut': zoomBy(false); return true;
       case 'zoomFit': imageView?.zoomTo(1); return true;
@@ -404,6 +410,20 @@
         <MenuButton icon="expand" label={hint(t('viewer.fullscreen'), 'fullscreen')} below align="end" groups={fullscreenGroups} onclick={toggleFullscreen} />
       {/if}
     </div>
+    {#if settings.advancedAvailable}
+      <button
+        class="btn icon ghost"
+        type="button"
+        aria-label={hint(t('viewer.advanced'), 'advanced')}
+        aria-pressed={settings.advancedOn}
+        onclick={() => {
+          settings.setAdvancedOn(!settings.advancedOn);
+          if (settings.advancedOn) showInfo = true;
+        }}
+      >
+        <Icon name="chart" />
+      </button>
+    {/if}
     <button
       class="btn icon ghost"
       type="button"
@@ -523,6 +543,9 @@
         {/if}
         <ItemDetails {item}>
           {#snippet extra()}
+            {#if settings.advancedAvailable && settings.advancedOn && item}
+              <AdvancedInfo {item} video={isVideo ? video : undefined} />
+            {/if}
             {#if isVideo}
               <MarkList marks={marks.list} onjump={jumpToMark} onrename={renameMark} onremove={removeMark} />
             {/if}

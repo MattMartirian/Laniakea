@@ -30,6 +30,7 @@ import {
   type TrashEntry,
   type ViewChange,
   type ZoneKind,
+  type ExifEntry,
   type VideoMark,
 } from './types';
 import { MOCK_PASSWORDS, ZONES, type FolderSpec } from '../mock/fixtures';
@@ -179,6 +180,22 @@ export class MockApi implements LibraryApi {
   async setThumbnail(): Promise<void> {}
 
   async restoreThumbnail(): Promise<void> {}
+
+  /** A made-up camera, so the advanced panel can be seen without a service. */
+  async itemExif(id: string): Promise<ExifEntry[]> {
+    const item = [...this.itemCache.values()].flat().find((i) => i.id === id);
+    if (item?.kind !== 'image') return [];
+    return [
+      { key: 'make', value: 'Acme' },
+      { key: 'model', value: 'Cam 9' },
+      { key: 'taken', value: '2026-08-14 17:32:05' },
+      { key: 'exposure', value: '1/250 s' },
+      { key: 'aperture', value: 'f/2.8' },
+      { key: 'iso', value: '200' },
+      { key: 'focal', value: '35 mm' },
+      { key: 'gps', value: '-34.60370, -58.38160' },
+    ];
+  }
 
   private marks = new Map<string, VideoMark[]>();
   private nextMark = 1;

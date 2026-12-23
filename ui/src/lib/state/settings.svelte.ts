@@ -15,6 +15,8 @@ const SHOW_ZONE_KEY = 'laniakea.showZoneBadge';
 const AUTO_LOCK_KEY = 'laniakea.autoLockMinutes';
 const FAVORITE_THEMES_KEY = 'laniakea.favoriteThemes';
 const IMMERSIVE_ZOOM_KEY = 'laniakea.immersiveZoom';
+const ADVANCED_AVAILABLE_KEY = 'laniakea.advancedAvailable';
+const ADVANCED_ON_KEY = 'laniakea.advancedOn';
 const IMMERSIVE_HIDE_KEY = 'laniakea.immersiveHideSeconds';
 
 /** Seconds without movement before the immersive full screen hides its controls. */
@@ -98,6 +100,21 @@ class Settings {
     if (!IMMERSIVE_HIDE_CHOICES.includes(seconds)) return;
     this.immersiveHideSeconds = seconds;
     localStorage.setItem(IMMERSIVE_HIDE_KEY, String(seconds));
+  }
+
+  /** The advanced mode of the viewers (histogram, camera data) can be turned on. Off until the user allows it. */
+  advancedAvailable = $state(readFlag(ADVANCED_AVAILABLE_KEY, false));
+  /** Whether the user has it on. It stays as it is from one file to the next. */
+  advancedOn = $state(readFlag(ADVANCED_ON_KEY, false));
+
+  setAdvancedAvailable(on: boolean): void {
+    this.advancedAvailable = on;
+    localStorage.setItem(ADVANCED_AVAILABLE_KEY, on ? 'on' : 'off');
+  }
+
+  setAdvancedOn(on: boolean): void {
+    this.advancedOn = on;
+    localStorage.setItem(ADVANCED_ON_KEY, on ? 'on' : 'off');
   }
 
   setImmersiveZoom(on: boolean): void {

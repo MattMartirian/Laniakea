@@ -85,7 +85,7 @@ export class HttpApi implements LibraryApi {
 
   /** The file, or for a TIFF (which a browser cannot draw) the picture the media worker makes of it. */
   fileUrl(item: Item): string | null {
-    if ((item.kind !== 'image' && item.kind !== 'video') || item.missing) return null;
+    if ((item.kind !== 'image' && item.kind !== 'video' && item.kind !== 'audio') || item.missing) return null;
     const route = item.kind === 'image' && /\.tiff?$/i.test(item.name) ? 'preview' : 'file';
     return `/api/items/${encodeURIComponent(item.id)}/${route}`;
   }
@@ -192,6 +192,10 @@ export class HttpApi implements LibraryApi {
 
   async setVideoMeta(id: string, meta: { width: number; height: number; duration: number }): Promise<void> {
     await post(`/items/${encodeURIComponent(id)}/video-meta`, { width: meta.width, height: meta.height, durationMs: meta.duration });
+  }
+
+  async setAudioMeta(id: string, durationMs: number): Promise<void> {
+    await post(`/items/${encodeURIComponent(id)}/audio-meta`, { durationMs });
   }
 
   async setThumbnail(id: string, frame: Blob): Promise<void> {

@@ -294,6 +294,8 @@ export interface LibraryApi {
   undoMove(items: MovedItem[]): Promise<number>;
   /** What the player saw when it opened a video. Only for videos in Public. */
   setVideoMeta(id: string, meta: { width: number; height: number; duration: number }): Promise<void>;
+  /** What the player learned about a song it opened: its length in milliseconds. */
+  setAudioMeta(id: string, durationMs: number): Promise<void>;
   /** Replaces a video's thumbnail with a frame (an image file). The service draws it again before keeping it. */
   setThumbnail(id: string, frame: Blob): Promise<void>;
   /** Puts back the thumbnail that the last replacement took away. */

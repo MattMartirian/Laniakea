@@ -35,6 +35,7 @@ import {
 } from './types';
 import { MOCK_PASSWORDS, ZONES, type FolderSpec } from '../mock/fixtures';
 import { generateItems } from '../mock/items';
+import { mockTune } from '../mock/tune';
 import { randomPastel } from '../color';
 import { hashString } from '../mock/random';
 import { similarTo } from '../mock/similar';
@@ -165,10 +166,14 @@ export class MockApi implements LibraryApi {
     return null;
   }
 
-  /** Only when a test hands it a file: `globalThis.__mockVideo` for videos, `__mockImages` (by id, else `*`) for images. */
+  /**
+   * Only when a test hands it a file: `globalThis.__mockVideo` for videos, `__mockImages` (by id, else `*`) for
+   * images. A song is a short tune made on the spot, so the player can be tried without any file.
+   */
   fileUrl(item: Item): string | null {
-    const hooks = globalThis as { __mockVideo?: string; __mockImages?: Record<string, string> };
+    const hooks = globalThis as { __mockVideo?: string; __mockAudio?: string; __mockImages?: Record<string, string> };
     if (item.kind === 'video') return hooks.__mockVideo ?? null;
+    if (item.kind === 'audio') return hooks.__mockAudio ?? (hooks.__mockAudio = mockTune());
     return item.kind === 'image' ? (hooks.__mockImages?.[item.id] ?? hooks.__mockImages?.['*'] ?? null) : null;
   }
 
@@ -176,6 +181,13 @@ export class MockApi implements LibraryApi {
     for (const items of this.itemCache.values()) {
       const item = items.find((i) => i.id === id);
       if (item) Object.assign(item, { width: meta.width, height: meta.height, duration: meta.duration });
+    }
+  }
+
+  async setAudioMeta(id: string, durationMs: number): Promise<void> {
+    for (const items of this.itemCache.values()) {
+      const item = items.find((i) => i.id === id);
+      if (item) item.duration = durationMs;
     }
   }
 

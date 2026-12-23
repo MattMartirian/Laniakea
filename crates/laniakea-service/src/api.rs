@@ -55,6 +55,7 @@ pub fn routes() -> Router<Shared> {
         .route("/items/{id}/title", post(set_item_title))
         .route("/items/{id}/video-meta", post(set_video_meta))
         .route("/items/{id}/audio-meta", post(set_audio_meta))
+        .route("/items/{id}/resume", get(get_resume).post(set_resume))
         .route("/items/{id}/marks", get(list_marks).post(add_mark))
         .route("/items/{id}/marks/{mark}/rename", post(rename_mark))
         .route("/items/{id}/marks/{mark}/delete", post(delete_mark))
@@ -596,6 +597,28 @@ struct AudioMeta {
 async fn set_audio_meta(State(state): State<Shared>, headers: HeaderMap, Path(id): Path<String>, Json(body): Json<AudioMeta>) -> ApiResult<Json<Value>> {
     public_item(&state, &headers, &id)?;
     blocking(&state, move |l| l.set_audio_meta(&id, body.duration_ms)).await?;
+    Ok(Json(json!({})))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ResumeBody {
+    following: bool,
+    /// Where the file is now; saved only for a followed file.
+    at_ms: Option<u64>,
+}
+
+/// Whether the user follows this file and where they left it.
+async fn get_resume(State(state): State<Shared>, headers: HeaderMap, Path(id): Path<String>) -> ApiResult<Json<Value>> {
+    public_item(&state, &headers, &id)?;
+    let at = blocking(&state, move |l| l.resume_point(&id)).await?;
+    Ok(Json(json!({ "following": at.is_some(), "atMs": at.unwrap_or(0) })))
+}
+
+/// Starts or stops following a file, or saves where a followed one stopped.
+async fn set_resume(State(state): State<Shared>, headers: HeaderMap, Path(id): Path<String>, Json(body): Json<ResumeBody>) -> ApiResult<Json<Value>> {
+    public_item(&state, &headers, &id)?;
+    blocking(&state, move |l| l.set_following(&id, body.following, body.at_ms)).await?;
     Ok(Json(json!({})))
 }
 

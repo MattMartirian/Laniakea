@@ -55,3 +55,15 @@ still image rather than indexed. If the window has no `ImageDecoder`, every GIF 
 
 The thumbnail is the first frame, as a PNG so its transparency stays, with a small "GIF" tag in the corner. The tag
 goes on every GIF, since the library does not know which ones move without reading all their frames.
+
+## Thumbnails that move, and small pictures
+
+GIF thumbnails move while they are in view, six at a time at most (the others wait their turn and show the first
+frame, with the same ".gif" tag). GIFs over 8 MB, and every GIF when motion is reduced, stay still. The switch is in
+Settings, Images and GIFs. The moving thumbnail is the file itself, which the browser animates: it goes through the
+same file route and access check as opening it.
+
+The viewer's "Fit" enlarges a small picture up to 10 times so it does not open tiny, and the percentage shown is the
+real size (100% is one pixel to a pixel, 931% is a small GIF filling the window). Double click goes between fit and
+100%. A picture whose longest side is up to 200 pixels (a choice in Settings: never, 128, 200, 300 or 512) is drawn with
+hard pixels by itself; the pixel art button turns that off for the picture on screen, or turns it on for any picture.

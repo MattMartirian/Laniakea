@@ -42,9 +42,13 @@
   let video = $state<Playable>();
   let mediaFailed = $state(false);
   let zoom = $state(1);
+  /** The size the picture is drawn at, as a share of its real pixels. */
+  let shownScale = $state(1);
   let rotation = $state(0);
   /** Pixel art mode: no smoothing when enlarged (GDD 7.2). Kept while browsing. */
-  let pixelArt = $state(false);
+  /** Hard pixels: null lets the size of the picture decide (see Settings); true or false is the user's choice. */
+  let pixelArt = $state<boolean | null>(null);
+  let crispShown = $state(false);
 
   const source = $derived(listing.source);
   const count = $derived(source?.count ?? 0);
@@ -143,6 +147,13 @@
   });
 
   const isVideo = $derived(item?.kind === 'video');
+  // Turning hard pixels off is for the picture at hand; the next one is decided by its size again.
+  $effect(() => {
+    void item?.id;
+    untrack(() => {
+      if (pixelArt === false) pixelArt = null;
+    });
+  });
   /** Something the bar and the video keys drive: a video, or a GIF with more than one frame. */
   const isMedia = $derived(isVideo || (video !== undefined && !(video instanceof HTMLVideoElement)));
   // A GIF's player goes away with its item: do not keep it as the player of the next one.
@@ -305,7 +316,7 @@
 
   function zoomBy(up: boolean): void {
     if (immersive && isMedia && !settings.immersiveZoom) return;
-    imageView?.zoomTo(stepZoom(zoom, up));
+    imageView?.zoomStep(up);
   }
 
   /** Keeps Tab inside the viewer while it is open (modal dialog). */
@@ -364,7 +375,7 @@
       case 'zoomOut': zoomBy(false); return true;
       case 'zoomFit': imageView?.zoomTo(1); return true;
       case 'rotate': rotation += 90; return true;
-      case 'pixelArt': pixelArt = !pixelArt; return true;
+      case 'pixelArt': pixelArt = !crispShown; return true;
       case 'fullscreen': toggleFullscreen(); return true;
       case 'immersive': setFullscreenMode(true); return true;
     }
@@ -409,7 +420,7 @@
       <button class="btn icon ghost" type="button" aria-label={hint(t('viewer.zoomOut'), 'zoomOut')} onclick={() => zoomBy(false)}>
         <Icon name="minus" />
       </button>
-      <span class="zoom" aria-live="polite">{Math.round(zoom * 100)}%</span>
+      <span class="zoom" aria-live="polite">{Math.round(shownScale * 100)}%</span>
       <button class="btn icon ghost" type="button" aria-label={hint(t('viewer.zoomIn'), 'zoomIn')} onclick={() => zoomBy(true)}>
         <Icon name="plus" />
       </button>
@@ -426,8 +437,8 @@
         class="btn icon ghost"
         type="button"
         aria-label={hint(t('viewer.pixelArt'), 'pixelArt')}
-        aria-pressed={pixelArt}
-        onclick={() => (pixelArt = !pixelArt)}
+        aria-pressed={crispShown}
+        onclick={() => (pixelArt = !crispShown)}
       >
         <Icon name="pixels" />
       </button>
@@ -507,10 +518,12 @@
                   bind:this={imageView}
                   {item}
                   bind:zoom
+                  bind:shown={shownScale}
                   bind:rotation
                   bind:video
                   bind:failed={mediaFailed}
                   {pixelArt}
+                  bind:crispShown
                   fill={immersive}
                   zoomable={!immersive || !isMedia || settings.immersiveZoom}
                   visitor={isVideo ? null : visitor}

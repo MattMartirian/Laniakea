@@ -2,6 +2,8 @@
   /** Zoom limits, relative to "fit to screen" (GDD 7.2: a very wide zoom range). */
   export const MIN_ZOOM = 0.01;
   export const MAX_ZOOM = 100;
+  /** "Fit" enlarges a small picture, but never past this many times its size. */
+  export const MAX_FIT_UPSCALE = 10;
 
   /** The percentages the buttons and the + and - keys step through, from 1% to 10000%. */
   const ZOOM_LADDER = [
@@ -27,6 +29,7 @@
    */
   import Preview from './Preview.svelte';
   import { api } from '../lib/api';
+  import { settings } from '../lib/state/settings.svelte';
   import { t } from '../lib/i18n/index.svelte';
   import type { Item } from '../lib/api/types';
   import { GifPlayer } from '../lib/gif-player';
@@ -36,9 +39,11 @@
     item,
     zoom = $bindable(1),
     rotation = $bindable(0),
-    pixelArt = false,
+    pixelArt = null,
+    crispShown = $bindable(false),
     fill = false,
     zoomable = true,
+    shown = $bindable(1),
     visitor = null,
     video = $bindable(),
     failed = $bindable(false),
@@ -47,11 +52,16 @@
     item: Item;
     zoom?: number;
     rotation?: number;
-    pixelArt?: boolean;
+    /** Hard pixels: on, off, or null to decide by the picture's size (the setting in Settings). */
+    pixelArt?: boolean | null;
+    /** Whether hard pixels are in use now, whoever chose them. */
+    crispShown?: boolean;
     /** Fit the box even when that enlarges the picture (immersive full screen). */
     fill?: boolean;
     /** The wheel zooms and a drag moves the picture. Off, both do nothing (a press can still be a tap). */
     zoomable?: boolean;
+    /** The size it is drawn at, as a share of its real pixels (1 is 100%). Set by the viewer's zoom and fit. */
+    shown?: number;
     /** Another image shown on the right of a divider, over this one, with the same zoom and position. */
     visitor?: Item | null;
     /** The player of a video item, for the bar and the keys. */
@@ -86,7 +96,7 @@
   /** The browser scales a playing video on the GPU and ignores `image-rendering` there, so in pixel art mode the
    *  frames are drawn on a canvas, whose scaling it does respect, and the video itself is hidden. */
   let pixelCanvas = $state<HTMLCanvasElement>();
-  const pixelVideo = $derived(isVideo && pixelArt);
+  const pixelVideo = $derived(isVideo && pixelArt === true);
 
   $effect(() => {
     const v = video;
@@ -167,9 +177,18 @@
     const w = sideways ? contentHeight : contentWidth;
     const h = sideways ? contentWidth : contentHeight;
     if (!w || !h || !boxWidth || !boxHeight) return 1;
-    return Math.min(fill ? Infinity : 1, boxWidth / w, boxHeight / h);
+    return Math.min(fill ? Infinity : MAX_FIT_UPSCALE, boxWidth / w, boxHeight / h);
   });
   const scale = $derived(fit * zoom);
+  $effect(() => {
+    shown = scale;
+  });
+  /** Small pictures blown up show their pixels instead of a blur (the user's pixel-art switch forces it for any). */
+  const smallPicture = $derived(!isVideo && settings.crispBelow > 0 && Math.max(contentWidth, contentHeight) <= settings.crispBelow);
+  const crisp = $derived(pixelArt ?? smallPicture);
+  $effect(() => {
+    crispShown = crisp;
+  });
 
   // Back to "fit" whenever zoom returns to it.
   $effect(() => {
@@ -183,6 +202,16 @@
   export function center(): void {
     panX = 0;
     panY = 0;
+  }
+
+  /** One rung of the zoom ladder up or down, counted in real pixels (the ladder is the percentage shown). */
+  export function zoomStep(up: boolean): void {
+    zoomTo(stepZoom(scale, up) / fit);
+  }
+
+  /** The picture at its real size, one pixel to a pixel (100%), around the point (x, y) from the center. */
+  export function actualSize(x = 0, y = 0): void {
+    zoomTo(1 / fit, x, y);
   }
 
   /** Changes zoom keeping the point at (x, y) from the box center still. */
@@ -274,8 +303,10 @@
   function onDoubleClick(event: MouseEvent): void {
     if (!box || !zoomable) return;
     const rect = box.getBoundingClientRect();
+    // Fit and real size take turns; when they are the same size, the second click doubles it.
     if (zoom !== 1) zoomTo(1);
-    else zoomTo(1 / fit > 1 ? 1 / fit : 2, event.clientX - rect.left - rect.width / 2, event.clientY - rect.top - rect.height / 2);
+    else if (Math.abs(fit - 1) > 0.01) actualSize(event.clientX - rect.left - rect.width / 2, event.clientY - rect.top - rect.height / 2);
+    else zoomTo(2, event.clientX - rect.left - rect.width / 2, event.clientY - rect.top - rect.height / 2);
   }
 </script>
 
@@ -297,11 +328,11 @@
 >
   {#if !src || failed}
     <div class="placeholder" style:--ratio={contentWidth / contentHeight}>
-      <Preview {item} iconSize={48} />
+      <Preview {item} iconSize={48} still />
     </div>
   {:else}
     <div
-      class={['image', { pixelArt }]}
+      class={['image', { pixelArt: crisp }]}
       style:width={`${contentWidth}px`}
       style:height={`${contentHeight}px`}
       style:transform={transformCss}
@@ -330,7 +361,7 @@
         <div class="gif" {@attach show(gif.canvas)}></div>
       {:else}
         {#if !loaded}
-          <Preview {item} iconSize={48} />
+          <Preview {item} iconSize={48} still />
         {/if}
         <img
           class={{ loaded }}
@@ -348,7 +379,7 @@
     <!-- The visitor is clipped to the right of the divider in screen space; inside, it moves exactly as the image does. -->
     <div class="visitor" style:clip-path={`inset(0 0 0 ${split * 100}%)`}>
       <div
-        class={['image', { pixelArt }]}
+        class={['image', { pixelArt: crisp }]}
         style:width={`${contentWidth}px`}
         style:height={`${contentHeight}px`}
         style:transform={transformCss}

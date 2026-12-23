@@ -110,7 +110,7 @@
         {#each items as item (item.id)}
           <li>
             <button type="button" class="pick" title={item.title} onclick={() => onpick(item)}>
-              <span class="thumb"><Preview {item} /></span>
+              <span class="thumb"><Preview {item} still /></span>
               <span class="name">{item.title}</span>
             </button>
           </li>

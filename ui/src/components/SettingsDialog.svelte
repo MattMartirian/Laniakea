@@ -1,7 +1,7 @@
 <script lang="ts">
   import { i18n, LOCALES, t, type Locale } from '../lib/i18n/index.svelte';
   import { motion, type MotionPreference } from '../lib/motion/index.svelte';
-  import { IMMERSIVE_HIDE_CHOICES, MAX_AUTO_LOCK, ORPHAN_POLICIES, settings } from '../lib/state/settings.svelte';
+  import { CRISP_CHOICES, IMMERSIVE_HIDE_CHOICES, MAX_AUTO_LOCK, ORPHAN_POLICIES, settings } from '../lib/state/settings.svelte';
   import { THEMES } from '../lib/themes';
   import type { ZoneKind } from '../lib/api/types';
   import { library } from '../lib/state/library.svelte';
@@ -229,6 +229,31 @@
               </div>
             </fieldset>
             <Switch flat label={t('settings.immersiveZoom')} hint={t('settings.immersiveZoom.hint')} checked={settings.immersiveZoom} onchange={(on) => settings.setImmersiveZoom(on)} />
+          </div>
+          </section>
+          <section class="group">
+          <h4 class="group-title">{t('settings.group.images')}</h4>
+          <p class="group-desc">{t('settings.group.images.hint')}</p>
+          <div class="list">
+            <Switch flat label={t('settings.gifThumbs')} hint={t('settings.gifThumbs.hint')} checked={settings.gifThumbs} onchange={(on) => settings.setGifThumbs(on)} />
+            <fieldset class="field">
+              <legend>{t('settings.crispBelow')}</legend>
+              <p class="note">{t('settings.crispBelow.hint')}</p>
+              <div class="choices">
+                {#each CRISP_CHOICES as pixels (pixels)}
+                  <label class="radio">
+                    <input
+                      type="radio"
+                      name="crisp-below"
+                      value={pixels}
+                      checked={settings.crispBelow === pixels}
+                      onchange={() => settings.setCrispBelow(pixels)}
+                    />
+                    {pixels === 0 ? t('settings.crispBelow.never') : t('settings.crispBelow.px', { pixels })}
+                  </label>
+                {/each}
+              </div>
+            </fieldset>
           </div>
           </section>
           <section class="group">

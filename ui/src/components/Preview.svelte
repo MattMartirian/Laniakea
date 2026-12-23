@@ -11,8 +11,11 @@
   import { hashString } from '../lib/mock/random';
   import { formatDuration } from '../lib/format';
   import { requestFrame } from '../lib/video-frames';
+  import { MAX_LIVE_BYTES, requestLive } from '../lib/gif-live';
+  import { motion } from '../lib/motion/index.svelte';
+  import { settings } from '../lib/state/settings.svelte';
 
-  let { item, iconSize = 22 }: { item: Item; iconSize?: number } = $props();
+  let { item, iconSize = 22, still = false }: { item: Item; iconSize?: number; still?: boolean } = $props();
 
   const hue = $derived(hashString(item.id) % 360);
   const angle = $derived((hashString(item.id) >> 9) % 180);
@@ -23,6 +26,35 @@
   let loaded = $state(false);
   let failed = $state(false);
 
+  // A GIF in view moves, a few at a time (see gif-live.ts), unless motion is reduced or it is too big to bother.
+  const isGif = $derived(item.kind === 'image' && !item.missing && /\.gif$/i.test(item.name));
+  const canMove = $derived(isGif && !still && settings.gifThumbs && item.size <= MAX_LIVE_BYTES && motion.level === 'full');
+  let root = $state<HTMLElement>();
+  let visible = $state(false);
+  let moving = $state(false);
+  let liveLoaded = $state(false);
+  const liveSrc = $derived(moving ? api.fileUrl(item) : null);
+
+  $effect(() => {
+    if (!canMove || !root) return;
+    const watch = new IntersectionObserver(([entry]) => (visible = entry.isIntersecting), { rootMargin: '50px' });
+    watch.observe(root);
+    return () => {
+      watch.disconnect();
+      visible = false;
+    };
+  });
+
+  $effect(() => {
+    if (!canMove || !visible) return;
+    const give = requestLive(item.id, () => (moving = true));
+    return () => {
+      give();
+      moving = false;
+      liveLoaded = false;
+    };
+  });
+
   // A new item in the same box starts over.
   $effect(() => {
     void src;
@@ -32,6 +64,7 @@
 </script>
 
 <span
+  bind:this={root}
   class={['preview', { missing: item.missing }]}
   style:--hue={hue}
   style:--angle={`${angle}deg`}
@@ -54,6 +87,10 @@
         requestFrame(item);
       }}
     />
+  {/if}
+  {#if liveSrc}
+    <!-- The GIF itself, over its still thumbnail, once it has loaded: the browser animates it. -->
+    <img class={['live', { loaded: liveLoaded, tiny }]} src={liveSrc} alt="" decoding="async" draggable="false" onload={() => (liveLoaded = true)} />
   {/if}
   {#if item.kind === 'video' && !item.missing}
     <span class="play" style:--size={`${Math.max(22, iconSize * 1.6)}px`} aria-hidden="true"><Icon name="play" size={Math.max(12, iconSize * 0.8)} /></span>
@@ -105,11 +142,15 @@
   img.loaded {
     opacity: 1;
   }
+  img.live {
+    z-index: 1;
+  }
   img.tiny {
     image-rendering: pixelated;
   }
   /* Marks a video: a play button over the frame and its length in a corner. */
   .play {
+    z-index: 2;
     position: absolute;
     top: 50%;
     left: 50%;
@@ -127,6 +168,7 @@
     pointer-events: none;
   }
   .gif-tag {
+    z-index: 2;
     position: absolute;
     top: 50%;
     left: 50%;
@@ -141,6 +183,7 @@
     pointer-events: none;
   }
   .length {
+    z-index: 2;
     position: absolute;
     right: 6px;
     bottom: 6px;

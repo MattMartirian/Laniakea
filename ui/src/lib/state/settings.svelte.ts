@@ -18,10 +18,16 @@ const IMMERSIVE_ZOOM_KEY = 'laniakea.immersiveZoom';
 const ADVANCED_AVAILABLE_KEY = 'laniakea.advancedAvailable';
 const ADVANCED_ON_KEY = 'laniakea.advancedOn';
 const IMMERSIVE_HIDE_KEY = 'laniakea.immersiveHideSeconds';
+const GIF_THUMBS_KEY = 'laniakea.gifThumbs';
+const CRISP_BELOW_KEY = 'laniakea.crispBelow';
 
 /** Seconds without movement before the immersive full screen hides its controls. */
 export const IMMERSIVE_HIDE_CHOICES = [1, 2, 3, 5, 10];
 export const DEFAULT_IMMERSIVE_HIDE = 3;
+
+/** Longest side, in pixels, up to which a picture is drawn with hard pixels by itself; 0 never does. */
+export const CRISP_CHOICES = [0, 128, 200, 300, 512];
+export const DEFAULT_CRISP_BELOW = 200;
 
 /** The saved theme, or the default when nothing valid is saved. */
 export function storedTheme(): Theme {
@@ -87,6 +93,25 @@ class Settings {
   suggestTagTypos = $state(readOn(SUGGEST_TYPOS_KEY));
   /** Whether a file of a protected zone carries a small lock badge. */
   showZoneBadge = $state(readOn(SHOW_ZONE_KEY));
+
+  /** GIF thumbnails move while they are in view. */
+  gifThumbs = $state(readFlag(GIF_THUMBS_KEY, true));
+
+  setGifThumbs(on: boolean): void {
+    this.gifThumbs = on;
+    localStorage.setItem(GIF_THUMBS_KEY, on ? 'on' : 'off');
+  }
+
+  /** Pictures whose longest side is at most this are drawn with hard pixels (pixel art mode) without being asked. */
+  crispBelow = $state(
+    ((n) => (localStorage.getItem(CRISP_BELOW_KEY) !== null && CRISP_CHOICES.includes(n) ? n : DEFAULT_CRISP_BELOW))(Number(localStorage.getItem(CRISP_BELOW_KEY))),
+  );
+
+  setCrispBelow(pixels: number): void {
+    if (!CRISP_CHOICES.includes(pixels)) return;
+    this.crispBelow = pixels;
+    localStorage.setItem(CRISP_BELOW_KEY, String(pixels));
+  }
 
   /** Zoom and drag the video in immersive full screen. Off by default: nothing should move it by accident. */
   immersiveZoom = $state(readFlag(IMMERSIVE_ZOOM_KEY, false));

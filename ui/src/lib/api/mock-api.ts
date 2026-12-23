@@ -163,9 +163,21 @@ export class MockApi implements LibraryApi {
     return null;
   }
 
-  fileUrl(_item: Item): string | null {
-    return null;
+  /** Only a video can have one, and only when a test hands it a file (`globalThis.__mockVideo`). */
+  fileUrl(item: Item): string | null {
+    return item.kind === 'video' ? ((globalThis as { __mockVideo?: string }).__mockVideo ?? null) : null;
   }
+
+  async setVideoMeta(id: string, meta: { width: number; height: number; duration: number }): Promise<void> {
+    for (const items of this.itemCache.values()) {
+      const item = items.find((i) => i.id === id);
+      if (item) Object.assign(item, { width: meta.width, height: meta.height, duration: meta.duration });
+    }
+  }
+
+  async setThumbnail(): Promise<void> {}
+
+  async restoreThumbnail(): Promise<void> {}
 
   async createFolder(parentId: string, name: string): Promise<string> {
     const parent = this.find(parentId);

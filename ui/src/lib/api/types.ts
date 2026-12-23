@@ -34,6 +34,8 @@ export interface Item {
   /** Pixel size of the content or its preview; masonry keeps this aspect ratio. */
   width: number;
   height: number;
+  /** Length of a video in milliseconds, once the player has seen it. */
+  duration?: number;
   /** Site a link or download came from. */
   source?: string;
   /** The file is gone from disk; shown in red (GDD 5.5). */
@@ -275,6 +277,12 @@ export interface LibraryApi {
   moveItems(ids: string[], folderId: string): Promise<MoveResult>;
   /** Takes a move back: the items return to where they were and the tags it made visible are forgotten. */
   undoMove(items: MovedItem[]): Promise<number>;
+  /** What the player saw when it opened a video. Only for videos in Public. */
+  setVideoMeta(id: string, meta: { width: number; height: number; duration: number }): Promise<void>;
+  /** Replaces a video's thumbnail with a frame (an image file). The service draws it again before keeping it. */
+  setThumbnail(id: string, frame: Blob): Promise<void>;
+  /** Puts back the thumbnail that the last replacement took away. */
+  restoreThumbnail(id: string): Promise<void>;
   /** Sets the title shown for an item; empty goes back to the file name. Returns the title now shown. */
   setItemTitle(id: string, title: string): Promise<string>;
   /** Puts items right before `before` (or last) in the folder's manual order. */

@@ -3,6 +3,7 @@
  * so every call is same-origin and the session cookie goes along on its own
  * (it is HttpOnly: scripts never see it).
  */
+import { thumbVersions } from '../state/thumbversion.svelte';
 import {
   ApiError,
   type FolderCheck,
@@ -75,11 +76,13 @@ export class HttpApi implements LibraryApi {
   }
 
   thumbUrl(item: Item): string | null {
-    return item.kind === 'image' && !item.missing ? `/api/items/${encodeURIComponent(item.id)}/thumb` : null;
+    if ((item.kind !== 'image' && item.kind !== 'video') || item.missing) return null;
+    const version = thumbVersions[item.id];
+    return `/api/items/${encodeURIComponent(item.id)}/thumb${version ? `?v=${version}` : ''}`;
   }
 
   fileUrl(item: Item): string | null {
-    return item.kind === 'image' && !item.missing ? `/api/items/${encodeURIComponent(item.id)}/file` : null;
+    return (item.kind === 'image' || item.kind === 'video') && !item.missing ? `/api/items/${encodeURIComponent(item.id)}/file` : null;
   }
 
   async createFolder(parentId: string, name: string): Promise<string> {
@@ -180,6 +183,27 @@ export class HttpApi implements LibraryApi {
 
   async folderSlots(viewId: string, deep: boolean): Promise<FolderSlot[]> {
     return (await post<{ slots: FolderSlot[] }>('/folders/slots', { viewId, deep })).slots;
+  }
+
+  async setVideoMeta(id: string, meta: { width: number; height: number; duration: number }): Promise<void> {
+    await post(`/items/${encodeURIComponent(id)}/video-meta`, { width: meta.width, height: meta.height, durationMs: meta.duration });
+  }
+
+  async setThumbnail(id: string, frame: Blob): Promise<void> {
+    const response = await fetch(`/api/items/${encodeURIComponent(id)}/thumb`, {
+      method: 'POST',
+      headers: { 'Content-Type': frame.type || 'image/jpeg' },
+      body: frame,
+      cache: 'no-store',
+    });
+    if (!response.ok) {
+      const code = await response.json().then((d: { error?: string }) => d.error).catch(() => undefined);
+      throw new ApiError(code ?? `http_${response.status}`);
+    }
+  }
+
+  restoreThumbnail(id: string): Promise<void> {
+    return post(`/items/${encodeURIComponent(id)}/thumb/undo`).then(() => undefined);
   }
 
   async setItemTitle(id: string, title: string): Promise<string> {

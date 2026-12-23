@@ -1,7 +1,20 @@
 <script lang="ts" module>
   /** Zoom limits, relative to "fit to screen" (GDD 7.2: a very wide zoom range). */
-  export const MIN_ZOOM = 0.25;
-  export const MAX_ZOOM = 64;
+  export const MIN_ZOOM = 0.01;
+  export const MAX_ZOOM = 100;
+
+  /** The percentages the buttons and the + and - keys step through, from 1% to 10000%. */
+  const ZOOM_LADDER = [
+    1, 2, 3, 5, 7, 10, 15, 20, 25, 33, 50, 67, 75, 100, 125, 150, 200, 300, 400, 500, 700, 1000, 1500, 2000, 3000,
+    5000, 7500, 10000,
+  ].map((percent) => percent / 100);
+
+  /** The next rung of the ladder above (`up`) or below the zoom; stays put at either end. */
+  export function stepZoom(zoom: number, up: boolean): number {
+    const EPS = 1e-6;
+    if (up) return ZOOM_LADDER.find((z) => z > zoom + EPS) ?? MAX_ZOOM;
+    return [...ZOOM_LADDER].reverse().find((z) => z < zoom - EPS) ?? MIN_ZOOM;
+  }
 </script>
 
 <script lang="ts">

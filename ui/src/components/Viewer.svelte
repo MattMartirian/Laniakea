@@ -6,7 +6,7 @@
    */
   import { onDestroy, onMount } from 'svelte';
   import Icon from './Icon.svelte';
-  import ImageView from './ImageView.svelte';
+  import ImageView, { stepZoom } from './ImageView.svelte';
   import ItemDetails from './ItemDetails.svelte';
   import { t } from '../lib/i18n/index.svelte';
   import { api } from '../lib/api';
@@ -27,7 +27,6 @@
   let rotation = $state(0);
   /** Pixel art mode: no smoothing when enlarged (GDD 7.2). Kept while browsing. */
   let pixelArt = $state(false);
-  const ZOOM_STEP = 1.25;
 
   const source = $derived(listing.source);
   const count = $derived(source?.count ?? 0);
@@ -113,8 +112,8 @@
     rotation = 0;
   });
 
-  function zoomBy(factor: number): void {
-    imageView?.zoomTo(zoom * factor);
+  function zoomBy(up: boolean): void {
+    imageView?.zoomTo(stepZoom(zoom, up));
   }
 
   /** Keeps Tab inside the viewer while it is open (modal dialog). */
@@ -141,8 +140,8 @@
     else if (event.key === 'ArrowLeft') go(-1);
     else if (event.key === 'ArrowRight') go(1);
     else if (event.key === 'i') showInfo = !showInfo;
-    else if (event.key === '+' || event.key === '=') zoomBy(ZOOM_STEP);
-    else if (event.key === '-') zoomBy(1 / ZOOM_STEP);
+    else if (event.key === '+' || event.key === '=') zoomBy(true);
+    else if (event.key === '-') zoomBy(false);
     else if (event.key === '0') imageView?.zoomTo(1);
     else if (event.key === 'r') rotation += 90;
     else if (event.key === 'p') pixelArt = !pixelArt;
@@ -167,11 +166,11 @@
     <span class="position">{t('viewer.position', { index: index + 1, count })}</span>
     <span class="title">{shownTitle}</span>
     <div class="tools" role="toolbar" aria-label={t('viewer.tools')}>
-      <button class="btn icon ghost" type="button" aria-label={t('viewer.zoomOut')} onclick={() => zoomBy(1 / ZOOM_STEP)}>
+      <button class="btn icon ghost" type="button" aria-label={t('viewer.zoomOut')} onclick={() => zoomBy(false)}>
         <Icon name="minus" />
       </button>
       <span class="zoom" aria-live="polite">{Math.round(zoom * 100)}%</span>
-      <button class="btn icon ghost" type="button" aria-label={t('viewer.zoomIn')} onclick={() => zoomBy(ZOOM_STEP)}>
+      <button class="btn icon ghost" type="button" aria-label={t('viewer.zoomIn')} onclick={() => zoomBy(true)}>
         <Icon name="plus" />
       </button>
       <button class="btn icon ghost" type="button" aria-label={t('viewer.fit')} onclick={() => imageView?.zoomTo(1)}>
@@ -350,7 +349,7 @@
     background: rgb(255 255 255 / 0.16);
   }
   .zoom {
-    min-width: 48px;
+    min-width: 56px;
     font-size: 12px;
     text-align: center;
     font-variant-numeric: tabular-nums;

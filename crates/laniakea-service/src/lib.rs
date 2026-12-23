@@ -9,6 +9,7 @@ mod config;
 mod guard;
 mod jobs;
 mod protected;
+mod range;
 mod open_zones;
 mod setup;
 mod state;

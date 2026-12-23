@@ -14,11 +14,13 @@ use axum::{Json, Router};
 use laniakea_core::{Error, ImportMode, ItemQuery, Library, ViewChange, ViewField, ZoneKind};
 use serde::Deserialize;
 use serde_json::{Value, json};
+use tokio::io::{AsyncReadExt, AsyncSeekExt};
 use tokio_util::io::ReaderStream;
 
 use crate::config::library_location;
 use crate::guard::session_of;
 use crate::jobs::JobKind;
+use crate::range::{self, Wanted};
 use crate::state::Shared;
 
 /// Every unlock attempt takes this long, right or wrong (OD-16, INV-S6).
@@ -551,27 +553,65 @@ async fn set_item_title(
 }
 
 /// Streams a file from disk with the given type and cache policy.
-async fn send_file(path: PathBuf, mime: &'static str, cache: &'static str) -> ApiResult<Response> {
-    let file = tokio::fs::File::open(&path).await.map_err(|_| ApiError(StatusCode::NOT_FOUND, "not_found"))?;
-    let len = file.metadata().await.map(|m| m.len()).ok();
-    let mut response = Body::from_stream(ReaderStream::with_capacity(file, 256 * 1024)).into_response();
+fn wanted(request: &HeaderMap, len: u64) -> Wanted {
+    range::parse(request.get(header::RANGE).and_then(|v| v.to_str().ok()), len)
+}
+
+/// 416, with the length the client should have asked within.
+fn unsatisfiable(len: u64) -> Response {
+    let mut response = StatusCode::RANGE_NOT_SATISFIABLE.into_response();
+    response.headers_mut().insert(header::CONTENT_RANGE, format!("bytes */{len}").parse().expect("ascii"));
+    response
+}
+
+/// Marks a body as seekable, and as a part of it when only a range goes out.
+fn describe(response: &mut Response, mime: &'static str, cache: &'static str, len: u64, part: Option<(u64, u64)>) {
     let headers = response.headers_mut();
     headers.insert(header::CONTENT_TYPE, mime.parse().expect("static mime"));
     headers.insert(header::CACHE_CONTROL, cache.parse().expect("static value"));
-    if let Some(len) = len {
-        headers.insert(header::CONTENT_LENGTH, len.into());
+    headers.insert(header::ACCEPT_RANGES, "bytes".parse().expect("static value"));
+    match part {
+        Some((start, end)) => {
+            *response.status_mut() = StatusCode::PARTIAL_CONTENT;
+            let headers = response.headers_mut();
+            headers.insert(header::CONTENT_RANGE, format!("bytes {start}-{end}/{len}").parse().expect("ascii"));
+            headers.insert(header::CONTENT_LENGTH, (end - start + 1).into());
+        }
+        None => {
+            response.headers_mut().insert(header::CONTENT_LENGTH, len.into());
+        }
     }
+}
+
+async fn send_file(path: PathBuf, mime: &'static str, cache: &'static str, request: &HeaderMap) -> ApiResult<Response> {
+    let mut file = tokio::fs::File::open(&path).await.map_err(|_| ApiError(StatusCode::NOT_FOUND, "not_found"))?;
+    let len = file.metadata().await.map(|m| m.len()).map_err(|_| ApiError(StatusCode::NOT_FOUND, "not_found"))?;
+    let part = match wanted(request, len) {
+        Wanted::Unsatisfiable => return Ok(unsatisfiable(len)),
+        Wanted::Whole => None,
+        Wanted::Part(start, end) => Some((start, end)),
+    };
+    let mut response = match part {
+        None => Body::from_stream(ReaderStream::with_capacity(file, 256 * 1024)).into_response(),
+        Some((start, end)) => {
+            file.seek(std::io::SeekFrom::Start(start)).await.map_err(|_| ApiError(StatusCode::NOT_FOUND, "not_found"))?;
+            Body::from_stream(ReaderStream::with_capacity(file.take(end - start + 1), 256 * 1024)).into_response()
+        }
+    };
+    describe(&mut response, mime, cache, len, part);
     Ok(response)
 }
 
 /// Decrypted bytes of a protected zone: never cached by the browser or anything in between.
-fn send_bytes(bytes: Vec<u8>, mime: &'static str) -> Response {
-    let len = bytes.len();
-    let mut response = Body::from(bytes).into_response();
-    let headers = response.headers_mut();
-    headers.insert(header::CONTENT_TYPE, mime.parse().expect("static mime"));
-    headers.insert(header::CACHE_CONTROL, "no-store".parse().expect("static value"));
-    headers.insert(header::CONTENT_LENGTH, len.into());
+fn send_bytes(bytes: &[u8], mime: &'static str, request: &HeaderMap) -> Response {
+    let len = bytes.len() as u64;
+    let (body, part) = match wanted(request, len) {
+        Wanted::Unsatisfiable => return unsatisfiable(len),
+        Wanted::Whole => (bytes.to_vec(), None),
+        Wanted::Part(start, end) => (bytes[start as usize..=end as usize].to_vec(), Some((start, end))),
+    };
+    let mut response = Body::from(body).into_response();
+    describe(&mut response, mime, "no-store", len, part);
     response
 }
 
@@ -582,10 +622,10 @@ async fn thumb(State(state): State<Shared>, headers: HeaderMap, Path(id): Path<S
     if zone != ZoneKind::Public {
         let sealer = crate::protected::GuardianSealer(state.clone());
         let (bytes, mime) = blocking(&state, move |l| l.zone_thumbnail(zone, &id, &sealer)).await?;
-        return Ok(send_bytes(bytes, mime));
+        return Ok(send_bytes(&bytes, mime, &headers));
     }
     let (path, mime) = blocking(&state, move |l| l.thumbnail(&id)).await?;
-    send_file(path, mime, "private, max-age=604800").await
+    send_file(path, mime, "private, max-age=604800", &headers).await
 }
 
 async fn file(State(state): State<Shared>, headers: HeaderMap, Path(id): Path<String>) -> ApiResult<Response> {
@@ -593,10 +633,10 @@ async fn file(State(state): State<Shared>, headers: HeaderMap, Path(id): Path<St
     if zone != ZoneKind::Public {
         let sealer = crate::protected::GuardianSealer(state.clone());
         let (bytes, mime) = blocking(&state, move |l| l.zone_item_file(zone, &id, &sealer)).await?;
-        return Ok(send_bytes(bytes.to_vec(), mime));
+        return Ok(send_bytes(&bytes, mime, &headers));
     }
     let (path, mime) = blocking(&state, move |l| l.item_file(&id)).await?;
-    send_file(path, mime, "private, max-age=60").await
+    send_file(path, mime, "private, max-age=60", &headers).await
 }
 
 #[derive(Deserialize)]
@@ -830,7 +870,7 @@ async fn trash_thumb(State(state): State<Shared>, headers: HeaderMap, Query(q): 
         z => l.zone_trash_thumbnail(z, &id, &sealer),
     })
     .await?;
-    Ok(send_bytes(bytes, mime))
+    Ok(send_bytes(&bytes, mime, &headers))
 }
 
 async fn trash_restore(State(state): State<Shared>, headers: HeaderMap, Json(body): Json<TrashBody>) -> ApiResult<Json<Value>> {

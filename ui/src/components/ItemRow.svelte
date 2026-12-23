@@ -99,7 +99,7 @@
       <span class="text">
         <span class="name">{item.title}</span>
         {#if item.zone !== 'public' && settings.showZoneBadge}
-          <span class="zone" title={t(`zone.${item.zone}`)}><Icon name="lock" size={12} /></span>
+          <span class="zone" role="img" aria-label={t(`zone.${item.zone}`)} title={t(`zone.${item.zone}`)}><Icon name="unlock" size={15} /></span>
         {/if}
         <span class="meta">{itemMeta(item)}</span>
       </span>
@@ -190,7 +190,7 @@
   .zone {
     display: inline-flex;
     margin-left: 6px;
-    color: var(--text-3);
+    color: var(--accent);
     vertical-align: middle;
   }
   .name {

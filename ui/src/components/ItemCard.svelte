@@ -30,6 +30,8 @@
     variant?: CardVariant;
     footer?: number;
   } = $props();
+
+  const showZone = $derived(item !== null && item !== undefined && item.zone !== 'public' && settings.showZoneBadge);
 </script>
 
 <div
@@ -37,13 +39,13 @@
   class={['card', variant, { active, selected }]}
   role="option"
   aria-selected={item ? selected : undefined}
-  aria-label={item ? item.title : t('list.loading')}
+  aria-label={item ? (showZone ? `${item.title}, ${t(`zone.${item.zone}`)}` : item.title) : t('list.loading')}
 >
   <div class="media">
     {#if item}
       <Preview {item} iconSize={28} />
-      {#if item.zone !== 'public' && settings.showZoneBadge}
-        <span class="zone" title={t(`zone.${item.zone}`)}><Icon name="lock" size={12} /></span>
+      {#if showZone && variant === 'bare'}
+        <span class="zone bare-zone" role="img" aria-label={t(`zone.${item.zone}`)} data-tip={t(`zone.${item.zone}`)}><Icon name="unlock" size={20} /></span>
       {/if}
       <!-- Mouse affordances; keyboard selection uses Space and Shift+F10. -->
       <input
@@ -78,8 +80,12 @@
       <span class="overlay">{item.title}</span>
     {/if}
   {:else}
-    <div class="footer" style:height={`${footer}px`}>
+    <div class={['footer', { zoned: showZone }]} style:height={`${footer}px`}>
       {#if item}
+        {#if showZone}
+          <!-- Files are only listed while their zone is open, so the padlock is the open one. -->
+          <span class="zone" role="img" aria-label={t(`zone.${item.zone}`)} data-tip={t(`zone.${item.zone}`)}><Icon name="unlock" size={22} /></span>
+        {/if}
         <span class="title">{item.title}</span>
         {#if variant === 'standard'}
           <span class="meta">
@@ -126,19 +132,50 @@
     flex: 1;
     min-height: 0;
   }
-  /* A small badge says the file lives in a protected zone. */
+  /*
+   * A padlock says the file lives in a protected zone. It sits in the title strip, bottom right, clear of the
+   * extension badge that takes the thumbnail's own corner. Cards with no strip put it in the top right.
+   */
   .zone {
     position: absolute;
-    right: 6px;
-    bottom: 6px;
+    right: 10px;
+    bottom: 8px;
     display: grid;
     place-items: center;
-    width: 20px;
-    height: 20px;
-    border-radius: 50%;
-    color: var(--text-2);
-    background: color-mix(in srgb, var(--surface-1) 80%, transparent);
+    width: 24px;
+    height: 24px;
+    color: var(--accent);
+  }
+  /* The zone's name appears at once on hover, without the browser's slow tooltip. */
+  .zone::after {
+    content: attr(data-tip);
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 4px);
+    padding: 2px 8px;
     border: 1px solid var(--border);
+    border-radius: var(--radius-s);
+    font-size: 12px;
+    font-weight: 500;
+    white-space: nowrap;
+    color: var(--text);
+    background: var(--surface-3);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--m-micro) ease-out;
+  }
+  .zone:hover::after {
+    opacity: 1;
+  }
+  .bare-zone {
+    z-index: 2;
+    top: 6px;
+    right: 6px;
+    bottom: auto;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: color-mix(in srgb, var(--surface-1) 80%, transparent);
   }
   .skeleton {
     display: block;
@@ -175,11 +212,16 @@
     opacity: 1;
   }
   .footer {
+    position: relative;
     display: flex;
     flex-direction: column;
     gap: 2px;
     flex: none;
     padding: 8px 12px;
+  }
+  /* Room at the right for the padlock. */
+  .footer.zoned {
+    padding-right: 42px;
   }
   .title {
     user-select: text;

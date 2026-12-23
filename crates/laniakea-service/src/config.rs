@@ -5,7 +5,37 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use laniakea_core::ZoneKind;
 use serde::{Deserialize, Serialize};
+
+/// Per zone: whether what is deleted there skips the trash and is gone for good. Off everywhere by default.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PermanentDelete {
+    #[serde(default)]
+    pub public: bool,
+    #[serde(default)]
+    pub private: bool,
+    #[serde(default)]
+    pub hidden: bool,
+}
+
+impl PermanentDelete {
+    pub fn of(&self, zone: ZoneKind) -> bool {
+        match zone {
+            ZoneKind::Public => self.public,
+            ZoneKind::Private => self.private,
+            ZoneKind::Hidden => self.hidden,
+        }
+    }
+
+    pub fn set(&mut self, zone: ZoneKind, on: bool) {
+        match zone {
+            ZoneKind::Public => self.public = on,
+            ZoneKind::Private => self.private = on,
+            ZoneKind::Hidden => self.hidden = on,
+        }
+    }
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Config {
@@ -15,6 +45,9 @@ pub struct Config {
     /// always takes the master password. On by default.
     #[serde(default = "yes")]
     pub master_unlocks_single: bool,
+    /// Which zones delete for good instead of using the trash.
+    #[serde(default)]
+    pub permanent_delete: PermanentDelete,
 }
 
 fn yes() -> bool {
@@ -23,7 +56,7 @@ fn yes() -> bool {
 
 impl Default for Config {
     fn default() -> Self {
-        Config { library: None, master_unlocks_single: true }
+        Config { library: None, master_unlocks_single: true, permanent_delete: PermanentDelete::default() }
     }
 }
 

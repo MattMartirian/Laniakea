@@ -112,6 +112,14 @@ fn a_clean_install_is_set_up_through_the_wizard_calls_and_then_closes() {
     assert_eq!(unlock("private", "wrong"), json!(false));
     call(addr, "POST", "/api/lock", Some(session), Some(&json!({})));
 
+    // The delete policy is saved per zone and read back by the status call.
+    let status = call(addr, "GET", "/api/status", Some(session), None).body;
+    assert_eq!(status["permanentDelete"], json!({ "public": false, "private": false, "hidden": false }));
+    let set = call(addr, "POST", "/api/delete-policy", Some(session), Some(&json!({ "zone": "private", "on": true })));
+    assert_eq!(set.body, json!({ "public": false, "private": true, "hidden": false }));
+    assert_eq!(call(addr, "GET", "/api/status", Some(session), None).body["permanentDelete"]["private"], json!(true));
+    call(addr, "POST", "/api/delete-policy", Some(session), Some(&json!({ "zone": "private", "on": false })));
+
     // A zone's trash is as out of reach as the zone: a locked one is not found, an open one answers.
     let trash = |zone: &str| call(addr, "GET", &format!("/api/trash?zone={zone}"), Some(session), None);
     assert_eq!(trash("private").status, 404);

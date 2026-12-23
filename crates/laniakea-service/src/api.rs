@@ -57,6 +57,7 @@ pub fn routes() -> Router<Shared> {
         .route("/jobs", get(jobs))
         .route("/jobs/import", post(import_job))
         .route("/jobs/delete", post(delete_job))
+        .route("/delete-policy", post(set_delete_policy))
         .route("/trash", get(trash_list))
         .route("/trash/thumb", get(trash_thumb))
         .route("/trash/restore", post(trash_restore))
@@ -132,6 +133,7 @@ async fn status(State(state): State<Shared>) -> Json<Value> {
         "defaultLibrary": state.default_library,
         "format": laniakea_core::FORMAT,
         "masterUnlocksSingle": state.master_unlocks_single.load(std::sync::atomic::Ordering::Relaxed),
+        "permanentDelete": crate::config::Config::load(&state.config_path).permanent_delete,
     }))
 }
 
@@ -686,17 +688,16 @@ struct DeleteBody {
     item_ids: Vec<String>,
     #[serde(default)]
     folder_ids: Vec<String>,
-    /// Delete for good, without passing through the trash. The UI sets it per zone.
-    #[serde(default)]
-    permanent: bool,
 }
 
-/// Starts sending items and folders to the app trash, or deleting them for good. Returns the job id.
+/// Starts sending items and folders to the app trash, or deleting them for good in the zones set to that
+/// (the setting is read here, so no layout or selection can get around it). Returns the job id.
 async fn delete_job(State(state): State<Shared>, headers: HeaderMap, Json(body): Json<DeleteBody>) -> ApiResult<Json<Value>> {
     let library = library(&state)?;
     let total = (body.item_ids.len() + body.folder_ids.len()) as u64;
     // What lives in a zone this session has not opened is not even counted as failed: it does not exist.
     let open = open_zones_of(&state, &headers);
+    let policy = crate::config::Config::load(&state.config_path).permanent_delete;
     let id = state.jobs.add(JobKind::Delete, None, ZoneKind::Public, total);
     let (job, jobs) = (id.clone(), state.clone());
     tokio::task::spawn_blocking(move || {
@@ -705,9 +706,9 @@ async fn delete_job(State(state): State<Shared>, headers: HeaderMap, Json(body):
             let zone = library.zone_of_item(item);
             let done = match zone {
                 z if !reachable(z) => Err(laniakea_core::Error::NotFound),
-                ZoneKind::Public if body.permanent => library.delete_item_forever(item),
+                ZoneKind::Public if policy.public => library.delete_item_forever(item),
                 ZoneKind::Public => library.delete_item(item),
-                z if body.permanent => library.delete_zone_item_forever(z, item),
+                z if policy.of(z) => library.delete_zone_item_forever(z, item),
                 z => library.delete_zone_item(z, item),
             };
             match done {
@@ -719,9 +720,9 @@ async fn delete_job(State(state): State<Shared>, headers: HeaderMap, Json(body):
             let zone = library.zone_of_folder(folder);
             let done = match zone {
                 z if !reachable(z) => Err(laniakea_core::Error::NotFound),
-                ZoneKind::Public if body.permanent => library.delete_folder_forever(folder),
+                ZoneKind::Public if policy.public => library.delete_folder_forever(folder),
                 ZoneKind::Public => library.delete_folder(folder),
-                z if body.permanent => library.delete_zone_folder_forever(z, folder),
+                z if policy.of(z) => library.delete_zone_folder_forever(z, folder),
                 z => library.delete_zone_folder(z, folder),
             };
             match done {
@@ -732,6 +733,21 @@ async fn delete_job(State(state): State<Shared>, headers: HeaderMap, Json(body):
         jobs.jobs.finish(&job);
     });
     Ok(Json(json!({ "id": id })))
+}
+
+#[derive(Deserialize)]
+struct DeletePolicyBody {
+    zone: ZoneKind,
+    on: bool,
+}
+
+/// Sets whether what is deleted in a zone skips the trash. Saved in the service's settings.
+async fn set_delete_policy(State(state): State<Shared>, Json(body): Json<DeletePolicyBody>) -> ApiResult<Json<Value>> {
+    let path = state.config_path.clone();
+    let mut config = crate::config::Config::load(&path);
+    config.permanent_delete.set(body.zone, body.on);
+    config.save(&path).map_err(|_| ApiError(StatusCode::INTERNAL_SERVER_ERROR, "config"))?;
+    Ok(Json(json!(config.permanent_delete)))
 }
 
 #[derive(Deserialize)]

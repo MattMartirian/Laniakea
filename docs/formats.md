@@ -11,7 +11,7 @@ the player of the window plays them.
 | --- | --- | --- | --- |
 | JPEG | jpg, jpeg, jpe, jfif | worker | the file itself |
 | PNG | png | worker | the file itself |
-| GIF | gif | worker (first frame) | the file itself (animated by the browser; see below) |
+| GIF | gif | worker (first frame, kept with its transparency) | on a canvas with the video controls; see below |
 | WebP | webp | worker | the file itself |
 | BMP | bmp | worker | the file itself |
 | TIFF | tif, tiff | worker | a PNG or JPEG the worker draws again (`/items/{id}/preview`, up to 4096 px), because a browser does not draw TIFF |
@@ -37,3 +37,21 @@ A video the player refuses shows a message in the viewer, and keeps its place in
   origin. Not safe enough for the gain.
 - **Camera RAW, JPEG XL, PSD, AVI, WMV, MPEG, TS.** No decoder we would trust to run on untrusted files, or the player
   of the window does not play them.
+
+## Animated GIFs
+
+A GIF is an image to the library but plays like a video to the person. When the viewer opens one, the window's own
+decoder (`ImageDecoder`, nothing is sent anywhere) reads its frames and how long each one lasts, and the picture is
+drawn on a canvas. Until that is ready, and for a GIF with a single frame, the file is shown as an ordinary image.
+
+The canvas keeps the transparency of the file, because every frame is cleared before it is drawn. The bar and the keys
+are the ones of a video: play and pause, the timeline, skipping, the speed, repeating a section or the whole GIF,
+confining the playhead, going to a moment, and frame by frame (which steps through the real frames, not a guessed
+length). Zoom, drag, rotate, pixel art and full screen work as for any picture. Left out because a GIF has no sound or
+file of its own to keep marks in: volume, pitch, pinning moments and "use this frame as thumbnail".
+
+A frame that asks for 10 ms or less is held for 100 ms, as the browsers do. A GIF of more than 5000 frames is shown as a
+still image rather than indexed. If the window has no `ImageDecoder`, every GIF stays an ordinary image.
+
+The thumbnail is the first frame, as a PNG so its transparency stays, with a small "GIF" tag in the corner. The tag
+goes on every GIF, since the library does not know which ones move without reading all their frames.

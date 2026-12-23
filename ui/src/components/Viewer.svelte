@@ -4,7 +4,7 @@
    * current list with the arrow keys; Escape closes and focus goes back to
    * where it was. The preview keeps the item's real aspect ratio.
    */
-  import { onDestroy, onMount } from 'svelte';
+  import { onDestroy, onMount, untrack } from 'svelte';
   import Icon from './Icon.svelte';
   import ImageView, { stepZoom } from './ImageView.svelte';
   import ItemDetails from './ItemDetails.svelte';
@@ -137,7 +137,12 @@
 
   // The volume the user left is kept from one video to the next.
   const controls = new VideoControls();
-  $effect(() => (video ? controls.attach(video) : undefined));
+  // Following a video must depend on the video alone: `attach` reads the controls' own state (speed, volume), and
+  // an effect that tracked it would start over, clearing the section, every time one of them changed.
+  $effect(() => {
+    const player = video;
+    return player ? untrack(() => controls.attach(player)) : undefined;
+  });
 
   function toggleFullscreen(): void {
     if (document.fullscreenElement) void document.exitFullscreen();

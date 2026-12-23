@@ -35,6 +35,24 @@ A format the window cannot play (a Matroska file, HEVC) keeps the placeholder ca
 ## Player
 
 Our own controls, not the browser's, so the wheel zooms and a drag pans like on images. A press that is released
-within 350 ms without moving 5 px is a tap and plays or pauses; moving further makes it a drag. Keys: Space or K
-play and pause, Shift with the arrows jumps 5 s, M mutes, F full screen; zoom, rotation and pixel art are the
-viewer's own. The volume is remembered.
+within 350 ms without moving 5 px is a tap and plays or pauses; moving further makes it a drag. In pixel art mode
+the frames are drawn on a canvas, because a playing video is scaled on the GPU and ignores `image-rendering`.
+
+The state and actions live in `ui/src/lib/video-controls.svelte.ts`; the arithmetic is in `player-math.ts` and is
+tested with `npm test` (Node's own runner, no extra dependency).
+
+| Control | What it does |
+| --- | --- |
+| Volume | The slider follows a cubic curve like VLC's: half the slider is about a ninth of the amplitude. It stops at 100%. Going above would need Web Audio, which for a cross-origin file only works if the service sends CORS headers; they are left off on purpose. |
+| Speed | 0.2x to 5x, kept with or without pitch correction (`preservesPitch`). Playing backwards is not offered: a browser cannot play a video in reverse. |
+| Repeat a section | One button marks the start, then the end, then clears; the section shows on the timeline. "Repeat the whole video" is separate. |
+| Skip | 2, 5 or 10 seconds, back and forward; the last amount chosen is kept. |
+| Frame by frame | Pauses and moves one frame. The frame length is measured from the frames shown (30 per second until it is). |
+
+A right click on a button with more choices opens a panel above it (the context-menu key does too). Arrows, Home
+and End move through it, Enter or Space chooses, Escape closes only the panel.
+
+Keys: Space or K play and pause; Shift with the arrows skips; `,` and `.` step a frame; `[` and `]` change the
+speed and `\` puts it back to 1x; L marks the section; Up and Down change the volume; M mutes; F is full screen;
+zoom, rotation and pixel art are the viewer's own. Volume, speed, pitch mode, skip amount and the other choices are
+remembered between videos.

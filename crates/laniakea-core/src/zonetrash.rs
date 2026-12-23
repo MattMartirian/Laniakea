@@ -301,6 +301,25 @@ mod tests {
     }
 
     #[test]
+    fn opening_the_zone_again_purges_what_waited_past_the_limit_and_keeps_the_rest() {
+        let (dir, library, folder, _) = setup();
+        library.delete_zone_folder(ZoneKind::Private, &folder).unwrap();
+        let old = now_millis() - (TRASH_DAYS + 1) * DAY_MS;
+        library.with_zone(ZoneKind::Private, |c| Ok(c.execute("UPDATE trash SET deleted = ?1", [old]).unwrap())).unwrap();
+        library.close_zone(ZoneKind::Private);
+        library.open_zone(ZoneKind::Private, &[1; 32]).unwrap();
+        assert_eq!(count(&library, "SELECT COUNT(*) FROM trash"), 0, "expired entries go when the zone is unlocked");
+        let zone = dir.path().join(ZoneRegistry::load(&Layout::new(dir.path())).unwrap().find(ZoneKind::Private).unwrap().dir.clone());
+        assert_eq!(files_under(&zone, "trash"), 0);
+        // A recent delete survives the same unlock.
+        let kept = library.create_zone_folder(ZoneKind::Private, root_of(ZoneKind::Private), "new").unwrap();
+        library.delete_zone_folder(ZoneKind::Private, &kept).unwrap();
+        library.close_zone(ZoneKind::Private);
+        library.open_zone(ZoneKind::Private, &[1; 32]).unwrap();
+        assert_eq!(count(&library, "SELECT COUNT(*) FROM trash"), 1);
+    }
+
+    #[test]
     fn renaming_a_zone_folder_and_titling_an_item_change_only_the_index() {
         let (_dir, library, folder, _) = setup();
         library.rename_zone_folder(ZoneKind::Private, &folder, "renamed").unwrap();

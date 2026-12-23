@@ -36,12 +36,6 @@ pub struct FolderCheck {
     pub free_bytes: u64,
 }
 
-impl FolderCheck {
-    pub fn ok(&self) -> bool {
-        self.empty && self.writable && self.enough_space
-    }
-}
-
 /// Why a setup did not happen. Codes only; the API turns each into one short answer.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Failure {

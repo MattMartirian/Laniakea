@@ -8,7 +8,7 @@ to zone passes through the service's memory because the guardian has no re-wrap 
 own per zone, renaming and titling, tags in each zone's index (listed together, renamed, deleted and recoloured
 across the zones a session has open, colours caught up after an unlock), changing the master password, giving a
 zone its own password or taking it away, and a test that scans the whole library after a lock for any trace.
-Not built: the notice with Undo when a move makes tags visible in a more visible zone, and the
+Not built: the
 pending list that reconciles renames made while another zone was locked (a rename only reaches the zones that
 are open).
 Sources: the GDD (sections 5.1 to 5.5, invariants INV-S1 to S15 and INV-D4, D6), `docs/crypto-format.md`,
@@ -56,7 +56,7 @@ listed. After each one I report and you can stop or redirect.
 9. **Trash and delete inside a zone.** The zone's own encrypted trash, purged after 30 days. Keeps: INV-S5.
 10. **Tags across zones (docs/tags.md part 2).** Tags are read from each unlocked zone; unify by name
     on unlock; pending changes for a locked zone are applied at its next unlock; a notice when a file moves
-    to a more visible zone. Keeps: INV-S7.
+    to a more visible zone (built, see below). Keeps: INV-S7.
 11. **Recovery and password change.** Unlock with the recovery key, set a new password (rewrap only),
     regenerate the recovery key, a "test my recovery key" check. Keeps: INV-S9.
 12. **Auto-lock and system events.** Lock on inactivity, on screen lock, sleep and Windows sign-out, and a
@@ -197,6 +197,17 @@ Restore and Delete for good (the second asks once more on the line). "Empty tras
   which lists several zones, the confirmation says some of them may delete for good.
 - **Endpoints.** `GET /api/trash?zone=`, `GET /api/trash/thumb?zone=&id=`, `POST /api/trash/restore`,
   `/purge` and `/empty`, and `POST /api/delete-policy`. `GET /api/status` includes `permanentDelete`.
+
+## 3c. Moving to a more visible zone
+
+A move between zones makes a new item, so `POST /api/items/move` answers `{moved, items}` with, for each item, its
+old and new id, both zones, the folder it came from, its tags and the tags the target zone did not have before
+(`newTags`). When something with tags goes to a more visible zone (Hidden, then Private, then Public), the app says
+so ("Moved 2 items to Public. Their tags are now visible there: ...") with an Undo button for about 10 seconds.
+Undo (`POST /api/items/undo-move`) moves each item back to its folder and then forgets, in the target zone, the
+tags that move had created if no file there uses them, so taking a move back leaves no tag name behind. It only
+reaches zones the session has open; a locked one answers 404 as always. A tag that was already there, or that a
+file still uses, is never removed.
 
 ## 4. Still open
 

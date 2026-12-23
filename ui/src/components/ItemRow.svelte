@@ -5,6 +5,7 @@
   import type { FolderNode, Item } from '../lib/api/types';
   import { t } from '../lib/i18n/index.svelte';
   import { settings } from '../lib/state/settings.svelte';
+  import { tip } from '../lib/tooltip';
   import { formatCount, formatDate, formatSize } from '../lib/format';
 
   export type RowData =
@@ -99,7 +100,7 @@
       <span class="text">
         <span class="name">{item.title}</span>
         {#if item.zone !== 'public' && settings.showZoneBadge}
-          <span class="zone" role="img" aria-label={t(`zone.${item.zone}`)} title={t(`zone.${item.zone}`)}><Icon name="unlock" size={15} /></span>
+          <span class="zone" role="img" aria-label={t(`zone.${item.zone}`)} {@attach tip(t(`zone.${item.zone}`))}><Icon name="unlock" size={15} /></span>
         {/if}
         <span class="meta">{itemMeta(item)}</span>
       </span>

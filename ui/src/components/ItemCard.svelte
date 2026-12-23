@@ -10,6 +10,7 @@
   import { t } from '../lib/i18n/index.svelte';
   import { formatDate } from '../lib/format';
   import { settings } from '../lib/state/settings.svelte';
+  import { tip } from '../lib/tooltip';
 
   let {
     item,
@@ -45,7 +46,7 @@
     {#if item}
       <Preview {item} iconSize={28} />
       {#if showZone && variant === 'bare'}
-        <span class="zone bare-zone" role="img" aria-label={t(`zone.${item.zone}`)} data-tip={t(`zone.${item.zone}`)}><Icon name="unlock" size={20} /></span>
+        <span class="zone bare-zone" role="img" aria-label={t(`zone.${item.zone}`)} {@attach tip(t(`zone.${item.zone}`))}><Icon name="unlock" size={20} /></span>
       {/if}
       <!-- Mouse affordances; keyboard selection uses Space and Shift+F10. -->
       <input
@@ -84,7 +85,7 @@
       {#if item}
         {#if showZone}
           <!-- Files are only listed while their zone is open, so the padlock is the open one. -->
-          <span class="zone" role="img" aria-label={t(`zone.${item.zone}`)} data-tip={t(`zone.${item.zone}`)}><Icon name="unlock" size={22} /></span>
+          <span class="zone" role="img" aria-label={t(`zone.${item.zone}`)} {@attach tip(t(`zone.${item.zone}`))}><Icon name="unlock" size={22} /></span>
         {/if}
         <span class="title">{item.title}</span>
         {#if variant === 'standard'}
@@ -145,27 +146,6 @@
     width: 24px;
     height: 24px;
     color: var(--accent);
-  }
-  /* The zone's name appears at once on hover, without the browser's slow tooltip. */
-  .zone::after {
-    content: attr(data-tip);
-    position: absolute;
-    right: 0;
-    bottom: calc(100% + 4px);
-    padding: 2px 8px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-s);
-    font-size: 12px;
-    font-weight: 500;
-    white-space: nowrap;
-    color: var(--text);
-    background: var(--surface-3);
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity var(--m-micro) ease-out;
-  }
-  .zone:hover::after {
-    opacity: 1;
   }
   .bare-zone {
     z-index: 2;

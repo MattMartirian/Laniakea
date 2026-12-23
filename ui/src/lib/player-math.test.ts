@@ -10,6 +10,7 @@ import {
   formatRate,
   frameLength,
   frameStepTarget,
+  reverseStep,
   parseTime,
   gainToLevel,
   levelToGain,
@@ -163,4 +164,20 @@ test('a typed time is read as seconds, minutes and seconds, or hours too', () =>
   assert.equal(parseTime('1:2:3:4'), null);
   assert.equal(parseTime('-5'), null);
   assert.equal(parseTime('1.5:20'), null);
+});
+
+test('playing backwards repeats the section from its end mark, and stops at the start of the video', () => {
+  const none = { a: null, b: null };
+  const section = { a: 10, b: 20 };
+  assert.deepEqual(reverseStep(15, 1, section, 60, false), { time: 14, stop: false });
+  // Reaching the start mark of the section goes back to its end mark.
+  assert.deepEqual(reverseStep(10.5, 1, section, 60, false), { time: 20, stop: false });
+  // A playhead that began before the section runs down to the beginning and stops there.
+  assert.deepEqual(reverseStep(5, 1, section, 60, false), { time: 4, stop: false });
+  assert.deepEqual(reverseStep(0.5, 1, section, 60, false), { time: 0, stop: true });
+  // Without a section the beginning stops it, or repeats from the end when the whole video repeats.
+  assert.deepEqual(reverseStep(0.5, 1, none, 60, false), { time: 0, stop: true });
+  assert.deepEqual(reverseStep(0.5, 1, none, 60, true), { time: 60, stop: false });
+  // A half-made section is no section.
+  assert.deepEqual(reverseStep(0.5, 1, { a: 10, b: null }, 60, false), { time: 0, stop: true });
 });

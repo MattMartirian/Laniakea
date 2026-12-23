@@ -61,6 +61,22 @@ export function loopTarget(time: number, { a, b }: Section): number | null {
 }
 
 /**
+ * Where playing backwards goes after moving `delta` seconds back from `now`. In reverse the end mark of the
+ * section is where it starts and the start mark is where it ends: reaching the start repeats from the end mark.
+ * A playhead that began before the section just runs down to the beginning. With no section, the beginning of
+ * the video stops it, or repeats from the end when the whole video repeats.
+ */
+export function reverseStep(now: number, delta: number, section: Section, length: number, repeatAll: boolean): { time: number; stop: boolean } {
+  const next = now - delta;
+  const { a, b } = section;
+  const inSection = a !== null && b !== null && b > a && now > a;
+  const low = inSection ? a : 0;
+  if (next > low) return { time: next, stop: false };
+  if (inSection) return { time: b, stop: false };
+  return repeatAll && length > 0 ? { time: length, stop: false } : { time: 0, stop: true };
+}
+
+/**
  * The section after the single section button is pressed at `time`. With nothing marked it sets the start; with
  * only the start it sets the end (a time before the start becomes the new start instead); with both it moves the
  * mark nearest to `time`, and a time outside the section moves the mark on that side.

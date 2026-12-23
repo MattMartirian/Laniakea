@@ -7,6 +7,7 @@
   import { onDestroy, onMount, untrack } from 'svelte';
   import Icon from './Icon.svelte';
   import ImageView, { stepZoom } from './ImageView.svelte';
+  import AudioView from './AudioView.svelte';
   import ItemDetails from './ItemDetails.svelte';
   import VideoBar from './VideoBar.svelte';
   import MarkList from './MarkList.svelte';
@@ -148,6 +149,9 @@
   });
 
   const isVideo = $derived(item?.kind === 'video');
+  const isAudio = $derived(item?.kind === 'audio');
+  /** Has a timeline the bar drives, marks and a section: a video or a song. */
+  const isTimed = $derived(isVideo || isAudio);
   // Turning hard pixels off is for the picture at hand; the next one is decided by its size again.
   $effect(() => {
     void item?.id;
@@ -156,12 +160,12 @@
     });
   });
   /** Something the bar and the video keys drive: a video, or a GIF with more than one frame. */
-  const isMedia = $derived(isVideo || (video !== undefined && !(video instanceof HTMLVideoElement)));
+  const isMedia = $derived(isTimed || (video !== undefined && !(video instanceof HTMLVideoElement || video instanceof HTMLAudioElement)));
   // A GIF's player goes away with its item: do not keep it as the player of the next one.
   $effect(() => {
     void item?.id;
     untrack(() => {
-      if (video && !(video instanceof HTMLVideoElement)) video = undefined;
+      if (video && !(video instanceof HTMLMediaElement)) video = undefined;
     });
   });
 
@@ -175,7 +179,7 @@
     return untrack(() => {
       const detach = controls.attach(player);
       // Opens playing or paused as Settings say, one choice for videos and one for GIFs (which also wait with motion reduced).
-      const start = player instanceof HTMLVideoElement ? settings.videoAutoplay : settings.gifAutoplay && motion.level === 'full';
+      const start = player instanceof HTMLMediaElement ? settings.videoAutoplay : settings.gifAutoplay && motion.level === 'full';
       if (start) controls.togglePlay();
       return detach;
     });
@@ -249,11 +253,11 @@
   // Marks: moments flagged in the video, kept with it.
   const marks = new VideoMarks();
   $effect(() => {
-    void marks.load(isVideo && item ? item.id : null);
+    void marks.load(isTimed && item ? item.id : null);
   });
 
   async function addMark(): Promise<void> {
-    if (!isVideo) return;
+    if (!isTimed) return;
     try {
       await marks.add(controls.time);
     } catch {
@@ -371,7 +375,7 @@
       case 'nextFile': go(1); return true;
       case 'info': showInfo = !showInfo; return true;
       case 'compare':
-        if (isVideo) return false;
+        if (isTimed) return false;
         toggleCompare();
         return true;
       case 'advanced':
@@ -392,12 +396,12 @@
       case 'playPause': controls.togglePlay(); return true;
       case 'skipBack': controls.skipBy(-controls.skip); return true;
       case 'skipForward': controls.skipBy(controls.skip); return true;
-      case 'framePrev': controls.step(-1); return true;
-      case 'frameNext': controls.step(1); return true;
+      case 'framePrev': if (isAudio) return false; controls.step(-1); return true;
+      case 'frameNext': if (isAudio) return false; controls.step(1); return true;
       case 'speedDown': controls.nudgeRate(-1); return true;
       case 'speedUp': controls.nudgeRate(1); return true;
       case 'speedReset': controls.setRate(1); return true;
-      case 'reverse': controls.setReverse(!controls.reverse); return true;
+      case 'reverse': if (isAudio) return false; controls.setReverse(!controls.reverse); return true;
       case 'section': controls.touchSection(); return true;
       case 'mark': void addMark(); return true;
       case 'volumeUp': controls.nudgeLevel(0.05); return true;
@@ -424,6 +428,7 @@
   <header class="bar">
     <span class="position">{t('viewer.position', { index: index + 1, count })}</span>
     <span class="title">{shownTitle}</span>
+    {#if !isAudio}
     <div class="tools" role="toolbar" aria-label={t('viewer.tools')}>
       <button class="btn icon ghost" type="button" aria-label={hint(t('viewer.zoomOut'), 'zoomOut')} onclick={() => zoomBy(false)}>
         <Icon name="minus" />
@@ -454,7 +459,8 @@
         <MenuButton icon="expand" label={hint(t('viewer.fullscreen'), 'fullscreen')} below align="end" groups={fullscreenGroups} onclick={toggleFullscreen} />
       {/if}
     </div>
-    {#if !isVideo}
+    {/if}
+    {#if !isTimed}
       <button
         class="btn icon ghost"
         type="button"
@@ -465,7 +471,7 @@
         <Icon name="compare" />
       </button>
     {/if}
-    {#if settings.advancedAvailable}
+    {#if settings.advancedAvailable && !isAudio}
       <button
         class="btn icon ghost"
         type="button"
@@ -510,7 +516,7 @@
       >
         <Icon name="chevron" size={28} />
       </button>
-      {#if visitor && !isVideo}
+      {#if visitor && !isTimed}
         <div class="chip" role="status">
           <span class="chip-name">{t('compare.with', { name: visitor.title })}</span>
           <button class="btn ghost" type="button" onclick={() => (picking = true)}>{t('compare.change')}</button>
@@ -522,6 +528,9 @@
           {#if item}
             {#key item.id}
               <div class="frame" in:mFade={{ kind: 'micro' }}>
+                {#if isAudio}
+                <AudioView {item} bind:video bind:failed={mediaFailed} ontap={() => controls.togglePlay()} />
+                {:else}
                 <ImageView
                   bind:this={imageView}
                   {item}
@@ -537,6 +546,7 @@
                   visitor={isVideo ? null : visitor}
                   ontap={() => controls.togglePlay()}
                 />
+                {/if}
               </div>
             {/key}
           {/if}
@@ -555,7 +565,8 @@
                 onfullscreen={toggleFullscreen}
                 onfullscreenmode={setFullscreenMode}
                 onframe={useFrame}
-                gif={!isVideo}
+                gif={!isTimed}
+                audio={isAudio}
               />
             </div>
           {/if}
@@ -609,10 +620,10 @@
         {/if}
         <ItemDetails {item}>
           {#snippet extra()}
-            {#if settings.advancedAvailable && settings.advancedOn && item}
+            {#if settings.advancedAvailable && settings.advancedOn && item && !isAudio}
               <AdvancedInfo {item} video={isVideo && video instanceof HTMLVideoElement ? video : undefined} />
             {/if}
-            {#if isVideo}
+            {#if isTimed}
               <MarkList marks={marks.list} onjump={jumpToMark} onrename={renameMark} onremove={removeMark} />
             {/if}
           {/snippet}

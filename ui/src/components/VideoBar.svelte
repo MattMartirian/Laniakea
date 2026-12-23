@@ -24,6 +24,7 @@
     onfullscreenmode,
     onframe,
     gif = false,
+    audio = false,
   }: {
     controls: VideoControls;
     /** The moments flagged in this video, earliest first. */
@@ -37,6 +38,8 @@
     onframe: () => void;
     /** An animated GIF: no sound, no marks and no frame as thumbnail. */
     gif?: boolean;
+    /** A song: no picture, so no frame steps, no frame as thumbnail and no full screen. */
+    audio?: boolean;
   } = $props();
 
   const c = $derived(controls);
@@ -315,7 +318,7 @@
       <button class="btn icon ghost play" type="button" aria-label={hint(t(c.paused ? 'viewer.play' : 'viewer.pause'), 'playPause')} onclick={() => c.togglePlay()}>
         <Icon name={c.paused ? 'play' : 'pause'} size={20} />
       </button>
-      <MenuButton icon="reverse" label={hint(t(c.reverse ? 'viewer.reverse.off' : 'viewer.reverse.on'), 'reverse')} active={c.reverse} onclick={() => c.setReverse(!c.reverse)} />
+      {#if !audio}<MenuButton icon="reverse" label={hint(t(c.reverse ? 'viewer.reverse.off' : 'viewer.reverse.on'), 'reverse')} active={c.reverse} onclick={() => c.setReverse(!c.reverse)} />{/if}
       <MenuButton
         icon="rewind"
         text={`${c.skip}s`}
@@ -330,8 +333,10 @@
         groups={skipGroups(1)}
         onclick={() => c.skipBy(c.skip)}
       />
-      <MenuButton icon="framePrev" label={hint(t('viewer.frame.prev'), 'framePrev')} onclick={() => c.step(-1)} />
-      <MenuButton icon="frameNext" label={hint(t('viewer.frame.next'), 'frameNext')} onclick={() => c.step(1)} />
+      {#if !audio}
+        <MenuButton icon="framePrev" label={hint(t('viewer.frame.prev'), 'framePrev')} onclick={() => c.step(-1)} />
+        <MenuButton icon="frameNext" label={hint(t('viewer.frame.next'), 'frameNext')} onclick={() => c.step(1)} />
+      {/if}
       {#if !gif}<MenuButton icon="pin" label={hint(t('viewer.mark.add'), 'mark')} onclick={onmark} />{/if}
     </div>
 
@@ -372,8 +377,8 @@
         groups={speedGroups}
         onclick={() => c.cycleRate()}
       />
-      {#if !gif}<MenuButton icon="camera" label={t('viewer.frameThumb')} onclick={onframe} />{/if}
-      <MenuButton icon="expand" label={hint(t('viewer.fullscreen'), 'fullscreen')} align="end" groups={fullscreenGroups} onclick={onfullscreen} />
+      {#if !gif && !audio}<MenuButton icon="camera" label={t('viewer.frameThumb')} onclick={onframe} />{/if}
+      {#if !audio}<MenuButton icon="expand" label={hint(t('viewer.fullscreen'), 'fullscreen')} align="end" groups={fullscreenGroups} onclick={onfullscreen} />{/if}
     </div>
   </div>
 </div>

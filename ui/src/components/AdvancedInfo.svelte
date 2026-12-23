@@ -36,7 +36,7 @@
   // An image: its thumbnail, loaded again here. A video: the frame on screen, when it changes.
   $effect(() => {
     hist = null;
-    if (item.kind === 'video') return;
+    if (item.kind === 'video' || item.kind === 'audio') return;
     const url = api.thumbUrl(item);
     if (!url) return;
     let alive = true;

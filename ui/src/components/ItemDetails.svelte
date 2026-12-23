@@ -31,7 +31,7 @@
     <dt>{t('detail.dimensions')}</dt>
     <dd>{item.width} × {item.height}</dd>
   {/if}
-  {#if item.kind === 'video' && item.duration}
+  {#if (item.kind === 'video' || item.kind === 'audio') && item.duration}
     <dt>{t('detail.duration')}</dt>
     <dd>{formatDuration(item.duration)}</dd>
   {/if}

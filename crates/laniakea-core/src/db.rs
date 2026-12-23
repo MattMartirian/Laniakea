@@ -9,7 +9,7 @@ use rusqlite::Connection;
 use crate::error::{Error, Result};
 use crate::ids::PUBLIC_ROOT;
 
-const SCHEMA_VERSION: i32 = 16;
+const SCHEMA_VERSION: i32 = 17;
 
 const SCHEMA_V1: &str = "
 CREATE TABLE folders (
@@ -280,8 +280,13 @@ fn migrate(conn: &Connection, root_id: &str) -> Result<()> {
         conn.execute_batch("BEGIN; ALTER TABLE items ADD COLUMN wrapped_key BLOB; PRAGMA user_version = 15; COMMIT;")?;
     }
     if version < 16 {
-        // What a protected zone needs to bring a deleted item or folder back. Always NULL in Public.
+        // What is needed to bring a deleted item or folder back.
         conn.execute_batch("BEGIN; ALTER TABLE trash ADD COLUMN payload TEXT; PRAGMA user_version = 16; COMMIT;")?;
+    }
+    if version < 17 {
+        // The entry of the folder that took an item with it, so a folder shows as one line in the trash and
+        // restores or purges everything it held. NULL for what was deleted on its own.
+        conn.execute_batch("BEGIN; ALTER TABLE trash ADD COLUMN parent_entry TEXT; PRAGMA user_version = 17; COMMIT;")?;
     }
     Ok(())
 }

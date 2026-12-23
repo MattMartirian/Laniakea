@@ -26,7 +26,7 @@ fn hex(bytes: &[u8]) -> String {
 }
 
 /// Everything about an item row that a restore needs.
-fn item_note(conn: &Connection, id: &str) -> Result<(Value, String, String)> {
+pub(crate) fn item_note(conn: &Connection, id: &str) -> Result<(Value, String, String)> {
     let note = conn.query_row(
         "SELECT folder_id, file_name, title, kind, size, modified, added, width, height, hash, wrapped_key FROM items WHERE id = ?1",
         [id],
@@ -58,22 +58,30 @@ impl Library {
 
     /// Sends one item of an open zone to that zone's trash. An unknown id is ignored.
     pub fn delete_zone_item(&self, kind: ZoneKind, id: &str) -> Result<()> {
+        self.delete_zone_item_entry(kind, id).map(|_| ())
+    }
+
+    /// [`Library::delete_zone_item`], returning the trash entry it made.
+    pub(crate) fn delete_zone_item_entry(&self, kind: ZoneKind, id: &str) -> Result<Option<String>> {
         if !ids::is_valid_id(id) {
-            return Ok(());
+            return Ok(None);
         }
         let dir = self.zone_dir_of(kind)?;
         let _files = self.files_lock();
-        self.with_zone(kind, |conn| Self::trash_item(&self.layout, conn, &dir, id))?;
+        let entry = self.with_zone(kind, |conn| Self::trash_item(&self.layout, conn, &dir, id, None))?;
         self.unsettle();
-        Ok(())
+        Ok(entry)
     }
 
-    fn trash_item(layout: &crate::layout::Layout, conn: &Connection, dir: &str, id: &str) -> Result<()> {
-        let (note, name, folder) = match item_note(conn, id) {
+    /// Moves one item to the zone's trash and returns the new entry, or `None` when the item is not there.
+    /// `parent_entry` is the folder entry that took it along.
+    fn trash_item(layout: &crate::layout::Layout, conn: &Connection, dir: &str, id: &str, parent_entry: Option<&str>) -> Result<Option<String>> {
+        let (mut note, name, folder) = match item_note(conn, id) {
             Ok(found) => found,
-            Err(Error::NotFound) => return Ok(()),
+            Err(Error::NotFound) => return Ok(None),
             Err(other) => return Err(other),
         };
+        note["path"] = json!(Self::folder_names(conn, &folder)?.join("/"));
         let entry = ids::new_id();
         let waiting = layout.zone_trash(dir, &entry);
         fs::create_dir_all(&waiting)?;
@@ -89,22 +97,28 @@ impl Library {
         }
         let tx = conn.unchecked_transaction()?;
         tx.execute(
-            "INSERT INTO trash (id, kind, name, folder_id, deleted, payload) VALUES (?1, 'item', ?2, ?3, ?4, ?5)",
-            params![entry, name, folder, now_millis(), note.to_string()],
+            "INSERT INTO trash (id, kind, name, folder_id, deleted, payload, parent_entry) VALUES (?1, 'item', ?2, ?3, ?4, ?5, ?6)",
+            params![entry, name, folder, now_millis(), note.to_string(), parent_entry],
         )?;
         tx.execute("DELETE FROM items WHERE id = ?1", [id])?;
         tx.commit()?;
-        Ok(())
+        Ok(Some(entry))
     }
 
     /// Sends a folder of an open zone, with everything in it, to the zone's trash. Returns how many items it
     /// held. A zone root cannot be deleted.
     pub fn delete_zone_folder(&self, kind: ZoneKind, id: &str) -> Result<u64> {
+        self.delete_zone_folder_entry(kind, id).map(|(count, _)| count)
+    }
+
+    /// [`Library::delete_zone_folder`], also returning the trash entry of the folder.
+    pub(crate) fn delete_zone_folder_entry(&self, kind: ZoneKind, id: &str) -> Result<(u64, String)> {
         if ids::is_zone_root(id) {
             return Err(Error::InvalidRequest);
         }
         let dir = self.zone_dir_of(kind)?;
         let _files = self.files_lock();
+        let folder_entry = ids::new_id();
         let count = self.with_zone(kind, |conn| {
             Self::require_folder(conn, id)?;
             let mut stmt = conn.prepare(
@@ -119,15 +133,20 @@ impl Library {
                 items.extend(stmt.query_map([folder], |r| r.get::<_, String>(0))?.collect::<rusqlite::Result<Vec<_>>>()?);
             }
             for item in &items {
-                Self::trash_item(&self.layout, conn, &dir, item)?;
+                Self::trash_item(&self.layout, conn, &dir, item, Some(&folder_entry))?;
             }
             let parent: String = conn.query_row("SELECT parent_id FROM folders WHERE id = ?1", [id], |r| r.get(0))?;
             let name: String = conn.query_row("SELECT name FROM folders WHERE id = ?1", [id], |r| r.get(0))?;
-            let note = json!({ "folders": folders.iter().map(|(i, p, n)| json!({"id": i, "parent": p, "name": n})).collect::<Vec<_>>() });
+            let mut path = Self::folder_names(conn, &parent)?;
+            path.push(name.clone());
+            let note = json!({
+                "root": id, "path": path.join("/"),
+                "folders": folders.iter().map(|(i, p, n)| json!({"id": i, "parent": p, "name": n})).collect::<Vec<_>>(),
+            });
             let tx = conn.unchecked_transaction()?;
             tx.execute(
                 "INSERT INTO trash (id, kind, name, folder_id, deleted, payload) VALUES (?1, 'folder', ?2, ?3, ?4, ?5)",
-                params![ids::new_id(), name, parent, now_millis(), note.to_string()],
+                params![folder_entry, name, parent, now_millis(), note.to_string()],
             )?;
             // Deepest first, so no row points at a deleted parent.
             for (folder, _, _) in folders.iter().rev() {
@@ -137,7 +156,7 @@ impl Library {
             Ok(items.len() as u64)
         })?;
         self.unsettle();
-        Ok(count)
+        Ok((count, folder_entry))
     }
 
     /// Renames a folder of an open zone. It only changes the index: the zone has no directory to rename.

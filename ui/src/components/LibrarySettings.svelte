@@ -21,7 +21,7 @@
   });
 
   async function change(): Promise<void> {
-    const picked = await pickFolder(t('setup.dialogTitle'), path || undefined);
+    const picked = await pickFolder(t('settings.library.pickTitle'), path || undefined);
     if (!picked) return;
     busy = true;
     error = '';

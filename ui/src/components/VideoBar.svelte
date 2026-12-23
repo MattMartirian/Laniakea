@@ -23,6 +23,7 @@
     onfullscreen,
     onfullscreenmode,
     onframe,
+    gif = false,
   }: {
     controls: VideoControls;
     /** The moments flagged in this video, earliest first. */
@@ -34,6 +35,8 @@
     onfullscreen: () => void;
     onfullscreenmode: (immersive: boolean) => void;
     onframe: () => void;
+    /** An animated GIF: no sound, no marks and no frame as thumbnail. */
+    gif?: boolean;
   } = $props();
 
   const c = $derived(controls);
@@ -156,13 +159,17 @@
         onselect: () => c.setRate(s),
       })),
     },
-    {
+    ...(gif ? [] : [pitchGroup()]),
+  ]);
+
+  function pitchGroup(): MenuGroup {
+    return {
       items: [
         { id: 'keep', icon: 'audio', label: t('viewer.pitch.keep'), checked: c.keepPitch, onselect: () => c.setKeepPitch(true) },
         { id: 'free', icon: 'wave', label: t('viewer.pitch.free'), checked: !c.keepPitch, onselect: () => c.setKeepPitch(false) },
       ],
-    },
-  ]);
+    };
+  }
 
   const loopGroups = $derived<MenuGroup[]>([
     {
@@ -324,7 +331,7 @@
       />
       <MenuButton icon="framePrev" label={hint(t('viewer.frame.prev'), 'framePrev')} onclick={() => c.step(-1)} />
       <MenuButton icon="frameNext" label={hint(t('viewer.frame.next'), 'frameNext')} onclick={() => c.step(1)} />
-      <MenuButton icon="pin" label={hint(t('viewer.mark.add'), 'mark')} onclick={onmark} />
+      {#if !gif}<MenuButton icon="pin" label={hint(t('viewer.mark.add'), 'mark')} onclick={onmark} />{/if}
     </div>
 
     <div class="group">
@@ -335,6 +342,7 @@
         groups={loopGroups}
         onclick={() => c.touchSection()}
       />
+      {#if !gif}
       <MenuButton
         icon={c.shownLevel === 0 ? 'mute' : 'volume'}
         label={hint(t(c.muted ? 'viewer.unmute' : 'viewer.mute'), 'mute')}
@@ -353,6 +361,7 @@
         style:--done={`${c.shownLevel * 100}%`}
         oninput={(e) => c.setLevel(Number(e.currentTarget.value))}
       />
+      {/if}
       <MenuButton
         icon="speed"
         text={rate}
@@ -362,7 +371,7 @@
         groups={speedGroups}
         onclick={() => c.cycleRate()}
       />
-      <MenuButton icon="camera" label={t('viewer.frameThumb')} onclick={onframe} />
+      {#if !gif}<MenuButton icon="camera" label={t('viewer.frameThumb')} onclick={onframe} />{/if}
       <MenuButton icon="expand" label={hint(t('viewer.fullscreen'), 'fullscreen')} align="end" groups={fullscreenGroups} onclick={onfullscreen} />
     </div>
   </div>

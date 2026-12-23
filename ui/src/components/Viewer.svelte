@@ -12,6 +12,7 @@
   import MarkList from './MarkList.svelte';
   import AdvancedInfo from './AdvancedInfo.svelte';
   import ComparePicker from './ComparePicker.svelte';
+  import type { Playable } from '../lib/playable';
   import MenuButton, { type MenuGroup } from './MenuButton.svelte';
   import { t } from '../lib/i18n/index.svelte';
   import { api } from '../lib/api';
@@ -38,7 +39,7 @@
   /** The image the main one is compared with, a visitor: the title, details, tags and arrows stay the main image's. */
   let visitor = $state<Item | null>(null);
   let picking = $state(false);
-  let video = $state<HTMLVideoElement>();
+  let video = $state<Playable>();
   let mediaFailed = $state(false);
   let zoom = $state(1);
   let rotation = $state(0);
@@ -142,6 +143,15 @@
   });
 
   const isVideo = $derived(item?.kind === 'video');
+  /** Something the bar and the video keys drive: a video, or a GIF with more than one frame. */
+  const isMedia = $derived(isVideo || (video !== undefined && !(video instanceof HTMLVideoElement)));
+  // A GIF's player goes away with its item: do not keep it as the player of the next one.
+  $effect(() => {
+    void item?.id;
+    untrack(() => {
+      if (video && !(video instanceof HTMLVideoElement)) video = undefined;
+    });
+  });
 
   // The volume the user left is kept from one video to the next.
   const controls = new VideoControls();
@@ -201,7 +211,7 @@
 
   // Entering immersive with zoom off leaves the video fitted: whatever zoom it had before is dropped.
   $effect(() => {
-    if (immersive && isVideo && !settings.immersiveZoom) {
+    if (immersive && isMedia && !settings.immersiveZoom) {
       imageView?.zoomTo(1);
       imageView?.center();
     }
@@ -264,7 +274,7 @@
   }
 
   async function useFrame(): Promise<void> {
-    if (!item || !video) return;
+    if (!item || !(video instanceof HTMLVideoElement)) return;
     const id = item.id;
     try {
       await api.setThumbnail(id, await captureFrame(video));
@@ -294,7 +304,7 @@
   }
 
   function zoomBy(up: boolean): void {
-    if (immersive && isVideo && !settings.immersiveZoom) return;
+    if (immersive && isMedia && !settings.immersiveZoom) return;
     imageView?.zoomTo(stepZoom(zoom, up));
   }
 
@@ -358,7 +368,7 @@
       case 'fullscreen': toggleFullscreen(); return true;
       case 'immersive': setFullscreenMode(true); return true;
     }
-    if (!isVideo) return false;
+    if (!isMedia) return false;
     switch (id) {
       case 'playPause': controls.togglePlay(); return true;
       case 'skipBack': controls.skipBy(-controls.skip); return true;
@@ -501,7 +511,7 @@
                   bind:failed={mediaFailed}
                   {pixelArt}
                   fill={immersive}
-                  zoomable={!immersive || !isVideo || settings.immersiveZoom}
+                  zoomable={!immersive || !isMedia || settings.immersiveZoom}
                   visitor={isVideo ? null : visitor}
                   ontap={() => controls.togglePlay()}
                 />
@@ -509,7 +519,7 @@
             {/key}
           {/if}
         </div>
-        {#if isVideo}
+        {#if isMedia}
           {#if mediaFailed}
             <p class="unplayable" role="alert">{t('viewer.videoFailed')}</p>
           {:else}
@@ -523,6 +533,7 @@
                 onfullscreen={toggleFullscreen}
                 onfullscreenmode={setFullscreenMode}
                 onframe={useFrame}
+                gif={!isVideo}
               />
             </div>
           {/if}
@@ -577,7 +588,7 @@
         <ItemDetails {item}>
           {#snippet extra()}
             {#if settings.advancedAvailable && settings.advancedOn && item}
-              <AdvancedInfo {item} video={isVideo ? video : undefined} />
+              <AdvancedInfo {item} video={isVideo && video instanceof HTMLVideoElement ? video : undefined} />
             {/if}
             {#if isVideo}
               <MarkList marks={marks.list} onjump={jumpToMark} onrename={renameMark} onremove={removeMark} />

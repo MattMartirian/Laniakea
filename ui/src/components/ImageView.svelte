@@ -29,6 +29,8 @@
   import { api } from '../lib/api';
   import { t } from '../lib/i18n/index.svelte';
   import type { Item } from '../lib/api/types';
+  import { GifPlayer } from '../lib/gif-player';
+  import type { Playable } from '../lib/playable';
 
   let {
     item,
@@ -53,7 +55,7 @@
     /** Another image shown on the right of a divider, over this one, with the same zoom and position. */
     visitor?: Item | null;
     /** The player of a video item, for the bar and the keys. */
-    video?: HTMLVideoElement;
+    video?: Playable;
     /** A quick press and release on a video (not a drag). */
     ontap?: () => void;
     /** The file could not be shown (for a video: its format or codec is not supported). */
@@ -76,6 +78,11 @@
   const TAP_SLOP = 5;
 
   const isVideo = $derived(item.kind === 'video');
+  /** An animated GIF plays on a canvas with the controls of a video; a GIF of one frame stays an image. */
+  const isGif = $derived(item.kind === 'image' && !item.missing && /\.gif$/i.test(item.name));
+  let gif = $state<GifPlayer | null>(null);
+  /** Something the bar drives: a video, or a GIF that has more than one frame. */
+  const playable = $derived(isVideo || gif !== null);
   /** The browser scales a playing video on the GPU and ignores `image-rendering` there, so in pixel art mode the
    *  frames are drawn on a canvas, whose scaling it does respect, and the video itself is hidden. */
   let pixelCanvas = $state<HTMLCanvasElement>();
@@ -84,7 +91,7 @@
   $effect(() => {
     const v = video;
     const canvas = pixelCanvas;
-    if (!pixelVideo || !v || !canvas) return;
+    if (!pixelVideo || !(v instanceof HTMLVideoElement) || !canvas) return;
     const context = canvas.getContext('2d');
     if (!context) return;
     const draw = () => {
@@ -116,10 +123,43 @@
       for (const e of events) v.removeEventListener(e, draw);
     };
   });
-  const contentWidth = $derived(isVideo && natural?.id === item.id ? natural.width : item.width);
-  const contentHeight = $derived(isVideo && natural?.id === item.id ? natural.height : item.height);
+  const contentWidth = $derived(isVideo && natural?.id === item.id ? natural.width : (gif?.width ?? item.width));
+  const contentHeight = $derived(isVideo && natural?.id === item.id ? natural.height : (gif?.height ?? item.height));
 
   const src = $derived(api.fileUrl(item));
+
+  // An animated GIF is opened by the window's own decoder. Until then (and for a still one) the image shows as usual.
+  $effect(() => {
+    const url = src;
+    if (!isGif || !url) return;
+    const abort = new AbortController();
+    let mine: GifPlayer | null = null;
+    void GifPlayer.open(url, abort.signal)
+      .then((player) => {
+        if (!player) return;
+        if (abort.signal.aborted) player.dispose();
+        else {
+          mine = player;
+          gif = player;
+          video = player;
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      abort.abort();
+      mine?.dispose();
+      mine = null;
+      gif = null;
+    };
+  });
+
+  /** Puts the canvas of a GIF in the page. */
+  function show(canvas: HTMLCanvasElement) {
+    return (node: HTMLElement) => {
+      node.appendChild(canvas);
+      return () => canvas.remove();
+    };
+  }
   const quarter = $derived(((rotation % 360) + 360) % 360);
   const sideways = $derived(quarter === 90 || quarter === 270);
   /** Scale that fits the whole image in the box. It does not enlarge the image unless `fill` is set. */
@@ -187,7 +227,7 @@
     settleAnimation();
     dragging = true;
     dragStart = { x: event.clientX, y: event.clientY, panX, panY };
-    press = isVideo ? { at: performance.now(), x: event.clientX, y: event.clientY } : null;
+    press = playable ? { at: performance.now(), x: event.clientX, y: event.clientY } : null;
     (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
   }
 
@@ -286,6 +326,8 @@
           onerror={() => (failed = true)}
         ></video>
         {#if pixelVideo}<canvas bind:this={pixelCanvas} class="pixels"></canvas>{/if}
+      {:else if gif}
+        <div class="gif" {@attach show(gif.canvas)}></div>
       {:else}
         {#if !loaded}
           <Preview {item} iconSize={48} />
@@ -430,6 +472,17 @@
   }
   video.hidden {
     opacity: 0;
+  }
+  .gif {
+    position: absolute;
+    inset: 0;
+  }
+  .gif :global(canvas) {
+    width: 100%;
+    height: 100%;
+  }
+  .pixelArt .gif :global(canvas) {
+    image-rendering: pixelated;
   }
   .pixels {
     position: absolute;

@@ -257,4 +257,22 @@ fn a_video_is_imported_and_served_in_byte_ranges_so_a_player_can_seek() {
     assert_eq!((item["height"].clone(), item["duration"].clone()), (json!(534), json!(61000)));
     let nonsense = call(addr, "POST", &format!("/api/items/{id}/video-meta"), Some(session), Some(&json!({ "width": 0, "height": 534, "durationMs": 1 })));
     assert_eq!(nonsense.status, 400);
+
+    // Marks: made, listed earliest first, renamed and deleted; nonsense is refused.
+    let marks = format!("/api/items/{id}/marks");
+    let late = call(addr, "POST", &marks, Some(session), Some(&json!({ "atMs": 30000, "name": "Kill 1" })));
+    assert_eq!(late.status, 200, "{:?}", late.body);
+    let early = call(addr, "POST", &marks, Some(session), Some(&json!({ "atMs": 4000 })));
+    assert_eq!(early.status, 200);
+    let list = call(addr, "GET", &marks, Some(session), None);
+    assert_eq!(list.body["marks"][0]["atMs"], json!(4000));
+    assert_eq!((list.body["marks"][1]["name"].clone(), list.body["marks"][0]["name"].clone()), (json!("Kill 1"), json!("")));
+    let early_id = early.body["id"].as_i64().unwrap();
+    let renamed = call(addr, "POST", &format!("{marks}/{early_id}/rename"), Some(session), Some(&json!({ "name": "momento epico" })));
+    assert_eq!(renamed.status, 200);
+    assert_eq!(call(addr, "GET", &marks, Some(session), None).body["marks"][0]["name"], json!("momento epico"));
+    assert_eq!(call(addr, "POST", &marks, Some(session), Some(&json!({ "atMs": 1, "name": "a\nb" }))).status, 400);
+    assert_eq!(call(addr, "POST", &format!("{marks}/999999/delete"), Some(session), Some(&json!({}))).status, 404);
+    assert_eq!(call(addr, "POST", &format!("{marks}/{early_id}/delete"), Some(session), Some(&json!({}))).status, 200);
+    assert_eq!(call(addr, "GET", &marks, Some(session), None).body["marks"].as_array().unwrap().len(), 1);
 }

@@ -54,6 +54,9 @@ pub fn routes() -> Router<Shared> {
         .route("/folders/slots", post(folder_slots))
         .route("/items/{id}/title", post(set_item_title))
         .route("/items/{id}/video-meta", post(set_video_meta))
+        .route("/items/{id}/marks", get(list_marks).post(add_mark))
+        .route("/items/{id}/marks/{mark}/rename", post(rename_mark))
+        .route("/items/{id}/marks/{mark}/delete", post(delete_mark))
         .route("/items/{id}/thumb", post(set_thumbnail).layer(DefaultBodyLimit::max(MAX_FRAME)))
         .route("/items/{id}/thumb/undo", post(restore_thumbnail))
         .route("/items/{id}/thumb", get(thumb))
@@ -576,6 +579,44 @@ fn public_item(state: &Shared, headers: &HeaderMap, id: &str) -> ApiResult<()> {
 async fn set_video_meta(State(state): State<Shared>, headers: HeaderMap, Path(id): Path<String>, Json(body): Json<VideoMeta>) -> ApiResult<Json<Value>> {
     public_item(&state, &headers, &id)?;
     blocking(&state, move |l| l.set_video_meta(&id, body.width, body.height, body.duration_ms)).await?;
+    Ok(Json(json!({})))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct NewMark {
+    at_ms: u64,
+    #[serde(default)]
+    name: String,
+}
+
+#[derive(Deserialize)]
+struct MarkName {
+    name: String,
+}
+
+/// The moments the user flagged in a video.
+async fn list_marks(State(state): State<Shared>, headers: HeaderMap, Path(id): Path<String>) -> ApiResult<Json<Value>> {
+    public_item(&state, &headers, &id)?;
+    let marks = blocking(&state, move |l| l.marks(&id)).await?;
+    Ok(Json(json!({ "marks": marks })))
+}
+
+async fn add_mark(State(state): State<Shared>, headers: HeaderMap, Path(id): Path<String>, Json(body): Json<NewMark>) -> ApiResult<Json<Value>> {
+    public_item(&state, &headers, &id)?;
+    let mark = blocking(&state, move |l| l.add_mark(&id, body.at_ms, &body.name)).await?;
+    Ok(Json(json!(mark)))
+}
+
+async fn rename_mark(State(state): State<Shared>, headers: HeaderMap, Path((id, mark)): Path<(String, i64)>, Json(body): Json<MarkName>) -> ApiResult<Json<Value>> {
+    public_item(&state, &headers, &id)?;
+    blocking(&state, move |l| l.rename_mark(&id, mark, &body.name)).await?;
+    Ok(Json(json!({})))
+}
+
+async fn delete_mark(State(state): State<Shared>, headers: HeaderMap, Path((id, mark)): Path<(String, i64)>) -> ApiResult<Json<Value>> {
+    public_item(&state, &headers, &id)?;
+    blocking(&state, move |l| l.delete_mark(&id, mark)).await?;
     Ok(Json(json!({})))
 }
 

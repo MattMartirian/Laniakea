@@ -7,6 +7,7 @@ import {
   ApiError,
   type FolderCheck,
   type FolderNode,
+  type DeletePolicy,
   type FolderSlot,
   type FolderView,
   type Job,
@@ -19,6 +20,7 @@ import {
   type SetupRequest,
   type TagCount,
   type TagInfo,
+  type TrashEntry,
   type ViewChange,
   type ZoneKind,
 } from './types';
@@ -90,6 +92,35 @@ export class HttpApi implements LibraryApi {
 
   async startDelete(itemIds: string[], folderIds: string[]): Promise<string> {
     return (await post<{ id: string }>('/jobs/delete', { itemIds, folderIds })).id;
+  }
+
+  listTrash(zone: ZoneKind): Promise<TrashEntry[]> {
+    return get(`/trash?zone=${zone}`);
+  }
+
+  trashThumbUrl(entry: TrashEntry): string | null {
+    return entry.kind === 'item' ? `/api/trash/thumb?zone=${entry.zone}&id=${encodeURIComponent(entry.id)}` : null;
+  }
+
+  async restoreTrash(zone: ZoneKind, id: string): Promise<void> {
+    await post('/trash/restore', { zone, id });
+  }
+
+  async purgeTrash(zone: ZoneKind, id: string): Promise<void> {
+    await post('/trash/purge', { zone, id });
+  }
+
+  async emptyTrash(zone: ZoneKind): Promise<number> {
+    return (await post<{ purged: number }>('/trash/empty', { zone })).purged;
+  }
+
+  async deletePolicy(): Promise<DeletePolicy> {
+    const status = await get<{ permanentDelete?: Partial<DeletePolicy> }>('/status');
+    return { public: false, private: false, hidden: false, ...status.permanentDelete };
+  }
+
+  async setDeletePolicy(zone: ZoneKind, on: boolean): Promise<void> {
+    await post('/delete-policy', { zone, on });
   }
 
   listJobs(): Promise<Job[]> {

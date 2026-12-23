@@ -9,6 +9,7 @@ import {
   ApiError,
   type FolderCheck,
   type FolderNode,
+  type DeletePolicy,
   type FolderSlot,
   type FolderView,
   type Job,
@@ -22,6 +23,7 @@ import {
   type SortKey,
   type TagCount,
   type TagInfo,
+  type TrashEntry,
   type ViewChange,
   type ZoneKind,
 } from './types';
@@ -185,6 +187,48 @@ export class MockApi implements LibraryApi {
   async startImport(folderId: string, paths: string[], _mode: ImportMode): Promise<string> {
     if (!this.find(folderId)) throw new ApiError('not_found');
     return this.runJob('import', folderId, paths.map(() => () => true));
+  }
+
+  private trash: TrashEntry[] = [
+    { id: 't1', kind: 'item', zone: 'public', name: 'sunset-over-water.jpg', path: 'Inspiration/Travel', deleted: Date.now() - 2 * 86_400_000, size: 3_400_000, modified: Date.now() - 40 * 86_400_000, width: 4000, height: 2667, tags: ['sea', 'sunset'], items: 0 },
+    { id: 't2', kind: 'item', zone: 'public', name: 'logo-draft.png', path: 'Design', deleted: Date.now() - 9 * 86_400_000, size: 220_000, modified: Date.now() - 90 * 86_400_000, width: 1200, height: 1200, tags: [], items: 0 },
+    { id: 't3', kind: 'folder', zone: 'public', name: 'Old exports', path: 'Design/Old exports', deleted: Date.now() - 27 * 86_400_000, size: 0, modified: 0, width: 0, height: 0, tags: [], items: 48 },
+    { id: 't4', kind: 'item', zone: 'private', name: 'receipt.png', path: 'Papers', deleted: Date.now() - 4 * 86_400_000, size: 180_000, modified: Date.now() - 12 * 86_400_000, width: 900, height: 1300, tags: ['taxes'], items: 0 },
+    { id: 't5', kind: 'item', zone: 'hidden', name: 'note.png', path: '', deleted: Date.now() - 1 * 86_400_000, size: 90_000, modified: Date.now() - 3 * 86_400_000, width: 800, height: 600, tags: [], items: 0 },
+  ];
+  private policy: DeletePolicy = { public: false, private: false, hidden: false };
+
+  async listTrash(zone: ZoneKind): Promise<TrashEntry[]> {
+    await wait(LIST_DELAY_MS);
+    return this.trash.filter((entry) => entry.zone === zone);
+  }
+
+  trashThumbUrl(_entry: TrashEntry): string | null {
+    return null;
+  }
+
+  async restoreTrash(zone: ZoneKind, id: string): Promise<void> {
+    await wait(LIST_DELAY_MS);
+    if (!this.trash.some((entry) => entry.id === id && entry.zone === zone)) throw new ApiError('not_found');
+    this.trash = this.trash.filter((entry) => entry.id !== id);
+  }
+
+  async purgeTrash(zone: ZoneKind, id: string): Promise<void> {
+    await this.restoreTrash(zone, id);
+  }
+
+  async emptyTrash(zone: ZoneKind): Promise<number> {
+    const gone = this.trash.filter((entry) => entry.zone === zone).length;
+    this.trash = this.trash.filter((entry) => entry.zone !== zone);
+    return gone;
+  }
+
+  async deletePolicy(): Promise<DeletePolicy> {
+    return { ...this.policy };
+  }
+
+  async setDeletePolicy(zone: ZoneKind, on: boolean): Promise<void> {
+    this.policy = { ...this.policy, [zone]: on };
   }
 
   async startDelete(itemIds: string[], folderIds: string[]): Promise<string> {

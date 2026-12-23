@@ -105,6 +105,29 @@ export interface LibraryStatus {
   defaultLibrary: string;
 }
 
+/** One line of the trash screen: an item or a folder that was deleted. */
+export interface TrashEntry {
+  id: string;
+  kind: 'item' | 'folder';
+  zone: ZoneKind;
+  /** File or folder name. */
+  name: string;
+  /** Folder names from the zone root to where it was, joined with a slash. Empty for the root. */
+  path: string;
+  /** Unix time in milliseconds. */
+  deleted: number;
+  size: number;
+  modified: number;
+  width: number;
+  height: number;
+  tags: string[];
+  /** How many items a folder held. */
+  items: number;
+}
+
+/** For each zone, whether what is deleted there skips the trash and is gone for good. */
+export type DeletePolicy = Record<ZoneKind, boolean>;
+
 /** What to do with the original files when importing. */
 export type ImportMode = 'copy' | 'move';
 
@@ -194,6 +217,18 @@ export interface LibraryApi {
   startImport(folderId: string, paths: string[], mode: ImportMode): Promise<string>;
   /** Starts sending items and folders to the app trash; returns the job id. */
   startDelete(itemIds: string[], folderIds: string[]): Promise<string>;
+  /** What a zone's trash holds, newest first. A protected zone's trash needs the zone open. */
+  listTrash(zone: ZoneKind): Promise<TrashEntry[]>;
+  /** Thumbnail address of a trashed item, or null when it has none. */
+  trashThumbUrl(entry: TrashEntry): string | null;
+  /** Brings an entry back where it was (making the folders again if they are gone). */
+  restoreTrash(zone: ZoneKind, id: string): Promise<void>;
+  /** Deletes one entry for good. */
+  purgeTrash(zone: ZoneKind, id: string): Promise<void>;
+  /** Deletes everything in a zone's trash for good; returns how many lines it had. */
+  emptyTrash(zone: ZoneKind): Promise<number>;
+  deletePolicy(): Promise<DeletePolicy>;
+  setDeletePolicy(zone: ZoneKind, on: boolean): Promise<void>;
   /** Running jobs and the ones that finished in the last minute. */
   listJobs(): Promise<Job[]>;
   /** Stored per-folder views (the root and Public folders only). */

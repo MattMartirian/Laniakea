@@ -6,7 +6,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use axum::body::Body;
-use axum::extract::{Path, Query, State};
+use axum::body::Bytes;
+use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -52,6 +53,9 @@ pub fn routes() -> Router<Shared> {
         .route("/items/reorder", post(reorder_items))
         .route("/folders/slots", post(folder_slots))
         .route("/items/{id}/title", post(set_item_title))
+        .route("/items/{id}/video-meta", post(set_video_meta))
+        .route("/items/{id}/thumb", post(set_thumbnail).layer(DefaultBodyLimit::max(MAX_FRAME)))
+        .route("/items/{id}/thumb/undo", post(restore_thumbnail))
         .route("/items/{id}/thumb", get(thumb))
         .route("/items/{id}/file", get(file))
         .route("/folders", post(create_folder))
@@ -550,6 +554,45 @@ async fn set_item_title(
     })
     .await?;
     Ok(Json(json!({ "title": title })))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct VideoMeta {
+    width: u32,
+    height: u32,
+    duration_ms: u64,
+}
+
+/// Videos live in Public only, so a protected zone's answer is the one for an item that is not there.
+fn public_item(state: &Shared, headers: &HeaderMap, id: &str) -> ApiResult<()> {
+    match allowed(state, headers, library(state)?.zone_of_item(id))? {
+        ZoneKind::Public => Ok(()),
+        _ => Err(ApiError(StatusCode::NOT_FOUND, "not_found")),
+    }
+}
+
+/// What the player saw when it opened a video: its real size and length.
+async fn set_video_meta(State(state): State<Shared>, headers: HeaderMap, Path(id): Path<String>, Json(body): Json<VideoMeta>) -> ApiResult<Json<Value>> {
+    public_item(&state, &headers, &id)?;
+    blocking(&state, move |l| l.set_video_meta(&id, body.width, body.height, body.duration_ms)).await?;
+    Ok(Json(json!({})))
+}
+
+/// The most a frame sent as a thumbnail may weigh. The media worker decodes it and draws it again.
+const MAX_FRAME: usize = 4 * 1024 * 1024;
+
+async fn set_thumbnail(State(state): State<Shared>, headers: HeaderMap, Path(id): Path<String>, frame: Bytes) -> ApiResult<Json<Value>> {
+    public_item(&state, &headers, &id)?;
+    let _slot = state.thumb_jobs.acquire().await.map_err(|_| ApiError(StatusCode::SERVICE_UNAVAILABLE, "busy"))?;
+    blocking(&state, move |l| l.set_item_thumbnail(&id, frame.to_vec())).await?;
+    Ok(Json(json!({})))
+}
+
+async fn restore_thumbnail(State(state): State<Shared>, headers: HeaderMap, Path(id): Path<String>) -> ApiResult<Json<Value>> {
+    public_item(&state, &headers, &id)?;
+    blocking(&state, move |l| l.restore_thumbnail(&id)).await?;
+    Ok(Json(json!({})))
 }
 
 /// Streams a file from disk with the given type and cache policy.

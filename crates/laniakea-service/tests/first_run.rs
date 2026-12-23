@@ -177,3 +177,84 @@ fn setup_needs_a_session_and_refuses_a_folder_in_use() {
     assert_eq!((refused.status, refused.body["error"].clone()), (409, json!("folder_not_empty")));
     assert_eq!(fs::read_dir(&used).unwrap().count(), 1, "the user's files are untouched");
 }
+
+/// A request whose answer is not JSON: the raw status line and headers, and the body bytes.
+fn fetch(addr: SocketAddr, path: &str, cookie: &str, extra: &str) -> (u16, String, Vec<u8>) {
+    let head = format!("GET {path} HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\nCookie: {cookie}\r\n{extra}\r\n");
+    let mut stream = TcpStream::connect(addr).unwrap();
+    stream.write_all(head.as_bytes()).unwrap();
+    let mut raw = Vec::new();
+    stream.read_to_end(&mut raw).unwrap();
+    let split = raw.windows(4).position(|w| w == b"\r\n\r\n").unwrap();
+    let headers = String::from_utf8_lossy(&raw[..split]).to_lowercase();
+    let status = headers.split_whitespace().nth(1).unwrap().parse().unwrap();
+    (status, headers, raw[split + 4..].to_vec())
+}
+
+#[test]
+fn a_video_is_imported_and_served_in_byte_ranges_so_a_player_can_seek() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (config, library) = (tmp.path().join("service"), tmp.path().join("files"));
+    let (_runtime, addr, session) = open(&config, &tmp.path().join("default"));
+    let session = session.as_str();
+    let made = call(
+        addr,
+        "POST",
+        "/api/setup",
+        Some(session),
+        Some(&json!({ "path": library.to_string_lossy(), "masterPassword": "canary-master-secret", "masterUnlocksSingle": true })),
+    );
+    assert_eq!(made.status, 200, "{:?}", made.body);
+
+    // A file with the signature of an MP4 and 2000 recognisable bytes after it.
+    let mut bytes = vec![0, 0, 0, 0x18, b'f', b't', b'y', b'p', b'i', b's', b'o', b'm', 0, 0, 2, 0];
+    bytes.extend((0..2000u32).map(|n| (n % 251) as u8));
+    let clip = tmp.path().join("clip.mp4");
+    fs::write(&clip, &bytes).unwrap();
+    let job = call(
+        addr,
+        "POST",
+        "/api/jobs/import",
+        Some(session),
+        Some(&json!({ "folderId": "zone-public", "paths": [clip.to_string_lossy()], "mode": "copy" })),
+    );
+    assert_eq!(job.status, 200, "{:?}", job.body);
+    let listing = || call(addr, "POST", "/api/items/list", Some(session), Some(&json!({ "query": { "folderId": "zone-public", "text": "", "tags": [], "anyTags": [], "sort": "name", "deep": false }, "offset": 0, "limit": 10 })));
+    let mut page = listing();
+    for _ in 0..50 {
+        if page.body["total"] == json!(1) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        page = listing();
+    }
+    let item = page.body["items"][0].clone();
+    assert_eq!((item["kind"].clone(), item["name"].clone()), (json!("video"), json!("clip.mp4")), "{:?}", page.body);
+    let url = format!("/api/items/{}/file", item["id"].as_str().unwrap());
+
+    // The whole file says it can be asked for parts.
+    let (status, headers, body) = fetch(addr, &url, session, "");
+    assert_eq!((status, body.len()), (200, bytes.len()));
+    assert!(headers.contains("accept-ranges: bytes") && headers.contains("content-type: video/mp4"), "{headers}");
+
+    // A part, an open-ended part, the tail, and one past the end.
+    let (status, headers, body) = fetch(addr, &url, session, "Range: bytes=100-199\r\n");
+    assert_eq!((status, body.as_slice()), (206, &bytes[100..200]));
+    assert!(headers.contains(&format!("content-range: bytes 100-199/{}", bytes.len())), "{headers}");
+    let (status, _, body) = fetch(addr, &url, session, "Range: bytes=2000-\r\n");
+    assert_eq!((status, body.as_slice()), (206, &bytes[2000..]));
+    let (status, _, body) = fetch(addr, &url, session, "Range: bytes=-16\r\n");
+    assert_eq!((status, body.as_slice()), (206, &bytes[bytes.len() - 16..]));
+    let (status, headers, _) = fetch(addr, &url, session, "Range: bytes=99999-\r\n");
+    assert_eq!(status, 416);
+    assert!(headers.contains(&format!("content-range: bytes */{}", bytes.len())), "{headers}");
+
+    // What the player learns about the video is kept and listed.
+    let id = item["id"].as_str().unwrap();
+    let meta = call(addr, "POST", &format!("/api/items/{id}/video-meta"), Some(session), Some(&json!({ "width": 1280, "height": 534, "durationMs": 61000 })));
+    assert_eq!(meta.status, 200, "{:?}", meta.body);
+    let item = listing().body["items"][0].clone();
+    assert_eq!((item["height"].clone(), item["duration"].clone()), (json!(534), json!(61000)));
+    let nonsense = call(addr, "POST", &format!("/api/items/{id}/video-meta"), Some(session), Some(&json!({ "width": 0, "height": 534, "durationMs": 1 })));
+    assert_eq!(nonsense.status, 400);
+}

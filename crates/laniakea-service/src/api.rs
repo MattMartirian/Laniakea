@@ -62,6 +62,7 @@ pub fn routes() -> Router<Shared> {
         .route("/items/{id}/thumb", get(thumb))
         .route("/items/{id}/file", get(file))
         .route("/items/{id}/exif", get(exif))
+        .route("/items/{id}/preview", get(preview))
         .route("/folders", post(create_folder))
         .route("/folders/{id}/rename", post(rename_folder))
         .route("/views", get(views).post(set_views))
@@ -722,6 +723,19 @@ async fn file(State(state): State<Shared>, headers: HeaderMap, Path(id): Path<St
     }
     let (path, mime) = blocking(&state, move |l| l.item_file(&id)).await?;
     send_file(path, mime, "private, max-age=60", &headers).await
+}
+
+/// A picture of an image the browser cannot draw (a TIFF), made by the media worker: a JPEG or PNG that fits 4096 px.
+/// Not kept anywhere. It needs the same access as the file.
+async fn preview(State(state): State<Shared>, headers: HeaderMap, Path(id): Path<String>) -> ApiResult<Response> {
+    let zone = allowed(&state, &headers, library(&state)?.zone_of_item(&id))?;
+    let (mime, data) = if zone != ZoneKind::Public {
+        let sealer = crate::protected::GuardianSealer(state.clone());
+        blocking(&state, move |l| l.zone_item_preview(zone, &id, &sealer)).await?
+    } else {
+        blocking(&state, move |l| l.item_preview(&id)).await?
+    };
+    Ok(send_bytes(&data, mime, &headers))
 }
 
 /// The camera data and place of a photo, read by the media worker when asked. Never stored, and never sent

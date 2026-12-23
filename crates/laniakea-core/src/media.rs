@@ -7,6 +7,9 @@ use std::path::Path;
 
 use crate::error::{Error, Result};
 
+/// Longest side of the picture drawn for an image the browser cannot show (the worker clamps it to 4096).
+pub const PREVIEW_EDGE: u32 = 4096;
+
 /// Longest side of a thumbnail, in pixels. Big enough for wide grid cards.
 pub const THUMB_EDGE: u32 = 640;
 
@@ -14,7 +17,7 @@ pub const THUMB_EDGE: u32 = 640;
 const MAX_FILE: u64 = laniakea_worker::MAX_REQUEST_PAYLOAD;
 
 /// Extensions of the image formats the worker decodes.
-const EXTENSIONS: &[&str] = &["jpg", "jpeg", "jpe", "jfif", "png", "gif", "webp", "bmp", "tif", "tiff"];
+const EXTENSIONS: &[&str] = &["jpg", "jpeg", "jpe", "jfif", "png", "gif", "webp", "bmp", "tif", "tiff", "ico"];
 
 /// File extensions worth trying to import as images.
 pub fn has_image_extension(path: &Path) -> bool {
@@ -22,7 +25,7 @@ pub fn has_image_extension(path: &Path) -> bool {
 }
 
 /// Extensions of the video files a player in the app may be able to show.
-const VIDEO_EXTENSIONS: &[&str] = &["mp4", "m4v", "mov", "webm", "ogv"];
+const VIDEO_EXTENSIONS: &[&str] = &["mp4", "m4v", "mov", "webm", "ogv", "mkv", "3gp"];
 
 pub fn has_video_extension(path: &Path) -> bool {
     path.extension().and_then(|e| e.to_str()).is_some_and(|e| VIDEO_EXTENSIONS.iter().any(|x| x.eq_ignore_ascii_case(e)))

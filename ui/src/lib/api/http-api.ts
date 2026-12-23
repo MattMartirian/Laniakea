@@ -83,8 +83,11 @@ export class HttpApi implements LibraryApi {
     return `/api/items/${encodeURIComponent(item.id)}/thumb${version ? `?v=${version}` : ''}`;
   }
 
+  /** The file, or for a TIFF (which a browser cannot draw) the picture the media worker makes of it. */
   fileUrl(item: Item): string | null {
-    return (item.kind === 'image' || item.kind === 'video') && !item.missing ? `/api/items/${encodeURIComponent(item.id)}/file` : null;
+    if ((item.kind !== 'image' && item.kind !== 'video') || item.missing) return null;
+    const route = item.kind === 'image' && /\.tiff?$/i.test(item.name) ? 'preview' : 'file';
+    return `/api/items/${encodeURIComponent(item.id)}/${route}`;
   }
 
   async createFolder(parentId: string, name: string): Promise<string> {

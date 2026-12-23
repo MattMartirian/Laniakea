@@ -21,6 +21,7 @@ const FORMATS: &[ImageFormat] = &[
     ImageFormat::WebP,
     ImageFormat::Bmp,
     ImageFormat::Tiff,
+    ImageFormat::Ico,
 ];
 
 fn failure(err: ImageError) -> Failure {

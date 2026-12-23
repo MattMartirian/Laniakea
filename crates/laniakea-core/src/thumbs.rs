@@ -35,6 +35,30 @@ impl Library {
         Ok((dest, media::thumb_mime(&head[..n])))
     }
 
+    /// A picture the viewer can show of an image the browser cannot draw itself (a TIFF): the media worker draws
+    /// it again as a JPEG or PNG that fits `PREVIEW_EDGE`. Nothing is stored.
+    pub fn item_preview(&self, id: &str) -> Result<(&'static str, Vec<u8>)> {
+        if !ids::is_valid_id(id) || id == PUBLIC_ROOT {
+            return Err(Error::NotFound);
+        }
+        let source = {
+            let conn = self.db();
+            self.item_path(&conn, id)?
+        };
+        if media::has_video_extension(&source) {
+            return Err(Error::Unsupported);
+        }
+        let (_, data) = self.decoder.thumbnail(media::read_file(&source)?, media::PREVIEW_EDGE)?;
+        Ok((media::thumb_mime(&data[..data.len().min(8)]), data))
+    }
+
+    /// Like [`Library::item_preview`], for an item of an open protected zone.
+    pub fn zone_item_preview(&self, kind: crate::model::ZoneKind, id: &str, sealer: &dyn crate::sealer::Sealer) -> Result<(&'static str, Vec<u8>)> {
+        let (plain, _) = self.zone_item_file(kind, id, sealer)?;
+        let (_, data) = self.decoder.thumbnail(plain.to_vec(), media::PREVIEW_EDGE)?;
+        Ok((media::thumb_mime(&data[..data.len().min(8)]), data))
+    }
+
     /// The camera data and place of a public photo, read by the media worker. Nothing is stored: it is read
     /// when asked and only shown. A video, or a file with none, gives an empty list.
     pub fn item_exif(&self, id: &str) -> Result<Vec<laniakea_worker::ExifEntry>> {

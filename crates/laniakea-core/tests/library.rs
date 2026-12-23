@@ -665,3 +665,23 @@ fn a_photo_with_no_camera_data_and_a_video_give_none_and_a_wrong_id_is_refused()
     assert!(matches!(library.item_exif("not-an-id"), Err(Error::NotFound)));
     assert!(matches!(library.item_exif(PUBLIC_ROOT), Err(Error::NotFound)));
 }
+
+#[test]
+fn icons_and_tiffs_are_imported_and_a_tiff_gets_a_picture_the_browser_can_draw() {
+    let (_tmp, library, outside) = setup();
+    let ico = outside.join("app.ico");
+    ImageBuffer::from_pixel(32, 32, Rgba([10u8, 120, 200, 255])).save(&ico).unwrap();
+    let tiff = outside.join("scan.tiff");
+    ImageBuffer::from_pixel(64, 48, Rgb([200u8, 40, 90])).save(&tiff).unwrap();
+    let report = library.import(PUBLIC_ROOT, &[ico, tiff], ImportMode::Copy).unwrap();
+    assert_eq!(report.imported, 2, "{report:?}");
+    let items = library.list_items(&query(PUBLIC_ROOT, ""), 0, 10).unwrap().items;
+    let icon = items.iter().find(|i| i.name == "app.ico").unwrap();
+    assert_eq!((icon.width, icon.height), (32, 32));
+    assert_eq!(library.item_file(&icon.id).unwrap().1, "image/x-icon");
+    // The TIFF is drawn again as a PNG or JPEG, which the browser shows.
+    let scan = items.iter().find(|i| i.name == "scan.tiff").unwrap();
+    let (mime, data) = library.item_preview(&scan.id).unwrap();
+    assert!(mime == "image/jpeg" || mime == "image/png");
+    assert!(data.starts_with(b"\xff\xd8") || data.starts_with(b"\x89PNG"));
+}

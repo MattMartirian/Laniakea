@@ -279,4 +279,5 @@ fn a_video_is_imported_and_served_in_byte_ranges_so_a_player_can_seek() {
     let exif = call(addr, "GET", &format!("/api/items/{id}/exif"), Some(session), None);
     assert_eq!((exif.status, exif.body["entries"].as_array().map(Vec::len)), (200, Some(0)));
     assert_eq!(call(addr, "GET", "/api/items/nope/exif", Some(session), None).status, 404);
+    assert_eq!(call(addr, "GET", "/api/items/nope/preview", Some(session), None).status, 404);
 }

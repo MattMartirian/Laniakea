@@ -247,6 +247,7 @@ pub(crate) fn sniff_mime(head: &[u8]) -> Option<&'static str> {
         [b'G', b'I', b'F', b'8', ..] => "image/gif",
         [b'R', b'I', b'F', b'F', _, _, _, _, b'W', b'E', b'B', b'P', ..] => "image/webp",
         [b'B', b'M', ..] => "image/bmp",
+        [0x00, 0x00, 0x01, 0x00, ..] => "image/x-icon",
         [b'I', b'I', 0x2a, 0x00, ..] | [b'M', b'M', 0x00, 0x2a, ..] => "image/tiff",
         _ => return None,
     })

@@ -24,4 +24,4 @@ test-decoder = ["laniakea-worker/decode"]
 [dev-dependencies]
 laniakea-core = { path = ".", features = ["test-decoder"] }
 tempfile = "3"
-image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "tiff", "ico"] }

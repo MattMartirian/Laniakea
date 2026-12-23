@@ -87,7 +87,7 @@ pub fn library_location(chosen: &Path) -> io::Result<PathBuf> {
     if !chosen.is_absolute() {
         return Err(io::Error::new(io::ErrorKind::InvalidInput, "relative"));
     }
-    for candidate in [chosen.to_owned(), chosen.join("Laniakea")] {
+    for candidate in [chosen.to_owned(), chosen.join("Library"), chosen.join("Laniakea")] {
         if laniakea_core::Layout::exists(&candidate) {
             return Ok(candidate);
         }
@@ -106,6 +106,8 @@ mod tests {
         assert!(library_location(Path::new("relative")).is_err());
         drop(laniakea_core::Library::open(&tmp.path().join("Laniakea")).unwrap());
         assert_eq!(library_location(tmp.path()).unwrap(), tmp.path().join("Laniakea"));
+        drop(laniakea_core::Library::open(&tmp.path().join("Library")).unwrap());
+        assert_eq!(library_location(tmp.path()).unwrap(), tmp.path().join("Library"), "the default folder name is found too");
     }
 
     #[test]

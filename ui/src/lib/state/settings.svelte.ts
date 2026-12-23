@@ -27,6 +27,7 @@ const VIDEO_AUTOPLAY_KEY = 'laniakea.videoAutoplay';
 const GIF_AUTOPLAY_KEY = 'laniakea.gifAutoplay';
 const CRISP_BELOW_KEY = 'laniakea.crispBelow';
 const AUDIO_VIEW_KEY = 'laniakea.audioView';
+const AUDIO_NEXT_KEY = 'laniakea.audioNext';
 
 /** The ways a song is drawn in the viewer, in the order the button cycles through them. */
 export const AUDIO_VIEWS = ['bars', 'wave', 'spectrum', 'live'] as const;
@@ -141,6 +142,14 @@ class Settings {
 
   /** A video starts playing when it is opened in the viewer. Off: it opens paused. */
   videoAutoplay = $state(readFlag(VIDEO_AUTOPLAY_KEY, false));
+  /** When a song ends, the next one in the folder starts. Off: it stops. */
+  audioNext = $state(readFlag(AUDIO_NEXT_KEY, false));
+
+  setAudioNext(on: boolean): void {
+    this.audioNext = on;
+    localStorage.setItem(AUDIO_NEXT_KEY, on ? 'on' : 'off');
+  }
+
   /** An animated GIF starts playing when opened (never with motion reduced). Off: it opens paused. */
   gifAutoplay = $state(readFlag(GIF_AUTOPLAY_KEY, true));
 

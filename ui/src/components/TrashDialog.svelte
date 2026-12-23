@@ -5,6 +5,7 @@
    * time on the line itself, because it cannot be undone.
    */
   import Icon from './Icon.svelte';
+  import Thumb from './Thumb.svelte';
   import { api } from '../lib/api';
   import type { TrashEntry, ZoneKind } from '../lib/api/types';
   import { formatDate, formatSize } from '../lib/format';
@@ -81,6 +82,11 @@
     }
     const parent = entry.kind === 'folder' ? entry.path.split('/').slice(0, -1).join('/') : entry.path;
     return t('trash.was', { path: [t(`zone.${entry.zone}`), ...parent.split('/')].join(' / ') });
+  }
+
+  /** The data line of a row: where it was, what it is, and when it goes. */
+  function metaText(entry: TrashEntry): string {
+    return [infoText(entry), whereText(entry), t('trash.deleted', { date: formatDate(entry.deleted) }), leftText(entry)].join(' · ');
   }
 
   function infoText(entry: TrashEntry): string {
@@ -190,24 +196,22 @@
         {#each entries as entry (entry.id)}
           {const url = $derived(api.trashThumbUrl(entry))}
           <li class="entry" out:mCollapse>
-            <span class="tile">
+            <span class="thumb">
               {#if url && !broken.has(entry.id)}
                 <img src={url} alt="" loading="lazy" onerror={() => broken.add(entry.id)} />
               {:else}
-                <Icon name={entry.kind === 'folder' ? 'folder' : 'image'} size={22} />
+                <Thumb kind={entry.kind === 'folder' ? 'folder' : 'image'} />
               {/if}
             </span>
             <span class="text">
               <span class="name">{entry.name}</span>
-              <span class="meta">{infoText(entry)}</span>
-              <span class="where">{whereText(entry)}</span>
-              <span class="when">{t('trash.deleted', { date: formatDate(entry.deleted) })} · {leftText(entry)}</span>
-              {#if entry.tags.length > 0}
-                <span class="tags">
-                  {#each entry.tags as tag (tag)}<span class="tag">{tag}</span>{/each}
-                </span>
-              {/if}
+              <span class="meta" title={metaText(entry)}>{metaText(entry)}</span>
             </span>
+            {#if entry.tags.length > 0 && confirming !== entry.id}
+              <span class="tags">
+                {#each entry.tags.slice(0, 3) as tag (tag)}<span class="tag">{tag}</span>{/each}
+              </span>
+            {/if}
             <span class="actions">
               {#if confirming === entry.id}
                 <span class="ask" in:mFade>
@@ -216,12 +220,25 @@
                   <button class="btn" type="button" onclick={() => (confirming = null)}>{t('common.cancel')}</button>
                 </span>
               {:else}
-                <button class="btn" type="button" disabled={busy} onclick={() => restore(entry)}>
-                  <Icon name="restore" size={16} />
-                  {t('trash.restore')}
+                <button
+                  class="btn icon ghost"
+                  type="button"
+                  disabled={busy}
+                  title={t('trash.restore')}
+                  aria-label={`${t('trash.restore')}: ${entry.name}`}
+                  onclick={() => restore(entry)}
+                >
+                  <Icon name="restore" size={18} />
                 </button>
-                <button class="btn ghost danger-text" type="button" disabled={busy} onclick={() => (confirming = entry.id)}>
-                  {t('trash.purge')}
+                <button
+                  class="btn icon ghost danger-text"
+                  type="button"
+                  disabled={busy}
+                  title={t('trash.purge')}
+                  aria-label={`${t('trash.purge')}: ${entry.name}`}
+                  onclick={() => (confirming = entry.id)}
+                >
+                  <Icon name="trash" size={18} />
                 </button>
               {/if}
             </span>
@@ -297,7 +314,7 @@
   .body {
     flex: 1;
     min-height: 0;
-    padding: 0 28px;
+    padding: 0 20px;
     overflow-y: auto;
     border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
   }
@@ -324,70 +341,69 @@
     list-style: none;
   }
   .entry {
-    display: grid;
-    grid-template-columns: 72px minmax(0, 1fr) auto;
+    display: flex;
     align-items: center;
-    gap: 16px;
-    padding: 14px 0;
-    border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+    gap: 12px;
+    height: 52px;
+    padding: 0 4px 0 8px;
+    border-bottom: 1px solid color-mix(in srgb, var(--border) 60%, transparent);
+    transition: background-color var(--m-micro) ease-out;
   }
-  .entry:last-child {
-    border-bottom: 0;
+  .entry:hover {
+    background: var(--surface-2);
   }
-  .tile {
+  .thumb {
     display: grid;
     place-items: center;
-    width: 72px;
-    height: 72px;
+    flex: none;
+    width: 36px;
+    height: 36px;
     overflow: hidden;
-    color: var(--text-3);
-    background: var(--surface-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-m);
+    border-radius: var(--radius-s);
   }
-  .tile img {
+  .thumb img {
     width: 100%;
     height: 100%;
     object-fit: cover;
   }
   .text {
     display: flex;
+    flex: 1;
     flex-direction: column;
-    gap: 2px;
     min-width: 0;
   }
   .name {
     overflow: hidden;
-    font-weight: 600;
+    color: var(--text);
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .meta,
-  .where {
-    color: var(--text-2);
-    font-size: 13px;
-  }
-  .when {
+  .meta {
+    overflow: hidden;
     color: var(--text-3);
-    font-size: 12.5px;
+    font-size: 12px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .tags {
     display: flex;
-    flex-wrap: wrap;
     gap: 4px;
-    margin-top: 4px;
+    max-width: 30%;
+    overflow: hidden;
   }
   .tag {
-    padding: 1px 8px;
+    padding: 2px 8px;
     color: var(--text-2);
     font-size: 12px;
+    white-space: nowrap;
     background: var(--surface-3);
     border-radius: 999px;
   }
   .actions {
     display: flex;
+    flex: none;
     align-items: center;
-    gap: 8px;
+    gap: 2px;
   }
   .ask {
     display: inline-flex;
@@ -404,13 +420,9 @@
     padding: 12px 28px;
     border-top: 1px solid var(--border);
   }
-  @media (max-width: 720px) {
-    .entry {
-      grid-template-columns: 56px minmax(0, 1fr);
-    }
-    .actions {
-      grid-column: 1 / -1;
-      justify-content: flex-end;
+  @media (max-width: 760px) {
+    .tags {
+      display: none;
     }
   }
 </style>

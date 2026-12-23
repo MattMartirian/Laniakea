@@ -83,6 +83,13 @@
     {
       items: [
         {
+          id: 'confine',
+          icon: 'lock',
+          label: t('viewer.loop.confine'),
+          checked: c.confined,
+          onselect: () => c.setConfined(!c.confined),
+        },
+        {
           id: 'all',
           icon: 'repeat',
           label: t('viewer.loop.all'),
@@ -123,7 +130,11 @@
         onpointerdown={() => c.scrub(true)}
         onpointerup={() => c.scrub(false)}
         onpointercancel={() => c.scrub(false)}
-        oninput={(e) => c.seek(Number(e.currentTarget.value))}
+        oninput={(e) => {
+          c.seek(Number(e.currentTarget.value));
+          // A jump refused by the confined section leaves the handle where the video is.
+          e.currentTarget.value = String(c.time);
+        }}
       />
     </div>
     <button class="time end" type="button" title={t('viewer.remaining')} aria-pressed={c.remaining} onclick={() => c.toggleRemaining()}>

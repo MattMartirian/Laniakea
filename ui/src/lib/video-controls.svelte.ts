@@ -6,6 +6,8 @@
 import {
   type Section,
   clampTime,
+  confineJump,
+  confineStep,
   cycleSpeed,
   frameLength,
   frameStepTarget,
@@ -67,6 +69,8 @@ export class VideoControls {
   skip = $state<Skip>(5);
   section = $state<Section>({ a: null, b: null });
   repeatAll = $state(false);
+  /** The playhead refuses to leave the section: a click before or after it leaves the video where it was. */
+  confined = $state(false);
   /** The right-hand time shows what is left instead of the total. */
   remaining = $state(false);
   /** How long one frame lasts, measured while the video plays. */
@@ -88,6 +92,7 @@ export class VideoControls {
     this.repeatAll = saved.repeatAll;
     this.remaining = saved.remaining;
     this.section = { a: null, b: null };
+    this.confined = false;
     this.apply();
 
     const sync = () => {
@@ -183,11 +188,22 @@ export class VideoControls {
     else v.pause();
   }
 
+  /** Jumps to `time`, unless the player is confined to a section and `time` is outside it. */
   seek(time: number): void {
+    const target = this.confined ? confineJump(this.section, time) : time;
+    if (target !== null) this.go(target);
+  }
+
+  private go(time: number): void {
     const v = this.video;
     if (!v) return;
     this.time = time;
     v.currentTime = clampTime(time, v.duration);
+  }
+
+  /** A relative move (skip, frame): inside a confined section it stops at the end instead of being refused. */
+  private move(time: number): void {
+    this.go(this.confined ? confineStep(this.section, time) : time);
   }
 
   /** The timeline is being dragged: its handle is not moved by the player's own clock meanwhile. */
@@ -196,7 +212,7 @@ export class VideoControls {
   }
 
   skipBy(seconds: number): void {
-    if (this.video) this.seek(this.video.currentTime + seconds);
+    if (this.video) this.move(this.video.currentTime + seconds);
   }
 
   setSkip(seconds: Skip): void {
@@ -209,7 +225,7 @@ export class VideoControls {
     const v = this.video;
     if (!v) return;
     v.pause();
-    this.seek(frameStepTarget(v.currentTime, this.frame, dir, v.duration));
+    this.move(frameStepTarget(v.currentTime, this.frame, dir, v.duration));
   }
 
   // Sound.
@@ -277,6 +293,10 @@ export class VideoControls {
 
   clearSection(): void {
     this.section = { a: null, b: null };
+  }
+
+  setConfined(on: boolean): void {
+    this.confined = on;
   }
 
   setRepeatAll(on: boolean): void {

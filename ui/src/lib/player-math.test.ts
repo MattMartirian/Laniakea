@@ -4,6 +4,8 @@ import {
   MAX_SPEED,
   MIN_SPEED,
   clampTime,
+  confineJump,
+  confineStep,
   cycleSpeed,
   formatRate,
   frameLength,
@@ -112,4 +114,19 @@ test('a click on the speed goes through the usual speeds and wraps to the slowes
   assert.equal(cycleSpeed(0.2), 0.5);
   assert.equal(cycleSpeed(1.1), 1.25);
   assert.equal(cycleSpeed(5), 0.5);
+});
+
+test('a confined player refuses a jump outside the section and stops a step at its end', () => {
+  const section = { a: 10, b: 20 };
+  assert.equal(confineJump(section, 15), 15);
+  assert.equal(confineJump(section, 10), 10);
+  assert.equal(confineJump(section, 9.9), null);
+  assert.equal(confineJump(section, 40), null);
+  assert.equal(confineStep(section, 25), 20);
+  assert.equal(confineStep(section, 2), 10);
+  assert.equal(confineStep(section, 12), 12);
+  // With no complete section there is nothing to be confined to.
+  assert.equal(confineJump({ a: 10, b: null }, 3), 3);
+  assert.equal(confineStep({ a: null, b: null }, 3), 3);
+  assert.equal(confineJump({ a: 20, b: 10 }, 3), 3);
 });

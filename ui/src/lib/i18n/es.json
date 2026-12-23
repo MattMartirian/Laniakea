@@ -527,6 +527,7 @@
   "viewer.loop.markEnd": "Fin aquí",
   "viewer.loop.clear": "Quitar",
   "viewer.loop.all": "Repetir todo el video",
+  "viewer.loop.confine": "Confinar el reproductor a la sección",
   "viewer.frameThumb": "Usar este fotograma como miniatura",
   "viewer.frameThumb.done": "Este fotograma es ahora la miniatura.",
   "viewer.frameThumb.undo": "Deshacer",

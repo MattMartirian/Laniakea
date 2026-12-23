@@ -527,6 +527,7 @@
   "viewer.loop.markEnd": "End here",
   "viewer.loop.clear": "Clear",
   "viewer.loop.all": "Repeat the whole video",
+  "viewer.loop.confine": "Keep the player inside the section",
   "viewer.frameThumb": "Use this frame as the thumbnail",
   "viewer.frameThumb.done": "This frame is now the thumbnail.",
   "viewer.frameThumb.undo": "Undo",

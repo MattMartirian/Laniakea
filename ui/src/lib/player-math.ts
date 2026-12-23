@@ -83,6 +83,23 @@ export function markEnd(section: Section, time: number): Section {
   return { a, b: time };
 }
 
+/** True when both marks are set, in order. */
+export function isSection({ a, b }: Section): boolean {
+  return a !== null && b !== null && b > a;
+}
+
+/** A jump to `time` while the player is confined to its section: refused (null) when it lands outside. */
+export function confineJump(section: Section, time: number): number | null {
+  if (!isSection(section)) return time;
+  return time >= (section.a as number) && time <= (section.b as number) ? time : null;
+}
+
+/** A step to `time` while confined: kept at the nearest end of the section instead of leaving it. */
+export function confineStep(section: Section, time: number): number {
+  if (!isSection(section)) return time;
+  return Math.min(section.b as number, Math.max(section.a as number, time));
+}
+
 /** Keeps a time inside the video. */
 export function clampTime(time: number, duration: number): number {
   const top = Number.isFinite(duration) ? duration : Math.max(0, time);

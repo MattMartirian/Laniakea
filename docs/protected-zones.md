@@ -1,14 +1,14 @@
 # Protected zones (Private and Hidden): implementation plan
 
-Status: built and tested, except the first-run wizard and the recovery key (steps 11 and 12 below, waiting for
-the owner's decision on recovery). Built: the registry, the master key and zone headers with copies, the
+Status: built and tested, including the first-run wizard (see "First-run setup" below). There is no recovery
+key and there will not be one (decided 2026-12-22). Built: the registry, the master key and zone headers with copies, the
 guardian opening and locking zones per session, the encrypted index, import, reading, locking that clears
 everything on screen and in memory, moving between zones (the copy is verified before the original goes; zone
 to zone passes through the service's memory because the guardian has no re-wrap between zones), a trash of its
 own per zone, renaming and titling, tags in each zone's index (listed together, renamed, deleted and recoloured
 across the zones a session has open, colours caught up after an unlock), changing the master password, giving a
 zone its own password or taking it away, and a test that scans the whole library after a lock for any trace.
-Not built: the first-run wizard, the recovery key, restoring from a zone's trash (the entries and sealed files
+Not built: restoring from a zone's trash (the entries and sealed files
 wait there for 30 days), the notice with Undo when a move makes tags visible in a more visible zone, and the
 pending list that reconciles renames made while another zone was locked (a rename only reaches the zones that
 are open).
@@ -77,10 +77,10 @@ listed. After each one I report and you can stop or redirect.
    Private and for Hidden. A zone with no password of its own opens with the master. The Hidden zone
    **exists in every library from the first run** (this answers OD-16: its existence is not a secret,
    only its contents are). Later there will also be an app-access password, which guards the app and
-   encrypts nothing. The test passwords (`private`, `hidden`) go away in step 13; until the wizard exists the dev master password is `master`.
+   encrypts nothing. The test passwords (`private`, `hidden`) go away in step 13; the wizard now makes the master password (see "First-run setup").
 5. **Auto-lock:** none. A zone locks when the user locks it, with the panic action, and when the app closes.
 6. **Weak passwords:** a warning only. Even one letter is accepted.
-7. **Recovery key:** undecided. Before step 11 there will be a comparison of options to talk through.
+7. **Recovery key:** none. See "No recovery" below.
 8. **Decrypt temporarily:** not before 0.1 is closed.
 9. **Header copy:** my choice, see "Header copies" below.
 
@@ -91,8 +91,7 @@ repository `.gitignore` blocks `*.hdr`, key and recovery files and `zones.json` 
 ### How the master password fits the format
 
 - **The master password is always the user's.** The user chooses it in the first-run wizard; the app never
-  makes one up. Until the wizard exists, the development password is `master`, and it is only reachable in
-  a development build (behind the devtools flag), never in a release. The "random master key" below is not a
+  makes one up. (Until the wizard existed, development builds set up `master` on their own; that is gone.) The "random master key" below is not a
   password: it is an internal 32-byte key, the usual way to let several passwords open the same thing, and
   it is always stored wrapped by the user's own password, so without that password nobody has it.
 - A random **master key M** wraps, in a slot of each zone's header, that zone's key. M itself is stored
@@ -126,12 +125,56 @@ password can still press "Unlock all" and open everything. A real wall for one z
 
 ### No recovery (the owner, 2026-12-22)
 
-There is no recovery key and no recovery mechanism of any kind. When the first-run wizard exists, the master
-password step must show an unmissable warning and require explicit consent: the master password has to be
+There is no recovery key and no recovery mechanism of any kind. The first-run wizard's master
+password step shows an unmissable warning and require explicit consent: the master password has to be
 remembered or written down elsewhere, it is needed to change other passwords, load backups and prove it is the
-owner, and if it is forgotten nothing can recover it and the data stays encrypted for ever. The wizard itself
-is not built yet; the owner will ask for it.
+owner, and if it is forgotten nothing can recover it and the data stays encrypted for ever. The wizard is built and does this.
+
+## First-run setup (the wizard)
+
+The wizard opens by itself when the service has no library configured, or when the configured library has no
+master password yet. It cannot be closed until it is done. It lives in `ui/src/components/wizard/`, and
+`Ctrl + Alt + W` opens a visual-only copy of it (devtools builds only) that calls the service for nothing and
+writes nothing.
+
+What the service does (`crates/laniakea-service/src/setup.rs`, routes in `api.rs`):
+
+- `POST /api/setup/check {path}` looks at a folder and changes nothing: it is empty (or missing, or an
+  unfinished library of ours), writable (a probe file is created and removed in the folder, or in the nearest
+  existing parent), and has at least 1 GiB free.
+- `POST /api/setup {path, masterPassword, privatePassword?, hiddenPassword?, masterUnlocksSingle}` re-checks
+  all of that, creates the library, runs the zone setup in the key guardian (see above) and only then writes the
+  service's settings file. A zone without its own password opens with the master.
+- Both calls are refused with `already_set_up` once the library has a master password, and only one setup runs
+  at a time. They need the session cookie like every other call.
+- On any failure what the call created is removed: the whole folder if it did not exist, else what is inside
+  an empty one. An unfinished library from an interrupted run is left in place so the next try can finish it.
+  The settings file is written last, so a crash leaves a first run, never a half-configured app.
+- Passwords reach the service as JSON, are moved at once into `Zeroizing` buffers, go to the guardian once and
+  are wiped. Errors are short codes with no path content or secret. Nothing is logged. The UI drops its copies
+  after creation (JavaScript cannot overwrite a string, so it only drops the references).
+
+What the UI applies after a successful setup: the Hidden zone in the folder list, the lock badge, the auto-lock
+time (`laniakea.autoLockMinutes`, enforced by `lib/state/autolock.svelte.ts`, also in Settings, Security), and
+the language and theme chosen on the last screen. `masterUnlocksSingle` goes with the setup call.
+
+Other changes that came with it:
+
+- The development auto-setup with the password `master` is gone. A development build can run against a
+  throwaway home to try a clean first run: `$env:LANIAKEA_HOME = 'C:\temp\lk-test'; npm run desktop`
+  (release builds ignore the variable).
+- `POST /api/library` (Settings, Library, change folder) now only switches to a library that already exists
+  and is set up, so a folder can no longer become a library nobody can unlock. A new library comes only from
+  the wizard.
+- A configured library that fails to open (moved drive) leaves the app on the wizard, which would create a new
+  library elsewhere; the old one is untouched on disk. A way to point the app at a moved library from there is
+  not built.
+
+Tests: `setup.rs` (folder checks, creation, a second setup refused, cleanup on failure, an unfinished library
+finished, empty passwords refused) and `tests/first_run.rs`, a clean install over HTTP: no settings, the check,
+a bad request, the real setup, setup closed, every zone opening with the chosen password, no password anywhere
+on disk, and a restart that remembers.
 
 ## 4. Still open
 
-- The recovery key (decision 7).
+- Nothing about recovery: there is none.

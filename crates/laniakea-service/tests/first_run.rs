@@ -275,4 +275,8 @@ fn a_video_is_imported_and_served_in_byte_ranges_so_a_player_can_seek() {
     assert_eq!(call(addr, "POST", &format!("{marks}/999999/delete"), Some(session), Some(&json!({}))).status, 404);
     assert_eq!(call(addr, "POST", &format!("{marks}/{early_id}/delete"), Some(session), Some(&json!({}))).status, 200);
     assert_eq!(call(addr, "GET", &marks, Some(session), None).body["marks"].as_array().unwrap().len(), 1);
+    // A video has no camera data, and an id that is not one is refused.
+    let exif = call(addr, "GET", &format!("/api/items/{id}/exif"), Some(session), None);
+    assert_eq!((exif.status, exif.body["entries"].as_array().map(Vec::len)), (200, Some(0)));
+    assert_eq!(call(addr, "GET", "/api/items/nope/exif", Some(session), None).status, 404);
 }

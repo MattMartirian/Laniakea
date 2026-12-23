@@ -61,6 +61,7 @@ pub fn routes() -> Router<Shared> {
         .route("/items/{id}/thumb/undo", post(restore_thumbnail))
         .route("/items/{id}/thumb", get(thumb))
         .route("/items/{id}/file", get(file))
+        .route("/items/{id}/exif", get(exif))
         .route("/folders", post(create_folder))
         .route("/folders/{id}/rename", post(rename_folder))
         .route("/views", get(views).post(set_views))
@@ -721,6 +722,19 @@ async fn file(State(state): State<Shared>, headers: HeaderMap, Path(id): Path<St
     }
     let (path, mime) = blocking(&state, move |l| l.item_file(&id)).await?;
     send_file(path, mime, "private, max-age=60", &headers).await
+}
+
+/// The camera data and place of a photo, read by the media worker when asked. Never stored, and never sent
+/// with the listing: only this answer carries it, and only to the session that may open the item.
+async fn exif(State(state): State<Shared>, headers: HeaderMap, Path(id): Path<String>) -> ApiResult<Json<Value>> {
+    let zone = allowed(&state, &headers, library(&state)?.zone_of_item(&id))?;
+    let entries = if zone != ZoneKind::Public {
+        let sealer = crate::protected::GuardianSealer(state.clone());
+        blocking(&state, move |l| l.zone_item_exif(zone, &id, &sealer)).await?
+    } else {
+        blocking(&state, move |l| l.item_exif(&id)).await?
+    };
+    Ok(Json(json!({ "entries": entries })))
 }
 
 #[derive(Deserialize)]

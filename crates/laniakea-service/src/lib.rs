@@ -10,6 +10,7 @@ mod guard;
 mod jobs;
 mod protected;
 mod open_zones;
+mod setup;
 mod state;
 
 use std::collections::HashSet;

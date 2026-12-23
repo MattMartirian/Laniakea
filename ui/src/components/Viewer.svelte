@@ -574,10 +574,12 @@
   }
   .viewer.immersive .dock {
     position: absolute;
-    inset: auto 0 16px;
+    inset: auto 0 0;
     z-index: 2;
     display: block;
-    padding: 0 16px;
+    /* A soft shade under the bar, for any video. */
+    padding: 48px 16px 16px;
+    background: linear-gradient(transparent, rgb(0 0 0 / 0.55));
   }
   .viewer.immersive > .bar,
   .viewer.immersive .dock {

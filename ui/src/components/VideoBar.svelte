@@ -322,7 +322,11 @@
     /* The extra room above the timeline is for the pins of the marks. */
     padding: 20px 10px 4px;
     border-radius: var(--radius-m);
-    background: rgb(255 255 255 / 0.06);
+    /* Dark and blurred enough to read over any video, bright or dark. */
+    background: rgb(10 12 20 / 0.82);
+    backdrop-filter: blur(16px) saturate(1.2);
+    box-shadow: 0 6px 24px rgb(0 0 0 / 0.45), inset 0 0 0 1px rgb(255 255 255 / 0.08);
+    color: #f2f4fa;
   }
   .row {
     display: flex;
@@ -354,7 +358,7 @@
     font-size: 12.5px;
     font-variant-numeric: tabular-nums;
     text-align: center;
-    color: rgb(255 255 255 / 0.75);
+    color: rgb(255 255 255 / 0.9);
   }
   button.time {
     cursor: pointer;

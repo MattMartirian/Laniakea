@@ -424,6 +424,7 @@
   "settings.masterSingle": "La clave maestra también sirve para abrir carpetas y archivos sueltos",
   "settings.masterSingle.hint": "Con la opción encendida, cada zona, carpeta o archivo se abre con su propia contraseña o con la maestra. Apagada, cada uno necesita la suya, y el que no tenga solo se abre con Desbloquear todo.",
   "settings.showZoneBadge": "Mostrar si el archivo pertenece a una carpeta segura",
+  "settings.showZoneBadge.hint": "Pone un candado en cada archivo que está en Privada u Oculta, en las miniaturas y en las listas, para reconocerlo de un vistazo. Apagado, no se muestra.",
   "detail.internalPath": "Ruta interna",
   "password.title": "Contraseñas",
   "password.explain": "Cambia la contraseña maestra, o dale a Privada u Oculta una contraseña propia. Se permite una contraseña débil; solo recibe un aviso.",

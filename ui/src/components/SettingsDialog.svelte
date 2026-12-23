@@ -410,7 +410,7 @@
                 {t('settings.autoLock.minutes')}
               </label>
             </Reveal>
-            <Switch flat label={t('settings.showZoneBadge')} checked={settings.showZoneBadge} onchange={(on) => settings.setShowZoneBadge(on)} />
+            <Switch flat label={t('settings.showZoneBadge')} hint={t('settings.showZoneBadge.hint')} checked={settings.showZoneBadge} onchange={(on) => settings.setShowZoneBadge(on)} />
           </div>
           </section>
           <div class="group"><PasswordSettings /></div>
@@ -502,27 +502,56 @@
   .single :global(h3:not(.pane-title)) {
     display: none;
   }
+  /*
+   * The spacing scale of this screen. Every group, card, heading and description below uses these and nothing
+   * else, so two screens cannot drift apart.
+   */
+  .pane {
+    --gap-title: 4px; /* a heading to its description */
+    --gap-desc: 14px; /* a description to what it introduces */
+    --gap-block: 18px; /* one block to the next inside a section */
+    --gap-group: 38px; /* one section to the next */
+    --pad-card: 14px; /* inside a card, all four sides */
+  }
+  /*
+   * A fieldset's legend is drawn on the fieldset's top edge and ignores its padding, which glued titles to card
+   * borders. Making it a float puts it in the normal flow, where margins and padding work like anywhere else.
+   */
   .field {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    margin: 0 0 18px;
+    display: block;
+    margin: 0 0 var(--gap-block);
     padding: 0;
     border: 0;
+    min-width: 0;
   }
-  legend,
-  .field > span {
-    margin-bottom: 2px;
+  legend {
+    float: left;
+    width: 100%;
+    margin: 0 0 var(--gap-title);
+    padding: 0;
     font-size: 14px;
     font-weight: 500;
     color: var(--text);
+  }
+  legend + * {
+    clear: both;
+  }
+  .field > span {
+    display: block;
+    margin-bottom: var(--gap-title);
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--text);
+  }
+  .field > * + * {
+    margin-top: 6px;
   }
   /*
    * One pattern for every screen: a section has a title and a short description, then its options sit in a card.
    * Thin lines only ever separate options inside a card; sections are separated by space alone.
    */
   .group {
-    margin: 0 0 38px;
+    margin: 0 0 var(--gap-group);
     padding: 0;
   }
   .group > :global(:last-child),
@@ -530,7 +559,7 @@
     margin-bottom: 0;
   }
   .group-title {
-    margin: 0 0 4px;
+    margin: 0 0 var(--gap-title);
     font-size: 17px;
     font-weight: 600;
     color: var(--text);
@@ -541,7 +570,7 @@
     color: var(--text);
   }
   .group-desc {
-    margin: 0 0 14px;
+    margin: 0 0 var(--gap-desc);
     font-size: 12.5px;
     line-height: 1.45;
     color: var(--text-3);
@@ -550,8 +579,8 @@
   .list {
     display: flex;
     flex-direction: column;
-    margin: 0 0 18px;
-    padding: 0 14px;
+    margin: 0 0 var(--gap-block);
+    padding: 0 var(--pad-card);
     border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
     border-radius: var(--radius-m);
     background: var(--surface-2);
@@ -569,7 +598,7 @@
   /* A group of radio buttons inside a card: room above and below. The row above it already draws the line. */
   .list > .field {
     margin: 0;
-    padding: 14px 0;
+    padding: var(--pad-card) 0;
   }
   .list .choices {
     background: var(--surface-1);

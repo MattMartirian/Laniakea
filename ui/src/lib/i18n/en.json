@@ -424,6 +424,7 @@
   "settings.masterSingle": "The master password also opens single folders and files",
   "settings.masterSingle.hint": "With the option on, any zone, folder or file opens with its own password or with the master one. With it off, each needs its own, and one without a password only opens with Unlock everything.",
   "settings.showZoneBadge": "Show whether a file belongs to a secure folder",
+  "settings.showZoneBadge.hint": "Puts a padlock on every file that lives in Private or Hidden, in thumbnails and lists, so you can tell at a glance. Off, no padlock is shown.",
   "detail.internalPath": "Internal path",
   "password.title": "Passwords",
   "password.explain": "Change the master password, or give Private or Hidden a password of its own. A weak password is allowed; it only gets a warning.",

@@ -37,6 +37,17 @@ impl PermanentDelete {
     }
 }
 
+/// What happens when a zone opens and a tag it has was renamed elsewhere while it was locked.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TagSync {
+    /// The zone follows the rename by itself.
+    #[default]
+    Auto,
+    /// The user is asked, once per rename, to join the tags or keep them apart.
+    Ask,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Config {
     /// Library folder chosen by the user. `None` until the first run is done.
@@ -48,6 +59,9 @@ pub struct Config {
     /// Which zones delete for good instead of using the trash.
     #[serde(default)]
     pub permanent_delete: PermanentDelete,
+    /// How a renamed tag reaches a zone that was locked at the time.
+    #[serde(default)]
+    pub tag_sync: TagSync,
 }
 
 fn yes() -> bool {
@@ -56,7 +70,7 @@ fn yes() -> bool {
 
 impl Default for Config {
     fn default() -> Self {
-        Config { library: None, master_unlocks_single: true, permanent_delete: PermanentDelete::default() }
+        Config { library: None, master_unlocks_single: true, permanent_delete: PermanentDelete::default(), tag_sync: TagSync::default() }
     }
 }
 

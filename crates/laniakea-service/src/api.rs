@@ -59,6 +59,9 @@ pub fn routes() -> Router<Shared> {
         .route("/jobs/import", post(import_job))
         .route("/jobs/delete", post(delete_job))
         .route("/delete-policy", post(set_delete_policy))
+        .route("/tags/sync-mode", post(set_tag_sync))
+        .route("/tags/pending", get(pending_tag_renames))
+        .route("/tags/pending/resolve", post(resolve_tag_rename))
         .route("/trash", get(trash_list))
         .route("/trash/thumb", get(trash_thumb))
         .route("/trash/restore", post(trash_restore))
@@ -135,6 +138,7 @@ async fn status(State(state): State<Shared>) -> Json<Value> {
         "format": laniakea_core::FORMAT,
         "masterUnlocksSingle": state.master_unlocks_single.load(std::sync::atomic::Ordering::Relaxed),
         "permanentDelete": crate::config::Config::load(&state.config_path).permanent_delete,
+        "tagSync": crate::config::Config::load(&state.config_path).tag_sync,
     }))
 }
 
@@ -860,7 +864,51 @@ struct UnlockBody {
 /// After a zone opens, a tag that was recoloured while it was locked takes the colour of its latest change.
 async fn catch_up_tags(state: &Shared, headers: &HeaderMap) {
     let zones = open_zones_of(state, headers);
-    let _ = blocking(state, move |l| l.unify_tag_colors(&zones)).await;
+    let auto = crate::config::Config::load(&state.config_path).tag_sync == crate::config::TagSync::Auto;
+    let _ = blocking(state, move |l| {
+        l.unify_tag_colors(&zones)?;
+        // A tag renamed while this zone was locked follows the rename, unless the user wants to be asked.
+        if auto {
+            l.follow_tag_renames(&zones);
+        }
+        Ok(())
+    })
+    .await;
+}
+
+#[derive(Deserialize)]
+struct TagSyncBody {
+    mode: crate::config::TagSync,
+}
+
+/// Chooses between following renames by itself on unlock and asking about each one.
+async fn set_tag_sync(State(state): State<Shared>, Json(body): Json<TagSyncBody>) -> ApiResult<Json<Value>> {
+    let path = state.config_path.clone();
+    let mut config = crate::config::Config::load(&path);
+    config.tag_sync = body.mode;
+    config.save(&path).map_err(|_| ApiError(StatusCode::INTERNAL_SERVER_ERROR, "config"))?;
+    Ok(Json(json!(config.tag_sync)))
+}
+
+/// Renames an open zone has not followed yet. Only zones this session has open are looked at.
+async fn pending_tag_renames(State(state): State<Shared>, headers: HeaderMap) -> ApiResult<Json<Value>> {
+    let zones = open_zones_of(&state, &headers);
+    Ok(Json(json!(blocking(&state, move |l| Ok(l.pending_tag_renames_across(&zones))).await?)))
+}
+
+#[derive(Deserialize)]
+struct ResolveBody {
+    zone: ZoneKind,
+    id: String,
+    /// Follow the rename (join the tags) or keep the tags apart.
+    join: bool,
+}
+
+async fn resolve_tag_rename(State(state): State<Shared>, headers: HeaderMap, Json(body): Json<ResolveBody>) -> ApiResult<Json<Value>> {
+    allowed(&state, &headers, body.zone)?;
+    let zones = open_zones_of(&state, &headers);
+    blocking(&state, move |l| l.settle_tag_rename(body.zone, &body.id, body.join, &zones)).await?;
+    Ok(Json(json!({})))
 }
 
 async fn unlock(State(state): State<Shared>, headers: HeaderMap, Json(body): Json<UnlockBody>) -> Json<Value> {

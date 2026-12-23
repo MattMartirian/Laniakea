@@ -328,7 +328,7 @@
 >
   {#if !src || failed}
     <div class="placeholder" style:--ratio={contentWidth / contentHeight}>
-      <Preview {item} iconSize={48} still />
+      <Preview {item} iconSize={48} still badge={false} />
     </div>
   {:else}
     <div
@@ -361,7 +361,7 @@
         <div class="gif" {@attach show(gif.canvas)}></div>
       {:else}
         {#if !loaded}
-          <Preview {item} iconSize={48} still />
+          <Preview {item} iconSize={48} still badge={false} />
         {/if}
         <img
           class={{ loaded }}

@@ -14,8 +14,16 @@
   import { MAX_LIVE_BYTES, requestLive } from '../lib/gif-live';
   import { motion } from '../lib/motion/index.svelte';
   import { settings } from '../lib/state/settings.svelte';
+  import { badgeFor } from '../lib/extensions';
 
-  let { item, iconSize = 22, still = false }: { item: Item; iconSize?: number; still?: boolean } = $props();
+  let { item, iconSize = 22, still = false, badge = true }: { item: Item; iconSize?: number; still?: boolean; badge?: boolean } = $props();
+
+  /** The file's extension, when Settings say to show it (not on the smallest thumbnails). */
+  const extension = $derived(
+    badge && iconSize >= 22 && !item.missing
+      ? badgeFor(item.name, { all: settings.extensionsAll, rare: settings.extensionsRare, on: new Set(settings.extensionsOn) })
+      : null,
+  );
 
   const hue = $derived(hashString(item.id) % 360);
   const angle = $derived((hashString(item.id) >> 9) % 180);
@@ -95,10 +103,8 @@
   {#if item.kind === 'video' && !item.missing}
     <span class="play" style:--size={`${Math.max(22, iconSize * 1.6)}px`} aria-hidden="true"><Icon name="play" size={Math.max(12, iconSize * 0.8)} /></span>
     {#if item.duration}<span class="length">{formatDuration(item.duration)}</span>{/if}
-  {:else if item.kind === 'image' && !item.missing && /\.gif$/i.test(item.name)}
-    <!-- A GIF may move; the thumbnail is its first frame. -->
-    <span class={['gif-tag', { corner: liveLoaded }]}>.gif</span>
   {/if}
+  {#if extension}<span class="ext">.{extension}</span>{/if}
 </span>
 
 <style>
@@ -167,36 +173,26 @@
     backdrop-filter: blur(2px);
     pointer-events: none;
   }
-  /* While the GIF moves the tag steps aside to a corner, so it does not sit over the animation. */
-  .gif-tag.corner {
-    top: auto;
-    left: auto;
-    right: 6px;
-    bottom: 6px;
-    transform: none;
-    font-size: 11px;
-    padding: 1px 6px;
-  }
-  .gif-tag {
+  /* The file's extension, bottom right. */
+  .ext {
     z-index: 2;
     position: absolute;
-    top: 50%;
-    left: 50%;
-    padding: 2px 10px;
-    transform: translate(-50%, -50%);
+    right: 6px;
+    bottom: 6px;
+    padding: 1px 6px;
     border-radius: 999px;
-    font-size: 13px;
+    font-size: 11px;
     font-weight: 600;
     color: #fff;
-    background: rgb(0 0 0 / 0.5);
-    backdrop-filter: blur(2px);
+    background: rgb(0 0 0 / 0.55);
     pointer-events: none;
   }
+  /* A video's length sits top left; a card that shows a selection box there moves it aside with --length-left. */
   .length {
     z-index: 2;
     position: absolute;
-    right: 6px;
-    bottom: 6px;
+    top: 6px;
+    left: var(--length-left, 6px);
     padding: 1px 6px;
     border-radius: 999px;
     font-size: 11px;

@@ -1,5 +1,6 @@
 /** Appearance and behavior settings. They hold no library data, so localStorage is fine. */
 import { SHOW_HIDDEN_ZONE_DEFAULT } from '../config';
+import { COMMON_EXTENSIONS } from '../extensions';
 
 import { DEFAULT_THEME, isTheme, type Theme } from '../themes';
 
@@ -19,6 +20,9 @@ const ADVANCED_AVAILABLE_KEY = 'laniakea.advancedAvailable';
 const ADVANCED_ON_KEY = 'laniakea.advancedOn';
 const IMMERSIVE_HIDE_KEY = 'laniakea.immersiveHideSeconds';
 const GIF_THUMBS_KEY = 'laniakea.gifThumbs';
+const EXT_ON_KEY = 'laniakea.extensionsOn';
+const EXT_ALL_KEY = 'laniakea.extensionsAll';
+const EXT_RARE_KEY = 'laniakea.extensionsRare';
 const VIDEO_AUTOPLAY_KEY = 'laniakea.videoAutoplay';
 const GIF_AUTOPLAY_KEY = 'laniakea.gifAutoplay';
 const CRISP_BELOW_KEY = 'laniakea.crispBelow';
@@ -75,6 +79,16 @@ function readFlag(key: string, fallback: boolean): boolean {
   return value === null ? fallback : value === 'on';
 }
 
+function readExtensions(): string[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(EXT_ON_KEY) ?? 'null') as unknown;
+    if (Array.isArray(raw)) return raw.filter((x): x is string => typeof x === 'string' && (COMMON_EXTENSIONS as readonly string[]).includes(x));
+  } catch {
+    // A damaged value falls back to the default.
+  }
+  return ['gif'];
+}
+
 class Settings {
   theme = $state<Theme>(storedTheme());
   favoriteThemes = $state<Theme[]>(storedFavoriteThemes());
@@ -95,6 +109,30 @@ class Settings {
   suggestTagTypos = $state(readOn(SUGGEST_TYPOS_KEY));
   /** Whether a file of a protected zone carries a small lock badge. */
   showZoneBadge = $state(readOn(SHOW_ZONE_KEY));
+
+  /** The common extensions that get a badge on thumbnails. GIF does by default: it is the one that may move. */
+  extensionsOn = $state<string[]>(readExtensions());
+  /** Every extension gets a badge (the specific switches do nothing then). */
+  extensionsAll = $state(readFlag(EXT_ALL_KEY, false));
+  /** The extensions without a switch of their own get a badge. */
+  extensionsRare = $state(readFlag(EXT_RARE_KEY, false));
+
+  setExtension(ext: string, on: boolean): void {
+    const next = this.extensionsOn.filter((e) => e !== ext);
+    if (on) next.push(ext);
+    this.extensionsOn = next;
+    localStorage.setItem(EXT_ON_KEY, JSON.stringify(next));
+  }
+
+  setExtensionsAll(on: boolean): void {
+    this.extensionsAll = on;
+    localStorage.setItem(EXT_ALL_KEY, on ? 'on' : 'off');
+  }
+
+  setExtensionsRare(on: boolean): void {
+    this.extensionsRare = on;
+    localStorage.setItem(EXT_RARE_KEY, on ? 'on' : 'off');
+  }
 
   /** A video starts playing when it is opened in the viewer. Off: it opens paused. */
   videoAutoplay = $state(readFlag(VIDEO_AUTOPLAY_KEY, false));

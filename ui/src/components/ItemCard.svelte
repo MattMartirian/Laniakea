@@ -122,6 +122,8 @@
     outline-offset: 1px;
   }
   .media {
+    /* The selection box takes the top left corner on hover; the video's length goes after it. */
+    --length-left: 32px;
     position: relative;
     flex: 1;
     min-height: 0;

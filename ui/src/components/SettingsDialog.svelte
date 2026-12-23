@@ -1,6 +1,7 @@
 <script lang="ts">
   import { i18n, LOCALES, t, type Locale } from '../lib/i18n/index.svelte';
   import { motion, type MotionPreference } from '../lib/motion/index.svelte';
+  import { COMMON_EXTENSIONS } from '../lib/extensions';
   import { CRISP_CHOICES, IMMERSIVE_HIDE_CHOICES, MAX_AUTO_LOCK, ORPHAN_POLICIES, settings } from '../lib/state/settings.svelte';
   import { THEMES } from '../lib/themes';
   import type { ZoneKind } from '../lib/api/types';
@@ -256,6 +257,30 @@
                 {/each}
               </div>
             </fieldset>
+          </div>
+          </section>
+          <section class="group">
+          <h4 class="group-title">{t('settings.group.extensions')}</h4>
+          <p class="group-desc">{t('settings.group.extensions.hint')}</p>
+          <div class="list">
+            <Switch flat label={t('settings.extAll')} hint={t('settings.extAll.hint')} checked={settings.extensionsAll} onchange={(on) => settings.setExtensionsAll(on)} />
+            <Switch
+              flat
+              label={t('settings.extRare')}
+              hint={t('settings.extRare.hint')}
+              disabled={settings.extensionsAll}
+              checked={settings.extensionsAll || settings.extensionsRare}
+              onchange={(on) => settings.setExtensionsRare(on)}
+            />
+            {#each COMMON_EXTENSIONS as ext (ext)}
+              <Switch
+                flat
+                label={t('settings.ext.one', { ext })}
+                disabled={settings.extensionsAll}
+                checked={settings.extensionsAll || settings.extensionsOn.includes(ext)}
+                onchange={(on) => settings.setExtension(ext, on)}
+              />
+            {/each}
           </div>
           </section>
           <section class="group">

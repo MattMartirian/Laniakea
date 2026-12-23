@@ -63,3 +63,8 @@ class Shortcuts {
 }
 
 export const shortcuts = new Shortcuts();
+
+/** A tooltip with the shortcut it has now: "Mute (Ctrl + M)". */
+export function hint(text: string, id: string): string {
+  return `${text} (${shortcuts.label(id)})`;
+}

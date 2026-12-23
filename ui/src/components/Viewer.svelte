@@ -16,6 +16,7 @@
   import { errorText } from '../lib/library-actions';
   import { library } from '../lib/state/library.svelte';
   import { settings } from '../lib/state/settings.svelte';
+  import { hint, shortcuts } from '../lib/state/shortcuts.svelte';
   import { listing } from '../lib/state/listing.svelte';
   import { toasts } from '../lib/state/toasts.svelte';
   import { bumpThumb } from '../lib/state/thumbversion.svelte';
@@ -155,7 +156,7 @@
     {
       items: [
         { id: 'window', icon: 'expand', label: t('viewer.fullscreen.window'), checked: !controls.immersive, onselect: () => setFullscreenMode(false) },
-        { id: 'immersive', icon: 'eye', label: t('viewer.fullscreen.immersive'), checked: controls.immersive, onselect: () => setFullscreenMode(true) },
+        { id: 'immersive', icon: 'eye', label: hint(t('viewer.fullscreen.immersive'), 'immersive'), checked: controls.immersive, onselect: () => setFullscreenMode(true) },
       ],
     },
   ]);
@@ -308,40 +309,53 @@
     const slider = target instanceof HTMLInputElement && target.type === 'range';
     const typing = target instanceof HTMLElement && !slider && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
     if (typing && event.key !== 'Escape') return;
-    // A slider (the timeline, the volume) that has the focus keeps its own keys; every other shortcut still works,
-    // so a click on the timeline does not silence B, L or the space bar.
-    if (slider && !(event.ctrlKey && isVideo) && /^(Arrow(Left|Right|Up|Down)|Home|End|Page(Up|Down))$/.test(event.key)) return;
-    if (event.key === 'Escape') onClose();
-    else if (isVideo && (event.key === ' ' || event.key === 'k')) controls.togglePlay();
-    else if (isVideo && event.ctrlKey && event.key === 'ArrowLeft') controls.step(-1);
-    else if (isVideo && event.ctrlKey && event.key === 'ArrowRight') controls.step(1);
-    else if (isVideo && event.shiftKey && event.key === 'ArrowLeft') controls.skipBy(-controls.skip);
-    else if (isVideo && event.shiftKey && event.key === 'ArrowRight') controls.skipBy(controls.skip);
-    else if (isVideo && event.key === ',') controls.step(-1);
-    else if (isVideo && event.key === '.') controls.step(1);
-    else if (isVideo && event.key === '[') controls.nudgeRate(-1);
-    else if (isVideo && event.key === ']') controls.nudgeRate(1);
-    else if (isVideo && event.key === '\\') controls.setRate(1);
-    else if (isVideo && event.key === 'l') controls.touchSection();
-    else if (isVideo && event.key === 'b') void addMark();
-    else if (isVideo && event.key === 'ArrowUp') controls.nudgeLevel(0.05);
-    else if (isVideo && event.key === 'ArrowDown') controls.nudgeLevel(-0.05);
-    else if (isVideo && event.key === 'm') controls.toggleMute();
-    else if (isVideo && event.key === 'g') controls.jumping = true;
-    else if (event.key === 'f') toggleFullscreen();
-    else if (event.key === 'F') setFullscreenMode(true);
-    else if (event.key === 'ArrowLeft') go(-1);
-    else if (event.key === 'ArrowRight') go(1);
-    else if (event.key === 'i') showInfo = !showInfo;
-    else if (event.key === '+' || event.key === '=') zoomBy(true);
-    else if (event.key === '-') zoomBy(false);
-    else if (event.key === '0') imageView?.zoomTo(1);
-    else if (event.key === 'r') rotation += 90;
-    else if (event.key === 'p') pixelArt = !pixelArt;
-    else if (event.key === 'Tab') return trapTab(event);
-    else return;
+    if (event.key === 'Escape') {
+      onClose();
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
+    if (event.key === 'Tab') return trapTab(event);
+    // A slider (the timeline, the volume) that has the focus keeps its own bare keys; a combination still works.
+    if (slider && !event.ctrlKey && !event.altKey && !event.metaKey) return;
+    const id = shortcuts.match(event);
+    if (id === null || !runShortcut(id)) return;
     event.preventDefault();
     event.stopPropagation();
+  }
+
+  /** Does what a shortcut says. False when it does not apply to what is open (a video shortcut on an image). */
+  function runShortcut(id: string): boolean {
+    switch (id) {
+      case 'prevFile': go(-1); return true;
+      case 'nextFile': go(1); return true;
+      case 'info': showInfo = !showInfo; return true;
+      case 'zoomIn': zoomBy(true); return true;
+      case 'zoomOut': zoomBy(false); return true;
+      case 'zoomFit': imageView?.zoomTo(1); return true;
+      case 'rotate': rotation += 90; return true;
+      case 'pixelArt': pixelArt = !pixelArt; return true;
+      case 'fullscreen': toggleFullscreen(); return true;
+      case 'immersive': setFullscreenMode(true); return true;
+    }
+    if (!isVideo) return false;
+    switch (id) {
+      case 'playPause': controls.togglePlay(); return true;
+      case 'skipBack': controls.skipBy(-controls.skip); return true;
+      case 'skipForward': controls.skipBy(controls.skip); return true;
+      case 'framePrev': controls.step(-1); return true;
+      case 'frameNext': controls.step(1); return true;
+      case 'speedDown': controls.nudgeRate(-1); return true;
+      case 'speedUp': controls.nudgeRate(1); return true;
+      case 'speedReset': controls.setRate(1); return true;
+      case 'section': controls.touchSection(); return true;
+      case 'mark': void addMark(); return true;
+      case 'volumeUp': controls.nudgeLevel(0.05); return true;
+      case 'volumeDown': controls.nudgeLevel(-0.05); return true;
+      case 'mute': controls.toggleMute(); return true;
+      case 'goto': controls.jumping = true; return true;
+    }
+    return false;
   }
 </script>
 
@@ -361,39 +375,39 @@
     <span class="position">{t('viewer.position', { index: index + 1, count })}</span>
     <span class="title">{shownTitle}</span>
     <div class="tools" role="toolbar" aria-label={t('viewer.tools')}>
-      <button class="btn icon ghost" type="button" aria-label={t('viewer.zoomOut')} onclick={() => zoomBy(false)}>
+      <button class="btn icon ghost" type="button" aria-label={hint(t('viewer.zoomOut'), 'zoomOut')} onclick={() => zoomBy(false)}>
         <Icon name="minus" />
       </button>
       <span class="zoom" aria-live="polite">{Math.round(zoom * 100)}%</span>
-      <button class="btn icon ghost" type="button" aria-label={t('viewer.zoomIn')} onclick={() => zoomBy(true)}>
+      <button class="btn icon ghost" type="button" aria-label={hint(t('viewer.zoomIn'), 'zoomIn')} onclick={() => zoomBy(true)}>
         <Icon name="plus" />
       </button>
-      <button class="btn icon ghost" type="button" aria-label={t('viewer.fit')} onclick={() => imageView?.zoomTo(1)}>
+      <button class="btn icon ghost" type="button" aria-label={hint(t('viewer.fit'), 'zoomFit')} onclick={() => imageView?.zoomTo(1)}>
         <Icon name="fit" />
       </button>
       <button class="btn icon ghost" type="button" aria-label={t('viewer.center')} title={t('viewer.center')} onclick={() => imageView?.center()}>
         <Icon name="center" />
       </button>
-      <button class="btn icon ghost" type="button" aria-label={t('viewer.rotate')} onclick={() => (rotation += 90)}>
+      <button class="btn icon ghost" type="button" aria-label={hint(t('viewer.rotate'), 'rotate')} onclick={() => (rotation += 90)}>
         <Icon name="refresh" />
       </button>
       <button
         class="btn icon ghost"
         type="button"
-        aria-label={t('viewer.pixelArt')}
+        aria-label={hint(t('viewer.pixelArt'), 'pixelArt')}
         aria-pressed={pixelArt}
         onclick={() => (pixelArt = !pixelArt)}
       >
         <Icon name="pixels" />
       </button>
       {#if !isVideo}
-        <MenuButton icon="expand" label={t('viewer.fullscreen')} below align="end" groups={fullscreenGroups} onclick={toggleFullscreen} />
+        <MenuButton icon="expand" label={hint(t('viewer.fullscreen'), 'fullscreen')} below align="end" groups={fullscreenGroups} onclick={toggleFullscreen} />
       {/if}
     </div>
     <button
       class="btn icon ghost"
       type="button"
-      aria-label={t('viewer.toggleInfo')}
+      aria-label={hint(t('viewer.toggleInfo'), 'info')}
       aria-pressed={showInfo}
       onclick={() => (showInfo = !showInfo)}
     >
@@ -415,7 +429,7 @@
       <button
         class="nav prev"
         type="button"
-        aria-label={t('viewer.prev')}
+        aria-label={hint(t('viewer.prev'), 'prevFile')}
         disabled={index <= 0}
         onclick={() => go(-1)}
       >
@@ -464,7 +478,7 @@
       <button
         class="nav next"
         type="button"
-        aria-label={t('viewer.next')}
+        aria-label={hint(t('viewer.next'), 'nextFile')}
         disabled={index >= count - 1}
         onclick={() => go(1)}
       >

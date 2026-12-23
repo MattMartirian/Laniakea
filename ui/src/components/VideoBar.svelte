@@ -8,6 +8,7 @@
   import Icon from './Icon.svelte';
   import MarkPin from './MarkPin.svelte';
   import { t } from '../lib/i18n/index.svelte';
+  import { hint } from '../lib/state/shortcuts.svelte';
   import type { VideoMark } from '../lib/api/types';
   import { formatDuration } from '../lib/format';
   import { SKIPS, type VideoControls } from '../lib/video-controls.svelte';
@@ -195,7 +196,7 @@
     {
       items: [
         { id: 'window', icon: 'expand', label: t('viewer.fullscreen.window'), checked: !immersive, onselect: () => onfullscreenmode(false) },
-        { id: 'immersive', icon: 'eye', label: t('viewer.fullscreen.immersive'), checked: immersive, onselect: () => onfullscreenmode(true) },
+        { id: 'immersive', icon: 'eye', label: hint(t('viewer.fullscreen.immersive'), 'immersive'), checked: immersive, onselect: () => onfullscreenmode(true) },
       ],
     },
   ]);
@@ -227,7 +228,7 @@
         onblur={() => (c.jumping = false)}
       />
     {:else}
-      <button class="time" type="button" title={t('viewer.goto')} aria-label={t('viewer.goto')} onclick={openJump}>
+      <button class="time" type="button" title={hint(t('viewer.goto'), 'goto')} aria-label={hint(t('viewer.goto'), 'goto')} onclick={openJump}>
         {formatDuration(c.time * 1000)}
       </button>
     {/if}
@@ -304,39 +305,39 @@
 
   <div class="row controls">
     <div class="group">
-      <button class="btn icon ghost play" type="button" aria-label={t(c.paused ? 'viewer.play' : 'viewer.pause')} onclick={() => c.togglePlay()}>
+      <button class="btn icon ghost play" type="button" aria-label={hint(t(c.paused ? 'viewer.play' : 'viewer.pause'), 'playPause')} onclick={() => c.togglePlay()}>
         <Icon name={c.paused ? 'play' : 'pause'} size={20} />
       </button>
       <MenuButton
         icon="rewind"
         text={`${c.skip}s`}
-        label={t('viewer.skip.back', { s: c.skip })}
+        label={hint(t('viewer.skip.back', { s: c.skip }), 'skipBack')}
         groups={skipGroups(-1)}
         onclick={() => c.skipBy(-c.skip)}
       />
       <MenuButton
         icon="fast"
         text={`${c.skip}s`}
-        label={t('viewer.skip.forward', { s: c.skip })}
+        label={hint(t('viewer.skip.forward', { s: c.skip }), 'skipForward')}
         groups={skipGroups(1)}
         onclick={() => c.skipBy(c.skip)}
       />
-      <MenuButton icon="framePrev" label={t('viewer.frame.prev')} onclick={() => c.step(-1)} />
-      <MenuButton icon="frameNext" label={t('viewer.frame.next')} onclick={() => c.step(1)} />
-      <MenuButton icon="pin" label={t('viewer.mark.add')} onclick={onmark} />
+      <MenuButton icon="framePrev" label={hint(t('viewer.frame.prev'), 'framePrev')} onclick={() => c.step(-1)} />
+      <MenuButton icon="frameNext" label={hint(t('viewer.frame.next'), 'frameNext')} onclick={() => c.step(1)} />
+      <MenuButton icon="pin" label={hint(t('viewer.mark.add'), 'mark')} onclick={onmark} />
     </div>
 
     <div class="group">
       <MenuButton
         icon="section"
-        label={loopLabel}
+        label={hint(loopLabel, 'section')}
         active={sectionOn || c.repeatAll}
         groups={loopGroups}
         onclick={() => c.touchSection()}
       />
       <MenuButton
         icon={c.shownLevel === 0 ? 'mute' : 'volume'}
-        label={t(c.muted ? 'viewer.unmute' : 'viewer.mute')}
+        label={hint(t(c.muted ? 'viewer.unmute' : 'viewer.mute'), 'mute')}
         groups={volumeGroups}
         onclick={() => c.toggleMute()}
       />
@@ -362,7 +363,7 @@
         onclick={() => c.cycleRate()}
       />
       <MenuButton icon="camera" label={t('viewer.frameThumb')} onclick={onframe} />
-      <MenuButton icon="expand" label={t('viewer.fullscreen')} align="end" groups={fullscreenGroups} onclick={onfullscreen} />
+      <MenuButton icon="expand" label={hint(t('viewer.fullscreen'), 'fullscreen')} align="end" groups={fullscreenGroups} onclick={onfullscreen} />
     </div>
   </div>
 </div>

@@ -6,6 +6,7 @@
   import MarkPin from './MarkPin.svelte';
   import Icon from './Icon.svelte';
   import { t } from '../lib/i18n/index.svelte';
+  import { shortcuts } from '../lib/state/shortcuts.svelte';
   import { formatDuration } from '../lib/format';
   import type { VideoMark } from '../lib/api/types';
 
@@ -45,7 +46,7 @@
 
 <h3 class="heading">{t('viewer.marks')}</h3>
 {#if marks.length === 0}
-  <p class="empty">{t('viewer.marks.empty')}</p>
+  <p class="empty">{t('viewer.marks.empty', { key: shortcuts.label('mark') })}</p>
 {:else}
   <ul class="marks">
     {#each marks as mark, i (mark.id)}

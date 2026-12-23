@@ -9,6 +9,8 @@
   import { api } from '../lib/api';
   import type { Item } from '../lib/api/types';
   import { hashString } from '../lib/mock/random';
+  import { formatDuration } from '../lib/format';
+  import { requestFrame } from '../lib/video-frames';
 
   let { item, iconSize = 22 }: { item: Item; iconSize?: number } = $props();
 
@@ -34,7 +36,7 @@
   style:--hue={hue}
   style:--angle={`${angle}deg`}
 >
-  {#if !loaded}
+  {#if !loaded && (item.kind !== 'video' || item.missing)}
     <Icon name={item.missing ? 'close' : item.kind} size={iconSize} />
   {/if}
   {#if src && !failed}
@@ -46,8 +48,16 @@
       decoding="async"
       draggable="false"
       onload={() => (loaded = true)}
-      onerror={() => (failed = true)}
+      onerror={() => {
+        failed = true;
+        // A video has no thumbnail until the window draws one from its own player.
+        requestFrame(item);
+      }}
     />
+  {/if}
+  {#if item.kind === 'video' && !item.missing}
+    <span class="play" style:--size={`${Math.max(22, iconSize * 1.6)}px`} aria-hidden="true"><Icon name="play" size={Math.max(12, iconSize * 0.8)} /></span>
+    {#if item.duration}<span class="length">{formatDuration(item.duration)}</span>{/if}
   {/if}
 </span>
 
@@ -94,5 +104,35 @@
   }
   img.tiny {
     image-rendering: pixelated;
+  }
+  /* Marks a video: a play button over the frame and its length in a corner. */
+  .play {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--size);
+    height: var(--size);
+    padding-left: 2px;
+    transform: translate(-50%, -50%);
+    border-radius: 50%;
+    color: #fff;
+    background: rgb(0 0 0 / 0.45);
+    backdrop-filter: blur(2px);
+    pointer-events: none;
+  }
+  .length {
+    position: absolute;
+    right: 6px;
+    bottom: 6px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    color: #fff;
+    background: rgb(0 0 0 / 0.55);
+    pointer-events: none;
   }
 </style>

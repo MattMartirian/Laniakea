@@ -2,7 +2,7 @@
   /** Metadata of one item and its tags; a tag click adds it as a filter. */
   import type { Item } from '../lib/api/types';
   import { t } from '../lib/i18n/index.svelte';
-  import { formatDate, formatSize } from '../lib/format';
+  import { formatDate, formatDuration, formatSize } from '../lib/format';
   import TagEditor from './TagEditor.svelte';
   import { library } from '../lib/state/library.svelte';
   import { folderLabel } from '../lib/library-actions';
@@ -28,6 +28,10 @@
   {#if item.kind === 'image' || item.kind === 'video'}
     <dt>{t('detail.dimensions')}</dt>
     <dd>{item.width} × {item.height}</dd>
+  {/if}
+  {#if item.kind === 'video' && item.duration}
+    <dt>{t('detail.duration')}</dt>
+    <dd>{formatDuration(item.duration)}</dd>
   {/if}
   {#if internalPath}
     <dt>{t('detail.internalPath')}</dt>

@@ -49,6 +49,12 @@
     minus: 'M5 12h14',
     fit: 'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5',
     center: 'M12 3v4M12 17v4M3 12h4M17 12h4M12 12.01h.01',
+    play: 'M8 5.5v13l11-6.5z',
+    pause: 'M8.5 5v14M15.5 5v14',
+    volume: 'M4 9.5h3.5L12 5.5v13l-4.5-4H4zM15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11',
+    mute: 'M4 9.5h3.5L12 5.5v13l-4.5-4H4zM16 9.5l5 5M21 9.5l-5 5',
+    expand: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
+    camera: 'M4 8h3.5l1.5-2h6l1.5 2H20v11H4zM12 11a3 3 0 1 1 0 6 3 3 0 0 1 0-6z',
     pixels: 'M4 4h4v4H4zM12 4h4v4h-4zM8 8h4v4H8zM16 8h4v4h-4zM4 12h4v4H4zM12 12h4v4h-4zM8 16h4v4H8zM16 16h4v4h-4z',
   } as const;
 

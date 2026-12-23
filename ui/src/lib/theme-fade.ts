@@ -2,22 +2,15 @@
  * Fades the whole app from one theme to another instead of snapping. Every theme colour is blended in OKLCH (see
  * color-lerp.ts) by a requestAnimationFrame loop, and written as an inline custom property on the root element.
  * Switching again in the middle does not restart from the base theme: the new fade starts from the colours on
- * screen at that moment, and its 0.7 s clock starts over (so two nearly equal themes just fade slowly, by design).
+ * screen at that moment, and its 0.4 s clock starts over (so two nearly equal themes just fade slowly, by design).
  * When a fade ends the inline values are removed, so the final colours are exactly the theme's own tokens.
  */
 import { easeInOut, hexToOklch, lerpOklch, oklchToHex, type Oklch } from './color-lerp';
+import { THEME_VARS as VARS } from './theme-vars';
 import { motion } from './motion/index.svelte';
 import { applyTheme, type Theme } from './themes';
 
-export const FADE_MS = 700;
-
-/** Every colour variable a theme sets. The rest of a theme (colour-scheme) cannot be blended and switches at once. */
-const VARS = [
-  'bg', 'surface-1', 'surface-2', 'surface-3', 'border', 'text', 'text-2', 'text-3',
-  'accent', 'accent-strong', 'accent-text', 'danger', 'warning', 'success', 'focus',
-  'kind-image', 'kind-image-text', 'kind-video', 'kind-video-text', 'kind-audio', 'kind-audio-text',
-  'kind-link', 'kind-link-text', 'kind-note', 'kind-note-text',
-] as const;
+export const FADE_MS = 400;
 
 interface Channel {
   name: string;

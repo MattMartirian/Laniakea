@@ -12,6 +12,7 @@
   import type { VideoMark } from '../lib/api/types';
   import { formatDuration } from '../lib/format';
   import { SKIPS, type VideoControls } from '../lib/video-controls.svelte';
+  import { AUDIO_VIEWS, type AudioView } from '../lib/state/settings.svelte';
   import { SPEED_STEPS, formatRate, parseTime } from '../lib/player-math';
 
   let {
@@ -25,6 +26,8 @@
     onframe,
     gif = false,
     audio = false,
+    view = 'bars',
+    onview,
   }: {
     controls: VideoControls;
     /** The moments flagged in this video, earliest first. */
@@ -40,7 +43,23 @@
     gif?: boolean;
     /** A song: no picture, so no frame steps, no frame as thumbnail and no full screen. */
     audio?: boolean;
+    /** How a song is drawn, and the choice of another. */
+    view?: AudioView;
+    onview?: (view: AudioView) => void;
   } = $props();
+
+  const VIEW_ICONS = { bars: 'viewBars', wave: 'viewWave', spectrum: 'viewSpectrum', live: 'viewLive' } as const;
+  const viewGroups = $derived<MenuGroup[]>([
+    {
+      items: AUDIO_VIEWS.map((v) => ({
+        id: v,
+        icon: VIEW_ICONS[v],
+        label: t(`audio.view.${v}`),
+        checked: v === view,
+        onselect: () => onview?.(v),
+      })),
+    },
+  ]);
 
   const c = $derived(controls);
   const rate = $derived(formatRate(c.rate));
@@ -377,6 +396,15 @@
         groups={speedGroups}
         onclick={() => c.cycleRate()}
       />
+      {#if audio}
+        <MenuButton
+          icon={VIEW_ICONS[view]}
+          label={t('audio.view', { view: t(`audio.view.${view}`) })}
+          groups={viewGroups}
+          align="end"
+          onclick={() => onview?.(AUDIO_VIEWS[(AUDIO_VIEWS.indexOf(view) + 1) % AUDIO_VIEWS.length] ?? 'bars')}
+        />
+      {/if}
       {#if !gif && !audio}<MenuButton icon="camera" label={t('viewer.frameThumb')} onclick={onframe} />{/if}
       {#if !audio}<MenuButton icon="expand" label={hint(t('viewer.fullscreen'), 'fullscreen')} align="end" groups={fullscreenGroups} onclick={onfullscreen} />{/if}
     </div>

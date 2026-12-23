@@ -19,7 +19,7 @@
   import { api } from '../lib/api';
   import { errorText } from '../lib/library-actions';
   import { library } from '../lib/state/library.svelte';
-  import { settings } from '../lib/state/settings.svelte';
+  import { AUDIO_VIEWS, settings } from '../lib/state/settings.svelte';
   import { hint, shortcuts } from '../lib/state/shortcuts.svelte';
   import { listing } from '../lib/state/listing.svelte';
   import { toasts } from '../lib/state/toasts.svelte';
@@ -29,7 +29,7 @@
   import { VideoMarks } from '../lib/state/video-marks.svelte';
   import { mFade } from '../lib/motion/transitions';
   import { motion } from '../lib/motion/index.svelte';
-  import type { Item, VideoMark } from '../lib/api/types';
+  import type { AudioInfo, Item, VideoMark } from '../lib/api/types';
 
   let { index = $bindable(), onClose }: { index: number; onClose: () => void } = $props();
 
@@ -152,6 +152,21 @@
   const isAudio = $derived(item?.kind === 'audio');
   /** Has a timeline the bar drives, marks and a section: a video or a song. */
   const isTimed = $derived(isVideo || isAudio);
+  /** What the media worker read from the song on screen; null while it is read, and for anything but a song. */
+  let audioInfo = $state<AudioInfo | null>(null);
+  $effect(() => {
+    const song = isAudio ? item : undefined;
+    audioInfo = null;
+    if (!song) return;
+    let alive = true;
+    api.audioInfo(song.id).then(
+      (info) => alive && (audioInfo = info),
+      () => undefined,
+    );
+    return () => {
+      alive = false;
+    };
+  });
   // Turning hard pixels off is for the picture at hand; the next one is decided by its size again.
   $effect(() => {
     void item?.id;
@@ -529,7 +544,7 @@
             {#key item.id}
               <div class="frame" in:mFade={{ kind: 'micro' }}>
                 {#if isAudio}
-                <AudioView {item} bind:video bind:failed={mediaFailed} ontap={() => controls.togglePlay()} />
+                <AudioView {item} info={audioInfo} view={settings.audioView} {controls} bind:video bind:failed={mediaFailed} />
                 {:else}
                 <ImageView
                   bind:this={imageView}
@@ -567,6 +582,8 @@
                 onframe={useFrame}
                 gif={!isTimed}
                 audio={isAudio}
+                view={settings.audioView}
+                onview={(v) => settings.setAudioView(v)}
               />
             </div>
           {/if}

@@ -85,39 +85,52 @@
 </section>
 
 <style>
+  /* The same pattern as the other Settings screens: title, description, then options in a card (scale set on .pane). */
   h3 {
-    margin: 0 0 4px;
-    font-size: 15px;
+    margin: 0 0 var(--gap-title);
+    font-size: 17px;
+    font-weight: 600;
   }
   .hint {
-    margin: 0 0 10px;
-    color: var(--text-2);
+    margin: 0 0 var(--gap-desc);
+    font-size: 12.5px;
+    line-height: 1.45;
+    color: var(--text-3);
   }
   fieldset {
-    margin: 0 0 16px;
-    padding: 4px 14px 10px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-m);
+    min-width: 0;
+    margin: 0 0 var(--gap-block);
+    padding: 0;
+    border: 0;
   }
   legend {
-    padding: 0 6px;
-    font-size: 13px;
-    font-weight: 600;
+    float: left;
+    width: 100%;
+    margin: 0 0 var(--gap-title);
+    padding: 0;
+    font-size: 14px;
+    font-weight: 500;
+  }
+  legend + * {
+    clear: both;
   }
   ul {
     margin: 0;
-    padding: 0;
+    padding: 0 var(--pad-card);
     list-style: none;
+    border: 1px solid color-mix(in srgb, var(--border) 80%, transparent);
+    border-radius: var(--radius-m);
+    background: var(--surface-2);
   }
   li {
     display: grid;
     grid-template-columns: 1fr auto auto;
     align-items: center;
     gap: 8px;
-    padding: 5px 0;
+    padding: 8px 0;
   }
   li + li {
-    border-top: 1px solid var(--border);
+    border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
   }
   .combo {
     min-width: 128px;

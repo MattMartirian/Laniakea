@@ -9,6 +9,7 @@
   import type { Item } from '../lib/api/types';
   import { t } from '../lib/i18n/index.svelte';
   import { formatDate } from '../lib/format';
+  import { library } from '../lib/state/library.svelte';
   import { settings } from '../lib/state/settings.svelte';
   import { tip } from '../lib/tooltip';
 
@@ -32,7 +33,10 @@
     footer?: number;
   } = $props();
 
-  const showZone = $derived(item !== null && item !== undefined && item.zone !== 'public' && settings.showZoneBadge);
+  /** The padlock marks a file from a protected zone seen outside it; inside the zone's own folders it says nothing new. */
+  const showZone = $derived(
+    item !== null && item !== undefined && item.zone !== 'public' && settings.showZoneBadge && library.current?.zone !== item.zone,
+  );
 </script>
 
 <div

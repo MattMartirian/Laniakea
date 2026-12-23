@@ -4,6 +4,7 @@
   import Thumb from './Thumb.svelte';
   import type { FolderNode, Item } from '../lib/api/types';
   import { t } from '../lib/i18n/index.svelte';
+  import { library } from '../lib/state/library.svelte';
   import { settings } from '../lib/state/settings.svelte';
   import { tip } from '../lib/tooltip';
   import { formatCount, formatDate, formatSize } from '../lib/format';
@@ -99,7 +100,7 @@
       {/if}
       <span class="text">
         <span class="name">{item.title}</span>
-        {#if item.zone !== 'public' && settings.showZoneBadge}
+        {#if item.zone !== 'public' && settings.showZoneBadge && library.current?.zone !== item.zone}
           <span class="zone" role="img" aria-label={t(`zone.${item.zone}`)} {@attach tip(t(`zone.${item.zone}`))}><Icon name="unlock" size={15} /></span>
         {/if}
         <span class="meta">{itemMeta(item)}</span>

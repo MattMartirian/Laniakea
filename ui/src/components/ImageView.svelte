@@ -66,6 +66,46 @@
   const TAP_SLOP = 5;
 
   const isVideo = $derived(item.kind === 'video');
+  /** The browser scales a playing video on the GPU and ignores `image-rendering` there, so in pixel art mode the
+   *  frames are drawn on a canvas, whose scaling it does respect, and the video itself is hidden. */
+  let pixelCanvas = $state<HTMLCanvasElement>();
+  const pixelVideo = $derived(isVideo && pixelArt);
+
+  $effect(() => {
+    const v = video;
+    const canvas = pixelCanvas;
+    if (!pixelVideo || !v || !canvas) return;
+    const context = canvas.getContext('2d');
+    if (!context) return;
+    const draw = () => {
+      if (!v.videoWidth || v.readyState < 2) return;
+      if (canvas.width !== v.videoWidth || canvas.height !== v.videoHeight) {
+        canvas.width = v.videoWidth;
+        canvas.height = v.videoHeight;
+      }
+      context.imageSmoothingEnabled = false;
+      context.drawImage(v, 0, 0);
+    };
+    // Older engines have no per-frame callback; a plain animation frame does as well.
+    const perFrame = typeof (v as { requestVideoFrameCallback?: unknown }).requestVideoFrameCallback === 'function';
+    let handle = 0;
+    let stopped = false;
+    const follow = () => {
+      if (stopped) return;
+      draw();
+      handle = perFrame ? v.requestVideoFrameCallback(follow) : requestAnimationFrame(follow);
+    };
+    follow();
+    // A frame shown while paused (a seek, the first one) does not always call back.
+    const events = ['seeked', 'loadeddata', 'pause', 'timeupdate'];
+    for (const e of events) v.addEventListener(e, draw);
+    return () => {
+      stopped = true;
+      if (perFrame) v.cancelVideoFrameCallback(handle);
+      else cancelAnimationFrame(handle);
+      for (const e of events) v.removeEventListener(e, draw);
+    };
+  });
   const contentWidth = $derived(isVideo && natural?.id === item.id ? natural.width : item.width);
   const contentHeight = $derived(isVideo && natural?.id === item.id ? natural.height : item.height);
 
@@ -197,7 +237,7 @@
         <!-- svelte-ignore a11y_media_has_caption (subtitles are not supported yet) -->
         <video
           bind:this={video}
-          class={{ loaded: true }}
+          class={{ loaded: true, hidden: pixelVideo }}
           {src}
           poster={api.thumbUrl(item) ?? undefined}
           preload="metadata"
@@ -211,6 +251,7 @@
           }}
           onerror={() => (failed = true)}
         ></video>
+        {#if pixelVideo}<canvas bind:this={pixelCanvas} class="pixels"></canvas>{/if}
       {:else}
         {#if !loaded}
           <Preview {item} iconSize={48} />
@@ -266,8 +307,16 @@
     height: 100%;
     background: #000;
   }
-  .pixelArt video {
+  video.hidden {
+    opacity: 0;
+  }
+  .pixels {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
     image-rendering: pixelated;
+    pointer-events: none;
   }
   img {
     position: absolute;

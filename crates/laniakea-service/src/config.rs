@@ -48,45 +48,9 @@ impl Config {
     }
 }
 
-/// Where a library goes when the user picks `chosen`: the folder itself if it
-/// already holds a library or is empty, else a `Laniakea` folder inside it,
-/// so the user's own files never mix with ours.
-pub fn library_location(chosen: &Path) -> io::Result<PathBuf> {
-    if !chosen.is_absolute() {
-        return Err(io::Error::new(io::ErrorKind::InvalidInput, "relative"));
-    }
-    if laniakea_core::Layout::exists(chosen) || is_empty_or_missing(chosen)? {
-        return Ok(chosen.to_owned());
-    }
-    let inner = chosen.join("Laniakea");
-    if laniakea_core::Layout::exists(&inner) || is_empty_or_missing(&inner)? {
-        return Ok(inner);
-    }
-    Err(io::Error::new(io::ErrorKind::AlreadyExists, "occupied"))
-}
-
-fn is_empty_or_missing(dir: &Path) -> io::Result<bool> {
-    match fs::read_dir(dir) {
-        Ok(mut entries) => Ok(entries.next().is_none()),
-        Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(true),
-        Err(err) => Err(err),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn picks_a_subfolder_when_the_choice_has_files() {
-        let tmp = tempfile::tempdir().unwrap();
-        let empty = tmp.path().join("empty");
-        assert_eq!(library_location(&empty).unwrap(), empty);
-
-        fs::write(tmp.path().join("photo.jpg"), b"x").unwrap();
-        assert_eq!(library_location(tmp.path()).unwrap(), tmp.path().join("Laniakea"));
-        assert!(library_location(Path::new("relative")).is_err());
-    }
 
     #[test]
     fn round_trips() {

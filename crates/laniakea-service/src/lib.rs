@@ -88,18 +88,13 @@ pub async fn start(options: Options) -> io::Result<Running> {
         guardian: laniakea_guardian::client::GuardianClient::discover(),
         zone_ids: Default::default(),
         master_unlocks_single: std::sync::atomic::AtomicBool::new(Config::load(&config_path).master_unlocks_single),
+        setup_busy: std::sync::atomic::AtomicBool::new(false),
     });
 
     // A library that fails to open (moved drive, newer format) leaves the
     // service running without one; the UI then asks where it is.
     if let Some(root) = Config::load(&config_path).library {
-        let for_zones = state.clone();
-        let opened = tokio::task::spawn_blocking(move || {
-            let library = laniakea_core::Library::open(&root)?;
-            for_zones.prepare_protected(&root);
-            Ok::<_, laniakea_core::Error>(library)
-        })
-        .await;
+        let opened = tokio::task::spawn_blocking(move || laniakea_core::Library::open(&root)).await;
         if let Ok(Ok(library)) = opened {
             state.set_library(library);
         }

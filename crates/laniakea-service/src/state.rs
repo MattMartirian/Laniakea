@@ -2,7 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::AtomicBool;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, RwLock};
 
 use laniakea_core::{Layout, Library, ZoneKind};
@@ -37,6 +37,8 @@ pub struct State {
     pub zone_ids: Mutex<HashMap<ZoneKind, String>>,
     /// Whether the master password may open a single zone (settings; "Unlock all" ignores it).
     pub master_unlocks_single: AtomicBool,
+    /// A first-run setup is running, so a second call is refused.
+    pub setup_busy: AtomicBool,
 }
 
 pub type Shared = Arc<State>;
@@ -52,20 +54,10 @@ impl State {
 }
 
 impl State {
-    /// What a freshly opened library needs before protected zones can work. Blocking: it may run Argon2id.
-    ///
-    /// Development builds set up the master key with the placeholder password `master` when the library has
-    /// none, until the first-run wizard exists. A release build never does this: with no setup, no zone opens.
-    pub fn prepare_protected(&self, root: &Path) {
-        #[cfg(debug_assertions)]
-        {
-            let layout = Layout::new(root);
-            if !crate::protected::is_set_up(&layout) {
-                let _ = crate::protected::setup(&self.guardian, &layout, b"master", None, None, crate::protected::DEFAULT_KDF);
-            }
-        }
-        #[cfg(not(debug_assertions))]
-        let _ = root;
+    /// True once the open library has its master password: first-run setup is done. With no library open
+    /// (first run, or one that failed to open) it is false.
+    pub fn is_set_up(&self) -> bool {
+        self.library().is_some_and(|library| crate::protected::is_set_up(&Layout::new(library.root())))
     }
 }
 

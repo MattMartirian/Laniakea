@@ -4,8 +4,6 @@
 //! password go to the guardian once, as a payload, and never stay here (INV-S4). What this module writes is
 //! the headers the guardian hands back, and the zone list.
 
-// Not called from the API yet: step 3 of the plan wires it in. The tests below exercise all of it.
-#![allow(dead_code)]
 
 use std::fs;
 

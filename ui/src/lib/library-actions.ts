@@ -176,11 +176,11 @@ export function importDropped(paths: string[]): void {
   startImport(folder, paths, 'copy').catch((err) => toasts.show(errorText(err)));
 }
 
-/** Asks first unless the user turned that off, then runs `work`. */
+/** Asks first unless the user turned that off, then runs `work`. A zone set to skip the trash never asks. */
 function confirmDelete(subject: string, folder: boolean, zone: ZoneKind | null, work: () => Promise<void>): void {
   const run = () => void work().catch((err) => toasts.show(errorText(err)));
-  // A final delete is always confirmed, whatever the setting for the trash says.
-  if (deletePolicy.forever(zone)) dialogs.deleting = { subject, folder, forever: zone ? 'yes' : 'mixed', confirm: run };
+  // Choosing "delete for good" for a section is already the decision, so nothing more is asked there.
+  if (deletePolicy.forever(zone)) run();
   else if (settings.askBeforeDelete) dialogs.deleting = { subject, folder, confirm: run };
   else run();
 }

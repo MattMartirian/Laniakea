@@ -9,6 +9,7 @@
   import ImageView, { stepZoom } from './ImageView.svelte';
   import AudioView from './AudioView.svelte';
   import ItemDetails from './ItemDetails.svelte';
+  import AudioTags from './AudioTags.svelte';
   import VideoBar from './VideoBar.svelte';
   import MarkList from './MarkList.svelte';
   import AdvancedInfo from './AdvancedInfo.svelte';
@@ -639,6 +640,9 @@
           {#snippet extra()}
             {#if settings.advancedAvailable && settings.advancedOn && item && !isAudio}
               <AdvancedInfo {item} video={isVideo && video instanceof HTMLVideoElement ? video : undefined} />
+            {/if}
+            {#if isAudio}
+              <AudioTags info={audioInfo} />
             {/if}
             {#if isTimed}
               <MarkList marks={marks.list} onjump={jumpToMark} onrename={renameMark} onremove={removeMark} />

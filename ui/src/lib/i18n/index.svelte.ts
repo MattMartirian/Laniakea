@@ -38,6 +38,11 @@ function formatParam(value: string | number): string {
   return typeof value === 'number' ? value.toLocaleString(i18n.locale) : value;
 }
 
+/** Whether a key has a text, in the current language or in English. */
+export function hasKey(key: string): boolean {
+  return MESSAGES[i18n.locale][key] !== undefined || (en as Messages)[key] !== undefined;
+}
+
 /**
  * Translates a key. `{name}` placeholders are replaced from params.
  * When params has a numeric `count`, the key `<key>.<plural form>` is tried first.

@@ -79,8 +79,29 @@ export interface TagCount {
 }
 
 /** Where the library lives. `library` is null until the user picks a folder. */
+/** What the first-run wizard may ask about a folder before using it. */
+export interface FolderCheck {
+  /** Empty, not there yet, or an unfinished library of ours. */
+  empty: boolean;
+  writable: boolean;
+  enoughSpace: boolean;
+  freeBytes: number;
+}
+
+/** What the first-run wizard sends to create the library. Passwords are sent once and never stored by the UI. */
+export interface SetupRequest {
+  path: string;
+  masterPassword: string;
+  /** A password of its own for Private; absent means the master opens it. */
+  privatePassword?: string;
+  hiddenPassword?: string;
+  masterUnlocksSingle: boolean;
+}
+
 export interface LibraryStatus {
   library: string | null;
+  /** The library has its master password: first-run setup is done. */
+  setUp: boolean;
   defaultLibrary: string;
 }
 
@@ -155,8 +176,12 @@ export class ApiError extends Error {
 
 export interface LibraryApi {
   status(): Promise<LibraryStatus>;
-  /** Opens or creates the library in a folder and returns the final path. */
+  /** Switches to a library that already exists in a folder and returns its final path. */
   chooseLibrary(path: string): Promise<string>;
+  /** First run: whether a folder can hold the library (empty, writable, with space). Changes nothing. */
+  setupCheck(path: string): Promise<FolderCheck>;
+  /** First run: creates the library in a folder, with its master password and the protected zones. */
+  setupLibrary(request: SetupRequest): Promise<string>;
   /** Picks up folders and files added or removed outside the app. */
   scan(): Promise<void>;
   /** Thumbnail address, or null when the item has none (placeholder). */

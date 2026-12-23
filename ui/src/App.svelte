@@ -13,7 +13,6 @@
   import JobsWidget from './components/JobsWidget.svelte';
   import MasterDialog from './components/MasterDialog.svelte';
   import ImportDialog from './components/ImportDialog.svelte';
-  import LibrarySetup from './components/LibrarySetup.svelte';
   import MoveDialog from './components/MoveDialog.svelte';
   import NameDialog from './components/NameDialog.svelte';
   import Viewer from './components/Viewer.svelte';
@@ -27,6 +26,7 @@
   import { library } from './lib/state/library.svelte';
   import { settings } from './lib/state/settings.svelte';
   import { layout, type LayoutId } from './lib/state/layout.svelte';
+  import { watchIdle } from './lib/state/autolock.svelte';
   import { view } from './lib/state/view.svelte';
   import { viewer } from './lib/state/viewer.svelte';
   import { LAYOUTS } from './layouts/registry';
@@ -44,6 +44,13 @@
   let phase = $state<'loading' | 'setup' | 'ready'>('loading');
   let suggested = $state('');
 
+  // The zones lock themselves after the idle time the user chose, while the app is showing the library.
+  $effect(() => {
+    if (phase !== 'ready') return;
+    void settings.autoLockMinutes;
+    return watchIdle();
+  });
+
   async function start(): Promise<void> {
     await Promise.all([library.refresh(), view.load()]);
     phase = 'ready';
@@ -54,7 +61,7 @@
   api.status().then(
     (status) => {
       suggested = status.defaultLibrary;
-      if (status.library) void start();
+      if (status.library && status.setUp) void start();
       else phase = 'setup';
     },
     () => (phase = 'setup'),
@@ -104,7 +111,7 @@
 <a class="skip" href="#main">{t('app.skip')}</a>
 
 {#if phase === 'setup'}
-  <LibrarySetup {suggested} onReady={() => void start()} />
+  <Wizard {suggested} onClose={() => void start()} />
 {:else if phase === 'ready'}
   <Layout
     onOpenSettings={() => settingsDialog?.open()}
@@ -113,7 +120,7 @@
   />
 {/if}
 
-{#if DEVTOOLS && wizardPreview.open}
+{#if DEVTOOLS && wizardPreview.open && phase !== 'setup'}
   <Wizard preview onClose={() => (wizardPreview.open = false)} />
 {/if}
 

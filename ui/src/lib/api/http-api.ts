@@ -5,6 +5,7 @@
  */
 import {
   ApiError,
+  type FolderCheck,
   type FolderNode,
   type FolderSlot,
   type FolderView,
@@ -15,6 +16,7 @@ import {
   type ItemQuery,
   type LibraryApi,
   type LibraryStatus,
+  type SetupRequest,
   type TagCount,
   type TagInfo,
   type ViewChange,
@@ -52,6 +54,14 @@ export class HttpApi implements LibraryApi {
 
   async chooseLibrary(path: string): Promise<string> {
     return (await post<{ library: string }>('/library', { path })).library;
+  }
+
+  setupCheck(path: string): Promise<FolderCheck> {
+    return post('/setup/check', { path });
+  }
+
+  async setupLibrary(request: SetupRequest): Promise<string> {
+    return (await post<{ library: string }>('/setup', request)).library;
   }
 
   async scan(): Promise<void> {

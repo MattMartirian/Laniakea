@@ -4,7 +4,7 @@
    * be judged on its looks first (docs/protected-zones.md). It is a full-window flow that cannot be skipped;
    * `onClose` exists for the devtool preview and for the final "go to the app".
    */
-  import { tick, untrack } from 'svelte';
+  import { onDestroy, tick, untrack } from 'svelte';
   import Icon, { type IconName } from '../Icon.svelte';
   import Logo from '../Logo.svelte';
   import StrengthMeter from '../StrengthMeter.svelte';
@@ -12,13 +12,17 @@
   import Reveal from './Reveal.svelte';
   import WizardGalaxy from './WizardGalaxy.svelte';
   import Switch from './Switch.svelte';
+  import { api } from '../../lib/api';
+  import type { FolderCheck } from '../../lib/api/types';
   import { i18n, LOCALES, t } from '../../lib/i18n/index.svelte';
+  import { errorText } from '../../lib/library-actions';
+  import { hasNativeDialogs, pickFolder } from '../../lib/native';
   import { mFade, mStep } from '../../lib/motion/transitions';
   import { motion } from '../../lib/motion/index.svelte';
   import { settings } from '../../lib/state/settings.svelte';
   import { THEMES } from '../../lib/themes';
 
-  let { onClose, preview = false }: { onClose: () => void; preview?: boolean } = $props();
+  let { onClose, preview = false, suggested = '' }: { onClose: () => void; preview?: boolean; suggested?: string } = $props();
 
   const STEPS = ['welcome', 'location', 'zones', 'master', 'confirm', 'zonepw', 'prefs', 'summary'] as const;
   type Step = (typeof STEPS)[number] | 'creating' | 'done' | 'extras';
@@ -26,8 +30,9 @@
   let step = $state<Step>('welcome');
   let dir = $state(1);
 
-  // What the user chooses. Nothing leaves this component yet.
-  const folder = 'C:\\Users\\You\\Laniakea';
+  // What the user chooses. Nothing leaves this component until "Crear" (and never in the preview).
+  let chosen = $state('');
+  const folder = $derived(preview ? 'C:\\Users\\You\\Laniakea' : chosen || suggested);
   let showHidden = $state(true);
   let master = $state('');
   let repeat = $state('');
@@ -42,6 +47,45 @@
   let badge = $state(true);
   let autoLock = $state(false);
   let minutes = $state(15);
+  /** What went wrong the last time "Crear" ran, shown on the summary so the user can go back and retry. */
+  let failure = $state('');
+
+  /**
+   * The three requirements of the folder, as the service sees them. `null` while asking; `'invalid'` when
+   * the path cannot be used at all. The preview asks nothing and shows them as met.
+   */
+  let check = $state<FolderCheck | 'invalid' | null>(null);
+  const folderOk = $derived(preview || (check !== null && check !== 'invalid' && check.empty && check.writable && check.enoughSpace));
+  $effect(() => {
+    if (preview) return;
+    const path = folder;
+    check = null;
+    if (!path) return;
+    let current = true;
+    // A short pause so typing or a quick re-pick does not ask for every intermediate path.
+    const id = setTimeout(() => {
+      api.setupCheck(path).then(
+        (result) => current && (check = result),
+        () => current && (check = 'invalid'),
+      );
+    }, 200);
+    return () => {
+      current = false;
+      clearTimeout(id);
+    };
+  });
+  /** met / unmet / not known yet, for each line of the list. */
+  function requirement(index: number): 'ok' | 'bad' | 'pending' {
+    if (preview) return 'ok';
+    if (check === null) return 'pending';
+    if (check === 'invalid') return 'bad';
+    return [check.empty, check.writable, check.enoughSpace][index] ? 'ok' : 'bad';
+  }
+
+  async function pick(): Promise<void> {
+    const picked = await pickFolder(t('wizard.location.dialog'), folder || undefined);
+    if (picked) chosen = picked;
+  }
 
   const index = $derived((STEPS as readonly string[]).indexOf(step));
   const inFlow = $derived(index >= 0);
@@ -64,7 +108,7 @@
   const matches = $derived(master !== '' && master === repeat);
   const confirmed = $derived(again !== '' && again === master);
   const canNext = $derived(
-    step === 'master' ? matches && consent : step === 'confirm' ? confirmed : step === 'zonepw' ? (!ownPrivate || pwPrivate !== '') && (!ownHidden || pwHidden !== '') : true,
+    step === 'location' ? folderOk : step === 'master' ? matches && consent : step === 'confirm' ? confirmed : step === 'zonepw' ? (!ownPrivate || pwPrivate !== '') && (!ownHidden || pwHidden !== '') : true,
   );
 
   /**
@@ -108,22 +152,63 @@
     if (inFlow && index > 0) go(STEPS[index - 1], -1);
   }
 
-  // The creation is pretended for the visual preview: a short, honest-looking wait.
+  // The preview pretends to create: a short wait, and nothing is written. A real run asks the service, and
+  // the bar fills toward the end while it works (making keys takes a few seconds) and completes on success.
   let made = $state(0);
   let timer: ReturnType<typeof setInterval> | undefined;
-  function create(): void {
+  const MIN_SHOWN = 1400;
+
+  function wipeSecrets(): void {
+    // Strings cannot be overwritten in JavaScript, so the best the page can do is drop every reference.
+    master = repeat = again = pwPrivate = pwHidden = '';
+  }
+
+  function applyPreferences(): void {
+    settings.setShowHiddenZone(showHidden);
+    settings.setShowZoneBadge(badge);
+    settings.setAutoLockMinutes(autoLock ? minutes : 0);
+  }
+
+  async function create(): Promise<void> {
     made = 0;
+    failure = '';
     go('creating', 1);
     clearInterval(timer);
-    timer = setInterval(() => {
-      made = Math.min(100, made + 2.5);
-      if (made >= 100) {
-        clearInterval(timer);
-        go('done', 1);
-      }
-    }, 90);
+    if (preview) {
+      timer = setInterval(() => {
+        made = Math.min(100, made + 2.5);
+        if (made >= 100) {
+          clearInterval(timer);
+          go('done', 1);
+        }
+      }, 90);
+      return;
+    }
+    timer = setInterval(() => (made = Math.min(90, made + (90 - made) * 0.04 + 0.2)), 90);
+    const shown = new Promise((resolve) => setTimeout(resolve, MIN_SHOWN));
+    try {
+      const request = {
+        path: folder,
+        masterPassword: master,
+        ...(ownPrivate ? { privatePassword: pwPrivate } : {}),
+        ...(ownHidden ? { hiddenPassword: pwHidden } : {}),
+        masterUnlocksSingle: masterSingle,
+      };
+      await Promise.all([api.setupLibrary(request), shown]);
+      clearInterval(timer);
+      made = 100;
+      applyPreferences();
+      wipeSecrets();
+      go('done', 1);
+    } catch (err) {
+      clearInterval(timer);
+      failure = errorText(err);
+      go('summary', -1);
+    }
   }
   $effect(() => () => clearInterval(timer));
+  // Closing the wizard, or leaving the page, drops the passwords from memory as well.
+  onDestroy(wipeSecrets);
 
   const makingText = $derived(made < 40 ? t('wizard.creating.step1') : made < 80 ? t('wizard.creating.step2') : t('wizard.creating.step3'));
 
@@ -204,14 +289,19 @@
             <p class="lead">{t('wizard.location.body')}</p>
             <span class="field-label">{t('wizard.location.field')}</span>
             <div class="path">
-              <code>{folder}</code>
-              <button class="btn" type="button">{t('wizard.location.change')}</button>
+              <code title={folder}>{folder}</code>
+              {#if preview || hasNativeDialogs()}
+                <button class="btn" type="button" onclick={() => void pick()}>{t('wizard.location.change')}</button>
+              {/if}
             </div>
             <ul class="checks">
               {#each ['wizard.location.check1', 'wizard.location.check2', 'wizard.location.check3'] as key, i (key)}
-                <li style:--i={i}><span class="tick"><Icon name="check" size={14} /></span>{t(key)}</li>
+                <li style:--i={i} class={requirement(i)}>
+                  <span class="tick">{#if requirement(i) === 'ok'}<Icon name="check" size={14} />{:else if requirement(i) === 'bad'}<Icon name="close" size={14} />{:else}<span class="wait"></span>{/if}</span>{t(key)}
+                </li>
               {/each}
             </ul>
+            {#if check === 'invalid'}<p class="problem" role="alert">{t('wizard.location.invalid')}</p>{/if}
           {:else if step === 'zones'}
             <h2 id="wizard-title">{t('wizard.zones.title')}</h2>
             <p class="lead">{t('wizard.zones.body')}</p>
@@ -315,6 +405,7 @@
           {:else if step === 'summary'}
             <h2 id="wizard-title">{t('wizard.summary.title')}</h2>
             <p class="lead">{t('wizard.summary.body')}</p>
+            {#if failure}<p class="problem" role="alert">{failure}</p>{/if}
             <dl class="summary">
               <dt>{t('wizard.summary.folder')}</dt><dd class="mono">{folder}</dd>
               <dt>{t('wizard.summary.zones')}</dt><dd>{t('wizard.summary.zones.value')}</dd>
@@ -652,7 +743,41 @@
   }
   .tick {
     display: inline-flex;
+    width: 14px;
+    height: 14px;
+    align-items: center;
+    justify-content: center;
     color: var(--success);
+  }
+  .checks .bad {
+    color: var(--text);
+  }
+  .checks .bad .tick {
+    color: var(--danger);
+  }
+  .checks .pending .tick {
+    color: var(--text-3);
+  }
+  .wait {
+    width: 10px;
+    height: 10px;
+    border: 2px solid var(--border);
+    border-top-color: var(--text-3);
+    border-radius: 50%;
+    animation: spin 0.9s linear infinite;
+  }
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  :global([data-motion='none']) .wait {
+    animation: none;
+  }
+  .problem {
+    margin: 0;
+    color: var(--danger);
+    font-size: 13px;
   }
 
   /* Zones */

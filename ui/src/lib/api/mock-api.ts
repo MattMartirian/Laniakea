@@ -7,6 +7,7 @@
  */
 import {
   ApiError,
+  type FolderCheck,
   type FolderNode,
   type FolderSlot,
   type FolderView,
@@ -17,6 +18,7 @@ import {
   type ItemQuery,
   type LibraryApi,
   type LibraryStatus,
+  type SetupRequest,
   type SortKey,
   type TagCount,
   type TagInfo,
@@ -132,11 +134,20 @@ export class MockApi implements LibraryApi {
   }
 
   async status(): Promise<LibraryStatus> {
-    return { library: 'mock', defaultLibrary: 'mock' };
+    return { library: 'mock', setUp: true, defaultLibrary: 'mock' };
   }
 
   async chooseLibrary(path: string): Promise<string> {
     return path;
+  }
+
+  async setupCheck(_path: string): Promise<FolderCheck> {
+    return { empty: true, writable: true, enoughSpace: true, freeBytes: 50 * 2 ** 30 };
+  }
+
+  async setupLibrary(request: SetupRequest): Promise<string> {
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    return request.path;
   }
 
   async scan(): Promise<void> {}

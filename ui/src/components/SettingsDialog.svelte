@@ -1,7 +1,7 @@
 <script lang="ts">
   import { i18n, LOCALES, t, type Locale } from '../lib/i18n/index.svelte';
   import { motion, type MotionPreference } from '../lib/motion/index.svelte';
-  import { ORPHAN_POLICIES, settings } from '../lib/state/settings.svelte';
+  import { MAX_AUTO_LOCK, ORPHAN_POLICIES, settings } from '../lib/state/settings.svelte';
   import { THEMES } from '../lib/themes';
   import { library } from '../lib/state/library.svelte';
   import { api, isLive } from '../lib/api';
@@ -259,6 +259,28 @@
           <label class="radio">
             <input
               type="checkbox"
+              checked={settings.autoLockMinutes > 0}
+              onchange={(e) => settings.setAutoLockMinutes(e.currentTarget.checked ? 15 : 0)}
+            />
+            {t('settings.autoLock')}
+          </label>
+          <small class="hint">{t('settings.autoLock.hint')}</small>
+          {#if settings.autoLockMinutes > 0}
+            <label class="minutes">
+              <input
+                class="input"
+                type="number"
+                min="1"
+                max={MAX_AUTO_LOCK}
+                value={settings.autoLockMinutes}
+                onchange={(e) => settings.setAutoLockMinutes(Number(e.currentTarget.value) || 1)}
+              />
+              {t('settings.autoLock.minutes')}
+            </label>
+          {/if}
+          <label class="radio">
+            <input
+              type="checkbox"
               checked={settings.showZoneBadge}
               onchange={(e) => settings.setShowZoneBadge(e.currentTarget.checked)}
             />
@@ -364,6 +386,16 @@
   .field > span {
     margin-bottom: 4px;
     font-weight: 600;
+  }
+  .minutes {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-left: 26px;
+    color: var(--text-2);
+  }
+  .minutes .input {
+    width: 80px;
   }
   .radio {
     display: flex;

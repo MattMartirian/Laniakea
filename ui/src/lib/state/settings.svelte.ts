@@ -12,6 +12,7 @@ const OPEN_ON_CLICK_KEY = 'laniakea.openOnClick';
 const ORPHAN_TAGS_KEY = 'laniakea.orphanTags';
 const SUGGEST_TYPOS_KEY = 'laniakea.suggestTagTypos';
 const SHOW_ZONE_KEY = 'laniakea.showZoneBadge';
+const AUTO_LOCK_KEY = 'laniakea.autoLockMinutes';
 const FAVORITE_THEMES_KEY = 'laniakea.favoriteThemes';
 
 /** The saved theme, or the default when nothing valid is saved. */
@@ -44,6 +45,14 @@ function writeOn(key: string, on: boolean): void {
   else localStorage.setItem(key, 'off');
 }
 
+/** The longest auto-lock time offered, in minutes. */
+export const MAX_AUTO_LOCK = 240;
+
+function readMinutes(key: string): number {
+  const value = Number(localStorage.getItem(key));
+  return Number.isFinite(value) && value > 0 ? Math.min(MAX_AUTO_LOCK, Math.round(value)) : 0;
+}
+
 /** Reads an on/off setting with the given default. */
 function readFlag(key: string, fallback: boolean): boolean {
   const value = localStorage.getItem(key);
@@ -70,6 +79,15 @@ class Settings {
   suggestTagTypos = $state(readOn(SUGGEST_TYPOS_KEY));
   /** Whether a file of a protected zone carries a small lock badge. */
   showZoneBadge = $state(readOn(SHOW_ZONE_KEY));
+
+  /** Minutes without activity before the protected zones lock by themselves; 0 is off. */
+  autoLockMinutes = $state(readMinutes(AUTO_LOCK_KEY));
+
+  setAutoLockMinutes(minutes: number): void {
+    this.autoLockMinutes = Math.max(0, Math.min(MAX_AUTO_LOCK, Math.round(minutes)));
+    if (this.autoLockMinutes === 0) localStorage.removeItem(AUTO_LOCK_KEY);
+    else localStorage.setItem(AUTO_LOCK_KEY, String(this.autoLockMinutes));
+  }
 
   setOrphanPolicy(policy: OrphanPolicy): void {
     this.orphanPolicy = policy;

@@ -33,6 +33,7 @@
     label,
     groups = [],
     align = 'center',
+    below = false,
     active = false,
     pressed,
     onclick,
@@ -45,6 +46,8 @@
     groups?: MenuGroup[];
     /** Which edge of the button the panel lines up with. */
     align?: 'center' | 'end';
+    /** Open under the button instead of above it (a button in a top bar). */
+    below?: boolean;
     /** The button's own setting is on (a repeated section, a changed speed). */
     active?: boolean;
     pressed?: boolean;
@@ -146,13 +149,13 @@
   </button>
   {#if open}
     <div
-      class={['panel', align]}
+      class={['panel', align, { below }]}
       bind:this={panel}
       role="menu"
       tabindex="-1"
       aria-label={label}
       onkeydown={onPanelKey}
-      transition:mRise={{ distance: 8 }}
+      transition:mRise={{ distance: below ? -8 : 8 }}
     >
       {#each groups as group, g (g)}
         <div class="group" style:--cols={group.columns ?? group.items.length}>
@@ -229,6 +232,15 @@
   .panel.end {
     right: -6px;
     --tail: calc(100% - 22px);
+  }
+  .panel.below {
+    bottom: auto;
+    top: calc(100% + 12px);
+  }
+  .panel.below::after {
+    bottom: auto;
+    top: -6px;
+    rotate: 225deg;
   }
   /* The tail points at the button that opened the panel. */
   .panel::after {

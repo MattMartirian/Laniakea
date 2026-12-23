@@ -58,7 +58,7 @@ you turn on "Zoom and drag in immersive full screen" in Settings; choosing immer
 A right click, or a click with Ctrl held, on a button with more choices opens a panel above it (the context-menu key does too). Arrows, Home
 and End move through it, Enter or Space chooses, Escape closes only the panel.
 
-Keys: Space or K play and pause; Shift with the arrows skips; `,` and `.` step a frame; `[` and `]` change the
+Keys: Space or K play and pause; Shift with the arrows skips; `,` and `.` (or Ctrl with the arrows) step a frame; `[` and `]` change the
 speed and `\` puts it back to 1x; L marks the section; Up and Down change the volume; M mutes; F is full screen;
 F goes to full screen and back, in the kind last chosen; Shift + F switches the kind. B adds a mark; zoom, rotation and pixel art are the viewer's own. Volume, pitch mode, skip amount and the other choices
 are remembered between videos (speed is not: each video opens at 1x).

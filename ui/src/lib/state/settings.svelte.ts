@@ -15,6 +15,11 @@ const SHOW_ZONE_KEY = 'laniakea.showZoneBadge';
 const AUTO_LOCK_KEY = 'laniakea.autoLockMinutes';
 const FAVORITE_THEMES_KEY = 'laniakea.favoriteThemes';
 const IMMERSIVE_ZOOM_KEY = 'laniakea.immersiveZoom';
+const IMMERSIVE_HIDE_KEY = 'laniakea.immersiveHideSeconds';
+
+/** Seconds without movement before the immersive full screen hides its controls. */
+export const IMMERSIVE_HIDE_CHOICES = [1, 2, 3, 5, 10];
+export const DEFAULT_IMMERSIVE_HIDE = 3;
 
 /** The saved theme, or the default when nothing valid is saved. */
 export function storedTheme(): Theme {
@@ -83,6 +88,17 @@ class Settings {
 
   /** Zoom and drag the video in immersive full screen. Off by default: nothing should move it by accident. */
   immersiveZoom = $state(readFlag(IMMERSIVE_ZOOM_KEY, false));
+
+  /** Seconds still before the immersive full screen hides the controls and the pointer. */
+  immersiveHideSeconds = $state(
+    ((n) => (IMMERSIVE_HIDE_CHOICES.includes(n) ? n : DEFAULT_IMMERSIVE_HIDE))(Number(localStorage.getItem(IMMERSIVE_HIDE_KEY))),
+  );
+
+  setImmersiveHideSeconds(seconds: number): void {
+    if (!IMMERSIVE_HIDE_CHOICES.includes(seconds)) return;
+    this.immersiveHideSeconds = seconds;
+    localStorage.setItem(IMMERSIVE_HIDE_KEY, String(seconds));
+  }
 
   setImmersiveZoom(on: boolean): void {
     this.immersiveZoom = on;

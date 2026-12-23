@@ -10,6 +10,7 @@
   import ItemDetails from './ItemDetails.svelte';
   import VideoBar from './VideoBar.svelte';
   import MarkList from './MarkList.svelte';
+  import MenuButton, { type MenuGroup } from './MenuButton.svelte';
   import { t } from '../lib/i18n/index.svelte';
   import { api } from '../lib/api';
   import { errorText } from '../lib/library-actions';
@@ -150,9 +151,18 @@
     else void dialog?.requestFullscreen().catch(() => undefined);
   }
 
+  const fullscreenGroups = $derived<MenuGroup[]>([
+    {
+      items: [
+        { id: 'window', icon: 'expand', label: t('viewer.fullscreen.window'), checked: !controls.immersive, onselect: () => setFullscreenMode(false) },
+        { id: 'immersive', icon: 'eye', label: t('viewer.fullscreen.immersive'), checked: controls.immersive, onselect: () => setFullscreenMode(true) },
+      ],
+    },
+  ]);
+
   /** Chooses the kind of full screen, remembers it, and goes to full screen (or changes it if already there). */
   function setFullscreenMode(immersive: boolean): void {
-    // Choosing the immersive kind while already in it puts the video back at 100%, in the middle.
+    // Choosing the immersive kind while already in it puts the picture back at 100%, in the middle.
     if (immersive && fullscreen && controls.immersive) {
       imageView?.zoomTo(1);
       imageView?.center();
@@ -164,9 +174,8 @@
 
   // Immersive full screen: the video fills the screen and the controls, the bar and the pointer hide when
   // nothing has moved for a few seconds; any movement or key brings them back.
-  const IDLE_MS = 3000;
   let fullscreen = $state(false);
-  const immersive = $derived(fullscreen && controls.immersive && isVideo);
+  const immersive = $derived(fullscreen && controls.immersive);
   let idle = $state(false);
   let idleTimer: ReturnType<typeof setTimeout> | undefined;
   let pointerAt = { x: -1, y: -1 };
@@ -174,7 +183,7 @@
   function wake(): void {
     idle = false;
     clearTimeout(idleTimer);
-    if (immersive) idleTimer = setTimeout(() => (idle = true), IDLE_MS);
+    if (immersive) idleTimer = setTimeout(() => (idle = true), settings.immersiveHideSeconds * 1000);
   }
 
   function onPointerActivity(event: PointerEvent): void {
@@ -186,7 +195,7 @@
 
   // Entering immersive with zoom off leaves the video fitted: whatever zoom it had before is dropped.
   $effect(() => {
-    if (immersive && !settings.immersiveZoom) {
+    if (immersive && isVideo && !settings.immersiveZoom) {
       imageView?.zoomTo(1);
       imageView?.center();
     }
@@ -273,7 +282,7 @@
   }
 
   function zoomBy(up: boolean): void {
-    if (immersive && !settings.immersiveZoom) return;
+    if (immersive && isVideo && !settings.immersiveZoom) return;
     imageView?.zoomTo(stepZoom(zoom, up));
   }
 
@@ -301,9 +310,11 @@
     if (typing && event.key !== 'Escape') return;
     // A slider (the timeline, the volume) that has the focus keeps its own keys; every other shortcut still works,
     // so a click on the timeline does not silence B, L or the space bar.
-    if (slider && /^(Arrow(Left|Right|Up|Down)|Home|End|Page(Up|Down))$/.test(event.key)) return;
+    if (slider && !(event.ctrlKey && isVideo) && /^(Arrow(Left|Right|Up|Down)|Home|End|Page(Up|Down))$/.test(event.key)) return;
     if (event.key === 'Escape') onClose();
     else if (isVideo && (event.key === ' ' || event.key === 'k')) controls.togglePlay();
+    else if (isVideo && event.ctrlKey && event.key === 'ArrowLeft') controls.step(-1);
+    else if (isVideo && event.ctrlKey && event.key === 'ArrowRight') controls.step(1);
     else if (isVideo && event.shiftKey && event.key === 'ArrowLeft') controls.skipBy(-controls.skip);
     else if (isVideo && event.shiftKey && event.key === 'ArrowRight') controls.skipBy(controls.skip);
     else if (isVideo && event.key === ',') controls.step(-1);
@@ -316,8 +327,8 @@
     else if (isVideo && event.key === 'ArrowUp') controls.nudgeLevel(0.05);
     else if (isVideo && event.key === 'ArrowDown') controls.nudgeLevel(-0.05);
     else if (isVideo && event.key === 'm') controls.toggleMute();
-    else if (isVideo && event.key === 'f') toggleFullscreen();
-    else if (isVideo && event.key === 'F') setFullscreenMode(true);
+    else if (event.key === 'f') toggleFullscreen();
+    else if (event.key === 'F') setFullscreenMode(true);
     else if (event.key === 'ArrowLeft') go(-1);
     else if (event.key === 'ArrowRight') go(1);
     else if (event.key === 'i') showInfo = !showInfo;
@@ -374,6 +385,9 @@
       >
         <Icon name="pixels" />
       </button>
+      {#if !isVideo}
+        <MenuButton icon="expand" label={t('viewer.fullscreen')} below align="end" groups={fullscreenGroups} onclick={toggleFullscreen} />
+      {/if}
     </div>
     <button
       class="btn icon ghost"
@@ -420,7 +434,7 @@
                   bind:failed={mediaFailed}
                   {pixelArt}
                   fill={immersive}
-                  zoomable={!immersive || settings.immersiveZoom}
+                  zoomable={!immersive || !isVideo || settings.immersiveZoom}
                   ontap={() => controls.togglePlay()}
                 />
               </div>

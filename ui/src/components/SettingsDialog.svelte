@@ -1,7 +1,7 @@
 <script lang="ts">
   import { i18n, LOCALES, t, type Locale } from '../lib/i18n/index.svelte';
   import { motion, type MotionPreference } from '../lib/motion/index.svelte';
-  import { MAX_AUTO_LOCK, ORPHAN_POLICIES, settings } from '../lib/state/settings.svelte';
+  import { IMMERSIVE_HIDE_CHOICES, MAX_AUTO_LOCK, ORPHAN_POLICIES, settings } from '../lib/state/settings.svelte';
   import { THEMES } from '../lib/themes';
   import type { ZoneKind } from '../lib/api/types';
   import { library } from '../lib/state/library.svelte';
@@ -207,6 +207,24 @@
           <h4 class="group-title">{t('settings.group.video')}</h4>
           <p class="group-desc">{t('settings.group.video.hint')}</p>
           <div class="list">
+            <fieldset class="field">
+              <legend>{t('settings.immersiveHide')}</legend>
+              <p class="note">{t('settings.immersiveHide.hint')}</p>
+              <div class="choices">
+                {#each IMMERSIVE_HIDE_CHOICES as seconds (seconds)}
+                  <label class="radio">
+                    <input
+                      type="radio"
+                      name="immersive-hide"
+                      value={seconds}
+                      checked={settings.immersiveHideSeconds === seconds}
+                      onchange={() => settings.setImmersiveHideSeconds(seconds)}
+                    />
+                    {t('settings.immersiveHide.seconds', { seconds })}
+                  </label>
+                {/each}
+              </div>
+            </fieldset>
             <Switch flat label={t('settings.immersiveZoom')} hint={t('settings.immersiveZoom.hint')} checked={settings.immersiveZoom} onchange={(on) => settings.setImmersiveZoom(on)} />
           </div>
           </section>

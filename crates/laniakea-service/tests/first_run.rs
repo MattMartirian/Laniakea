@@ -129,7 +129,13 @@ fn a_clean_install_is_set_up_through_the_wizard_calls_and_then_closes() {
     let gone = call(addr, "POST", "/api/trash/restore", Some(session), Some(&json!({ "zone": "private", "id": "0".repeat(32) })));
     assert_eq!(gone.status, 404);
     assert_eq!(call(addr, "POST", "/api/trash/empty", Some(session), Some(&json!({ "zone": "public" }))).body["purged"], json!(0));
+    // A move answers with what moved (nothing here) and undoing one reaches only zones that are open.
+    let moved = call(addr, "POST", "/api/items/move", Some(session), Some(&json!({ "ids": ["0".repeat(32)], "folderId": "zone-public" })));
+    assert_eq!((moved.body["moved"].clone(), moved.body["items"].clone()), (json!(0), json!([])));
+    let undo = |zone: &str| call(addr, "POST", "/api/items/undo-move", Some(session), Some(&json!({ "moves": [], "newTags": [{ "zone": zone, "names": ["x"] }] })));
+    assert_eq!(undo("private").body["moved"], json!(0));
     call(addr, "POST", "/api/lock", Some(session), Some(&json!({})));
+    assert_eq!(undo("private").status, 404, "a locked zone's tags cannot be touched");
     assert_eq!(call(addr, "POST", "/api/trash/restore", Some(session), Some(&json!({ "zone": "private", "id": "0".repeat(32) }))).status, 404);
 
     // No password is on disk, in the library or in the settings file.

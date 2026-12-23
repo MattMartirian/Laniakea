@@ -11,6 +11,7 @@
   import LibrarySettings from './LibrarySettings.svelte';
   import PasswordSettings from './PasswordSettings.svelte';
   import MenuSettings from './MenuSettings.svelte';
+  import ShortcutSettings from './ShortcutSettings.svelte';
   import Icon from './Icon.svelte';
   import Switch from './Switch.svelte';
   import Reveal from './Reveal.svelte';
@@ -20,9 +21,11 @@
 
   let dialog = $state<HTMLDialogElement>();
 
-  type Category = 'general' | 'themes' | 'behavior' | 'library' | 'security' | 'menus';
+  type Category = 'general' | 'themes' | 'behavior' | 'shortcuts' | 'library' | 'security' | 'menus';
   const CATEGORIES = $derived<Category[]>(
-    isLive ? ['general', 'themes', 'behavior', 'library', 'security', 'menus'] : ['general', 'themes', 'behavior', 'security', 'menus'],
+    isLive
+      ? ['general', 'themes', 'behavior', 'shortcuts', 'library', 'security', 'menus']
+      : ['general', 'themes', 'behavior', 'shortcuts', 'security', 'menus'],
   );
   let category = $state<Category>('general');
 
@@ -290,6 +293,8 @@
             </div>
           </div>
           </section>
+        {:else if category === 'shortcuts'}
+          <ShortcutSettings />
         {:else if category === 'library'}
           <LibrarySettings />
         {:else if category === 'security'}

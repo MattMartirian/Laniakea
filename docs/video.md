@@ -58,9 +58,16 @@ you turn on "Zoom and drag in immersive full screen" in Settings; choosing immer
 A right click, or a click with Ctrl held, on a button with more choices opens a panel above it (the context-menu key does too). Arrows, Home
 and End move through it, Enter or Space chooses, Escape closes only the panel.
 
-Keys: Space or K play and pause; Shift with the arrows skips; `,` and `.` (or Ctrl with the arrows) step a frame; `[` and `]` change the
-speed and `\` puts it back to 1x; L marks the section; Up and Down change the volume; M mutes; F is full screen;
-F goes to full screen and back, in the kind last chosen; Shift + F switches the kind. G (or a click on the current time) opens a field to type a moment: 83, 1:23 or 1:02:03. B adds a mark; zoom, rotation and pixel art are the viewer's own. Volume, pitch mode, skip amount and the other choices
+Keys: every shortcut of the viewers is a modifier plus a key, never a bare key, so typing in a field and the focused
+controls keep their own keys. The defaults all use Ctrl: Ctrl + Space plays and pauses; Ctrl + Left and Right step a
+frame; Ctrl + Shift + Left and Right skip; Ctrl + [ and ] change the speed and Ctrl + \ puts it back to 1x; Ctrl + L
+marks the section; Ctrl + Up and Down change the volume; Ctrl + M mutes; Ctrl + G opens a field to type a moment (a click
+on the current time does the same: 83, 1:23 or 1:02:03); Ctrl + B adds a mark; Ctrl + F is full screen and Ctrl + Shift + F
+the immersive kind; Ctrl + PageUp and PageDown go to the previous and next file. Escape (close) and Tab (move through the
+buttons) are fixed. All the others can be changed in Settings, Shortcuts (`ui/src/lib/shortcuts.ts` has the list and the
+rules): a combination needs Ctrl, Alt or Shift, cannot be one the system owns (Alt + F4, Ctrl + W...) and cannot repeat
+another shortcut. The choice is saved in `localStorage` as only the combinations that differ from the default.
+Volume, pitch mode, skip amount and the other choices
 are remembered between videos (speed is not: each video opens at 1x).
 
 ## Marks

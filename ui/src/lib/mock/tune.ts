@@ -1,3 +1,6 @@
+import type { AudioInfo } from '../api/types';
+import { hashString } from './random';
+
 /** A short tune made on the spot, as a WAV file, so the audio player can be tried in the mock without any file. */
 
 const RATE = 22_050;
@@ -29,4 +32,47 @@ export function mockTune(seconds = 24): string {
     view.setInt16(44 + i * 2, Math.round(tone * envelope * 0.3 * 32767), true);
   }
   return URL.createObjectURL(new Blob([bytes], { type: 'audio/wav' }));
+}
+
+/** A made-up description of a song, the same for the same id: tags, a waveform and a spectrogram. */
+export function mockAudioInfo(id: string): AudioInfo {
+  let seed = hashString(id) || 1;
+  const next = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 0x1_0000_0000;
+  };
+  let level = 0.5;
+  const peaks = Array.from({ length: 1024 }, (_, i) => {
+    level = Math.min(1, Math.max(0.08, level + (next() - 0.5) * 0.25));
+    const swell = 0.6 + 0.4 * Math.sin(i / 60);
+    return Math.round(Math.sqrt(level * swell) * 255);
+  });
+  const cols = 192;
+  const bands = 64;
+  const data: number[] = [];
+  for (let c = 0; c < cols; c++) {
+    const drift = 0.5 + 0.5 * Math.sin(c / 17 + next());
+    for (let b = 0; b < bands; b++) {
+      const fall = Math.max(0, 1 - b / (bands * (0.55 + 0.35 * drift)));
+      data.push(Math.round(Math.min(1, fall * (0.6 + 0.5 * next())) * 255));
+    }
+  }
+  return {
+    durationMs: 24_000,
+    sampleRate: 22_050,
+    channels: 1,
+    bitrateKbps: 353,
+    bitDepth: 16,
+    format: 'wav',
+    hasCover: false,
+    tags: [
+      { key: 'title', value: 'Sunrise over the harbor', common: true },
+      { key: 'artist', value: 'The Test Orchestra', common: true },
+      { key: 'album', value: 'Imaginary Songs', common: true },
+      { key: 'year', value: '2026', common: true },
+      { key: 'Encoder', value: 'Mock 1.0', common: false },
+    ],
+    peaks,
+    spectrogram: { cols, bands, data },
+  };
 }

@@ -22,6 +22,29 @@ export interface ExifEntry {
   value: string;
 }
 
+/** One line of a song's tags. `key` is a short name (`title`, `artist`, ...) or the tag's own; `common` marks the few shown by default. */
+export interface AudioTag {
+  key: string;
+  value: string;
+  common: boolean;
+}
+
+/** What a song says about itself and how it looks, read by the media worker. Missing facts are null or empty. */
+export interface AudioInfo {
+  durationMs: number | null;
+  sampleRate: number | null;
+  channels: number | null;
+  bitrateKbps: number | null;
+  bitDepth: number | null;
+  format: string;
+  tags: AudioTag[];
+  hasCover: boolean;
+  /** The loudness over time, 0 to 255 each; empty when the song could not be decoded. */
+  peaks: number[];
+  /** How strong each band is over time: `cols` columns of `bands` values, 0 to 255, low to high. */
+  spectrogram: { cols: number; bands: number; data: number[] } | null;
+}
+
 /** A moment the user marked in a video ("something happened here"). */
 export interface VideoMark {
   id: number;
@@ -302,6 +325,8 @@ export interface LibraryApi {
   restoreThumbnail(id: string): Promise<void>;
   /** The camera data and place of a photo, read when asked and never kept. Empty when it has none. */
   itemExif(id: string): Promise<ExifEntry[]>;
+  /** The tags, properties, waveform and spectrogram of a song. */
+  audioInfo(id: string): Promise<AudioInfo>;
   /** The marks of a video, earliest first. */
   listMarks(id: string): Promise<VideoMark[]>;
   addMark(id: string, atMs: number, name: string): Promise<VideoMark>;

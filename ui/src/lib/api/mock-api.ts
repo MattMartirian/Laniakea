@@ -31,11 +31,12 @@ import {
   type ViewChange,
   type ZoneKind,
   type ExifEntry,
+  type AudioInfo,
   type VideoMark,
 } from './types';
 import { MOCK_PASSWORDS, ZONES, type FolderSpec } from '../mock/fixtures';
 import { generateItems } from '../mock/items';
-import { mockTune } from '../mock/tune';
+import { mockAudioInfo, mockTune } from '../mock/tune';
 import { randomPastel } from '../color';
 import { hashString } from '../mock/random';
 import { similarTo } from '../mock/similar';
@@ -194,6 +195,11 @@ export class MockApi implements LibraryApi {
   async setThumbnail(): Promise<void> {}
 
   async restoreThumbnail(): Promise<void> {}
+
+  /** A made-up song, so the player's views and the tags can be seen without a service. */
+  async audioInfo(id: string): Promise<AudioInfo> {
+    return mockAudioInfo(id);
+  }
 
   /** A made-up camera, so the advanced panel can be seen without a service. */
   async itemExif(id: string): Promise<ExifEntry[]> {

@@ -29,6 +29,7 @@ import {
   type ViewChange,
   type ZoneKind,
   type ExifEntry,
+  type AudioInfo,
   type VideoMark,
 } from './types';
 
@@ -78,7 +79,7 @@ export class HttpApi implements LibraryApi {
   }
 
   thumbUrl(item: Item): string | null {
-    if ((item.kind !== 'image' && item.kind !== 'video') || item.missing) return null;
+    if ((item.kind !== 'image' && item.kind !== 'video' && item.kind !== 'audio') || item.missing) return null;
     const version = thumbVersions[item.id];
     return `/api/items/${encodeURIComponent(item.id)}/thumb${version ? `?v=${version}` : ''}`;
   }
@@ -217,6 +218,33 @@ export class HttpApi implements LibraryApi {
 
   async itemExif(id: string): Promise<ExifEntry[]> {
     return (await get<{ entries: ExifEntry[] }>(`/items/${encodeURIComponent(id)}/exif`)).entries;
+  }
+
+  async audioInfo(id: string): Promise<AudioInfo> {
+    const r = await get<{
+      duration_ms: number | null;
+      sample_rate: number | null;
+      channels: number | null;
+      bitrate_kbps: number | null;
+      bit_depth: number | null;
+      format: string;
+      tags: AudioInfo['tags'];
+      has_cover: boolean;
+      peaks: number[];
+      spectrogram: AudioInfo['spectrogram'];
+    }>(`/items/${encodeURIComponent(id)}/audio-info`);
+    return {
+      durationMs: r.duration_ms,
+      sampleRate: r.sample_rate,
+      channels: r.channels,
+      bitrateKbps: r.bitrate_kbps,
+      bitDepth: r.bit_depth,
+      format: r.format,
+      tags: r.tags,
+      hasCover: r.has_cover,
+      peaks: r.peaks,
+      spectrogram: r.spectrogram,
+    };
   }
 
   async listMarks(id: string): Promise<VideoMark[]> {

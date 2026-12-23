@@ -509,7 +509,7 @@
   "viewer.unmute": "Activar el sonido (M)",
   "viewer.speed": "Velocidad: {rate}",
   "viewer.fullscreen": "Pantalla completa (F)",
-  "viewer.moreOptions": "clic derecho: más opciones",
+  "viewer.moreOptions": "clic derecho o Ctrl + clic: más opciones",
   "viewer.controls": "Controles del video",
   "viewer.remaining": "Mostrar el tiempo restante",
   "viewer.skip.seconds": "{s} s",

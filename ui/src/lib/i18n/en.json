@@ -509,7 +509,7 @@
   "viewer.unmute": "Unmute (M)",
   "viewer.speed": "Speed: {rate}",
   "viewer.fullscreen": "Full screen (F)",
-  "viewer.moreOptions": "right click: more options",
+  "viewer.moreOptions": "right click or Ctrl + click: more options",
   "viewer.controls": "Video controls",
   "viewer.remaining": "Show the time left",
   "viewer.skip.seconds": "{s} s",

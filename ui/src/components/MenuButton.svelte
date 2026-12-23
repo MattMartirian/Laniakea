@@ -19,7 +19,7 @@
 
 <script lang="ts">
   /**
-   * A player button that also hides more choices: a right click (or the context-menu key)
+   * A player button that also hides more choices: a right click, a click with Ctrl held (or the context-menu key)
    * opens a small panel above it with the options as icons. Choosing one closes the panel. Escape closes it
    * and gives the focus back. The plain click still does the button's own job.
    */
@@ -135,7 +135,11 @@
     aria-pressed={pressed}
     aria-haspopup={hasMenu ? 'menu' : undefined}
     aria-expanded={hasMenu ? open : undefined}
-    {onclick}
+    onclick={(event) => {
+      // Ctrl + click is the right click for a mouse without one handy, or a hand already on the keyboard.
+      if (hasMenu && event.ctrlKey) open = !open;
+      else onclick();
+    }}
   >
     <Icon name={icon} size={18} />
     {#if text !== undefined}<span class="text">{text}</span>{/if}

@@ -8,8 +8,7 @@ to zone passes through the service's memory because the guardian has no re-wrap 
 own per zone, renaming and titling, tags in each zone's index (listed together, renamed, deleted and recoloured
 across the zones a session has open, colours caught up after an unlock), changing the master password, giving a
 zone its own password or taking it away, and a test that scans the whole library after a lock for any trace.
-Not built: restoring from a zone's trash (the entries and sealed files
-wait there for 30 days), the notice with Undo when a move makes tags visible in a more visible zone, and the
+Not built: the notice with Undo when a move makes tags visible in a more visible zone, and the
 pending list that reconciles renames made while another zone was locked (a rename only reaches the zones that
 are open).
 Sources: the GDD (sections 5.1 to 5.5, invariants INV-S1 to S15 and INV-D4, D6), `docs/crypto-format.md`,
@@ -168,12 +167,36 @@ Other changes that came with it:
   the wizard.
 - A configured library that fails to open (moved drive) leaves the app on the wizard, which would create a new
   library elsewhere; the old one is untouched on disk. A way to point the app at a moved library from there is
-  not built.
+  not built from there. In Settings, "Use another folder" does it for a moved library: it accepts the library's
+  own folder or the folder that holds a `Library` or `Laniakea` subfolder.
 
 Tests: `setup.rs` (folder checks, creation, a second setup refused, cleanup on failure, an unfinished library
 finished, empty passwords refused) and `tests/first_run.rs`, a clean install over HTTP: no settings, the check,
 a bad request, the real setup, setup closed, every zone opening with the chosen password, no password anywhere
 on disk, and a restart that remembers.
+
+## 3b. The trash screen
+
+A trash screen (header button, then one tab per zone) lists what was deleted, newest first, one line each: a
+thumbnail, the file's usual data, where it was, when it was deleted and when it goes for good, and two buttons,
+Restore and Delete for good (the second asks once more on the line). "Empty trash" works per zone.
+
+- **Locked zones.** A zone's trash is read through its open index, so it has a tab only while the zone is open
+  and the service answers 404 for a locked one, the same as for a zone that does not exist. Nothing about a
+  locked trash leaks (no names, counts or thumbnails).
+- **What an entry keeps.** Public stores the deleted item's note and its original folder path in the trash row;
+  a deleted folder is one line with its whole subtree in that note. A zone folder is one line too, with one
+  hidden child entry per item (`parent_entry`), which restore and purge follow. Restoring keeps the original ids
+  and tags, brings the file back to its folder, and makes the folders again if they are gone. A name that is
+  taken becomes "name (2)".
+- **Thumbnails.** Public thumbnails are made from the trashed file and cached next to it (`trash/<entry>.thumb`,
+  removed with the entry). A zone's come from its sealed thumbnail, opened through the guardian.
+- **Delete for good, per zone.** Settings, Behavior has one switch per zone. The setting lives in the
+  service's own settings file and the delete job reads it itself, so no view can get around it. A final delete
+  is always confirmed, with its own wording, and the "don't ask again" box does not apply to it. In the root,
+  which lists several zones, the confirmation says some of them may delete for good.
+- **Endpoints.** `GET /api/trash?zone=`, `GET /api/trash/thumb?zone=&id=`, `POST /api/trash/restore`,
+  `/purge` and `/empty`, and `POST /api/delete-policy`. `GET /api/status` includes `permanentDelete`.
 
 ## 4. Still open
 

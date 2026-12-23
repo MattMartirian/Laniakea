@@ -184,6 +184,9 @@
             {/each}
           </div>
         {:else if category === 'behavior'}
+          <section class="group">
+          <h4 class="group-title">{t('settings.group.use')}</h4>
+          <p class="group-desc">{t('settings.group.use.hint')}</p>
           <div class="list">
             <Switch flat label={t('settings.openOnClick')} hint={t('settings.openOnClick.hint')} checked={settings.openOnClick} onchange={(on) => settings.setOpenOnClick(on)} />
             <Switch flat label={t('settings.askBeforeDelete')} checked={settings.askBeforeDelete} onchange={(on) => settings.setAskBeforeDelete(on)} />
@@ -199,8 +202,13 @@
               }}
             />
           </div>
+          </section>
+          <section class="group">
+          <h4 class="group-title">{t('settings.group.tags')}</h4>
+          <p class="group-desc">{t('settings.group.tags.hint')}</p>
           <fieldset class="field">
             <legend>{t('settings.orphanTags')}</legend>
+            <p class="note">{t('settings.orphanTags.hint')}</p>
             <div class="choices">
               {#each ORPHAN_POLICIES as option (option)}
                 <label class="radio">
@@ -237,9 +245,11 @@
               {/each}
             </div>
           </fieldset>
-          <fieldset class="field">
-            <legend>{t('settings.forever')}</legend>
-            <p class="note">{t('settings.forever.hint')}</p>
+          </section>
+          <section class="group">
+          <h4 class="group-title">{t('settings.forever')}</h4>
+          <p class="group-desc">{t('settings.forever.hint')}</p>
+          <div class="field">
             <div class="list">
               {#each FOREVER_ZONES as zone (zone)}
                 {#if zone !== 'hidden' || library.tree.some((node) => node.zone === 'hidden')}
@@ -253,12 +263,15 @@
                 {/if}
               {/each}
             </div>
-          </fieldset>
+          </div>
+          </section>
         {:else if category === 'library'}
           <LibrarySettings />
         {:else if category === 'security'}
-          <fieldset class="field">
-            <legend>{t('settings.zones')}</legend>
+          <section class="group first">
+          <h4 class="group-title">{t('settings.zones')}</h4>
+          <p class="group-desc">{t('settings.zones.hint')}</p>
+          <div class="field">
             <button
               class="btn"
               type="button"
@@ -269,7 +282,11 @@
             >
               {t('master.unlockAll')}
             </button>
-          </fieldset>
+          </div>
+          </section>
+          <section class="group">
+          <h4 class="group-title">{t('settings.group.lock')}</h4>
+          <p class="group-desc">{t('settings.group.lock.hint')}</p>
           <div class="list">
             <Switch
               flat
@@ -301,8 +318,8 @@
             </Reveal>
             <Switch flat label={t('settings.showZoneBadge')} checked={settings.showZoneBadge} onchange={(on) => settings.setShowZoneBadge(on)} />
           </div>
-          <hr />
-          <PasswordSettings />
+          </section>
+          <div class="group"><PasswordSettings /></div>
         {:else}
           <MenuSettings />
         {/if}
@@ -401,10 +418,38 @@
   }
   legend,
   .field > span {
-    margin-bottom: 6px;
-    font-size: 13px;
+    margin-bottom: 2px;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--text);
+  }
+  /* A block of related settings: a clear title, what it is for, then its options. */
+  .group {
+    margin: 0 0 12px;
+    padding-top: 26px;
+    border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+  }
+  .group:first-of-type,
+  .group.first {
+    padding-top: 0;
+    border-top: 0;
+  }
+  .group-title {
+    margin: 0 0 4px;
+    font-size: 17px;
     font-weight: 600;
-    color: var(--text-2);
+    color: var(--text);
+  }
+  .group :global(h3) {
+    font-size: 17px;
+    font-weight: 600;
+    color: var(--text);
+  }
+  .group-desc {
+    margin: 0 0 14px;
+    font-size: 12.5px;
+    line-height: 1.45;
+    color: var(--text-3);
   }
   /* Switch rows: the thin dividers come from the rows themselves, so a list reads as one block. */
   .list {
@@ -462,11 +507,6 @@
     font-size: 12.5px;
     line-height: 1.45;
     color: var(--text-3);
-  }
-  hr {
-    margin: 4px 0 20px;
-    border: 0;
-    border-top: 1px solid var(--border);
   }
   .footer {
     display: flex;

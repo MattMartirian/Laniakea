@@ -3,6 +3,7 @@
  * It follows a video element, so the bar, the viewer's keys and the menus all read and change the same thing.
  * The arithmetic lives in `player-math.ts`.
  */
+import type { Playable } from './playable';
 import {
   type Section,
   clampTime,
@@ -84,11 +85,11 @@ export class VideoControls {
   /** How long one frame lasts, measured while the video plays. */
   frame = $state(1 / 30);
 
-  private video: HTMLVideoElement | undefined;
+  private video: Playable | undefined;
   private scrubbing = false;
 
   /** Follows `video` until the returned function is called. */
-  attach(video: HTMLVideoElement): () => void {
+  attach(video: Playable): () => void {
     this.video = video;
     const saved = load();
     this.level = saved.level;
@@ -149,15 +150,15 @@ export class VideoControls {
     const gaps: number[] = [];
     let last = -1;
     let frameCallback = 0;
-    const perFrame = typeof (video as { requestVideoFrameCallback?: unknown }).requestVideoFrameCallback === 'function';
+    const element = video instanceof HTMLVideoElement && typeof video.requestVideoFrameCallback === 'function' ? video : null;
     const measure = (_now: number, meta: VideoFrameCallbackMetadata) => {
       if (last >= 0 && meta.mediaTime > last) gaps.push(meta.mediaTime - last);
       last = meta.mediaTime;
       if (gaps.length > 40) gaps.shift();
       if (gaps.length >= 8) this.frame = frameLength(gaps);
-      frameCallback = video.requestVideoFrameCallback(measure);
+      frameCallback = element?.requestVideoFrameCallback(measure) ?? 0;
     };
-    if (perFrame) frameCallback = video.requestVideoFrameCallback(measure);
+    if (element) frameCallback = element.requestVideoFrameCallback(measure);
 
     sync();
     return () => {
@@ -167,7 +168,7 @@ export class VideoControls {
       video.removeEventListener('pause', stop);
       video.removeEventListener('ended', stop);
       cancelAnimationFrame(raf);
-      if (perFrame) video.cancelVideoFrameCallback(frameCallback);
+      if (element) element.cancelVideoFrameCallback(frameCallback);
       if (this.video === video) this.video = undefined;
     };
   }
@@ -251,7 +252,7 @@ export class VideoControls {
     const v = this.video;
     if (!v) return;
     v.pause();
-    this.move(frameStepTarget(v.currentTime, this.frame, dir, v.duration));
+    this.move(v.stepTarget ? v.stepTarget(dir) : frameStepTarget(v.currentTime, this.frame, dir, v.duration));
   }
 
   // Sound.

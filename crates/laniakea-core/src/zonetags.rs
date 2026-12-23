@@ -64,6 +64,8 @@ impl Library {
     /// locked keeps its old name until a later step reconciles it on unlock.
     pub fn rename_tag_across(&self, old: &str, new: &str, open: &[ZoneKind]) -> Result<TagInfo> {
         let (old, new) = (check_tag_name(old)?, check_tag_name(new)?);
+        // Which open protected zones hold the tag now, so one of them can keep the rename for a locked zone.
+        let holders = self.zones_with_tag(&old, open);
         let mut found = false;
         for zone in Self::tag_sources(open) {
             match self.with_index(zone, |c| Self::rename_tag_in(c, &old, &new)) {
@@ -75,6 +77,7 @@ impl Library {
         if !found {
             return Err(Error::NotFound);
         }
+        self.record_tag_rename(&old, &new, &holders, open);
         let all = self.list_all_tags_across(open)?;
         all.into_iter().find(|t| t.name.eq_ignore_ascii_case(&new)).ok_or(Error::NotFound)
     }

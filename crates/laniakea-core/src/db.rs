@@ -9,7 +9,7 @@ use rusqlite::Connection;
 use crate::error::{Error, Result};
 use crate::ids::PUBLIC_ROOT;
 
-const SCHEMA_VERSION: i32 = 17;
+const SCHEMA_VERSION: i32 = 18;
 
 const SCHEMA_V1: &str = "
 CREATE TABLE folders (
@@ -287,6 +287,16 @@ fn migrate(conn: &Connection, root_id: &str) -> Result<()> {
         // The entry of the folder that took an item with it, so a folder shows as one line in the trash and
         // restores or purges everything it held. NULL for what was deleted on its own.
         conn.execute_batch("BEGIN; ALTER TABLE trash ADD COLUMN parent_entry TEXT; PRAGMA user_version = 17; COMMIT;")?;
+    }
+    if version < 18 {
+        // A tag renamed while another zone was locked: kept inside the encrypted index of a zone that held the
+        // tag, until the locked zone opens and can follow. `applied` lists the zones that already did. The
+        // Public index never gets a row (its names are readable without a key).
+        conn.execute_batch(
+            "BEGIN;
+             CREATE TABLE tag_renames (id TEXT PRIMARY KEY, old TEXT NOT NULL, new TEXT NOT NULL, at INTEGER NOT NULL, applied TEXT NOT NULL);
+             PRAGMA user_version = 18; COMMIT;",
+        )?;
     }
     Ok(())
 }

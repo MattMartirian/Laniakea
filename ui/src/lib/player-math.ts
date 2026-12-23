@@ -1,0 +1,96 @@
+/**
+ * The arithmetic behind the video controls, kept free of the page so it can be tested on its own
+ * (`npm test`).
+ */
+
+/**
+ * A volume slider position (0 to 1) to the amplitude given to the player. Ears hear loudness on a
+ * logarithmic scale, so a straight slider would feel like it does nothing in its upper half. Like VLC,
+ * the amplitude follows the cube of the position: half the slider is about a ninth of the amplitude.
+ */
+export function levelToGain(level: number): number {
+  const l = Math.min(1, Math.max(0, level));
+  return l * l * l;
+}
+
+/** The slider position that gives `gain`, the inverse of `levelToGain`. */
+export function gainToLevel(gain: number): number {
+  return Math.cbrt(Math.min(1, Math.max(0, gain)));
+}
+
+/** Playback speeds the menu offers: five times slower to five times faster. */
+export const SPEED_STEPS = [0.2, 0.25, 0.33, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4, 5] as const;
+export const MIN_SPEED = SPEED_STEPS[0];
+export const MAX_SPEED = SPEED_STEPS[SPEED_STEPS.length - 1];
+
+/** The next faster (`dir` 1) or slower (-1) step; stays at the ends. */
+export function stepSpeed(rate: number, dir: 1 | -1): number {
+  if (dir === 1) return SPEED_STEPS.find((s) => s > rate + 1e-6) ?? MAX_SPEED;
+  return [...SPEED_STEPS].reverse().find((s) => s < rate - 1e-6) ?? MIN_SPEED;
+}
+
+/** A speed as text: 1.5x, 2x, 0.33x. */
+export function formatRate(rate: number): string {
+  return `${Number(rate.toFixed(2))}x`;
+}
+
+/** The two marks of a repeated section; either can be missing. */
+export interface Section {
+  a: number | null;
+  b: number | null;
+}
+
+/**
+ * The time to jump back to when playback has reached the end of the section, or null when it has not.
+ * A section needs both marks, in order.
+ */
+export function loopTarget(time: number, { a, b }: Section): number | null {
+  if (a === null || b === null || b <= a) return null;
+  return time >= b ? a : null;
+}
+
+/** The section after the single "mark" button is pressed at `time`: start, then end, then cleared. */
+export function nextMark(section: Section, time: number): Section {
+  if (section.a === null) return { a: time, b: null };
+  if (section.b === null) return time > section.a ? { a: section.a, b: time } : { a: time, b: null };
+  return { a: null, b: null };
+}
+
+/** Marks the start at `time`; an end that is no longer after it is dropped. */
+export function markStart(section: Section, time: number): Section {
+  return { a: time, b: section.b !== null && section.b <= time ? null : section.b };
+}
+
+/** Marks the end at `time`. Without a start the section begins at the start of the video. */
+export function markEnd(section: Section, time: number): Section {
+  if (time <= 0) return section;
+  const a = section.a === null || time <= section.a ? 0 : section.a;
+  return { a, b: time };
+}
+
+/** Keeps a time inside the video. */
+export function clampTime(time: number, duration: number): number {
+  const top = Number.isFinite(duration) ? duration : Math.max(0, time);
+  return Math.min(top, Math.max(0, time));
+}
+
+const FALLBACK_FRAME = 1 / 30;
+
+/**
+ * How long one frame lasts, from the gaps between the media times of frames the player showed. The middle
+ * value is used so a dropped frame (a double gap) does not skew it. Without usable samples: 30 frames a second.
+ */
+export function frameLength(gaps: number[]): number {
+  const usable = gaps.filter((g) => g > 1 / 244 && g < 0.2).sort((x, y) => x - y);
+  if (usable.length < 3) return FALLBACK_FRAME;
+  return usable[Math.floor(usable.length / 2)];
+}
+
+/**
+ * Where to seek to show the frame after (`dir` 1) or before (-1) the one at `time`. The target is the middle of
+ * that frame, because seeking to its exact start can land on the frame before it by a rounding error.
+ */
+export function frameStepTarget(time: number, frame: number, dir: 1 | -1, duration: number): number {
+  const current = Math.floor(time / frame + 1e-3);
+  return clampTime((current + dir) * frame + frame / 2, duration);
+}

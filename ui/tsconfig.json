@@ -9,5 +9,7 @@
     "resolveJsonModule": true,
     "moduleDetection": "force"
   },
-  "include": ["src/**/*.ts", "src/**/*.svelte"]
+  "include": ["src/**/*.ts", "src/**/*.svelte"],
+  // The tests run on Node itself (`npm test`), which the page's type setup does not know.
+  "exclude": ["src/**/*.test.ts"]
 }

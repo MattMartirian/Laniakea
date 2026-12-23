@@ -1,0 +1,100 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  MAX_SPEED,
+  MIN_SPEED,
+  clampTime,
+  formatRate,
+  frameLength,
+  frameStepTarget,
+  gainToLevel,
+  levelToGain,
+  loopTarget,
+  markEnd,
+  markStart,
+  nextMark,
+  stepSpeed,
+} from './player-math.ts';
+
+const near = (a: number, b: number, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, `${a} is not near ${b}`);
+
+test('the volume follows a cubic curve and both ends are exact', () => {
+  assert.equal(levelToGain(0), 0);
+  assert.equal(levelToGain(1), 1);
+  near(levelToGain(0.5), 0.125);
+  assert.equal(levelToGain(-3), 0);
+  assert.equal(levelToGain(7), 1);
+});
+
+test('a gain maps back to the slider position it came from', () => {
+  for (const level of [0, 0.1, 0.25, 0.5, 0.8, 1]) near(gainToLevel(levelToGain(level)), level);
+});
+
+test('speed steps go from a fifth to five times and stop at the ends', () => {
+  assert.equal(MIN_SPEED, 0.2);
+  assert.equal(MAX_SPEED, 5);
+  assert.equal(stepSpeed(1, 1), 1.25);
+  assert.equal(stepSpeed(1, -1), 0.75);
+  assert.equal(stepSpeed(5, 1), 5);
+  assert.equal(stepSpeed(0.2, -1), 0.2);
+  assert.equal(stepSpeed(1.1, 1), 1.25);
+  assert.equal(stepSpeed(1.1, -1), 1);
+});
+
+test('speeds are written without trailing zeros', () => {
+  assert.equal(formatRate(1), '1x');
+  assert.equal(formatRate(1.5), '1.5x');
+  assert.equal(formatRate(0.33), '0.33x');
+});
+
+test('a section only repeats with both marks in order, and jumps back at its end', () => {
+  assert.equal(loopTarget(9, { a: null, b: 8 }), null);
+  assert.equal(loopTarget(9, { a: 2, b: null }), null);
+  assert.equal(loopTarget(9, { a: 8, b: 2 }), null);
+  assert.equal(loopTarget(7.9, { a: 2, b: 8 }), null);
+  assert.equal(loopTarget(8, { a: 2, b: 8 }), 2);
+  assert.equal(loopTarget(8.4, { a: 2, b: 8 }), 2);
+});
+
+test('the mark button sets the start, then the end, then clears', () => {
+  let s = nextMark({ a: null, b: null }, 3);
+  assert.deepEqual(s, { a: 3, b: null });
+  s = nextMark(s, 9);
+  assert.deepEqual(s, { a: 3, b: 9 });
+  s = nextMark(s, 12);
+  assert.deepEqual(s, { a: null, b: null });
+  // A second press before the start moves the start instead of making an empty section.
+  assert.deepEqual(nextMark({ a: 5, b: null }, 2), { a: 2, b: null });
+});
+
+test('marking the start or the end keeps the section valid', () => {
+  assert.deepEqual(markStart({ a: 1, b: 5 }, 3), { a: 3, b: 5 });
+  assert.deepEqual(markStart({ a: 1, b: 5 }, 6), { a: 6, b: null });
+  assert.deepEqual(markEnd({ a: null, b: null }, 4), { a: 0, b: 4 });
+  assert.deepEqual(markEnd({ a: 2, b: null }, 4), { a: 2, b: 4 });
+  assert.deepEqual(markEnd({ a: 5, b: null }, 4), { a: 0, b: 4 });
+  assert.deepEqual(markEnd({ a: 2, b: 9 }, 0), { a: 2, b: 9 });
+});
+
+test('times stay inside the video', () => {
+  assert.equal(clampTime(-1, 10), 0);
+  assert.equal(clampTime(11, 10), 10);
+  assert.equal(clampTime(4, 10), 4);
+  assert.equal(clampTime(4, Infinity), 4);
+});
+
+test('the frame length is the middle gap and falls back to 30 per second', () => {
+  near(frameLength([0.04, 0.04, 0.08, 0.04, 0.04]), 0.04);
+  near(frameLength([]), 1 / 30);
+  near(frameLength([0.04, 0.04]), 1 / 30);
+  near(frameLength([0, 0, 0, 5, 9]), 1 / 30);
+});
+
+test('a frame step lands in the middle of the next or previous frame', () => {
+  const f = 0.04;
+  near(frameStepTarget(1.0, f, 1, 60), 26 * f + f / 2);
+  near(frameStepTarget(1.0 + f / 2, f, 1, 60), 26 * f + f / 2);
+  near(frameStepTarget(1.0, f, -1, 60), 24 * f + f / 2);
+  assert.equal(frameStepTarget(0, f, -1, 60), 0);
+  assert.equal(frameStepTarget(59.99, f, 1, 60), 60);
+});

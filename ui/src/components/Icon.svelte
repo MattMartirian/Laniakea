@@ -55,6 +55,16 @@
     mute: 'M4 9.5h3.5L12 5.5v13l-4.5-4H4zM16 9.5l5 5M21 9.5l-5 5',
     expand: 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5',
     camera: 'M4 8h3.5l1.5-2h6l1.5 2H20v11H4zM12 11a3 3 0 1 1 0 6 3 3 0 0 1 0-6z',
+    fast: 'M4 6l7 6-7 6zM13 6l7 6-7 6z',
+    rewind: 'M20 6l-7 6 7 6zM11 6l-7 6 7 6z',
+    frameNext: 'M5 6l9 6-9 6zM19 6v12',
+    framePrev: 'M19 6l-9 6 9 6zM5 6v12',
+    speed: 'M4 18a8 8 0 1 1 16 0M12 18l4-6M12 8v1M6.5 11l.7.7M17.5 11l-.7.7',
+    section: 'M4 12h16M4 7v10M20 7v10',
+    repeat: 'M17 3l3 3-3 3M20 6H8a4 4 0 0 0-4 4v1M7 21l-3-3 3-3M4 18h12a4 4 0 0 0 4-4v-1',
+    markStart: 'M7 5v14M7 5h4M7 19h4M12 12h8M17 9l3 3-3 3',
+    markEnd: 'M17 5v14M17 5h-4M17 19h-4M12 12H4M7 9l-3 3 3 3',
+    wave: 'M3 12h2l2-6 3 12 3-12 3 12 2-6h3',
     pixels: 'M4 4h4v4H4zM12 4h4v4h-4zM8 8h4v4H8zM16 8h4v4h-4zM4 12h4v4H4zM12 12h4v4h-4zM8 16h4v4H8zM16 16h4v4h-4z',
   } as const;
 

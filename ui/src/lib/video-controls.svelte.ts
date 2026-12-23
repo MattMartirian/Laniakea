@@ -1,0 +1,289 @@
+/**
+ * The state and the actions of one video player: what the bar shows and what the keys and the menus do.
+ * It follows a video element, so the bar, the viewer's keys and the menus all read and change the same thing.
+ * The arithmetic lives in `player-math.ts`.
+ */
+import {
+  type Section,
+  clampTime,
+  frameLength,
+  frameStepTarget,
+  levelToGain,
+  loopTarget,
+  markEnd,
+  markStart,
+  nextMark,
+  stepSpeed,
+} from './player-math';
+
+const KEY = 'laniakea.player';
+
+export const SKIPS = [2, 5, 10] as const;
+export type Skip = (typeof SKIPS)[number];
+
+interface Saved {
+  level: number;
+  muted: boolean;
+  rate: number;
+  keepPitch: boolean;
+  skip: Skip;
+  repeatAll: boolean;
+  remaining: boolean;
+}
+
+const DEFAULTS: Saved = { level: 1, muted: false, rate: 1, keepPitch: true, skip: 5, repeatAll: false, remaining: false };
+
+function load(): Saved {
+  try {
+    const raw = JSON.parse(localStorage.getItem(KEY) ?? 'null') as Partial<Saved> | null;
+    if (!raw || typeof raw !== 'object') return { ...DEFAULTS };
+    const num = (v: unknown, lo: number, hi: number, d: number) => (typeof v === 'number' && v >= lo && v <= hi ? v : d);
+    return {
+      level: num(raw.level, 0, 1, DEFAULTS.level),
+      muted: raw.muted === true,
+      rate: num(raw.rate, 0.2, 5, DEFAULTS.rate),
+      keepPitch: raw.keepPitch !== false,
+      skip: SKIPS.includes(raw.skip as Skip) ? (raw.skip as Skip) : DEFAULTS.skip,
+      repeatAll: raw.repeatAll === true,
+      remaining: raw.remaining === true,
+    };
+  } catch {
+    // A damaged value is just ignored.
+    return { ...DEFAULTS };
+  }
+}
+
+export class VideoControls {
+  /** Seconds played, and the length of the video (0 until known). */
+  time = $state(0);
+  length = $state(0);
+  paused = $state(true);
+  /** The volume slider position, 0 to 1. The player gets its cube (see `levelToGain`). */
+  level = $state(1);
+  muted = $state(false);
+  rate = $state(1);
+  /** True keeps the voice's pitch when the speed changes; false lets it change like a tape. */
+  keepPitch = $state(true);
+  /** How far the skip buttons jump. */
+  skip = $state<Skip>(5);
+  section = $state<Section>({ a: null, b: null });
+  repeatAll = $state(false);
+  /** The right-hand time shows what is left instead of the total. */
+  remaining = $state(false);
+  /** How long one frame lasts, measured while the video plays. */
+  frame = $state(1 / 30);
+
+  private video: HTMLVideoElement | undefined;
+  private scrubbing = false;
+
+  /** Follows `video` until the returned function is called. */
+  attach(video: HTMLVideoElement): () => void {
+    this.video = video;
+    const saved = load();
+    this.level = saved.level;
+    this.muted = saved.muted;
+    this.rate = saved.rate;
+    this.keepPitch = saved.keepPitch;
+    this.skip = saved.skip;
+    this.repeatAll = saved.repeatAll;
+    this.remaining = saved.remaining;
+    this.section = { a: null, b: null };
+    this.apply();
+
+    const sync = () => {
+      if (!this.scrubbing) this.time = video.currentTime;
+      this.length = Number.isFinite(video.duration) ? video.duration : 0;
+      this.paused = video.paused;
+      this.muted = video.muted;
+      this.rate = video.playbackRate;
+    };
+    const wrap = () => {
+      const target = loopTarget(video.currentTime, this.section);
+      if (target !== null) video.currentTime = target;
+    };
+    const events = ['timeupdate', 'durationchange', 'loadedmetadata', 'play', 'pause', 'ended', 'volumechange', 'ratechange', 'seeked'];
+    for (const e of events) video.addEventListener(e, sync);
+
+    // `timeupdate` comes a few times a second; while playing, the timeline and the section follow every frame.
+    let raf = 0;
+    const follow = () => {
+      wrap();
+      sync();
+      raf = requestAnimationFrame(follow);
+    };
+    const start = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(follow);
+    };
+    const stop = () => cancelAnimationFrame(raf);
+    video.addEventListener('play', start);
+    video.addEventListener('pause', stop);
+    video.addEventListener('ended', stop);
+    if (!video.paused) start();
+
+    // The gaps between the frames shown say how long a frame is, for stepping one at a time.
+    const gaps: number[] = [];
+    let last = -1;
+    let frameCallback = 0;
+    const perFrame = typeof (video as { requestVideoFrameCallback?: unknown }).requestVideoFrameCallback === 'function';
+    const measure = (_now: number, meta: VideoFrameCallbackMetadata) => {
+      if (last >= 0 && meta.mediaTime > last) gaps.push(meta.mediaTime - last);
+      last = meta.mediaTime;
+      if (gaps.length > 40) gaps.shift();
+      if (gaps.length >= 8) this.frame = frameLength(gaps);
+      frameCallback = video.requestVideoFrameCallback(measure);
+    };
+    if (perFrame) frameCallback = video.requestVideoFrameCallback(measure);
+
+    sync();
+    return () => {
+      for (const e of events) video.removeEventListener(e, sync);
+      video.removeEventListener('play', start);
+      video.removeEventListener('pause', stop);
+      video.removeEventListener('ended', stop);
+      cancelAnimationFrame(raf);
+      if (perFrame) video.cancelVideoFrameCallback(frameCallback);
+      if (this.video === video) this.video = undefined;
+    };
+  }
+
+  private apply(): void {
+    const v = this.video;
+    if (!v) return;
+    v.volume = levelToGain(this.level);
+    v.muted = this.muted;
+    v.playbackRate = this.rate;
+    v.preservesPitch = this.keepPitch;
+    v.loop = this.repeatAll;
+  }
+
+  private save(): void {
+    const saved: Saved = {
+      level: this.level,
+      muted: this.muted,
+      rate: this.rate,
+      keepPitch: this.keepPitch,
+      skip: this.skip,
+      repeatAll: this.repeatAll,
+      remaining: this.remaining,
+    };
+    try {
+      localStorage.setItem(KEY, JSON.stringify(saved));
+    } catch {
+      // Without storage the choices just last until the viewer closes.
+    }
+  }
+
+  // Playing and moving.
+
+  togglePlay(): void {
+    const v = this.video;
+    if (!v) return;
+    // A rejected play() (the file cannot be decoded) is shown by the viewer through the error event.
+    if (v.paused || v.ended) void v.play().catch(() => undefined);
+    else v.pause();
+  }
+
+  seek(time: number): void {
+    const v = this.video;
+    if (!v) return;
+    this.time = time;
+    v.currentTime = clampTime(time, v.duration);
+  }
+
+  /** The timeline is being dragged: its handle is not moved by the player's own clock meanwhile. */
+  scrub(on: boolean): void {
+    this.scrubbing = on;
+  }
+
+  skipBy(seconds: number): void {
+    if (this.video) this.seek(this.video.currentTime + seconds);
+  }
+
+  setSkip(seconds: Skip): void {
+    this.skip = seconds;
+    this.save();
+  }
+
+  /** Shows the frame after or before the one on screen. Playback stops, as it would to look at a frame. */
+  step(dir: 1 | -1): void {
+    const v = this.video;
+    if (!v) return;
+    v.pause();
+    this.seek(frameStepTarget(v.currentTime, this.frame, dir, v.duration));
+  }
+
+  // Sound.
+
+  setLevel(level: number): void {
+    this.level = Math.min(1, Math.max(0, level));
+    this.muted = this.level === 0;
+    this.apply();
+    this.save();
+  }
+
+  nudgeLevel(delta: number): void {
+    this.setLevel(this.level + delta);
+  }
+
+  toggleMute(): void {
+    // Turning the sound on from silence goes back to an audible level, not to nothing.
+    if (this.muted && this.level === 0) this.level = 0.5;
+    this.muted = !this.muted;
+    this.apply();
+    this.save();
+  }
+
+  /** The level the player is at right now, as a share of the slider, for display. */
+  get shownLevel(): number {
+    return this.muted ? 0 : this.level;
+  }
+
+  // Speed.
+
+  setRate(rate: number): void {
+    this.rate = rate;
+    this.apply();
+    this.save();
+  }
+
+  nudgeRate(dir: 1 | -1): void {
+    this.setRate(stepSpeed(this.rate, dir));
+  }
+
+  setKeepPitch(keep: boolean): void {
+    this.keepPitch = keep;
+    this.apply();
+    this.save();
+  }
+
+  // Repeating.
+
+  /** The single mark button: the start here, then the end here, then the section is cleared. */
+  cycleMark(): void {
+    this.section = nextMark(this.section, this.time);
+  }
+
+  markStartHere(): void {
+    this.section = markStart(this.section, this.time);
+  }
+
+  markEndHere(): void {
+    this.section = markEnd(this.section, this.time);
+  }
+
+  clearSection(): void {
+    this.section = { a: null, b: null };
+  }
+
+  setRepeatAll(on: boolean): void {
+    this.repeatAll = on;
+    this.apply();
+    this.save();
+  }
+
+  toggleRemaining(): void {
+    this.remaining = !this.remaining;
+    this.save();
+  }
+}

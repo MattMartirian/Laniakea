@@ -16,6 +16,8 @@ pub mod client;
 pub mod sandbox;
 #[cfg(feature = "decode")]
 pub mod decode;
+#[cfg(feature = "decode")]
+pub mod audio;
 
 use std::io::{self, Read, Write};
 
@@ -40,6 +42,12 @@ pub enum Request {
     /// The camera and shooting data of a photo, as a few `ExifEntry` rows in the payload (JSON). An empty list
     /// is a file with none.
     Exif,
+    /// What a song says about itself and how it looks: tags, properties, waveform and spectrogram, as an
+    /// `AudioInfo` in the payload (JSON).
+    AudioInfo,
+    /// The picture embedded in a song, drawn again as a thumbnail whose longest side is at most `max_edge`.
+    /// A song without one answers `unsupported`.
+    AudioCover { max_edge: u32 },
 }
 
 /// The worker's answer. A thumbnail's bytes travel as the payload.
@@ -50,6 +58,8 @@ pub enum Reply {
     Thumbnail { width: u32, height: u32, mime: String },
     /// The entries travel as the payload.
     Exif,
+    /// An `AudioInfo` travels as the payload.
+    AudioInfo,
     Failed { failure: Failure },
 }
 
@@ -58,6 +68,46 @@ pub enum Reply {
 pub struct ExifEntry {
     pub key: String,
     pub value: String,
+}
+
+/// How many bars of waveform a song gets, and the size of its spectrogram. Small on purpose: the answer is
+/// kept and sent whole.
+pub const PEAK_COUNT: usize = 1024;
+pub const SPECTRUM_COLS: usize = 192;
+pub const SPECTRUM_BANDS: usize = 64;
+
+/// One line of a song's tags, ready to show. `key` is a short stable name (`title`, `artist`, ...) or the tag's
+/// own name; `common` marks the few the viewer shows by default.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AudioTag {
+    pub key: String,
+    pub value: String,
+    pub common: bool,
+}
+
+/// How strong each frequency band is over time: `cols` columns, each `bands` values (low to high), 0 to 255.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Spectrogram {
+    pub cols: u16,
+    pub bands: u16,
+    pub data: Vec<u8>,
+}
+
+/// Everything the worker learns from a song in one pass.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct AudioInfo {
+    pub duration_ms: Option<u64>,
+    pub sample_rate: Option<u32>,
+    pub channels: Option<u8>,
+    pub bitrate_kbps: Option<u32>,
+    pub bit_depth: Option<u8>,
+    /// The container, as a lowercase word (`mp3`, `flac`, ...).
+    pub format: String,
+    pub tags: Vec<AudioTag>,
+    pub has_cover: bool,
+    /// The loudness of the song over time, `PEAK_COUNT` values of 0 to 255; empty when it could not be decoded.
+    pub peaks: Vec<u8>,
+    pub spectrogram: Option<Spectrogram>,
 }
 
 /// Why the worker could not do it. The service maps these to its own errors.

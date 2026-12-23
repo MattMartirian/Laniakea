@@ -90,3 +90,37 @@ fn it_stops_on_a_hostile_frame_instead_of_guessing() {
     worker.stdin.as_mut().unwrap().write_all(&u32::MAX.to_le_bytes()).unwrap();
     assert!(!worker.child.wait().unwrap().success());
 }
+
+/// A mono 16-bit WAV of a few seconds of a tone.
+fn wav() -> Vec<u8> {
+    let rate = 8_000u32;
+    let data: Vec<u8> = (0..rate * 3).flat_map(|i| (((i as f32 * 0.3).sin() * 20_000.0) as i16).to_le_bytes()).collect();
+    let mut out = b"RIFF".to_vec();
+    out.extend_from_slice(&(36 + data.len() as u32).to_le_bytes());
+    out.extend_from_slice(b"WAVEfmt ");
+    out.extend_from_slice(&16u32.to_le_bytes());
+    out.extend_from_slice(&[1, 0, 1, 0]);
+    out.extend_from_slice(&rate.to_le_bytes());
+    out.extend_from_slice(&(rate * 2).to_le_bytes());
+    out.extend_from_slice(&[2, 0, 16, 0]);
+    out.extend_from_slice(b"data");
+    out.extend_from_slice(&(data.len() as u32).to_le_bytes());
+    out.extend_from_slice(&data);
+    out
+}
+
+#[test]
+fn a_song_is_described_and_a_bad_one_is_a_failure_not_a_crash() {
+    let mut worker = Worker::start();
+    let (reply, data) = worker.ask(Request::AudioInfo, &wav());
+    assert_eq!(reply, Reply::AudioInfo);
+    let info: laniakea_worker::AudioInfo = serde_json::from_slice(&data).unwrap();
+    assert_eq!((info.format.as_str(), info.sample_rate), ("wav", Some(8_000)));
+    assert_eq!(info.peaks.len(), laniakea_worker::PEAK_COUNT);
+
+    // No picture in it, and not a song at all.
+    assert_eq!(worker.ask(Request::AudioCover { max_edge: 64 }, &wav()).0, Reply::Failed { failure: Failure::Unsupported });
+    assert_eq!(worker.ask(Request::AudioInfo, b"not a song").0, Reply::Failed { failure: Failure::Corrupt });
+    // Still alive and answering.
+    assert_eq!(worker.ask(Request::AudioInfo, &wav()).0, Reply::AudioInfo);
+}

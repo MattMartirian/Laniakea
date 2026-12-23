@@ -122,6 +122,24 @@ impl WorkerPool {
         }
     }
 
+    /// What a song says about itself and how it looks: tags, properties, waveform and spectrogram.
+    pub fn audio_info(&self, bytes: Vec<u8>) -> Result<crate::AudioInfo, ClientError> {
+        match self.call(Request::AudioInfo, bytes)? {
+            (Reply::AudioInfo, data) => serde_json::from_slice(&data).map_err(|_| ClientError::Crashed),
+            (Reply::Failed { failure }, _) => Err(ClientError::Failed(failure)),
+            _ => Err(ClientError::Crashed),
+        }
+    }
+
+    /// The picture embedded in a song, as a thumbnail: its content type and bytes. `unsupported` when it has none.
+    pub fn audio_cover(&self, bytes: Vec<u8>, max_edge: u32) -> Result<(String, Vec<u8>), ClientError> {
+        match self.call(Request::AudioCover { max_edge }, bytes)? {
+            (Reply::Thumbnail { mime, .. }, data) => Ok((mime, data)),
+            (Reply::Failed { failure }, _) => Err(ClientError::Failed(failure)),
+            _ => Err(ClientError::Crashed),
+        }
+    }
+
     fn spawn(&self) -> Result<Running, ClientError> {
         let mut child = Command::new(&self.program)
             .stdin(Stdio::piped())

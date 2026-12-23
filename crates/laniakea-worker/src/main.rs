@@ -5,7 +5,7 @@
 use std::io::{self, BufReader, BufWriter};
 use std::process::ExitCode;
 
-use laniakea_worker::{Failure, MAX_REPLY_PAYLOAD, MAX_REQUEST_PAYLOAD, Reply, Request, decode, read_frame, write_frame};
+use laniakea_worker::{Failure, MAX_REPLY_PAYLOAD, MAX_REQUEST_PAYLOAD, Reply, Request, audio, decode, read_frame, write_frame};
 
 fn answer(request: Request, bytes: &[u8]) -> (Reply, Vec<u8>) {
     match request {
@@ -15,6 +15,14 @@ fn answer(request: Request, bytes: &[u8]) -> (Reply, Vec<u8>) {
         },
         Request::Exif => match decode::exif(bytes).and_then(|entries| serde_json::to_vec(&entries).map_err(|_| Failure::Internal)) {
             Ok(json) => (Reply::Exif, json),
+            Err(failure) => (Reply::Failed { failure }, Vec::new()),
+        },
+        Request::AudioInfo => match audio::info(bytes).and_then(|info| serde_json::to_vec(&info).map_err(|_| Failure::Internal)) {
+            Ok(json) => (Reply::AudioInfo, json),
+            Err(failure) => (Reply::Failed { failure }, Vec::new()),
+        },
+        Request::AudioCover { max_edge } => match audio::cover(bytes, max_edge) {
+            Ok((width, height, mime, data)) => (Reply::Thumbnail { width, height, mime: mime.into() }, data),
             Err(failure) => (Reply::Failed { failure }, Vec::new()),
         },
         Request::Thumbnail { max_edge } => match decode::thumbnail(bytes, max_edge) {

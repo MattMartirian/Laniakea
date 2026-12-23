@@ -60,7 +60,7 @@
     {#if item.duration}<span class="length">{formatDuration(item.duration)}</span>{/if}
   {:else if item.kind === 'image' && !item.missing && /\.gif$/i.test(item.name)}
     <!-- A GIF may move; the thumbnail is its first frame. -->
-    <span class="length">GIF</span>
+    <span class="gif-tag">.gif</span>
   {/if}
 </span>
 
@@ -123,6 +123,20 @@
     border-radius: 50%;
     color: #fff;
     background: rgb(0 0 0 / 0.45);
+    backdrop-filter: blur(2px);
+    pointer-events: none;
+  }
+  .gif-tag {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    padding: 2px 10px;
+    transform: translate(-50%, -50%);
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #fff;
+    background: rgb(0 0 0 / 0.5);
     backdrop-filter: blur(2px);
     pointer-events: none;
   }

@@ -719,3 +719,54 @@ fn a_song_is_imported_and_scanned_by_its_signature_and_learns_its_length() {
     fs::write(tmp.path().join("lib/Public/fake2.ogg"), b"nope").unwrap();
     assert_eq!(library.scan().unwrap().items_added, 1);
 }
+
+/// A mono 16-bit WAV of a few seconds of a tone, a song the worker can really read.
+fn real_wav(path: &Path) -> PathBuf {
+    let rate = 8_000u32;
+    let data: Vec<u8> = (0..rate * 3).flat_map(|i| (((i as f32 * 0.3).sin() * 20_000.0) as i16).to_le_bytes()).collect();
+    let mut out = b"RIFF".to_vec();
+    out.extend_from_slice(&(36 + data.len() as u32).to_le_bytes());
+    out.extend_from_slice(b"WAVEfmt ");
+    out.extend_from_slice(&16u32.to_le_bytes());
+    out.extend_from_slice(&[1, 0, 1, 0]);
+    out.extend_from_slice(&rate.to_le_bytes());
+    out.extend_from_slice(&(rate * 2).to_le_bytes());
+    out.extend_from_slice(&[2, 0, 16, 0]);
+    out.extend_from_slice(b"data");
+    out.extend_from_slice(&(data.len() as u32).to_le_bytes());
+    out.extend_from_slice(&data);
+    fs::write(path, out).unwrap();
+    path.to_owned()
+}
+
+#[test]
+fn a_song_is_described_once_kept_beside_the_thumbnails_and_read_again_when_it_changes() {
+    let (tmp, library, outside) = setup();
+    library.import(PUBLIC_ROOT, &[real_wav(&outside.join("tone.wav"))], ImportMode::Copy).unwrap();
+    let item = library.list_items(&query(PUBLIC_ROOT, ""), 0, 10).unwrap().items.remove(0);
+
+    let info = library.audio_info(&item.id).unwrap();
+    assert_eq!((info.format.as_str(), info.sample_rate), ("wav", Some(8_000)));
+    assert_eq!(info.peaks.len(), laniakea_worker::PEAK_COUNT);
+    // Its length is now in the listing too, without the player having opened it.
+    let listed = library.list_items(&query(PUBLIC_ROOT, ""), 0, 10).unwrap().items.remove(0);
+    assert!(listed.duration.is_some_and(|ms| (2_900..=3_100).contains(&ms)));
+
+    // The answer is kept: with the song gone from disk the kept answer still comes out the same.
+    let path = library.item_file(&item.id).unwrap().0;
+    fs::remove_file(&path).unwrap();
+    assert_eq!(library.audio_info(&item.id).unwrap(), info);
+
+    // A song with no picture has no thumbnail, and that is remembered.
+    fs::write(&path, fs::read(outside.join("tone.wav")).unwrap()).unwrap();
+    assert!(matches!(library.thumbnail(&item.id), Err(Error::NotFound)));
+    fs::remove_file(&path).unwrap();
+    assert!(matches!(library.thumbnail(&item.id), Err(Error::NotFound)), "the second answer comes from the kept note, not the file");
+    drop(tmp);
+
+    // Only songs have this.
+    library.import(PUBLIC_ROOT, &[png(&outside.join("still.png"), 8, 8)], ImportMode::Copy).unwrap();
+    let still = library.list_items(&query(PUBLIC_ROOT, ""), 0, 10).unwrap().items.into_iter().find(|i| i.name == "still.png").unwrap();
+    assert!(matches!(library.audio_info(&still.id), Err(Error::Unsupported)));
+    assert!(matches!(library.audio_info("../etc/passwd"), Err(Error::NotFound)));
+}

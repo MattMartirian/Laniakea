@@ -3,6 +3,7 @@
 //! Only the Public zone exists so far. Its files are real files under
 //! `Public/`, indexed in SQLite. Encrypted zones come in 0.2.
 
+mod audio;
 mod db;
 mod decoder;
 mod error;
@@ -38,6 +39,7 @@ mod sealer;
 mod zones;
 
 pub use decoder::Decoder;
+pub use laniakea_worker::AudioInfo;
 #[cfg(feature = "test-decoder")]
 pub use decoder::InProcessDecoder;
 pub use sealer::{SealStream, Sealer};

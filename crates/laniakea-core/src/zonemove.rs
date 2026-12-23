@@ -259,7 +259,9 @@ impl Library {
             let path = self.item_path(&conn, id)?;
             conn.execute("DELETE FROM items WHERE id = ?1", [id])?;
             let _ = fs::remove_file(path);
-            let _ = fs::remove_file(self.layout.thumb_path(id));
+            for leftover in self.layout.thumb_leftovers(id) {
+                let _ = fs::remove_file(leftover);
+            }
             return Ok(());
         }
         let dir = ZoneRegistry::load(&self.layout)?.find(zone).ok_or(Error::NotFound)?.dir.clone();

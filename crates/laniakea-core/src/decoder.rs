@@ -2,7 +2,7 @@
 //! process without keys (docs/process-isolation.md); there is no decoding
 //! inside this process. Tests may use `InProcessDecoder` (feature `test-decoder`).
 
-use laniakea_worker::{ExifEntry, Failure};
+use laniakea_worker::{AudioInfo, ExifEntry, Failure};
 use laniakea_worker::client::{ClientError, WorkerPool};
 
 use crate::error::{Error, Result};
@@ -14,6 +14,10 @@ pub trait Decoder: Send + Sync {
     fn thumbnail(&self, bytes: Vec<u8>, max_edge: u32) -> Result<(String, Vec<u8>)>;
     /// The camera data and place of a photo, as rows of text; empty when there is none.
     fn exif(&self, bytes: Vec<u8>) -> Result<Vec<ExifEntry>>;
+    /// What a song says about itself and how it looks.
+    fn audio_info(&self, bytes: Vec<u8>) -> Result<AudioInfo>;
+    /// The picture embedded in a song as a thumbnail; `Unsupported` when it has none.
+    fn audio_cover(&self, bytes: Vec<u8>, max_edge: u32) -> Result<(String, Vec<u8>)>;
 }
 
 fn failure(failure: Failure) -> Error {
@@ -45,6 +49,14 @@ impl Decoder for WorkerPool {
     fn exif(&self, bytes: Vec<u8>) -> Result<Vec<ExifEntry>> {
         Ok(WorkerPool::exif(self, bytes)?)
     }
+
+    fn audio_info(&self, bytes: Vec<u8>) -> Result<AudioInfo> {
+        Ok(WorkerPool::audio_info(self, bytes)?)
+    }
+
+    fn audio_cover(&self, bytes: Vec<u8>, max_edge: u32) -> Result<(String, Vec<u8>)> {
+        Ok(WorkerPool::audio_cover(self, bytes, max_edge)?)
+    }
 }
 
 /// Decodes in this process. For tests only: it is the very thing the worker exists to avoid.
@@ -63,5 +75,13 @@ impl Decoder for InProcessDecoder {
 
     fn exif(&self, bytes: Vec<u8>) -> Result<Vec<ExifEntry>> {
         laniakea_worker::decode::exif(&bytes).map_err(failure)
+    }
+
+    fn audio_info(&self, bytes: Vec<u8>) -> Result<AudioInfo> {
+        laniakea_worker::audio::info(&bytes).map_err(failure)
+    }
+
+    fn audio_cover(&self, bytes: Vec<u8>, max_edge: u32) -> Result<(String, Vec<u8>)> {
+        laniakea_worker::audio::cover(&bytes, max_edge).map(|(_, _, mime, data)| (mime.to_owned(), data)).map_err(failure)
     }
 }

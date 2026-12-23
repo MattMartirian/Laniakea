@@ -112,6 +112,13 @@ impl Layout {
         self.index_dir().join("thumbs").join(&item_id[..2]).join(item_id)
     }
 
+    /// Everything kept about an item's picture or sound beside its thumbnail: the thumbnail itself, a song's
+    /// description and the note that a song has no cover. All of it goes when the item does.
+    pub fn thumb_leftovers(&self, item_id: &str) -> [PathBuf; 3] {
+        let thumb = self.thumb_path(item_id);
+        [thumb.with_extension("audio"), thumb.with_extension("nocover"), thumb]
+    }
+
     /// True when `root` already holds a Laniakea library.
     pub fn exists(root: &Path) -> bool {
         root.join(MARKER).is_file()

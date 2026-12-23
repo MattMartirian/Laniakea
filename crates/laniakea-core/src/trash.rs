@@ -53,7 +53,9 @@ impl Library {
     }
 
     fn forget_thumbnail(&self, item_id: &str) {
-        let _ = fs::remove_file(self.layout.thumb_path(item_id));
+        for path in self.layout.thumb_leftovers(item_id) {
+            let _ = fs::remove_file(path);
+        }
     }
 
     /// Sends one item to the trash. Unknown ids are ignored (already gone).

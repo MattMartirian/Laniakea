@@ -23,12 +23,16 @@ impl Library {
                 let conn = self.db();
                 self.item_path(&conn, id)?
             };
-            // A video has no thumbnail until the player supplies a frame: nothing here decodes video or audio.
-            if media::has_video_extension(&source) || media::has_audio_extension(&source) {
+            // A video has no thumbnail until the player supplies a frame: nothing here decodes video. A song's
+            // is the picture embedded in it, taken out by the media worker; one without has none.
+            if media::has_audio_extension(&source) {
+                self.audio_cover(&source, &dest)?;
+            } else if media::has_video_extension(&source) {
                 return Err(Error::NotFound);
+            } else {
+                let (_, data) = self.decoder.thumbnail(media::read_file(&source)?, media::THUMB_EDGE)?;
+                media::store_thumbnail(&dest, &data)?;
             }
-            let (_, data) = self.decoder.thumbnail(media::read_file(&source)?, media::THUMB_EDGE)?;
-            media::store_thumbnail(&dest, &data)?;
         }
         let mut head = [0u8; 8];
         let n = File::open(&dest)?.read(&mut head)?;

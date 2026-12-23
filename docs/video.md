@@ -44,15 +44,24 @@ tested with `npm test` (Node's own runner, no extra dependency).
 | Control | What it does |
 | --- | --- |
 | Volume | The slider follows a cubic curve like VLC's: half the slider is about a ninth of the amplitude. It stops at 100%. Going above would need Web Audio, which for a cross-origin file only works if the service sends CORS headers; they are left off on purpose. |
-| Speed | 0.2x to 5x, kept with or without pitch correction (`preservesPitch`). Playing backwards is not offered: a browser cannot play a video in reverse. |
-| Repeat a section | One button marks the start, then the end, then clears; the section shows on the timeline. "Repeat the whole video" is separate. |
+| Speed | 0.2x to 5x from the panel, kept with or without pitch correction (`preservesPitch`). A click on the button goes 0.5x, 0.75x, 1x, 1.25x, 1.5x, 2x and back to 0.5x. Every video opens at 1x; only the pitch choice is remembered. Playing backwards is not offered: a browser cannot play a video in reverse. |
+| Repeat a section | The button marks the start, then the end, then moves the nearest mark to where the video is (a time outside the section moves the mark on that side). Both marks can be dragged on the timeline: holding one moves it and does not seek. The panel clears the section and can **confine the player** to it: a click on the timeline outside the section is refused, and skips and frame steps stop at its ends. "Repeat the whole video" is separate. |
 | Skip | 2, 5 or 10 seconds, back and forward; the last amount chosen is kept. |
 | Frame by frame | Pauses and moves one frame. The frame length is measured from the frames shown (30 per second until it is). |
+| Marks | B, or the pin button, flags the moment on screen. Marks show as numbered pins on the timeline and as a list above the tags in the details panel, where each can be renamed (pencil, double click; Enter keeps, Escape drops) or removed (with Undo). A click on a pin or a row goes to that moment. |
 
-A right click on a button with more choices opens a panel above it (the context-menu key does too). Arrows, Home
+A right click, or a click with Ctrl held, on a button with more choices opens a panel above it (the context-menu key does too). Arrows, Home
 and End move through it, Enter or Space chooses, Escape closes only the panel.
 
 Keys: Space or K play and pause; Shift with the arrows skips; `,` and `.` step a frame; `[` and `]` change the
 speed and `\` puts it back to 1x; L marks the section; Up and Down change the volume; M mutes; F is full screen;
-zoom, rotation and pixel art are the viewer's own. Volume, speed, pitch mode, skip amount and the other choices are
-remembered between videos.
+B adds a mark; zoom, rotation and pixel art are the viewer's own. Volume, pitch mode, skip amount and the other choices
+are remembered between videos (speed is not: each video opens at 1x).
+
+## Marks
+
+The marks of a video are rows of the `marks` table in the index of the zone that holds it (schema 20): moment in
+milliseconds and a name of at most 120 characters, no control characters, 500 per video. A protected zone's index
+is encrypted, so its marks are too; Public is the only zone with videos today. `GET /api/items/{id}/marks` lists
+them; `POST` adds one, `POST .../{mark}/rename` and `.../delete` change one. Moving a video to the trash carries its
+marks and length in the entry's note, and restoring it brings them back.

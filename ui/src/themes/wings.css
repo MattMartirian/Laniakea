@@ -1,0 +1,19 @@
+/* Metal Wings: Teal-black, copper feathers and bone. */
+:root[data-theme='wings'] {
+  color-scheme: dark;
+  --bg: #0a1012;
+  --surface-1: #111a1d;
+  --surface-2: #192629;
+  --surface-3: #223338;
+  --border: #38535a;
+  --text: #e9e4d8;
+  --text-2: #bdc2b9;
+  --text-3: #98a59f;
+  --accent: #e0975c;
+  --accent-strong: #cc8247;
+  --accent-text: #200f03;
+  --danger: #ff9a85;
+  --warning: #e6c070;
+  --success: #6fd0b5;
+  --focus: #efb88a;
+}

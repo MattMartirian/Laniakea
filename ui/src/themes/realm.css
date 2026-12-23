@@ -1,0 +1,19 @@
+/* Hidden Realm: Earth brown, moss and a pale cyan glow. */
+:root[data-theme='realm'] {
+  color-scheme: dark;
+  --bg: #12100d;
+  --surface-1: #1a1712;
+  --surface-2: #25211a;
+  --surface-3: #312b22;
+  --border: #4d4636;
+  --text: #efe8d8;
+  --text-2: #c7bfa9;
+  --text-3: #a39a84;
+  --accent: #9ad1c8;
+  --accent-strong: #80bdb3;
+  --accent-text: #0c1f1c;
+  --danger: #ff9a86;
+  --warning: #e0c070;
+  --success: #a6cf84;
+  --focus: #b4e0d8;
+}

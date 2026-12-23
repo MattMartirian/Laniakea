@@ -1,0 +1,19 @@
+/* Crimson Stage: Stage black, crimson, silver and a pink glow. */
+:root[data-theme='stage'] {
+  color-scheme: dark;
+  --bg: #0f0d13;
+  --surface-1: #17131c;
+  --surface-2: #211a29;
+  --surface-3: #2d2438;
+  --border: #4a3b5a;
+  --text: #f3ecf6;
+  --text-2: #cdbfd6;
+  --text-3: #a99bb5;
+  --accent: #ff6b88;
+  --accent-strong: #ee5574;
+  --accent-text: #28040c;
+  --danger: #ff9a8f;
+  --warning: #e8c27a;
+  --success: #9fd6b4;
+  --focus: #ff9bb0;
+}

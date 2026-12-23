@@ -1,0 +1,19 @@
+/* Arc Reactor: Warm charcoal, metallic red and gold. */
+:root[data-theme='reactor'] {
+  color-scheme: dark;
+  --bg: #131314;
+  --surface-1: #1b1a1c;
+  --surface-2: #262427;
+  --surface-3: #322f32;
+  --border: #4d484a;
+  --text: #f0e8e0;
+  --text-2: #c9bdb4;
+  --text-3: #a59a92;
+  --accent: #f0705e;
+  --accent-strong: #de5a48;
+  --accent-text: #240804;
+  --danger: #ff9a8a;
+  --warning: #e3b24f;
+  --success: #9ccf9b;
+  --focus: #f5c36a;
+}

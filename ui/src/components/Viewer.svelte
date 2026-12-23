@@ -27,6 +27,7 @@
   import { VideoControls } from '../lib/video-controls.svelte';
   import { VideoMarks } from '../lib/state/video-marks.svelte';
   import { mFade } from '../lib/motion/transitions';
+  import { motion } from '../lib/motion/index.svelte';
   import type { Item, VideoMark } from '../lib/api/types';
 
   let { index = $bindable(), onClose }: { index: number; onClose: () => void } = $props();
@@ -170,7 +171,14 @@
   // an effect that tracked it would start over, clearing the section, every time one of them changed.
   $effect(() => {
     const player = video;
-    return player ? untrack(() => controls.attach(player)) : undefined;
+    if (!player) return undefined;
+    return untrack(() => {
+      const detach = controls.attach(player);
+      // Opens playing or paused as Settings say, one choice for videos and one for GIFs (which also wait with motion reduced).
+      const start = player instanceof HTMLVideoElement ? settings.videoAutoplay : settings.gifAutoplay && motion.level === 'full';
+      if (start) controls.togglePlay();
+      return detach;
+    });
   });
 
   function toggleFullscreen(): void {

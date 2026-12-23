@@ -228,6 +228,7 @@
                 {/each}
               </div>
             </fieldset>
+            <Switch flat label={t('settings.videoAutoplay')} hint={t('settings.videoAutoplay.hint')} checked={settings.videoAutoplay} onchange={(on) => settings.setVideoAutoplay(on)} />
             <Switch flat label={t('settings.immersiveZoom')} hint={t('settings.immersiveZoom.hint')} checked={settings.immersiveZoom} onchange={(on) => settings.setImmersiveZoom(on)} />
           </div>
           </section>
@@ -235,6 +236,7 @@
           <h4 class="group-title">{t('settings.group.images')}</h4>
           <p class="group-desc">{t('settings.group.images.hint')}</p>
           <div class="list">
+            <Switch flat label={t('settings.gifAutoplay')} hint={t('settings.gifAutoplay.hint')} checked={settings.gifAutoplay} onchange={(on) => settings.setGifAutoplay(on)} />
             <Switch flat label={t('settings.gifThumbs')} hint={t('settings.gifThumbs.hint')} checked={settings.gifThumbs} onchange={(on) => settings.setGifThumbs(on)} />
             <fieldset class="field">
               <legend>{t('settings.crispBelow')}</legend>

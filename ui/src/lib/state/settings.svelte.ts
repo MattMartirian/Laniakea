@@ -19,6 +19,8 @@ const ADVANCED_AVAILABLE_KEY = 'laniakea.advancedAvailable';
 const ADVANCED_ON_KEY = 'laniakea.advancedOn';
 const IMMERSIVE_HIDE_KEY = 'laniakea.immersiveHideSeconds';
 const GIF_THUMBS_KEY = 'laniakea.gifThumbs';
+const VIDEO_AUTOPLAY_KEY = 'laniakea.videoAutoplay';
+const GIF_AUTOPLAY_KEY = 'laniakea.gifAutoplay';
 const CRISP_BELOW_KEY = 'laniakea.crispBelow';
 
 /** Seconds without movement before the immersive full screen hides its controls. */
@@ -93,6 +95,21 @@ class Settings {
   suggestTagTypos = $state(readOn(SUGGEST_TYPOS_KEY));
   /** Whether a file of a protected zone carries a small lock badge. */
   showZoneBadge = $state(readOn(SHOW_ZONE_KEY));
+
+  /** A video starts playing when it is opened in the viewer. Off: it opens paused. */
+  videoAutoplay = $state(readFlag(VIDEO_AUTOPLAY_KEY, false));
+  /** An animated GIF starts playing when opened (never with motion reduced). Off: it opens paused. */
+  gifAutoplay = $state(readFlag(GIF_AUTOPLAY_KEY, true));
+
+  setVideoAutoplay(on: boolean): void {
+    this.videoAutoplay = on;
+    localStorage.setItem(VIDEO_AUTOPLAY_KEY, on ? 'on' : 'off');
+  }
+
+  setGifAutoplay(on: boolean): void {
+    this.gifAutoplay = on;
+    localStorage.setItem(GIF_AUTOPLAY_KEY, on ? 'on' : 'off');
+  }
 
   /** GIF thumbnails move while they are in view. */
   gifThumbs = $state(readFlag(GIF_THUMBS_KEY, true));

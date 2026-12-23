@@ -100,3 +100,8 @@ visitor: it is drawn to the right of a draggable divider, over the main image, w
 so a detail can be checked on both. Everything else stays the main image's: the title, the details panel, the tags and
 the arrows. The visitor stays while the user goes to other files, until they leave the comparison. Nothing is written
 anywhere. It needs the visitor's file, so it works with what the file route serves to this session.
+
+## Starting paused or playing
+
+Two switches in Settings choose how a file opens in the viewer: videos (Video section, off by default, so a video opens
+paused) and animated GIFs (Images and GIFs section, on by default). A GIF always opens paused when motion is reduced.

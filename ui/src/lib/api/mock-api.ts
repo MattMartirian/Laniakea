@@ -217,6 +217,18 @@ export class MockApi implements LibraryApi {
     ];
   }
 
+  private followed = new Map<string, number>();
+
+  async resume(id: string): Promise<{ following: boolean; atMs: number }> {
+    const at = this.followed.get(id);
+    return { following: at !== undefined, atMs: at ?? 0 };
+  }
+
+  async setResume(id: string, following: boolean, atMs?: number): Promise<void> {
+    if (!following) this.followed.delete(id);
+    else this.followed.set(id, atMs === undefined ? (this.followed.get(id) ?? 0) : Math.round(atMs));
+  }
+
   private marks = new Map<string, VideoMark[]>();
   private nextMark = 1;
 

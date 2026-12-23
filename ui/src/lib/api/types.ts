@@ -327,6 +327,10 @@ export interface LibraryApi {
   itemExif(id: string): Promise<ExifEntry[]>;
   /** The tags, properties, waveform and spectrogram of a song. */
   audioInfo(id: string): Promise<AudioInfo>;
+  /** Whether the user follows this video or song (opens where it stopped), and where it was left. */
+  resume(id: string): Promise<{ following: boolean; atMs: number }>;
+  /** Starts or stops following it; `atMs` saves where it is now (only kept while it is followed). */
+  setResume(id: string, following: boolean, atMs?: number): Promise<void>;
   /** The marks of a video, earliest first. */
   listMarks(id: string): Promise<VideoMark[]>;
   addMark(id: string, atMs: number, name: string): Promise<VideoMark>;

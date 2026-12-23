@@ -195,6 +195,14 @@ export class HttpApi implements LibraryApi {
     await post(`/items/${encodeURIComponent(id)}/video-meta`, { width: meta.width, height: meta.height, durationMs: meta.duration });
   }
 
+  resume(id: string): Promise<{ following: boolean; atMs: number }> {
+    return get(`/items/${encodeURIComponent(id)}/resume`);
+  }
+
+  async setResume(id: string, following: boolean, atMs?: number): Promise<void> {
+    await post(`/items/${encodeURIComponent(id)}/resume`, { following, atMs: atMs === undefined ? null : Math.round(atMs) });
+  }
+
   async setAudioMeta(id: string, durationMs: number): Promise<void> {
     await post(`/items/${encodeURIComponent(id)}/audio-meta`, { durationMs });
   }

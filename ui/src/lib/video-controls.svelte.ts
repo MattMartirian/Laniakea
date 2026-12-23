@@ -103,10 +103,20 @@ export class VideoControls {
       this.muted = video.muted;
       this.rate = video.playbackRate;
     };
+    // The section repeats when playback runs into its end. A video put past the end by a click stays there.
+    let before = video.currentTime;
     const wrap = () => {
-      const target = loopTarget(video.currentTime, this.section);
+      const now = video.currentTime;
+      const end = this.section.b;
+      const target = end !== null && before < end ? loopTarget(now, this.section) : null;
       if (target !== null) video.currentTime = target;
+      before = target ?? now;
     };
+    // A seek (a click, a skip) is not playback running into the end: wherever it lands, that is the new "before".
+    const moved = () => {
+      before = video.currentTime;
+    };
+    video.addEventListener('seeking', moved);
     const events = ['timeupdate', 'durationchange', 'loadedmetadata', 'play', 'pause', 'ended', 'volumechange', 'ratechange', 'seeked'];
     for (const e of events) video.addEventListener(e, sync);
 
@@ -144,6 +154,7 @@ export class VideoControls {
     sync();
     return () => {
       for (const e of events) video.removeEventListener(e, sync);
+      video.removeEventListener('seeking', moved);
       video.removeEventListener('play', start);
       video.removeEventListener('pause', stop);
       video.removeEventListener('ended', stop);
@@ -187,6 +198,11 @@ export class VideoControls {
     // A rejected play() (the file cannot be decoded) is shown by the viewer through the error event.
     if (v.paused || v.ended) void v.play().catch(() => undefined);
     else v.pause();
+  }
+
+  /** False when a jump to `time` would be refused because the player is confined to a section. */
+  canSeek(time: number): boolean {
+    return !this.confined || confineJump(this.section, time) !== null;
   }
 
   /** Jumps to `time`, unless the player is confined to a section and `time` is outside it. */

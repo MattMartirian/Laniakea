@@ -175,7 +175,14 @@
         value={c.time}
         aria-label={t('viewer.timeline')}
         style:--done={`${left * 100}%`}
-        onpointerdown={() => c.scrub(true)}
+        onpointerdown={(e) => {
+          // Confined: a press outside the section is not a press at all, so the handle does not stop following.
+          if (!c.canSeek(timeAt(e))) e.preventDefault();
+          else c.scrub(true);
+        }}
+        onmousedown={(e) => {
+          if (!c.canSeek(timeAt(e as unknown as PointerEvent))) e.preventDefault();
+        }}
         onpointerup={() => c.scrub(false)}
         onpointercancel={() => c.scrub(false)}
         oninput={(e) => {

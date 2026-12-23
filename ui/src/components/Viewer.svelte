@@ -8,11 +8,15 @@
   import Icon from './Icon.svelte';
   import ImageView, { stepZoom } from './ImageView.svelte';
   import ItemDetails from './ItemDetails.svelte';
+  import VideoBar from './VideoBar.svelte';
   import { t } from '../lib/i18n/index.svelte';
   import { api } from '../lib/api';
   import { errorText } from '../lib/library-actions';
   import { library } from '../lib/state/library.svelte';
   import { listing } from '../lib/state/listing.svelte';
+  import { toasts } from '../lib/state/toasts.svelte';
+  import { bumpThumb } from '../lib/state/thumbversion.svelte';
+  import { captureFrame, rememberVolume, seekBy, toggleMute, togglePlay } from '../lib/player';
   import { mFade } from '../lib/motion/transitions';
   import type { Item } from '../lib/api/types';
 
@@ -23,6 +27,8 @@
   let showInfo = $state(true);
   let returnTo: Element | null = null;
   let imageView = $state<ImageView>();
+  let video = $state<HTMLVideoElement>();
+  let mediaFailed = $state(false);
   let zoom = $state(1);
   let rotation = $state(0);
   /** Pixel art mode: no smoothing when enlarged (GDD 7.2). Kept while browsing. */
@@ -112,6 +118,41 @@
     rotation = 0;
   });
 
+  const isVideo = $derived(item?.kind === 'video');
+
+  // The volume the user left is kept from one video to the next.
+  $effect(() => (video ? rememberVolume(video) : undefined));
+
+  function toggleFullscreen(): void {
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else void dialog?.requestFullscreen().catch(() => undefined);
+  }
+
+  /** The frame on screen becomes the video's thumbnail, and the message offers to take that back. */
+  async function useFrame(): Promise<void> {
+    if (!item || !video) return;
+    const id = item.id;
+    try {
+      await api.setThumbnail(id, await captureFrame(video));
+      bumpThumb(id);
+    } catch {
+      toasts.show(t('viewer.frameThumb.failed'));
+      return;
+    }
+    toasts.show(t('viewer.frameThumb.done'), {
+      label: t('viewer.frameThumb.undo'),
+      run: async () => {
+        try {
+          await api.restoreThumbnail(id);
+          bumpThumb(id);
+          toasts.show(t('viewer.frameThumb.undone'));
+        } catch (err) {
+          toasts.show(errorText(err));
+        }
+      },
+    });
+  }
+
   function zoomBy(up: boolean): void {
     imageView?.zoomTo(stepZoom(zoom, up));
   }
@@ -137,6 +178,11 @@
     const typing = target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
     if (typing && event.key !== 'Escape') return;
     if (event.key === 'Escape') onClose();
+    else if (isVideo && (event.key === ' ' || event.key === 'k')) togglePlay(video);
+    else if (isVideo && event.shiftKey && event.key === 'ArrowLeft') seekBy(video, -5);
+    else if (isVideo && event.shiftKey && event.key === 'ArrowRight') seekBy(video, 5);
+    else if (isVideo && event.key === 'm') toggleMute(video);
+    else if (isVideo && event.key === 'f') toggleFullscreen();
     else if (event.key === 'ArrowLeft') go(-1);
     else if (event.key === 'ArrowRight') go(1);
     else if (event.key === 'i') showInfo = !showInfo;
@@ -223,13 +269,31 @@
       >
         <Icon name="chevron" size={28} />
       </button>
-      <div class="fit">
-        {#if item}
-          {#key item.id}
-            <div class="frame" in:mFade={{ kind: 'micro' }}>
-              <ImageView bind:this={imageView} {item} bind:zoom bind:rotation {pixelArt} />
-            </div>
-          {/key}
+      <div class="column">
+        <div class="fit">
+          {#if item}
+            {#key item.id}
+              <div class="frame" in:mFade={{ kind: 'micro' }}>
+                <ImageView
+                  bind:this={imageView}
+                  {item}
+                  bind:zoom
+                  bind:rotation
+                  bind:video
+                  bind:failed={mediaFailed}
+                  {pixelArt}
+                  ontap={() => togglePlay(video)}
+                />
+              </div>
+            {/key}
+          {/if}
+        </div>
+        {#if isVideo}
+          {#if mediaFailed}
+            <p class="unplayable" role="alert">{t('viewer.videoFailed')}</p>
+          {:else}
+            <VideoBar {video} onfullscreen={toggleFullscreen} onframe={useFrame} />
+          {/if}
         {/if}
       </div>
       <button
@@ -328,13 +392,28 @@
     padding: 12px 64px 32px;
   }
   /* The frame fits the free space and keeps the item's aspect ratio. */
+  .column {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    gap: 10px;
+    align-self: stretch;
+    min-width: 0;
+    min-height: 0;
+  }
   .fit {
     display: flex;
+    flex: 1;
     align-items: center;
     justify-content: center;
     width: 100%;
-    height: 100%;
+    min-height: 0;
     container-type: size;
+  }
+  .unplayable {
+    margin: 0;
+    text-align: center;
+    color: rgb(255 255 255 / 0.75);
   }
   .frame {
     width: 100%;

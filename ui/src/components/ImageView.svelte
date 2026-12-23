@@ -34,7 +34,21 @@
     zoom = $bindable(1),
     rotation = $bindable(0),
     pixelArt = false,
-  }: { item: Item; zoom?: number; rotation?: number; pixelArt?: boolean } = $props();
+    video = $bindable(),
+    failed = $bindable(false),
+    ontap,
+  }: {
+    item: Item;
+    zoom?: number;
+    rotation?: number;
+    pixelArt?: boolean;
+    /** The player of a video item, for the bar and the keys. */
+    video?: HTMLVideoElement;
+    /** A quick press and release on a video (not a drag). */
+    ontap?: () => void;
+    /** The file could not be shown (for a video: its format or codec is not supported). */
+    failed?: boolean;
+  } = $props();
 
   let box = $state<HTMLDivElement>();
   let boxWidth = $state(0);
@@ -42,17 +56,26 @@
   let panX = $state(0);
   let panY = $state(0);
   let loaded = $state(false);
-  let failed = $state(false);
   let dragging = $state(false);
   let dragStart = { x: 0, y: 0, panX: 0, panY: 0 };
+  /** What the video itself reports once its header is read; until then the item's size is used. */
+  let natural = $state<{ id: string; width: number; height: number } | null>(null);
+  /** A video press that has not moved yet: if it ends soon and in place it is a tap, not a drag. */
+  let press: { at: number; x: number; y: number } | null = null;
+  const TAP_MS = 350;
+  const TAP_SLOP = 5;
+
+  const isVideo = $derived(item.kind === 'video');
+  const contentWidth = $derived(isVideo && natural?.id === item.id ? natural.width : item.width);
+  const contentHeight = $derived(isVideo && natural?.id === item.id ? natural.height : item.height);
 
   const src = $derived(api.fileUrl(item));
   const quarter = $derived(((rotation % 360) + 360) % 360);
   const sideways = $derived(quarter === 90 || quarter === 270);
   /** Scale that fits the whole image in the box, never enlarging it. */
   const fit = $derived.by(() => {
-    const w = sideways ? item.height : item.width;
-    const h = sideways ? item.width : item.height;
+    const w = sideways ? contentHeight : contentWidth;
+    const h = sideways ? contentWidth : contentHeight;
     if (!w || !h || !boxWidth || !boxHeight) return 1;
     return Math.min(1, boxWidth / w, boxHeight / h);
   });
@@ -100,8 +123,8 @@
     const matrix = new DOMMatrixReadOnly(getComputedStyle(image).transform);
     const shown = Math.hypot(matrix.a, matrix.b);
     if (!(shown > 0) || fit <= 0) return;
-    const x = matrix.e + item.width / 2;
-    const y = matrix.f + item.height / 2;
+    const x = matrix.e + contentWidth / 2;
+    const y = matrix.f + contentHeight / 2;
     if (Math.abs(shown - scale) < 1e-9 && Math.abs(x - panX) < 0.01 && Math.abs(y - panY) < 0.01) return;
     zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, shown / fit));
     panX = x;
@@ -113,13 +136,25 @@
     settleAnimation();
     dragging = true;
     dragStart = { x: event.clientX, y: event.clientY, panX, panY };
+    press = isVideo ? { at: performance.now(), x: event.clientX, y: event.clientY } : null;
     (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
   }
 
   function onPointerMove(event: PointerEvent): void {
     if (!dragging) return;
+    // A video press only becomes a drag once the pointer has really moved.
+    if (press) {
+      if (Math.hypot(event.clientX - press.x, event.clientY - press.y) < TAP_SLOP) return;
+      press = null;
+    }
     panX = dragStart.panX + event.clientX - dragStart.x;
     panY = dragStart.panY + event.clientY - dragStart.y;
+  }
+
+  function onPointerUp(): void {
+    if (press && performance.now() - press.at < TAP_MS) ontap?.();
+    press = null;
+    dragging = false;
   }
 
   function onDoubleClick(event: MouseEvent): void {
@@ -139,33 +174,57 @@
   onwheel={onWheel}
   onpointerdown={onPointerDown}
   onpointermove={onPointerMove}
-  onpointerup={() => (dragging = false)}
-  onpointercancel={() => (dragging = false)}
+  onpointerup={onPointerUp}
+  onpointercancel={() => {
+    press = null;
+    dragging = false;
+  }}
   ondblclick={onDoubleClick}
 >
   {#if !src || failed}
-    <div class="placeholder" style:--ratio={item.width / item.height}>
+    <div class="placeholder" style:--ratio={contentWidth / contentHeight}>
       <Preview {item} iconSize={48} />
     </div>
   {:else}
     <div
       class={['image', { pixelArt }]}
-      style:width={`${item.width}px`}
-      style:height={`${item.height}px`}
+      style:width={`${contentWidth}px`}
+      style:height={`${contentHeight}px`}
       style:transform={`translate(-50%, -50%) translate(${panX}px, ${panY}px) rotate(${rotation}deg) scale(${scale})`}
     >
-      {#if !loaded}
-        <Preview {item} iconSize={48} />
+      {#if isVideo}
+        <!-- No native controls: they would take the wheel and the drag. The bar below the stage drives it. -->
+        <!-- svelte-ignore a11y_media_has_caption (subtitles are not supported yet) -->
+        <video
+          bind:this={video}
+          class={{ loaded: true }}
+          {src}
+          poster={api.thumbUrl(item) ?? undefined}
+          preload="metadata"
+          playsinline
+          disablepictureinpicture
+          disableremoteplayback
+          draggable="false"
+          onloadedmetadata={(e) => {
+            const v = e.currentTarget;
+            if (v.videoWidth > 0 && v.videoHeight > 0) natural = { id: item.id, width: v.videoWidth, height: v.videoHeight };
+          }}
+          onerror={() => (failed = true)}
+        ></video>
+      {:else}
+        {#if !loaded}
+          <Preview {item} iconSize={48} />
+        {/if}
+        <img
+          class={{ loaded }}
+          {src}
+          alt={item.title}
+          decoding="async"
+          draggable="false"
+          onload={() => (loaded = true)}
+          onerror={() => (failed = true)}
+        />
       {/if}
-      <img
-        class={{ loaded }}
-        {src}
-        alt={item.title}
-        decoding="async"
-        draggable="false"
-        onload={() => (loaded = true)}
-        onerror={() => (failed = true)}
-      />
     </div>
   {/if}
 </div>
@@ -199,6 +258,16 @@
   .image > :global(.preview) {
     position: absolute;
     inset: 0;
+  }
+  video {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    background: #000;
+  }
+  .pixelArt video {
+    image-rendering: pixelated;
   }
   img {
     position: absolute;

@@ -33,7 +33,7 @@
     position: fixed;
     right: 16px;
     bottom: 16px;
-    z-index: 50;
+    z-index: 90;
     display: flex;
     flex-direction: column;
     gap: 8px;

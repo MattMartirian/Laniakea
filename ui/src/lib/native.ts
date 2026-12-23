@@ -15,10 +15,10 @@ export async function pickFolder(title: string, defaultPath?: string): Promise<s
   return typeof chosen === 'string' ? chosen : null;
 }
 
-/** Image types the library can import today. */
-const IMAGE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'tif', 'tiff'];
+/** Image and video types the library can import today. */
+const IMAGE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'tif', 'tiff', 'mp4', 'm4v', 'mov', 'webm', 'ogv'];
 
-/** Asks for image files. Resolves to an empty list when the user cancels. */
+/** Asks for image and video files. Resolves to an empty list when the user cancels. */
 export async function pickImages(title: string, filterName: string): Promise<string[]> {
   const chosen = await open({
     multiple: true,

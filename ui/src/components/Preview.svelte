@@ -37,13 +37,46 @@
   // and a load that finishes before an effect could reset a flag is still counted.
   let loadedSrc = $state<string | undefined>();
   let failedSrc = $state<string | undefined>();
-  // A thumbnail that fails to come is asked for again, twice, a little later (a busy service, a request cut short
-  // when a card was reused): the retry is a new address, so the browser does not answer from the failure.
+  // A thumbnail that fails to come is asked for again, up to three times, a little later (a busy service, a request
+  // cut short when a card was reused): the retry is a new address, so the browser does not answer from the failure.
   let tries = $state<{ src: string | null; n: number }>({ src: null, n: 0 });
   const attempt = $derived(tries.src === src ? tries.n : 0);
   const shown = $derived(src != null && attempt > 0 ? `${src}${src.includes('?') ? '&' : '?'}r=${attempt}` : src);
   const loaded = $derived(shown != null && loadedSrc === shown);
   const failed = $derived(shown != null && failedSrc === shown && !loaded);
+  let img = $state<HTMLImageElement>();
+  const RETRIES = 3;
+  const WATCH_MS = 1500;
+
+  /** Asks again for the thumbnail of this card's file under a new address; a video also gets its frame drawn again. */
+  const retry = (wasFor: string | null) => {
+    if (src !== wasFor || loaded) return;
+    tries = { src: wasFor, n: attempt + 1 };
+    if (item.kind === 'video') requestFrame(item);
+  };
+
+  // Not every miss ends in an `error` event: a request dropped when a card is handed another file (a reorder, a
+  // filter) can leave the picture neither loaded nor failed. So each address is checked a moment after it is set:
+  // loaded after all, or asked for again, and shown as the kind's icon once the retries are spent.
+  $effect(() => {
+    const el = img;
+    const wanted = shown;
+    const base = src;
+    if (!el || !wanted || item.missing || (item.kind !== 'image' && item.kind !== 'video')) return;
+    const timer = setTimeout(() => {
+      if (el.getAttribute('src') !== wanted || loadedSrc === wanted) return;
+      if (el.complete && el.naturalWidth > 0) {
+        loadedSrc = wanted;
+        return;
+      }
+      // Off screen, a card has no reason to have its picture yet: that is not a failure.
+      const box = el.getBoundingClientRect();
+      if (box.bottom < 0 || box.top > innerHeight || box.right < 0 || box.left > innerWidth) return;
+      if (attempt < RETRIES) retry(base);
+      else failedSrc = wanted;
+    }, WATCH_MS);
+    return () => clearTimeout(timer);
+  });
 
   /** An image that is already complete (from the cache) may never fire `load` for the address it was given. */
   const settled = (img: HTMLImageElement) => {
@@ -92,30 +125,27 @@
   style:--hue={hue}
   style:--angle={`${angle}deg`}
 >
-  {#if !loaded && ((item.kind !== 'video' && !isSong) || item.missing)}
+  {#if !loaded && ((item.kind !== 'video' && !isSong) || item.missing || failed)}
     <Icon name={item.missing ? 'close' : item.kind} size={iconSize} />
   {/if}
   {#if src && !failed}
     <img
+      bind:this={img}
       class={{ loaded: loaded && !liveLoaded, tiny }}
       src={shown}
       alt=""
-      loading="lazy"
       decoding="async"
       draggable="false"
       {@attach settled}
       onload={(e) => (loadedSrc = e.currentTarget.getAttribute('src') ?? undefined)}
       onerror={(e) => {
         const wasFor = src;
-        if (item.kind === 'image' && attempt < 2 && !loaded) {
-          setTimeout(() => {
-            if (src === wasFor) tries = { src: wasFor, n: attempt + 1 };
-          }, 500 * (attempt + 1));
+        if ((item.kind === 'image' || item.kind === 'video') && attempt < RETRIES && !loaded) {
+          setTimeout(() => retry(wasFor), 500 * (attempt + 1));
           return;
         }
         failedSrc = e.currentTarget.getAttribute('src') ?? undefined;
-        // A video has no thumbnail until the window draws one from its own player; a song without a cover has none at all.
-        if (item.kind === 'video') requestFrame(item);
+        // A song without a cover has no thumbnail at all.
       }}
     />
   {/if}

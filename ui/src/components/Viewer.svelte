@@ -11,6 +11,10 @@
   import ItemDetails from './ItemDetails.svelte';
   import AudioTags from './AudioTags.svelte';
   import { Resume } from '../lib/state/resume.svelte';
+  import { Equalizer } from '../lib/state/eq.svelte';
+  import { existingGraph, graphOf } from '../lib/audio-graph';
+  import { filtersFor, isFlat } from '../lib/eq';
+  import EqPanel from './EqPanel.svelte';
   import { startPoint } from '../lib/resume-point';
   import VideoBar from './VideoBar.svelte';
   import MarkList from './MarkList.svelte';
@@ -302,6 +306,24 @@
       player.removeEventListener('pause', keep);
       keep();
     };
+  });
+  // The equalizer of this video or song. It sits in the audio path only once a band is not flat, so a file nobody
+  // equalized plays exactly as before. Video gets it only in the advanced mode, audio always.
+  const equalizer = new Equalizer();
+  const eqAvailable = $derived(isAudio || (isVideo && settings.advancedAvailable && settings.advancedOn));
+  $effect(() => {
+    void equalizer.load(isTimed && item ? item.id : null);
+    return () => equalizer.flush();
+  });
+  $effect(() => {
+    const player = video;
+    if (!equalizer.ready || !(player instanceof HTMLMediaElement)) return;
+    const specs = filtersFor(equalizer.eq);
+    const graph = existingGraph(player) ?? (isFlat(specs) ? undefined : graphOf(player));
+    graph?.setFilters(specs);
+  });
+  $effect(() => {
+    if (!eqAvailable) equalizer.open = false;
   });
   async function toggleFollow(): Promise<void> {
     try {
@@ -631,6 +653,9 @@
             <p class="unplayable" role="alert">{t('viewer.videoFailed')}</p>
           {:else}
             <div class="dock">
+              {#if equalizer.open && eqAvailable}
+                <EqPanel {equalizer} />
+              {/if}
               <VideoBar
                 {controls}
                 marks={marks.list}
@@ -644,6 +669,8 @@
                 audio={isAudio}
                 following={resume.following}
                 onfollow={() => void toggleFollow()}
+                oneq={eqAvailable ? () => (equalizer.open = !equalizer.open) : undefined}
+                eqOpen={equalizer.open}
                 view={settings.audioView}
                 onview={(v) => settings.setAudioView(v)}
               />

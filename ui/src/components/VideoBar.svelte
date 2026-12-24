@@ -21,6 +21,8 @@
     onmark,
     following = false,
     onfollow,
+    oneq,
+    eqOpen = false,
     onjump,
     immersive,
     onfullscreen,
@@ -38,6 +40,9 @@
     /** The user wants this file to open where it stopped. */
     following?: boolean;
     onfollow?: () => void;
+    /** Opens or closes the equalizer; undefined when this file has none (a video outside the advanced mode). */
+    oneq?: () => void;
+    eqOpen?: boolean;
     onjump: (mark: VideoMark) => void;
     /** The remembered kind of full screen: false is the viewer as it is, true hides the controls when still. */
     immersive: boolean;
@@ -414,6 +419,7 @@
           onclick={() => onview?.(AUDIO_VIEWS[(AUDIO_VIEWS.indexOf(view) + 1) % AUDIO_VIEWS.length] ?? 'bars')}
         />
       {/if}
+      {#if oneq}<MenuButton icon="equalizer" label={t('eq.title')} active={eqOpen} pressed={eqOpen} onclick={oneq} />{/if}
       {#if !gif && !audio}<MenuButton icon="camera" label={t('viewer.frameThumb')} onclick={onframe} />{/if}
       {#if !audio}<MenuButton icon="expand" label={hint(t('viewer.fullscreen'), 'fullscreen')} align="end" groups={fullscreenGroups} onclick={onfullscreen} />{/if}
     </div>

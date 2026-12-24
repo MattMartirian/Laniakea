@@ -10,6 +10,7 @@
  * shrink when the volume goes down. The page and
  * the files are the same origin, so the element's data is not tainted and the graph needs no CORS or CSP change.
  */
+import { settings } from './state/settings.svelte';
 
 /** One band of the equalizer, as the audio nodes take it. */
 export interface FilterSpec {
@@ -119,6 +120,7 @@ export function graphOf(element: HTMLMediaElement): Graph | undefined {
         });
       },
     };
+    graph.limit(!settings.eqUnlimited);
     source.connect(limiter);
     // A suspended context is silent, and once the element is in the graph it needs the context to be heard.
     const wake = () => void context.resume().catch(() => undefined);

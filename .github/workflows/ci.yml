@@ -28,6 +28,17 @@ jobs:
           LANIAKEA_WORKER: ${{ github.workspace }}/target/debug/laniakea-worker
           LANIAKEA_GUARDIAN: ${{ github.workspace }}/target/debug/laniakea-guardian
 
+  format:
+    name: Rust formatting
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      # Settings are in rustfmt.toml. Fix a failure with `cargo fmt --all`.
+      - run: cargo fmt --all -- --check
+
   clippy:
     name: Clippy
     runs-on: ubuntu-latest

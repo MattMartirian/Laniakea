@@ -291,6 +291,32 @@ fn scan_adopts_explorer_changes_and_flags_missing_files() {
 }
 
 #[test]
+fn a_file_edited_in_the_explorer_is_refreshed_quietly_by_the_next_scan() {
+    let (tmp, library, outside) = setup();
+    library.import(PUBLIC_ROOT, &[png(&outside.join("edited.png"), 4, 4), png(&outside.join("same.png"), 4, 4)], ImportMode::Copy).unwrap();
+    let item = |name: &str| library.list_items(&query(PUBLIC_ROOT, name), 0, 10).unwrap().items.remove(0);
+    let before = item("edited");
+    library.thumbnail(&before.id).unwrap();
+
+    // The picture is replaced by a bigger one, from outside the app.
+    let path = tmp.path().join("lib/Public/edited.png");
+    png(&path, 16, 8);
+    let report = library.scan().unwrap();
+    assert_eq!((report.items_added, report.items_refreshed, report.missing), (0, 1, 0));
+
+    let after = item("edited");
+    assert_eq!((after.id.clone(), after.width, after.height), (before.id.clone(), 16, 8), "same item, new size");
+    assert!(after.size != before.size && !after.missing, "nothing is flagged: the change is accepted");
+    assert_eq!(item("same").width, 4, "an untouched file stays as it was");
+    // Its thumbnail is drawn again from the new picture.
+    let (thumb, _) = library.thumbnail(&after.id).unwrap();
+    assert!(fs::metadata(thumb).unwrap().len() > 0);
+
+    // Nothing changed since: nothing to refresh.
+    assert_eq!(library.scan().unwrap().items_refreshed, 0);
+}
+
+#[test]
 fn reopening_keeps_everything() {
     let tmp = tempfile::tempdir().unwrap();
     let root = tmp.path().join("lib");

@@ -1,6 +1,7 @@
 //! Reconciles the index with the `Public/` folder, which the user may change
 //! from the Explorer: new folders and images are added, files that vanished
-//! are flagged missing (shown in red, GDD 5.5). Nothing is ever deleted here.
+//! are flagged missing (shown in red, GDD 5.5), and files edited there are
+//! quietly brought up to date (OD-19). Nothing is ever deleted here.
 
 use std::collections::HashMap;
 use std::fs;
@@ -23,6 +24,8 @@ const MAX_DEPTH: usize = 64;
 pub struct ScanReport {
     pub folders_added: u64,
     pub items_added: u64,
+    /// Files edited outside the app whose size, picture and thumbnail were brought up to date.
+    pub items_refreshed: u64,
     pub missing: u64,
 }
 
@@ -36,18 +39,47 @@ fn child_folder(conn: &Connection, parent: &str, name: &str) -> Result<Option<St
         .optional()?)
 }
 
-fn is_indexed(conn: &Connection, folder: &str, file: &str) -> Result<bool> {
-    let found: Option<i32> = conn
+/// What the index remembers of a file already in it: its id, kind, size and modification time.
+fn indexed(conn: &Connection, folder: &str, file: &str) -> Result<Option<(String, String, i64, i64)>> {
+    Ok(conn
         .query_row(
-            "SELECT 1 FROM items WHERE folder_id = ?1 AND file_name = ?2 COLLATE NOCASE",
+            "SELECT id, kind, size, modified FROM items WHERE folder_id = ?1 AND file_name = ?2 COLLATE NOCASE",
             params![folder, file],
-            |r| r.get(0),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
         )
-        .optional()?;
-    Ok(found.is_some())
+        .optional()?)
 }
 
 impl Library {
+    /// Brings an item up to date with its file after the file was changed from outside. An image is looked at again
+    /// for its size, and the thumbnail kept for it is dropped so the next look draws it from the new picture. A file
+    /// that cannot be read as what it was is left as it is, and tried again at the next scan. Says whether it changed.
+    fn refresh_item(&self, id: &str, kind: &str, path: &Path, meta: &fs::Metadata) -> bool {
+        let (width, height) = if kind == ItemKind::Image.as_str() {
+            let Ok(bytes) = media::read_file(path) else { return false };
+            let Ok(size) = self.decoder.probe(bytes) else { return false };
+            size
+        } else {
+            // A video keeps the length and the frame the player gave it; a song's details are read again by their own check.
+            let conn = self.db();
+            let Ok(old) = conn.query_row("SELECT width, height FROM items WHERE id = ?1", [id], |r| Ok((r.get::<_, u32>(0)?, r.get::<_, u32>(1)?))) else {
+                return false;
+            };
+            old
+        };
+        let done = self
+            .db()
+            .execute(
+                "UPDATE items SET size = ?1, modified = ?2, width = ?3, height = ?4, hash = '' WHERE id = ?5",
+                params![meta.len() as i64, millis(meta.modified()), width, height, id],
+            )
+            .is_ok();
+        if done && kind != ItemKind::Video.as_str() {
+            let _ = fs::remove_file(self.layout.thumb_path(id));
+        }
+        done
+    }
+
     /// Brings the index in line with the disk. Safe to run at any time; file
     /// changes made through the app wait until it ends.
     /// Also purges trash entries that are past their time.
@@ -106,7 +138,14 @@ impl Library {
                 };
                 self.scan_dir(&path, &child, depth + 1, report, dirs)?;
             } else if kind.is_file() && (media::has_image_extension(&path) || media::has_video_extension(&path) || media::has_audio_extension(&path)) {
-                if is_indexed(&self.db(), folder_id, &name)? {
+                let known = indexed(&self.db(), folder_id, &name)?;
+                if let Some((id, kind, size, modified)) = known {
+                    // Edited in the Explorer (GDD OD-19): the change is accepted without a word. Nothing turns red;
+                    // the index just catches up with the file.
+                    let Ok(meta) = entry.metadata() else { continue };
+                    if (meta.len() as i64, millis(meta.modified())) != (size, modified) && self.refresh_item(&id, &kind, &path, &meta) {
+                        report.items_refreshed += 1;
+                    }
                     continue;
                 }
                 let mut item_kind = ItemKind::Image;

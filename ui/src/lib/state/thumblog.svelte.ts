@@ -52,3 +52,41 @@ export function timing(src: string | null | undefined): string {
   if (!found) return 'no-request';
   return `status=${found.responseStatus} bytes=${found.transferSize} ms=${Math.round(found.duration)} at=${Math.round(found.startTime)}`;
 }
+
+/**
+ * Looks at every card on screen a moment after the list changed (a reload, a reorder) and shows any picture that is
+ * loaded but invisible, by hand. Runs with the log off too, because it is also the remedy: the log only says what it did.
+ */
+export function auditCards(tag: string, delays = [1000, 3000]): void {
+  for (const wait of delays) {
+    setTimeout(() => {
+      let seen = 0;
+      let fixed = 0;
+      for (const card of document.querySelectorAll<HTMLElement>('[id^="row-"] .preview')) {
+        const img = card.querySelector<HTMLImageElement>('img:not(.live)');
+        if (!img || card.querySelector('img.live.loaded')) continue;
+        const box = card.getBoundingClientRect();
+        if (box.width === 0 || box.bottom < 0 || box.top > innerHeight) continue;
+        seen++;
+        const ready = img.complete && img.naturalWidth > 0;
+        const css = getComputedStyle(img);
+        if (ready && css.opacity === '0') {
+          fixed++;
+          img.style.transition = 'none';
+          img.style.opacity = '1';
+          thumbLog.add('AUDIT-FIX', { tag, after: wait, class: img.className, url: (img.getAttribute('src') ?? '').slice(-30), box: `${Math.round(box.width)}x${Math.round(box.height)}` });
+          // Handed back to the card's own rules once its picture changes (see the check in Preview).
+          const reset = new MutationObserver(() => {
+            img.style.removeProperty('transition');
+            img.style.removeProperty('opacity');
+            reset.disconnect();
+          });
+          reset.observe(img, { attributes: true, attributeFilter: ['src'] });
+        } else if (!ready && img.getAttribute('src')) {
+          thumbLog.add('AUDIT-WAIT', { tag, after: wait, complete: img.complete, width: img.naturalWidth, url: (img.getAttribute('src') ?? '').slice(-30) });
+        }
+      }
+      thumbLog.add('audit', { tag, after: wait, cards: seen, fixed });
+    }, wait);
+  }
+}

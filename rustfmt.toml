@@ -1,0 +1,4 @@
+# Code style: rustfmt. All Rust code is formatted with it, and CI checks it (`cargo fmt --all -- --check`).
+# The wide settings match how the code was already written, so formatting changes as little as possible.
+max_width = 160
+use_small_heuristics = "Max"

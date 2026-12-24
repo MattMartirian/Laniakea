@@ -447,13 +447,20 @@
     align-items: center;
     gap: 8px;
   }
+  /* A narrow bar puts the second group on a line of its own instead of cutting it off. */
   .controls {
+    flex-wrap: wrap;
     justify-content: space-between;
+    row-gap: 2px;
   }
   .group {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 2px;
+  }
+  .group:last-child {
+    margin-left: auto;
   }
   .group :global(.btn),
   .play {

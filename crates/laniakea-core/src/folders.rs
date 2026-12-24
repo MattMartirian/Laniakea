@@ -13,13 +13,8 @@ use crate::model::{FolderNode, ZoneKind};
 use crate::names::check_name;
 
 fn name_taken(conn: &Connection, parent: &str, name: &str, except: Option<&str>) -> Result<bool> {
-    let found: Option<String> = conn
-        .query_row(
-            "SELECT id FROM folders WHERE parent_id = ?1 AND name = ?2 COLLATE NOCASE",
-            params![parent, name],
-            |r| r.get(0),
-        )
-        .optional()?;
+    let found: Option<String> =
+        conn.query_row("SELECT id FROM folders WHERE parent_id = ?1 AND name = ?2 COLLATE NOCASE", params![parent, name], |r| r.get(0)).optional()?;
     Ok(found.is_some_and(|id| Some(id.as_str()) != except))
 }
 
@@ -58,9 +53,7 @@ impl Library {
              FROM folders f ORDER BY f.name COLLATE NOCASE",
         )?;
         let mut children: HashMap<Option<String>, Vec<(String, String, u64)>> = HashMap::new();
-        let rows = stmt.query_map([], |r| {
-            Ok((r.get::<_, Option<String>>(1)?, (r.get(0)?, r.get(2)?, r.get::<_, i64>(3)?.max(0) as u64)))
-        })?;
+        let rows = stmt.query_map([], |r| Ok((r.get::<_, Option<String>>(1)?, (r.get(0)?, r.get(2)?, r.get::<_, i64>(3)?.max(0) as u64))))?;
         for row in rows {
             let (parent, entry) = row?;
             children.entry(parent).or_default().push(entry);
@@ -83,18 +76,11 @@ impl Library {
                 zone_root: id == root,
                 count: Some(count),
                 locked: false,
-                children: kids
-                    .into_iter()
-                    .flatten()
-                    .map(|(cid, cname, ccount)| build(zone, root, cid, cname, *ccount, children, depth + 1))
-                    .collect(),
+                children: kids.into_iter().flatten().map(|(cid, cname, ccount)| build(zone, root, cid, cname, *ccount, children, depth + 1)).collect(),
             }
         }
 
-        let root_count = children
-            .get(&None)
-            .and_then(|roots| roots.iter().find(|(id, _, _)| id == root))
-            .map_or(0, |(_, _, count)| *count);
+        let root_count = children.get(&None).and_then(|roots| roots.iter().find(|(id, _, _)| id == root)).map_or(0, |(_, _, count)| *count);
         Ok(build(zone, root, root, "", root_count, &children, 0))
     }
 
@@ -111,10 +97,7 @@ impl Library {
         // An existing directory (made in the Explorer) is adopted, not an error.
         fs::create_dir_all(&dir)?;
         let id = ids::new_id();
-        conn.execute(
-            "INSERT INTO folders (id, parent_id, name) VALUES (?1, ?2, ?3)",
-            params![id, parent_id, name],
-        )?;
+        conn.execute("INSERT INTO folders (id, parent_id, name) VALUES (?1, ?2, ?3)", params![id, parent_id, name])?;
         Ok(id)
     }
 

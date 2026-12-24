@@ -45,7 +45,6 @@ impl OpenZones {
     pub fn is_open(&self, session: &str, zone: ZoneKind) -> bool {
         self.map().get(session).is_some_and(|open| open.contains(&zone))
     }
-
 }
 
 #[cfg(test)]

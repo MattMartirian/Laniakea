@@ -74,9 +74,8 @@ fn a_hundred_thousand_items_stay_fast() {
         let first = within(&format!("first page, {sort:?}"), page, || library.list_items(&query(&folder, sort, "", false), 0, 100).unwrap());
         assert_eq!((first.total, first.items.len()), (N as u64, 100));
     }
-    let last = within("last page by name", Duration::from_secs(2), || {
-        library.list_items(&query(&folder, SortKey::Name, "", false), (N - 100) as u64, 100).unwrap()
-    });
+    let last =
+        within("last page by name", Duration::from_secs(2), || library.list_items(&query(&folder, SortKey::Name, "", false), (N - 100) as u64, 100).unwrap());
     assert_eq!(last.items.len(), 100);
 
     let ids = within("every id", Duration::from_secs(3), || library.list_item_ids(&query(&folder, SortKey::Name, "", false)).unwrap());
@@ -87,9 +86,7 @@ fn a_hundred_thousand_items_stay_fast() {
     let found = within("text search", Duration::from_secs(3), || library.list_items(&query(&folder, SortKey::Name, "zebra", false), 0, 100).unwrap());
     assert_eq!(found.total, (N as u64).div_ceil(97));
     // Looking under the Public root lists everything below it.
-    let deep = within("deep from the zone root", Duration::from_secs(3), || {
-        library.list_items(&query(PUBLIC_ROOT, SortKey::Name, "", true), 0, 100).unwrap()
-    });
+    let deep = within("deep from the zone root", Duration::from_secs(3), || library.list_items(&query(PUBLIC_ROOT, SortKey::Name, "", true), 0, 100).unwrap());
     assert_eq!(deep.total, N as u64);
 
     // Manual order reads stored positions through an index. The first time a view is opened its

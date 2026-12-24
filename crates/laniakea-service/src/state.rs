@@ -1,8 +1,8 @@
 //! Shared service state: the open library and the client sessions.
 
 use std::collections::{HashMap, HashSet};
-use std::sync::atomic::AtomicBool;
 use std::path::PathBuf;
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, RwLock};
 
 use laniakea_core::{Layout, Library, ZoneKind};
@@ -11,7 +11,6 @@ use tokio::sync::Semaphore;
 
 use crate::jobs::Jobs;
 use crate::open_zones::OpenZones;
-
 
 pub struct State {
     pub origin: String,

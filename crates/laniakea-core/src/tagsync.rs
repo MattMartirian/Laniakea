@@ -183,7 +183,16 @@ mod tests {
     }
 
     fn names(library: &Library, zone: ZoneKind) -> Vec<String> {
-        library.with_index(zone, |c| Ok(c.prepare("SELECT name FROM tags ORDER BY name").unwrap().query_map([], |r| r.get(0)).unwrap().collect::<std::result::Result<_, _>>().unwrap())).unwrap()
+        library
+            .with_index(zone, |c| {
+                Ok(c.prepare("SELECT name FROM tags ORDER BY name")
+                    .unwrap()
+                    .query_map([], |r| r.get(0))
+                    .unwrap()
+                    .collect::<std::result::Result<_, _>>()
+                    .unwrap())
+            })
+            .unwrap()
     }
 
     fn rows(library: &Library, zone: ZoneKind) -> i64 {

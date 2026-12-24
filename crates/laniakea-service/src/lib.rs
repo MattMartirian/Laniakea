@@ -8,9 +8,9 @@ mod assets;
 mod config;
 mod guard;
 mod jobs;
+mod open_zones;
 mod protected;
 mod range;
-mod open_zones;
 mod setup;
 mod state;
 
@@ -45,11 +45,8 @@ impl Options {
     /// Per-user defaults (GDD 5.5): settings in `%LOCALAPPDATA%\Laniakea`,
     /// library offered in `%LOCALAPPDATA%\Laniakea\Library`.
     pub fn for_current_user() -> Options {
-        let mut base = std::env::var_os("LOCALAPPDATA")
-            .or_else(|| std::env::var_os("HOME"))
-            .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from("."))
-            .join("Laniakea");
+        let mut base =
+            std::env::var_os("LOCALAPPDATA").or_else(|| std::env::var_os("HOME")).map(PathBuf::from).unwrap_or_else(|| PathBuf::from(".")).join("Laniakea");
         // Development builds can run against a throwaway home, to try a clean first run without touching
         // the real settings: `$env:LANIAKEA_HOME = 'C:\temp\lk-test'`. Release builds ignore it.
         if cfg!(debug_assertions)

@@ -84,9 +84,7 @@ fn parent_names(note: &Value, folder_entry: bool) -> Vec<String> {
 }
 
 fn child_folder(conn: &Connection, parent: &str, name: &str) -> Result<Option<String>> {
-    Ok(conn
-        .query_row("SELECT id FROM folders WHERE parent_id = ?1 AND name = ?2 COLLATE NOCASE", params![parent, name], |r| r.get(0))
-        .optional()?)
+    Ok(conn.query_row("SELECT id FROM folders WHERE parent_id = ?1 AND name = ?2 COLLATE NOCASE", params![parent, name], |r| r.get(0)).optional()?)
 }
 
 fn folder_exists(conn: &Connection, id: &str) -> Result<bool> {
@@ -130,9 +128,8 @@ fn free_folder_name(conn: &Connection, parent: &str, dir: Option<&Path>, wanted:
 /// A file name not used by an item of `folder`. Disk is the caller's business.
 fn free_item_name(conn: &Connection, folder: &str, wanted: &str, on_disk: impl Fn(&str) -> bool) -> Result<String> {
     let taken = |name: &str| -> Result<bool> {
-        let found: Option<i32> = conn
-            .query_row("SELECT 1 FROM items WHERE folder_id = ?1 AND file_name = ?2 COLLATE NOCASE", params![folder, name], |r| r.get(0))
-            .optional()?;
+        let found: Option<i32> =
+            conn.query_row("SELECT 1 FROM items WHERE folder_id = ?1 AND file_name = ?2 COLLATE NOCASE", params![folder, name], |r| r.get(0)).optional()?;
         Ok(found.is_some() || on_disk(name))
     };
     if !taken(wanted)? {
@@ -161,8 +158,18 @@ fn insert_item(conn: &Connection, note: &Value, id: &str, folder: &str, file_nam
         "INSERT OR IGNORE INTO items (id, folder_id, file_name, title, kind, size, modified, added, width, height, hash, wrapped_key, duration)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
         params![
-            id, folder, file_name, text(note, "title"), text(note, "kind"), number(note, "size"), number(note, "modified"),
-            number(note, "added"), number(note, "width"), number(note, "height"), text(note, "hash"), key,
+            id,
+            folder,
+            file_name,
+            text(note, "title"),
+            text(note, "kind"),
+            number(note, "size"),
+            number(note, "modified"),
+            number(note, "added"),
+            number(note, "width"),
+            number(note, "height"),
+            text(note, "hash"),
+            key,
             note.get("duration").and_then(Value::as_i64),
         ],
     )?;
@@ -178,10 +185,7 @@ fn insert_item(conn: &Connection, note: &Value, id: &str, folder: &str, file_nam
     }
     if let Some(marks) = note.get("marks").and_then(Value::as_array) {
         for mark in marks {
-            conn.execute(
-                "INSERT INTO marks (item_id, at_ms, name) VALUES (?1, ?2, ?3)",
-                params![id, number(mark, "at"), text(mark, "name")],
-            )?;
+            conn.execute("INSERT INTO marks (item_id, at_ms, name) VALUES (?1, ?2, ?3)", params![id, number(mark, "at"), text(mark, "name")])?;
         }
     }
     if let Some(at) = note.get("resume").and_then(Value::as_i64) {
@@ -199,11 +203,7 @@ fn insert_folders(conn: &Connection, note: &Value, top_parent: &str, top_name: &
     let mut pending: Vec<(String, String, String)> = note
         .get("folders")
         .and_then(Value::as_array)
-        .map(|list| {
-            list.iter()
-                .map(|f| (text(f, "id"), f.get("parent").and_then(Value::as_str).unwrap_or_default().to_owned(), text(f, "name")))
-                .collect()
-        })
+        .map(|list| list.iter().map(|f| (text(f, "id"), f.get("parent").and_then(Value::as_str).unwrap_or_default().to_owned(), text(f, "name"))).collect())
         .unwrap_or_default();
     while !pending.is_empty() {
         let before = pending.len();
@@ -233,7 +233,14 @@ impl Library {
                  FROM trash t WHERE t.parent_entry IS NULL ORDER BY t.deleted DESC, t.id",
             )?;
             let rows = stmt.query_map([], |r| {
-                Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, i64>(3)?, r.get::<_, Option<String>>(4)?, r.get::<_, i64>(5)?))
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, i64>(3)?,
+                    r.get::<_, Option<String>>(4)?,
+                    r.get::<_, i64>(5)?,
+                ))
             })?;
             let mut entries = Vec::new();
             for row in rows {
@@ -257,7 +264,11 @@ impl Library {
                     modified: number(&note, "modified"),
                     width: number(&note, "width"),
                     height: number(&note, "height"),
-                    tags: note.get("tags").and_then(Value::as_array).map(|l| l.iter().filter_map(Value::as_str).map(str::to_owned).collect()).unwrap_or_default(),
+                    tags: note
+                        .get("tags")
+                        .and_then(Value::as_array)
+                        .map(|l| l.iter().filter_map(Value::as_str).map(str::to_owned).collect())
+                        .unwrap_or_default(),
                     items,
                     zone,
                 });

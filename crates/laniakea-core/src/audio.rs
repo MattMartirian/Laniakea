@@ -45,9 +45,10 @@ impl Library {
         };
         let kept = self.layout.thumb_path(id).with_extension("audio");
         if let Some(found) = fs::read(&kept).ok().and_then(|b| serde_json::from_slice::<Kept>(&b).ok())
-            && (found.version, found.size, found.modified) == (ANALYSIS_VERSION, size, modified) {
-                return Ok(found.info);
-            }
+            && (found.version, found.size, found.modified) == (ANALYSIS_VERSION, size, modified)
+        {
+            return Ok(found.info);
+        }
         let info = self.decoder.audio_info(media::read_file(&path)?)?;
         if let Ok(json) = serde_json::to_vec(&Kept { version: ANALYSIS_VERSION, size, modified, info: info.clone() }) {
             // Nothing is lost if this cannot be kept: the next open reads the song again.

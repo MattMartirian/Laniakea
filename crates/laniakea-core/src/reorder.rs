@@ -191,9 +191,7 @@ impl Library {
         let mut kinds: Vec<bool> = Vec::new();
         for id in &moved {
             let is_folder = match Self::place_of(&conn, view_id, id)? {
-                Some(_) => conn
-                    .query_row("SELECT 1 FROM view_folder_order WHERE view_id = ?1 AND folder_id = ?2", params![view_id, id], |_| Ok(()))
-                    .is_ok(),
+                Some(_) => conn.query_row("SELECT 1 FROM view_folder_order WHERE view_id = ?1 AND folder_id = ?2", params![view_id, id], |_| Ok(())).is_ok(),
                 None => return Err(Error::InvalidRequest),
             };
             kinds.push(is_folder);

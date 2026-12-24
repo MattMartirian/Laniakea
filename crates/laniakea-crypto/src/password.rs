@@ -32,18 +32,10 @@ impl KdfParams {
     /// Absolute floor for new slots: 64 MiB, 3 passes, 1 lane. This is the
     /// "memory-constrained" option of RFC 9106 section 4 and above OWASP's
     /// 2024 minimum (19 MiB, t=2). Calibration never goes below it.
-    pub const MIN: KdfParams = KdfParams {
-        m_kib: 64 * 1024,
-        t: 3,
-        p: 1,
-    };
+    pub const MIN: KdfParams = KdfParams { m_kib: 64 * 1024, t: 3, p: 1 };
 
     /// Ceiling accepted when reading a header: 4 GiB, 64 passes, 16 lanes.
-    pub const MAX: KdfParams = KdfParams {
-        m_kib: 4 * 1024 * 1024,
-        t: 64,
-        p: 16,
-    };
+    pub const MAX: KdfParams = KdfParams { m_kib: 4 * 1024 * 1024, t: 64, p: 16 };
 
     /// Default memory used by calibration on a normal desktop: 256 MiB.
     pub const DEFAULT_M_KIB: u32 = 256 * 1024;
@@ -67,8 +59,7 @@ impl KdfParams {
     }
 
     fn argon2(&self) -> Result<Argon2<'static>> {
-        let params = Params::new(self.m_kib, self.t, self.p, Some(KEY_LEN))
-            .map_err(|_| Error::KdfParams("rejected by argon2"))?;
+        let params = Params::new(self.m_kib, self.t, self.p, Some(KEY_LEN)).map_err(|_| Error::KdfParams("rejected by argon2"))?;
         Ok(Argon2::new(Algorithm::Argon2id, Version::V0x13, params))
     }
 }
@@ -83,9 +74,7 @@ pub fn derive_key(password: &[u8], salt: &[u8; SALT_LEN], params: &KdfParams) ->
     let argon = params.argon2()?;
     let blocks_len = argon.params().block_count();
     let mut memory: Vec<Block> = Vec::new();
-    memory
-        .try_reserve_exact(blocks_len)
-        .map_err(|_| Error::OutOfMemory)?;
+    memory.try_reserve_exact(blocks_len).map_err(|_| Error::OutOfMemory)?;
     memory.resize(blocks_len, Block::default());
     let mut out = Zeroizing::new([0u8; KEY_LEN]);
     let result = argon.hash_password_into_with_memory(password, salt, &mut *out, &mut memory[..]);
@@ -133,10 +122,7 @@ pub fn calibrate(target: Duration, m_kib: u32, p: u32) -> Result<Calibration> {
     time(&at(min_t))?; // warm-up (page faults, thread pool)
     let mut a = (min_t, time(&at(min_t))?);
     if a.1 >= target {
-        return Ok(Calibration {
-            params: at(min_t),
-            measured: a.1,
-        });
+        return Ok(Calibration { params: at(min_t), measured: a.1 });
     }
     let mut b = (4 * min_t, time(&at(4 * min_t))?);
     for _ in 0..4 {
@@ -157,8 +143,5 @@ pub fn calibrate(target: Duration, m_kib: u32, p: u32) -> Result<Calibration> {
         a = b;
         b = (t, time(&at(t))?);
     }
-    Ok(Calibration {
-        params: at(b.0),
-        measured: b.1,
-    })
+    Ok(Calibration { params: at(b.0), measured: b.1 })
 }

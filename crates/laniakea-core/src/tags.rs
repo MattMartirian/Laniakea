@@ -26,9 +26,7 @@ pub fn normalize_tag(name: &str) -> String {
 }
 
 fn now() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_millis().min(i64::MAX as u128) as i64)
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis().min(i64::MAX as u128) as i64)
 }
 
 /// The id of the tag with this name (ignoring case), made when it does not exist yet.
@@ -37,10 +35,7 @@ pub(crate) fn tag_id(conn: &Connection, name: &str, created_empty: bool) -> Resu
     if let Some(id) = conn.query_row("SELECT id FROM tags WHERE name = ?1 COLLATE NOCASE", [name], |r| r.get(0)).optional()? {
         return Ok(id);
     }
-    conn.execute(
-        "INSERT INTO tags (name, color, updated, kept) VALUES (?1, ?2, ?3, ?4)",
-        params![name, pastel(name), now(), created_empty as i64],
-    )?;
+    conn.execute("INSERT INTO tags (name, color, updated, kept) VALUES (?1, ?2, ?3, ?4)", params![name, pastel(name), now(), created_empty as i64])?;
     Ok(conn.last_insert_rowid())
 }
 
@@ -229,10 +224,7 @@ impl Library {
         {
             return Err(Error::InvalidRequest);
         }
-        let n = conn.execute(
-            "UPDATE tags SET color = ?1, updated = ?2 WHERE name = ?3 COLLATE NOCASE",
-            params![color, now(), name],
-        )?;
+        let n = conn.execute("UPDATE tags SET color = ?1, updated = ?2 WHERE name = ?3 COLLATE NOCASE", params![color, now(), name])?;
         if n == 0 { Err(Error::NotFound) } else { Ok(()) }
     }
 

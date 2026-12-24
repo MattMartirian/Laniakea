@@ -44,9 +44,7 @@ pub fn call(addr: SocketAddr, method: &str, path: &str, cookie: Option<&str>, bo
 /// Starts a service on its own runtime and opens a session the way the desktop window does.
 pub fn open(config_dir: &Path, default_library: &Path) -> (tokio::runtime::Runtime, SocketAddr, String) {
     let runtime = tokio::runtime::Runtime::new().unwrap();
-    let running = runtime
-        .block_on(start(Options { config_dir: config_dir.to_owned(), default_library: default_library.to_owned() }))
-        .unwrap();
+    let running = runtime.block_on(start(Options { config_dir: config_dir.to_owned(), default_library: default_library.to_owned() })).unwrap();
     let token = running.launch_url.split("token=").nth(1).unwrap().to_owned();
     let reply = call(running.addr, "GET", &format!("/launch?token={token}"), None, None);
     (runtime, running.addr, reply.cookie.expect("a session cookie"))
@@ -58,7 +56,6 @@ pub fn files_under(path: &Path, out: &mut Vec<std::path::PathBuf>) {
         if path.is_dir() { files_under(&path, out) } else { out.push(path) }
     }
 }
-
 
 /// A request whose answer is not JSON: the raw status line and headers, and the body bytes.
 pub fn fetch(addr: SocketAddr, path: &str, cookie: &str, extra: &str) -> (u16, String, Vec<u8>) {
@@ -72,4 +69,3 @@ pub fn fetch(addr: SocketAddr, path: &str, cookie: &str, extra: &str) -> (u16, S
     let status = headers.split_whitespace().nth(1).unwrap().parse().unwrap();
     (status, headers, raw[split + 4..].to_vec())
 }
-

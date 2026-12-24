@@ -268,7 +268,8 @@ mod tests {
     #[test]
     fn deleting_an_item_moves_its_sealed_file_to_the_zone_trash_and_keeps_what_a_restore_needs() {
         let (dir, library, folder, sealer) = setup();
-        let id: String = library.with_zone(ZoneKind::Private, |c| Ok(c.query_row("SELECT id FROM items WHERE folder_id = ?1", [&folder], |r| r.get(0)).unwrap())).unwrap();
+        let id: String =
+            library.with_zone(ZoneKind::Private, |c| Ok(c.query_row("SELECT id FROM items WHERE folder_id = ?1", [&folder], |r| r.get(0)).unwrap())).unwrap();
         library.tag_items_across(std::slice::from_ref(&id), &["t".into()], &[ZoneKind::Private]).unwrap();
         library.zone_thumbnail(ZoneKind::Private, &id, &sealer).unwrap();
         library.delete_zone_item(ZoneKind::Private, &id).unwrap();
@@ -276,7 +277,8 @@ mod tests {
         assert_eq!(count(&library, "SELECT COUNT(*) FROM items"), 1);
         let zone = dir.path().join(ZoneRegistry::load(&Layout::new(dir.path())).unwrap().find(ZoneKind::Private).unwrap().dir.clone());
         assert_eq!(files_under(&zone, "trash"), 2, "the sealed file and its thumbnail wait in the zone's trash");
-        let note: String = library.with_zone(ZoneKind::Private, |c| Ok(c.query_row("SELECT payload FROM trash WHERE kind = 'item'", [], |r| r.get(0)).unwrap())).unwrap();
+        let note: String =
+            library.with_zone(ZoneKind::Private, |c| Ok(c.query_row("SELECT payload FROM trash WHERE kind = 'item'", [], |r| r.get(0)).unwrap())).unwrap();
         assert!(note.contains("\"tags\":[\"t\"]") && note.contains("\"key\""));
         // Nothing of it was put in Public's trash.
         assert!(!dir.path().join("trash").exists() || dir.path().join("trash").read_dir().unwrap().next().is_none());
@@ -297,9 +299,7 @@ mod tests {
         let (dir, library, folder, _) = setup();
         library.delete_zone_folder(ZoneKind::Private, &folder).unwrap();
         assert_eq!(library.purge_zone_trash(ZoneKind::Private).unwrap(), 0);
-        library
-            .with_zone(ZoneKind::Private, |c| Ok(c.execute("UPDATE trash SET deleted = ?1", [now_millis() - (TRASH_DAYS + 1) * DAY_MS]).unwrap()))
-            .unwrap();
+        library.with_zone(ZoneKind::Private, |c| Ok(c.execute("UPDATE trash SET deleted = ?1", [now_millis() - (TRASH_DAYS + 1) * DAY_MS]).unwrap())).unwrap();
         assert_eq!(library.purge_zone_trash(ZoneKind::Private).unwrap(), 3);
         let zone = dir.path().join(ZoneRegistry::load(&Layout::new(dir.path())).unwrap().find(ZoneKind::Private).unwrap().dir.clone());
         assert_eq!(files_under(&zone, "trash"), 0);

@@ -17,7 +17,10 @@ use symphonia::core::formats::probe::Hint;
 use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
 
-use crate::{AudioInfo, AudioTag, Failure, PEAK_COUNT, SPECTRUM_BANDS, WAVE_COARSE, WAVE_FINE_MAX, Waveform, SPECTRUM_COLS, SPECTRUM_MAX_HZ, SPECTRUM_MIN_HZ, SPECTRUM_RANGE_DB, Spectrogram};
+use crate::{
+    AudioInfo, AudioTag, Failure, PEAK_COUNT, SPECTRUM_BANDS, SPECTRUM_COLS, SPECTRUM_MAX_HZ, SPECTRUM_MIN_HZ, SPECTRUM_RANGE_DB, Spectrogram, WAVE_COARSE,
+    WAVE_FINE_MAX, Waveform,
+};
 
 /// Most tag lines, and longest value, passed on: a hostile file cannot fill the answer with text.
 const MAX_TAGS: usize = 200;
@@ -307,7 +310,11 @@ impl Spectrum {
         for col in 0..cols {
             let n = self.count[col].max(1) as f32;
             for band in 0..SPECTRUM_BANDS {
-                let p = if self.count[col] == 0 && col > 0 { db_to_power(db[(col - 1) * SPECTRUM_BANDS + band]) } else { self.power[col * SPECTRUM_BANDS + band] / n };
+                let p = if self.count[col] == 0 && col > 0 {
+                    db_to_power(db[(col - 1) * SPECTRUM_BANDS + band])
+                } else {
+                    self.power[col * SPECTRUM_BANDS + band] / n
+                };
                 db.push(10.0 * (p + 1e-12).log10());
             }
         }

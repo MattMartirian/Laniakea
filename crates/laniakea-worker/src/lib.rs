@@ -10,14 +10,14 @@
 //! Lengths are checked against hard caps *before* anything is allocated, so a
 //! hostile or broken peer cannot make the reader reserve a huge buffer.
 
-#[cfg(feature = "client")]
-pub mod client;
-#[cfg(feature = "client")]
-pub mod sandbox;
-#[cfg(feature = "decode")]
-pub mod decode;
 #[cfg(feature = "decode")]
 pub mod audio;
+#[cfg(feature = "client")]
+pub mod client;
+#[cfg(feature = "decode")]
+pub mod decode;
+#[cfg(feature = "client")]
+pub mod sandbox;
 
 use std::io::{self, Read, Write};
 
@@ -54,13 +54,22 @@ pub enum Request {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "result", rename_all = "snake_case")]
 pub enum Reply {
-    Probed { width: u32, height: u32 },
-    Thumbnail { width: u32, height: u32, mime: String },
+    Probed {
+        width: u32,
+        height: u32,
+    },
+    Thumbnail {
+        width: u32,
+        height: u32,
+        mime: String,
+    },
     /// The entries travel as the payload.
     Exif,
     /// An `AudioInfo` travels as the payload.
     AudioInfo,
-    Failed { failure: Failure },
+    Failed {
+        failure: Failure,
+    },
 }
 
 /// One line of a photo's metadata, ready to show. `key` names the tag (the interface words it), `value` is text.
@@ -187,7 +196,9 @@ pub fn write_frame<W: Write>(out: &mut W, header: &impl Serialize, payload: &[u8
 /// input in the middle of one is an error.
 pub fn read_frame<R: Read, T: DeserializeOwned>(input: &mut R, max_payload: u64) -> Result<Option<(T, Vec<u8>)>, ProtocolError> {
     let mut len = [0u8; 4];
-    if !read_exact_or_eof(input, &mut len)? { return Ok(None) }
+    if !read_exact_or_eof(input, &mut len)? {
+        return Ok(None);
+    }
     let header_len = u32::from_le_bytes(len);
     if header_len > MAX_HEADER {
         return Err(ProtocolError::HeaderTooBig(header_len));

@@ -112,10 +112,7 @@ pub struct Params {
 
 impl Params {
     /// Recommended defaults (see `docs/crypto-prototype-report.md`).
-    pub const DEFAULT: Params = Params {
-        algorithm: Algorithm::XChaCha20Poly1305,
-        block_log2: 16,
-    };
+    pub const DEFAULT: Params = Params { algorithm: Algorithm::XChaCha20Poly1305, block_log2: 16 };
 
     pub fn block_size(&self) -> usize {
         1usize << self.block_log2
@@ -141,12 +138,7 @@ impl Header {
     fn new(params: Params, kind: StreamKind, file_id: Id) -> Self {
         let mut nonce_prefix = [0u8; PREFIX_FIELD_LEN];
         random_bytes(&mut nonce_prefix[..params.algorithm.prefix_len()]);
-        Header {
-            params,
-            kind,
-            file_id,
-            nonce_prefix,
-        }
+        Header { params, kind, file_id, nonce_prefix }
     }
 
     pub fn encode(&self) -> [u8; HEADER_LEN] {
@@ -183,22 +175,10 @@ impl Header {
         file_id.copy_from_slice(&h[9..25]);
         let mut nonce_prefix = [0u8; PREFIX_FIELD_LEN];
         nonce_prefix.copy_from_slice(&h[25..44]);
-        if nonce_prefix[algorithm.prefix_len()..]
-            .iter()
-            .any(|&b| b != 0)
-            || h[44..48].iter().any(|&b| b != 0)
-        {
+        if nonce_prefix[algorithm.prefix_len()..].iter().any(|&b| b != 0) || h[44..48].iter().any(|&b| b != 0) {
             return Err(Error::Format("non-zero reserved bytes"));
         }
-        Ok(Header {
-            params: Params {
-                algorithm,
-                block_log2,
-            },
-            kind,
-            file_id,
-            nonce_prefix,
-        })
+        Ok(Header { params: Params { algorithm, block_log2 }, kind, file_id, nonce_prefix })
     }
 }
 
@@ -219,17 +199,11 @@ impl Cipher {
         match alg {
             Algorithm::XChaCha20Poly1305 => {
                 let aead = XChaCha20Poly1305::new(key.expose().into());
-                Cipher::XChaCha(StreamBE32::from_aead(
-                    aead,
-                    prefix.try_into().expect("19-byte prefix"),
-                ))
+                Cipher::XChaCha(StreamBE32::from_aead(aead, prefix.try_into().expect("19-byte prefix")))
             }
             Algorithm::Aes256Gcm => {
                 let aead = Aes256Gcm::new(key.expose().into());
-                Cipher::Aes(Box::new(StreamBE32::from_aead(
-                    aead,
-                    prefix.try_into().expect("7-byte prefix"),
-                )))
+                Cipher::Aes(Box::new(StreamBE32::from_aead(aead, prefix.try_into().expect("7-byte prefix"))))
             }
         }
     }
@@ -264,13 +238,7 @@ pub struct EncryptWriter<W: Write> {
 
 impl<W: Write> EncryptWriter<W> {
     /// Start a container. Writes the header immediately.
-    pub fn new(
-        mut inner: W,
-        file_key: &SecretKey,
-        file_id: Id,
-        kind: StreamKind,
-        params: Params,
-    ) -> Result<Self> {
+    pub fn new(mut inner: W, file_key: &SecretKey, file_id: Id, kind: StreamKind, params: Params) -> Result<Self> {
         if !(MIN_BLOCK_LOG2..=MAX_BLOCK_LOG2).contains(&params.block_log2) {
             return Err(Error::Format("block size out of range"));
         }
@@ -279,14 +247,7 @@ impl<W: Write> EncryptWriter<W> {
         let header = header.encode();
         inner.write_all(&header)?;
         let block_size = params.block_size();
-        Ok(EncryptWriter {
-            inner,
-            cipher,
-            header,
-            block_size,
-            buf: Zeroizing::new(Vec::with_capacity(block_size + TAG_LEN)),
-            next_index: 0,
-        })
+        Ok(EncryptWriter { inner, cipher, header, block_size, buf: Zeroizing::new(Vec::with_capacity(block_size + TAG_LEN)), next_index: 0 })
     }
 
     fn seal_and_write(&mut self, last: bool) -> Result<()> {
@@ -348,18 +309,11 @@ impl<R: Read + Seek> DecryptReader<R> {
     /// authenticated when they are read. `expected_file_id` and
     /// `expected_kind` come from the encrypted index, so a container swapped
     /// for another file's is rejected.
-    pub fn new(
-        mut inner: R,
-        file_key: &SecretKey,
-        expected_file_id: &Id,
-        expected_kind: StreamKind,
-    ) -> Result<Self> {
+    pub fn new(mut inner: R, file_key: &SecretKey, expected_file_id: &Id, expected_kind: StreamKind) -> Result<Self> {
         let total_len = inner.seek(SeekFrom::End(0))?;
         inner.seek(SeekFrom::Start(0))?;
         let mut header_bytes = [0u8; HEADER_LEN];
-        inner
-            .read_exact(&mut header_bytes)
-            .map_err(|_| Error::Format("container shorter than its header"))?;
+        inner.read_exact(&mut header_bytes).map_err(|_| Error::Format("container shorter than its header"))?;
         let header = Header::decode(&header_bytes)?;
         if &header.file_id != expected_file_id || header.kind != expected_kind {
             return Err(Error::Authentication);
@@ -415,21 +369,13 @@ impl<R: Read + Seek> DecryptReader<R> {
             }
             let sealed = self.block_size + TAG_LEN as u64;
             let last = index == self.block_count - 1;
-            let len = if last {
-                self.plaintext_len - index * self.block_size + TAG_LEN as u64
-            } else {
-                sealed
-            };
+            let len = if last { self.plaintext_len - index * self.block_size + TAG_LEN as u64 } else { sealed };
             self.cached_index = None;
             self.cache.clear();
             self.cache.resize(len as usize, 0);
-            self.inner
-                .seek(SeekFrom::Start(HEADER_LEN as u64 + index * sealed))?;
-            self.inner
-                .read_exact(&mut self.cache)
-                .map_err(|_| Error::Authentication)?;
-            self.cipher
-                .open(index as u32, last, &self.header_bytes, &mut self.cache)?;
+            self.inner.seek(SeekFrom::Start(HEADER_LEN as u64 + index * sealed))?;
+            self.inner.read_exact(&mut self.cache).map_err(|_| Error::Authentication)?;
+            self.cipher.open(index as u32, last, &self.header_bytes, &mut self.cache)?;
             self.cached_index = Some(index);
         }
         Ok(&self.cache)
@@ -477,38 +423,23 @@ impl<R: Read + Seek> Seek for DecryptReader<R> {
                 self.pos = p;
                 Ok(p)
             }
-            None => Err(io::Error::new(
-                io::ErrorKind::InvalidInput,
-                "seek before start",
-            )),
+            None => Err(io::Error::new(io::ErrorKind::InvalidInput, "seek before start")),
         }
     }
 }
 
 /// Encrypt a whole buffer (convenience for tests and small files).
-pub fn encrypt_to_vec(
-    file_key: &SecretKey,
-    file_id: Id,
-    kind: StreamKind,
-    params: Params,
-    plaintext: &[u8],
-) -> Vec<u8> {
+pub fn encrypt_to_vec(file_key: &SecretKey, file_id: Id, kind: StreamKind, params: Params, plaintext: &[u8]) -> Vec<u8> {
     let sealed = params.block_size() + TAG_LEN;
     let blocks = plaintext.len().div_ceil(params.block_size()).max(1);
     let out = Vec::with_capacity(HEADER_LEN + blocks * sealed);
     let mut w = EncryptWriter::new(out, file_key, file_id, kind, params).expect("valid params");
-    w.write_all(plaintext)
-        .expect("writing to a Vec cannot fail");
+    w.write_all(plaintext).expect("writing to a Vec cannot fail");
     w.finish().expect("writing to a Vec cannot fail")
 }
 
 /// Decrypt and authenticate a whole container held in memory.
-pub fn decrypt_from_slice(
-    file_key: &SecretKey,
-    file_id: &Id,
-    kind: StreamKind,
-    data: &[u8],
-) -> Result<Vec<u8>> {
+pub fn decrypt_from_slice(file_key: &SecretKey, file_id: &Id, kind: StreamKind, data: &[u8]) -> Result<Vec<u8>> {
     let mut r = DecryptReader::new(io::Cursor::new(data), file_key, file_id, kind)?;
     let mut out = Vec::with_capacity(r.plaintext_len() as usize);
     r.read_to_end(&mut out).map_err(|_| Error::Authentication)?;

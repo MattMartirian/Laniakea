@@ -152,7 +152,9 @@ impl Library {
         for zone in Self::tag_sources(open) {
             let Ok(rows) = self.with_index(zone, |c| {
                 let mut stmt = c.prepare("SELECT name, color, updated FROM tags")?;
-                Ok(stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?, r.get::<_, i64>(2)?)))?.collect::<rusqlite::Result<Vec<_>>>()?)
+                Ok(stmt
+                    .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?, r.get::<_, i64>(2)?)))?
+                    .collect::<rusqlite::Result<Vec<_>>>()?)
             }) else {
                 continue;
             };

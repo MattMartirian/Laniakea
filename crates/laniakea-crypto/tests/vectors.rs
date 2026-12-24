@@ -63,40 +63,21 @@ fn aes256gcm_gcm_spec_test_case_16() {
 #[test]
 fn argon2id_rfc9106_5_3() {
     use argon2::{Algorithm, Argon2, AssociatedData, ParamsBuilder, Version};
-    let params = ParamsBuilder::new()
-        .m_cost(32)
-        .t_cost(3)
-        .p_cost(4)
-        .output_len(32)
-        .data(AssociatedData::new(&[0x04; 12]).unwrap())
-        .build()
-        .unwrap();
+    let params = ParamsBuilder::new().m_cost(32).t_cost(3).p_cost(4).output_len(32).data(AssociatedData::new(&[0x04; 12]).unwrap()).build().unwrap();
     let secret = [0x03u8; 8];
-    let argon =
-        Argon2::new_with_secret(&secret, Algorithm::Argon2id, Version::V0x13, params).unwrap();
+    let argon = Argon2::new_with_secret(&secret, Algorithm::Argon2id, Version::V0x13, params).unwrap();
     let mut out = [0u8; 32];
-    argon
-        .hash_password_into(&[0x01; 32], &[0x02; 16], &mut out)
-        .unwrap();
-    assert_eq!(
-        out,
-        hex!("0d640df58d78766c08c037a34a8b53c9d01ef0452d75b65eb52520e96b01e659")
-    );
+    argon.hash_password_into(&[0x01; 32], &[0x02; 16], &mut out).unwrap();
+    assert_eq!(out, hex!("0d640df58d78766c08c037a34a8b53c9d01ef0452d75b65eb52520e96b01e659"));
 }
 
 /// RFC 5869 appendix A.1 (HKDF-SHA256, test case 1).
 #[test]
 fn hkdf_sha256_rfc5869_a_1() {
-    let hk =
-        hkdf::Hkdf::<sha2::Sha256>::new(Some(&hex!("000102030405060708090a0b0c")), &[0x0b; 22]);
+    let hk = hkdf::Hkdf::<sha2::Sha256>::new(Some(&hex!("000102030405060708090a0b0c")), &[0x0b; 22]);
     let mut okm = [0u8; 42];
     hk.expand(&hex!("f0f1f2f3f4f5f6f7f8f9"), &mut okm).unwrap();
-    assert_eq!(
-        okm,
-        hex!(
-            "3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf34007208d5b887185865"
-        )
-    );
+    assert_eq!(okm, hex!("3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf34007208d5b887185865"));
 }
 
 /// Our wrapper must give exactly what the argon2 crate gives for the same
@@ -105,20 +86,12 @@ fn hkdf_sha256_rfc5869_a_1() {
 fn derive_key_matches_argon2_crate() {
     use argon2::{Algorithm, Argon2, Params, Version};
     use laniakea_crypto::password::{KdfParams, derive_key};
-    let p = KdfParams {
-        m_kib: 1024,
-        t: 2,
-        p: 2,
-    };
+    let p = KdfParams { m_kib: 1024, t: 2, p: 2 };
     let salt = [7u8; 16];
     let ours = derive_key(b"correct horse", &salt, &p).unwrap();
     let mut theirs = [0u8; 32];
-    Argon2::new(
-        Algorithm::Argon2id,
-        Version::V0x13,
-        Params::new(1024, 2, 2, Some(32)).unwrap(),
-    )
-    .hash_password_into(b"correct horse", &salt, &mut theirs)
-    .unwrap();
+    Argon2::new(Algorithm::Argon2id, Version::V0x13, Params::new(1024, 2, 2, Some(32)).unwrap())
+        .hash_password_into(b"correct horse", &salt, &mut theirs)
+        .unwrap();
     assert_eq!(ours.expose(), &theirs);
 }

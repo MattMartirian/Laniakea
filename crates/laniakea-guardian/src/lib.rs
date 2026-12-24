@@ -82,10 +82,16 @@ pub enum Request {
 #[serde(tag = "result", rename_all = "snake_case")]
 pub enum Reply {
     Done,
-    Unlocked { zone: String },
+    Unlocked {
+        zone: String,
+    },
     /// The master key is open. `master` is the id of the master header, in hex.
-    MasterUnlocked { master: String },
-    Failed { failure: Failure },
+    MasterUnlocked {
+        master: String,
+    },
+    Failed {
+        failure: Failure,
+    },
 }
 
 /// Why the guardian refused. Never names a file or carries a key.

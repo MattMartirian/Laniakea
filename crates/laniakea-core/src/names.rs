@@ -7,8 +7,8 @@ use crate::error::{Error, Result};
 const MAX_LEN: usize = 200;
 
 const RESERVED: &[&str] = &[
-    "CON", "PRN", "AUX", "NUL", "COM0", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7",
-    "COM8", "COM9", "LPT0", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+    "CON", "PRN", "AUX", "NUL", "COM0", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9", "LPT0", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5",
+    "LPT6", "LPT7", "LPT8", "LPT9",
 ];
 
 /// Trims the name and checks it can be one path component on every OS we
@@ -16,12 +16,7 @@ const RESERVED: &[&str] = &[
 pub fn check_name(name: &str) -> Result<String> {
     let name = name.trim();
     let bad_char = |c: char| c.is_control() || matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*');
-    if name.is_empty()
-        || name.chars().count() > MAX_LEN
-        || name.chars().any(bad_char)
-        || name.ends_with('.')
-        || name.starts_with('.')
-    {
+    if name.is_empty() || name.chars().count() > MAX_LEN || name.chars().any(bad_char) || name.ends_with('.') || name.starts_with('.') {
         return Err(Error::InvalidName);
     }
     let stem = name.split('.').next().unwrap_or(name).trim_end();

@@ -78,10 +78,7 @@ impl Config {
     pub fn load(path: &Path) -> Config {
         // A missing or unreadable file means "first run": ask again rather
         // than guess a location.
-        fs::read(path)
-            .ok()
-            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-            .unwrap_or_default()
+        fs::read(path).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default()
     }
 
     /// Writes through a temporary file so a crash never leaves half a config.

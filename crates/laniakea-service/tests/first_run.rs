@@ -56,7 +56,8 @@ fn a_clean_install_is_set_up_through_the_wizard_calls_and_then_closes() {
 
     // The zones open as chosen: Private with the master, Hidden with its own password or the master, and
     // a wrong password opens nothing.
-    let unlock = |zone: &str, password: &str| call(addr, "POST", "/api/unlock", Some(session), Some(&json!({ "zone": zone, "password": password }))).body["ok"].clone();
+    let unlock =
+        |zone: &str, password: &str| call(addr, "POST", "/api/unlock", Some(session), Some(&json!({ "zone": zone, "password": password }))).body["ok"].clone();
     assert_eq!(unlock("private", "canary-master-secret"), json!(true));
     assert_eq!(unlock("hidden", "canary-hidden-secret"), json!(true));
     assert_eq!(unlock("hidden", "canary-master-secret"), json!(true));
@@ -89,12 +90,16 @@ fn a_clean_install_is_set_up_through_the_wizard_calls_and_then_closes() {
     // A move answers with what moved (nothing here) and undoing one reaches only zones that are open.
     let moved = call(addr, "POST", "/api/items/move", Some(session), Some(&json!({ "ids": ["0".repeat(32)], "folderId": "zone-public" })));
     assert_eq!((moved.body["moved"].clone(), moved.body["items"].clone()), (json!(0), json!([])));
-    let undo = |zone: &str| call(addr, "POST", "/api/items/undo-move", Some(session), Some(&json!({ "moves": [], "newTags": [{ "zone": zone, "names": ["x"] }] })));
+    let undo =
+        |zone: &str| call(addr, "POST", "/api/items/undo-move", Some(session), Some(&json!({ "moves": [], "newTags": [{ "zone": zone, "names": ["x"] }] })));
     assert_eq!(undo("private").body["moved"], json!(0));
     call(addr, "POST", "/api/lock", Some(session), Some(&json!({})));
     assert_eq!(undo("private").status, 404, "a locked zone's tags cannot be touched");
     assert_eq!(call(addr, "POST", "/api/trash/restore", Some(session), Some(&json!({ "zone": "private", "id": "0".repeat(32) }))).status, 404);
-    assert_eq!(call(addr, "POST", "/api/tags/pending/resolve", Some(session), Some(&json!({ "zone": "private", "id": "0".repeat(32), "join": true }))).status, 404);
+    assert_eq!(
+        call(addr, "POST", "/api/tags/pending/resolve", Some(session), Some(&json!({ "zone": "private", "id": "0".repeat(32), "join": true }))).status,
+        404
+    );
 
     // No password is on disk, in the library or in the settings file.
     let mut files = Vec::new();
@@ -149,15 +154,20 @@ fn a_video_is_imported_and_served_in_byte_ranges_so_a_player_can_seek() {
     bytes.extend((0..2000u32).map(|n| (n % 251) as u8));
     let clip = tmp.path().join("clip.mp4");
     fs::write(&clip, &bytes).unwrap();
-    let job = call(
-        addr,
-        "POST",
-        "/api/jobs/import",
-        Some(session),
-        Some(&json!({ "folderId": "zone-public", "paths": [clip.to_string_lossy()], "mode": "copy" })),
-    );
+    let job =
+        call(addr, "POST", "/api/jobs/import", Some(session), Some(&json!({ "folderId": "zone-public", "paths": [clip.to_string_lossy()], "mode": "copy" })));
     assert_eq!(job.status, 200, "{:?}", job.body);
-    let listing = || call(addr, "POST", "/api/items/list", Some(session), Some(&json!({ "query": { "folderId": "zone-public", "text": "", "tags": [], "anyTags": [], "sort": "name", "deep": false }, "offset": 0, "limit": 10 })));
+    let listing = || {
+        call(
+            addr,
+            "POST",
+            "/api/items/list",
+            Some(session),
+            Some(
+                &json!({ "query": { "folderId": "zone-public", "text": "", "tags": [], "anyTags": [], "sort": "name", "deep": false }, "offset": 0, "limit": 10 }),
+            ),
+        )
+    };
     let mut page = listing();
     for _ in 0..50 {
         if page.body["total"] == json!(1) {

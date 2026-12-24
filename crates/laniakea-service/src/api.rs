@@ -133,15 +133,9 @@ fn library(state: &Shared) -> ApiResult<Arc<Library>> {
 }
 
 /// Runs a blocking library call off the async threads.
-async fn blocking<T: Send + 'static>(
-    state: &Shared,
-    work: impl FnOnce(&Library) -> laniakea_core::Result<T> + Send + 'static,
-) -> ApiResult<T> {
+async fn blocking<T: Send + 'static>(state: &Shared, work: impl FnOnce(&Library) -> laniakea_core::Result<T> + Send + 'static) -> ApiResult<T> {
     let library = library(state)?;
-    tokio::task::spawn_blocking(move || work(&library))
-        .await
-        .map_err(|_| ApiError(StatusCode::INTERNAL_SERVER_ERROR, "panic"))?
-        .map_err(ApiError::from)
+    tokio::task::spawn_blocking(move || work(&library)).await.map_err(|_| ApiError(StatusCode::INTERNAL_SERVER_ERROR, "panic"))?.map_err(ApiError::from)
 }
 
 async fn status(State(state): State<Shared>) -> Json<Value> {
@@ -261,10 +255,8 @@ async fn setup_library(State(state): State<Shared>, Json(body): Json<SetupBody>)
         master_unlocks_single: body.master_unlocks_single,
     };
     let worker = state.clone();
-    let made = tokio::task::spawn_blocking(move || {
-        crate::setup::create_library(&worker.guardian, &request, &worker.config_path, crate::protected::DEFAULT_KDF)
-    })
-    .await;
+    let made =
+        tokio::task::spawn_blocking(move || crate::setup::create_library(&worker.guardian, &request, &worker.config_path, crate::protected::DEFAULT_KDF)).await;
     state.setup_busy.store(false, std::sync::atomic::Ordering::SeqCst);
     let library = made.map_err(|_| ApiError(StatusCode::INTERNAL_SERVER_ERROR, "panic"))?.map_err(setup_error)?;
     let root = library.root().to_owned();
@@ -291,11 +283,7 @@ fn folder_zone(state: &Shared, headers: &HeaderMap, folder: &str) -> ApiResult<Z
 }
 
 fn allowed(state: &Shared, headers: &HeaderMap, zone: ZoneKind) -> ApiResult<ZoneKind> {
-    if zone == ZoneKind::Public || state.open_zones.is_open(&session(headers), zone) {
-        Ok(zone)
-    } else {
-        Err(ApiError(StatusCode::NOT_FOUND, "not_found"))
-    }
+    if zone == ZoneKind::Public || state.open_zones.is_open(&session(headers), zone) { Ok(zone) } else { Err(ApiError(StatusCode::NOT_FOUND, "not_found")) }
 }
 
 /// The protected zones this session has open: what the root view adds to Public.
@@ -550,12 +538,7 @@ struct TitleBody {
     title: String,
 }
 
-async fn set_item_title(
-    State(state): State<Shared>,
-    headers: HeaderMap,
-    Path(id): Path<String>,
-    Json(body): Json<TitleBody>,
-) -> ApiResult<Json<Value>> {
+async fn set_item_title(State(state): State<Shared>, headers: HeaderMap, Path(id): Path<String>, Json(body): Json<TitleBody>) -> ApiResult<Json<Value>> {
     let zone = allowed(&state, &headers, library(&state)?.zone_of_item(&id))?;
     let title = blocking(&state, move |l| match zone {
         ZoneKind::Public => l.set_item_title(&id, &body.title),
@@ -671,7 +654,12 @@ async fn add_mark(State(state): State<Shared>, headers: HeaderMap, Path(id): Pat
     Ok(Json(json!(mark)))
 }
 
-async fn rename_mark(State(state): State<Shared>, headers: HeaderMap, Path((id, mark)): Path<(String, i64)>, Json(body): Json<MarkName>) -> ApiResult<Json<Value>> {
+async fn rename_mark(
+    State(state): State<Shared>,
+    headers: HeaderMap,
+    Path((id, mark)): Path<(String, i64)>,
+    Json(body): Json<MarkName>,
+) -> ApiResult<Json<Value>> {
     public_item(&state, &headers, &id)?;
     blocking(&state, move |l| l.rename_mark(&id, mark, &body.name)).await?;
     Ok(Json(json!({})))
@@ -844,12 +832,7 @@ struct Rename {
     name: String,
 }
 
-async fn rename_folder(
-    State(state): State<Shared>,
-    headers: HeaderMap,
-    Path(id): Path<String>,
-    Json(body): Json<Rename>,
-) -> ApiResult<Json<Value>> {
+async fn rename_folder(State(state): State<Shared>, headers: HeaderMap, Path(id): Path<String>, Json(body): Json<Rename>) -> ApiResult<Json<Value>> {
     let zone = folder_zone(&state, &headers, &id)?;
     blocking(&state, move |l| match zone {
         ZoneKind::Public => l.rename_folder(&id, &body.name),
@@ -1247,7 +1230,8 @@ async fn change_zone_password(State(state): State<Shared>, Json(body): Json<Zone
     let (zone, worker) = (body.zone, state.clone());
     let ok = tokio::task::spawn_blocking(move || {
         let layout = laniakea_core::Layout::new(root?);
-        crate::protected::change_zone_password(&worker.guardian, &layout, zone, &current, new.as_deref().map(|n| n.as_slice()), crate::protected::DEFAULT_KDF).ok()
+        crate::protected::change_zone_password(&worker.guardian, &layout, zone, &current, new.as_deref().map(|n| n.as_slice()), crate::protected::DEFAULT_KDF)
+            .ok()
     })
     .await
     .ok()

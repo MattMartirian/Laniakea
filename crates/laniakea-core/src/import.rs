@@ -32,9 +32,7 @@ pub(crate) fn hash_file(path: &Path) -> Result<String> {
 }
 
 pub(crate) fn millis(time: io::Result<SystemTime>) -> i64 {
-    time.ok()
-        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-        .map_or(0, |d| d.as_millis() as i64)
+    time.ok().and_then(|t| t.duration_since(UNIX_EPOCH).ok()).map_or(0, |d| d.as_millis() as i64)
 }
 
 pub(crate) fn now_millis() -> i64 {
@@ -119,7 +117,13 @@ impl Library {
         } else {
             self.decoder.probe(media::read_file(source)?)?
         };
-        let kind = if audio { ItemKind::Audio } else if video { ItemKind::Video } else { ItemKind::Image };
+        let kind = if audio {
+            ItemKind::Audio
+        } else if video {
+            ItemKind::Video
+        } else {
+            ItemKind::Image
+        };
         let wanted = source.file_name().ok_or(Error::InvalidName)?.to_string_lossy().into_owned();
         let wanted = crate::names::check_name(&wanted)?;
 
@@ -195,12 +199,10 @@ impl Library {
             if fs::rename(&from, &to).is_err() {
                 continue;
             }
-            let updated = conn.execute(
-                "UPDATE items SET folder_id = ?1, file_name = ?2, position = NULL WHERE id = ?3",
-                params![folder_id, file_name, id],
-            )
-            // A moved item starts over in every view that placed it.
-            .and_then(|n| conn.execute("DELETE FROM view_order WHERE item_id = ?1", [id]).map(|_| n));
+            let updated = conn
+                .execute("UPDATE items SET folder_id = ?1, file_name = ?2, position = NULL WHERE id = ?3", params![folder_id, file_name, id])
+                // A moved item starts over in every view that placed it.
+                .and_then(|n| conn.execute("DELETE FROM view_order WHERE item_id = ?1", [id]).map(|_| n));
             if updated.is_err() {
                 let _ = fs::rename(&to, &from);
                 continue;

@@ -27,12 +27,6 @@ pub async fn serve(State(state): State<Shared>, headers: HeaderMap, uri: Uri) ->
     // Built assets have content hashes in their names; the page itself must
     // always be fresh so a new build is picked up.
     let cache = if path.starts_with("assets/") { "private, max-age=31536000, immutable" } else { "no-cache" };
-    (
-        [
-            (header::CONTENT_TYPE, file.metadata.mimetype().to_owned()),
-            (header::CACHE_CONTROL, cache.to_owned()),
-        ],
-        Body::from(file.data.into_owned()),
-    )
+    ([(header::CONTENT_TYPE, file.metadata.mimetype().to_owned()), (header::CACHE_CONTROL, cache.to_owned())], Body::from(file.data.into_owned()))
         .into_response()
 }

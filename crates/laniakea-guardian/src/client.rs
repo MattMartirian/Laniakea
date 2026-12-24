@@ -62,10 +62,12 @@ pub fn find_guardian() -> PathBuf {
     let beside = dir.join(name);
     // Debug builds only: a test executable sits a few folders below the built programs (`target/debug/...`).
     // A release build looks beside itself and nowhere else.
-    if cfg!(debug_assertions) && !beside.is_file()
-        && let Some(found) = dir.ancestors().skip(1).take(5).map(|up| up.join(name)).find(|p| p.is_file()) {
-            return found;
-        }
+    if cfg!(debug_assertions)
+        && !beside.is_file()
+        && let Some(found) = dir.ancestors().skip(1).take(5).map(|up| up.join(name)).find(|p| p.is_file())
+    {
+        return found;
+    }
     beside
 }
 
@@ -182,12 +184,8 @@ impl GuardianClient {
     }
 
     fn spawn(&self) -> Result<Running, ClientError> {
-        let mut child = Command::new(&self.program)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-            .map_err(|_| ClientError::Unavailable)?;
+        let mut child =
+            Command::new(&self.program).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|_| ClientError::Unavailable)?;
         let (Some(stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {
             kill(&mut child);
             return Err(ClientError::Unavailable);

@@ -84,32 +84,15 @@ impl ZoneHeader {
         let zone_id = keys::new_id();
         let zone_key = SecretKey::generate();
         let recovery_key = SecretKey::generate();
-        let mut header = ZoneHeader {
-            zone_id,
-            slots: Vec::new(),
-        };
+        let mut header = ZoneHeader { zone_id, slots: Vec::new() };
         header.set_password(&zone_key, password, params)?;
-        header.slots.push(Keyslot::Recovery {
-            wrapped: keys::wrap(
-                &recovery_key,
-                WrapPurpose::RecoverySlot,
-                &recovery_context(&zone_id),
-                &zone_key,
-            ),
-        });
-        Ok(NewZone {
-            header,
-            zone_key,
-            recovery_key,
-        })
+        header.slots.push(Keyslot::Recovery { wrapped: keys::wrap(&recovery_key, WrapPurpose::RecoverySlot, &recovery_context(&zone_id), &zone_key) });
+        Ok(NewZone { header, zone_key, recovery_key })
     }
 
     /// A new zone that the master key opens, with its own password only when the user gave one. It has no
     /// recovery slot: the recovery key is added separately (`regenerate_recovery`).
-    pub fn create_with_master(
-        master_key: &SecretKey,
-        own_password: Option<(&[u8], KdfParams)>,
-    ) -> Result<(ZoneHeader, SecretKey)> {
+    pub fn create_with_master(master_key: &SecretKey, own_password: Option<(&[u8], KdfParams)>) -> Result<(ZoneHeader, SecretKey)> {
         let zone_id = keys::new_id();
         let zone_key = SecretKey::generate();
         let mut header = ZoneHeader { zone_id, slots: Vec::new() };
@@ -141,31 +124,13 @@ impl ZoneHeader {
 
     /// Replace the password slot (new salt, possibly new parameters). Only
     /// the 32-byte zone key is re-wrapped; no content is re-encrypted.
-    pub fn set_password(
-        &mut self,
-        zone_key: &SecretKey,
-        password: &[u8],
-        params: KdfParams,
-    ) -> Result<()> {
+    pub fn set_password(&mut self, zone_key: &SecretKey, password: &[u8], params: KdfParams) -> Result<()> {
         params.validate(true)?;
         let salt = password::new_salt();
         let kek = password::derive_key(password, &salt, &params)?;
-        let wrapped = keys::wrap(
-            &kek,
-            WrapPurpose::PasswordSlot,
-            &password_context(&self.zone_id, &params, &salt),
-            zone_key,
-        );
-        self.slots
-            .retain(|s| !matches!(s, Keyslot::Password { .. }));
-        self.slots.insert(
-            0,
-            Keyslot::Password {
-                params,
-                salt,
-                wrapped,
-            },
-        );
+        let wrapped = keys::wrap(&kek, WrapPurpose::PasswordSlot, &password_context(&self.zone_id, &params, &salt), zone_key);
+        self.slots.retain(|s| !matches!(s, Keyslot::Password { .. }));
+        self.slots.insert(0, Keyslot::Password { params, salt, wrapped });
         Ok(())
     }
 
@@ -182,14 +147,8 @@ impl ZoneHeader {
     /// Replace the recovery slot and return the new recovery key.
     pub fn regenerate_recovery(&mut self, zone_key: &SecretKey) -> SecretKey {
         let recovery_key = SecretKey::generate();
-        let wrapped = keys::wrap(
-            &recovery_key,
-            WrapPurpose::RecoverySlot,
-            &recovery_context(&self.zone_id),
-            zone_key,
-        );
-        self.slots
-            .retain(|s| !matches!(s, Keyslot::Recovery { .. }));
+        let wrapped = keys::wrap(&recovery_key, WrapPurpose::RecoverySlot, &recovery_context(&self.zone_id), zone_key);
+        self.slots.retain(|s| !matches!(s, Keyslot::Recovery { .. }));
         self.slots.push(Keyslot::Recovery { wrapped });
         recovery_key
     }
@@ -198,12 +157,7 @@ impl ZoneHeader {
     /// the same error.
     pub fn unlock_with_password(&self, password: &[u8]) -> Result<SecretKey> {
         for slot in &self.slots {
-            if let Keyslot::Password {
-                params,
-                salt,
-                wrapped,
-            } = slot
-            {
+            if let Keyslot::Password { params, salt, wrapped } = slot {
                 let kek = password::derive_key(password, salt, params)?;
                 let ctx = password_context(&self.zone_id, params, salt);
                 if let Ok(k) = keys::unwrap(&kek, WrapPurpose::PasswordSlot, &ctx, wrapped) {
@@ -217,12 +171,7 @@ impl ZoneHeader {
     pub fn unlock_with_recovery(&self, recovery_key: &SecretKey) -> Result<SecretKey> {
         for slot in &self.slots {
             if let Keyslot::Recovery { wrapped } = slot
-                && let Ok(k) = keys::unwrap(
-                    recovery_key,
-                    WrapPurpose::RecoverySlot,
-                    &recovery_context(&self.zone_id),
-                    wrapped,
-                )
+                && let Ok(k) = keys::unwrap(recovery_key, WrapPurpose::RecoverySlot, &recovery_context(&self.zone_id), wrapped)
             {
                 return Ok(k);
             }
@@ -247,11 +196,7 @@ impl ZoneHeader {
         out.push(self.slots.len() as u8);
         for slot in &self.slots {
             match slot {
-                Keyslot::Password {
-                    params,
-                    salt,
-                    wrapped,
-                } => {
+                Keyslot::Password { params, salt, wrapped } => {
                     out.push(1);
                     out.extend_from_slice(&params.m_kib.to_le_bytes());
                     out.extend_from_slice(&params.t.to_le_bytes());
@@ -295,26 +240,14 @@ impl ZoneHeader {
         for _ in 0..count {
             match r.take(1)?[0] {
                 1 => {
-                    let params = KdfParams {
-                        m_kib: u32::from_le_bytes(r.array()?),
-                        t: u32::from_le_bytes(r.array()?),
-                        p: u32::from_le_bytes(r.array()?),
-                    };
+                    let params = KdfParams { m_kib: u32::from_le_bytes(r.array()?), t: u32::from_le_bytes(r.array()?), p: u32::from_le_bytes(r.array()?) };
                     params.validate(false)?;
                     let salt = r.array()?;
                     let wrapped = WrappedKey(r.array()?);
-                    slots.push(Keyslot::Password {
-                        params,
-                        salt,
-                        wrapped,
-                    });
+                    slots.push(Keyslot::Password { params, salt, wrapped });
                 }
-                2 => slots.push(Keyslot::Recovery {
-                    wrapped: WrappedKey(r.array::<WRAPPED_LEN>()?),
-                }),
-                3 => slots.push(Keyslot::Master {
-                    wrapped: WrappedKey(r.array::<WRAPPED_LEN>()?),
-                }),
+                2 => slots.push(Keyslot::Recovery { wrapped: WrappedKey(r.array::<WRAPPED_LEN>()?) }),
+                3 => slots.push(Keyslot::Master { wrapped: WrappedKey(r.array::<WRAPPED_LEN>()?) }),
                 _ => return Err(Error::Format("unknown slot type")),
             }
         }

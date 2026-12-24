@@ -199,7 +199,13 @@ mod tests {
     }
 
     fn request(path: PathBuf) -> Request {
-        Request { path, master_password: pw("throwaway master"), private_password: None, hidden_password: Some(pw("throwaway hidden")), master_unlocks_single: false }
+        Request {
+            path,
+            master_password: pw("throwaway master"),
+            private_password: None,
+            hidden_password: Some(pw("throwaway hidden")),
+            master_unlocks_single: false,
+        }
     }
 
     #[test]

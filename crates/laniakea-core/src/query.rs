@@ -134,9 +134,7 @@ fn item_from_row(row: &Row<'_>) -> rusqlite::Result<Item> {
     let kind: String = row.get(3)?;
     let tags: Option<String> = row.get(9)?;
     // The query already lists them in the order they were given.
-    let tags: Vec<String> = tags
-        .map(|t| t.split(TAG_SEP).map(str::to_owned).collect())
-        .unwrap_or_default();
+    let tags: Vec<String> = tags.map(|t| t.split(TAG_SEP).map(str::to_owned).collect()).unwrap_or_default();
     Ok(Item {
         id: row.get(0)?,
         folder_id: row.get(10)?,
@@ -168,22 +166,14 @@ impl Library {
         let (with, join, clause, order, mut params) = filter(lib, conn, query)?;
         // The manual order's view id is the last parameter and only the ORDER BY uses it.
         let counted = params.len() - usize::from(matches!(query.sort, SortKey::Manual));
-        let total: i64 = conn.query_row(
-            &format!("{with} SELECT COUNT(*) FROM items i WHERE {clause}"),
-            params_from_iter(params[..counted].iter()),
-            |r| r.get(0),
-        )?;
+        let total: i64 =
+            conn.query_row(&format!("{with} SELECT COUNT(*) FROM items i WHERE {clause}"), params_from_iter(params[..counted].iter()), |r| r.get(0))?;
         params.push(Value::Integer(limit.min(i64::MAX as u64) as i64));
         params.push(Value::Integer(offset.min(i64::MAX as u64) as i64));
         let (l, o) = (params.len() - 1, params.len());
-        let sql = format!(
-            "{with} SELECT {ITEM_COLUMNS} FROM items i {join} WHERE {clause} ORDER BY {} LIMIT ?{l} OFFSET ?{o}",
-            order
-        );
+        let sql = format!("{with} SELECT {ITEM_COLUMNS} FROM items i {join} WHERE {clause} ORDER BY {} LIMIT ?{l} OFFSET ?{o}", order);
         let mut stmt = conn.prepare(&sql)?;
-        let items = stmt
-            .query_map(params_from_iter(params.iter()), item_from_row)?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
+        let items = stmt.query_map(params_from_iter(params.iter()), item_from_row)?.collect::<rusqlite::Result<Vec<_>>>()?;
         Ok(ItemPage { items, total: total.max(0) as u64 })
     }
 
@@ -200,21 +190,14 @@ impl Library {
         })
     }
 
-    fn list_column<T>(
-        &self,
-        query: &ItemQuery,
-        columns: &str,
-        map: impl FnMut(&Row<'_>) -> rusqlite::Result<T>,
-    ) -> Result<Vec<T>> {
+    fn list_column<T>(&self, query: &ItemQuery, columns: &str, map: impl FnMut(&Row<'_>) -> rusqlite::Result<T>) -> Result<Vec<T>> {
         let zone = self.zone_of_folder(&query.folder_id);
         Self::not_there(self.with_index(zone, |conn| {
-        let (with, join, clause, order, params) = filter(self, conn, query)?;
-        let sql = format!("{with} SELECT {columns} FROM items i {join} WHERE {clause} ORDER BY {order}");
-        let mut stmt = conn.prepare(&sql)?;
-        let out = stmt
-            .query_map(params_from_iter(params.iter()), map)?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
-        Ok(out)
+            let (with, join, clause, order, params) = filter(self, conn, query)?;
+            let sql = format!("{with} SELECT {columns} FROM items i {join} WHERE {clause} ORDER BY {order}");
+            let mut stmt = conn.prepare(&sql)?;
+            let out = stmt.query_map(params_from_iter(params.iter()), map)?.collect::<rusqlite::Result<Vec<_>>>()?;
+            Ok(out)
         }))
     }
 
@@ -232,9 +215,7 @@ impl Library {
              WHERE i.folder_id IN (SELECT id FROM sub)
              GROUP BY t.id ORDER BY n DESC, t.name"
         ))?;
-        let tags = stmt
-            .query_map([start], |r| Ok(TagCount { tag: r.get(0)?, count: r.get::<_, i64>(1)? as u64 }))?
-            .collect::<rusqlite::Result<Vec<_>>>()?;
+        let tags = stmt.query_map([start], |r| Ok(TagCount { tag: r.get(0)?, count: r.get::<_, i64>(1)? as u64 }))?.collect::<rusqlite::Result<Vec<_>>>()?;
         Ok(tags)
     }
 
@@ -246,10 +227,8 @@ impl Library {
         };
         let mut head = [0u8; 16];
         let n = std::io::Read::read(&mut std::fs::File::open(&path)?, &mut head)?;
-        let mime = sniff_mime(&head[..n])
-            .or_else(|| media::sniff_audio(&path, &head[..n]))
-            .or_else(|| media::sniff_video(&head[..n]))
-            .ok_or(Error::Unsupported)?;
+        let mime =
+            sniff_mime(&head[..n]).or_else(|| media::sniff_audio(&path, &head[..n])).or_else(|| media::sniff_video(&head[..n])).ok_or(Error::Unsupported)?;
         Ok((path, mime))
     }
 }

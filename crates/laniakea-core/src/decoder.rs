@@ -2,8 +2,8 @@
 //! process without keys (docs/process-isolation.md); there is no decoding
 //! inside this process. Tests may use `InProcessDecoder` (feature `test-decoder`).
 
-use laniakea_worker::{AudioInfo, ExifEntry, Failure};
 use laniakea_worker::client::{ClientError, WorkerPool};
+use laniakea_worker::{AudioInfo, ExifEntry, Failure};
 
 use crate::error::{Error, Result};
 

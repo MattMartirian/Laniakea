@@ -14,15 +14,8 @@ const MAX_EDGE: u32 = 40_000;
 const MAX_ALLOC: u64 = 768 * 1024 * 1024;
 const JPEG_QUALITY: u8 = 82;
 
-const FORMATS: &[ImageFormat] = &[
-    ImageFormat::Jpeg,
-    ImageFormat::Png,
-    ImageFormat::Gif,
-    ImageFormat::WebP,
-    ImageFormat::Bmp,
-    ImageFormat::Tiff,
-    ImageFormat::Ico,
-];
+const FORMATS: &[ImageFormat] =
+    &[ImageFormat::Jpeg, ImageFormat::Png, ImageFormat::Gif, ImageFormat::WebP, ImageFormat::Bmp, ImageFormat::Tiff, ImageFormat::Ico];
 
 fn failure(err: ImageError) -> Failure {
     match err {
@@ -49,10 +42,7 @@ fn decoder(bytes: &[u8]) -> Result<impl ImageDecoder + '_, Failure> {
 }
 
 fn swaps_sides(orientation: Orientation) -> bool {
-    matches!(
-        orientation,
-        Orientation::Rotate90 | Orientation::Rotate270 | Orientation::Rotate90FlipH | Orientation::Rotate270FlipH
-    )
+    matches!(orientation, Orientation::Rotate90 | Orientation::Rotate270 | Orientation::Rotate90FlipH | Orientation::Rotate270FlipH)
 }
 
 /// Width and height as the image is meant to be seen, read from the header only.

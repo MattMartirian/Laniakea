@@ -4,7 +4,6 @@
 //! password go to the guardian once, as a payload, and never stay here (INV-S4). What this module writes is
 //! the headers the guardian hands back, and the zone list.
 
-
 use std::fs;
 
 use laniakea_core::{Error as CoreError, Layout, ZoneKind, ZoneRegistry, load_header, store_header};
@@ -56,13 +55,7 @@ impl From<ClientError> for UnlockError {
 /// With `master_allowed` off only the zone's own password counts (the "Unlock all" path is separate).
 ///
 /// The master key is forgotten again as soon as the zone is open: only the zone's key stays in memory.
-pub fn unlock_zone(
-    guardian: &GuardianClient,
-    layout: &Layout,
-    kind: ZoneKind,
-    password: &[u8],
-    master_allowed: bool,
-) -> Result<String, UnlockError> {
+pub fn unlock_zone(guardian: &GuardianClient, layout: &Layout, kind: ZoneKind, password: &[u8], master_allowed: bool) -> Result<String, UnlockError> {
     let registry = ZoneRegistry::load(layout).map_err(|e| UnlockError::Core(e.to_string()))?;
     let entry = registry.find(kind).ok_or(UnlockError::NoZone)?;
     let zone_header = load_header(&layout.zone_header(&entry.dir), is_zone_header).map_err(|e| UnlockError::Core(e.to_string()))?;
@@ -489,10 +482,9 @@ mod tests {
         }
         // A 1x1 PNG: valid image bytes whose signature must never appear in a sealed file.
         const PNG: [u8; 67] = [
-            0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00,
-            0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4, 0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63,
-            0x00, 0x01, 0x00, 0x00, 0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60,
-            0x82,
+            0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+            0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4, 0x89, 0x00, 0x00, 0x00, 0x0A, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00,
+            0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
         ];
 
         let dir = tempfile::tempdir().unwrap();
@@ -512,7 +504,8 @@ mod tests {
         fs::write(&doomed, PNG).unwrap();
         let report = library.import_to_zone(ZoneKind::Private, &folder, &[&kept, &doomed], ImportMode::Copy, &sealer).unwrap();
         assert_eq!(report.imported, 2);
-        let query = ItemQuery { folder_id: folder.clone(), text: String::new(), tags: vec![], any_tags: vec![], hidden_kinds: vec![], sort: SortKey::Name, deep: true };
+        let query =
+            ItemQuery { folder_id: folder.clone(), text: String::new(), tags: vec![], any_tags: vec![], hidden_kinds: vec![], sort: SortKey::Name, deep: true };
         let items = library.list_items_across(&query, &[ZoneKind::Private], 0, 10).unwrap().items;
         assert_eq!(items.len(), 2);
         let (keep_id, doom_id) = (items[1].id.clone(), items[0].id.clone());

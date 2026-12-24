@@ -60,8 +60,7 @@ impl Guardian {
         let (zone_id, zone_key) = self.zone(zone)?;
         let file_id = id_from_hex(file).ok_or(Failure::BadRequest)?;
         let wrapped: [u8; WRAPPED_LEN] = from_hex(wrapped).and_then(|b| b.try_into().ok()).ok_or(Failure::BadRequest)?;
-        let key = keys::unwrap(zone_key, WrapPurpose::FileKey, &key_context(&zone_id, &file_id), &WrappedKey(wrapped))
-            .map_err(|_| Failure::Corrupt)?;
+        let key = keys::unwrap(zone_key, WrapPurpose::FileKey, &key_context(&zone_id, &file_id), &WrappedKey(wrapped)).map_err(|_| Failure::Corrupt)?;
         Ok((file_id, key))
     }
 

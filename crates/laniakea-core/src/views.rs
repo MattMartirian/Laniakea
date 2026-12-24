@@ -109,10 +109,7 @@ impl Library {
         for change in changes {
             let known = change.folder_id == ROOT
                 || (ids::is_valid_id(&change.folder_id)
-                    && tx
-                        .query_row("SELECT 1 FROM folders WHERE id = ?1", [&change.folder_id], |_| Ok(()))
-                        .optional()?
-                        .is_some());
+                    && tx.query_row("SELECT 1 FROM folders WHERE id = ?1", [&change.folder_id], |_| Ok(())).optional()?.is_some());
             let valid_value = change.value.as_deref().is_none_or(|v| change.field.allows(v));
             if !known || !valid_value {
                 return Err(Error::InvalidRequest);

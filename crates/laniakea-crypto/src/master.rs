@@ -57,8 +57,7 @@ impl MasterHeader {
     /// Opens the master key with the password. A wrong password and a damaged header give the same error.
     pub fn unlock(&self, password: &[u8]) -> Result<SecretKey> {
         let kek = password::derive_key(password, &self.salt, &self.params)?;
-        keys::unwrap(&kek, WrapPurpose::PasswordSlot, &context(&self.master_id, &self.params, &self.salt), &self.wrapped)
-            .map_err(|_| Error::Authentication)
+        keys::unwrap(&kek, WrapPurpose::PasswordSlot, &context(&self.master_id, &self.params, &self.salt), &self.wrapped).map_err(|_| Error::Authentication)
     }
 
     /// Changes the master password: a new salt, the same master key, so no zone is touched.
@@ -103,11 +102,7 @@ impl MasterHeader {
         if take(&mut r, 1)?[0] != 1 || take(&mut r, 1)?[0] != 1 {
             return Err(Error::Format("unsupported master header slots"));
         }
-        let params = KdfParams {
-            m_kib: u32::from_le_bytes(array(&mut r)?),
-            t: u32::from_le_bytes(array(&mut r)?),
-            p: u32::from_le_bytes(array(&mut r)?),
-        };
+        let params = KdfParams { m_kib: u32::from_le_bytes(array(&mut r)?), t: u32::from_le_bytes(array(&mut r)?), p: u32::from_le_bytes(array(&mut r)?) };
         params.validate(false)?;
         let salt = array(&mut r)?;
         let wrapped = WrappedKey(array(&mut r)?);

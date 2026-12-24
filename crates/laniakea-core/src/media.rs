@@ -56,7 +56,11 @@ pub fn sniff_audio(path: &Path, head: &[u8]) -> Option<&'static str> {
         [_, _, _, _, b'f', b't', b'y', b'p', ..] => "audio/mp4",
         // A frame header: eleven set bits, then the version, the layer and the rest. Layer `00` is ADTS (AAC).
         [0xff, b, ..] if b & 0xe0 == 0xe0 => {
-            if b & 0x06 == 0 { "audio/aac" } else { "audio/mpeg" }
+            if b & 0x06 == 0 {
+                "audio/aac"
+            } else {
+                "audio/mpeg"
+            }
         }
         _ => return None,
     })

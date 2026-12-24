@@ -63,10 +63,7 @@ pub fn find_worker() -> PathBuf {
         return PathBuf::from(path);
     }
     let name = if cfg!(windows) { "laniakea-worker.exe" } else { "laniakea-worker" };
-    std::env::current_exe()
-        .ok()
-        .and_then(|exe| exe.parent().map(|dir| dir.join(name)))
-        .unwrap_or_else(|| PathBuf::from(name))
+    std::env::current_exe().ok().and_then(|exe| exe.parent().map(|dir| dir.join(name))).unwrap_or_else(|| PathBuf::from(name))
 }
 
 impl WorkerPool {
@@ -141,12 +138,8 @@ impl WorkerPool {
     }
 
     fn spawn(&self) -> Result<Running, ClientError> {
-        let mut child = Command::new(&self.program)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-            .map_err(|_| ClientError::Unavailable)?;
+        let mut child =
+            Command::new(&self.program).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|_| ClientError::Unavailable)?;
         let (Some(stdin), Some(stdout)) = (child.stdin.take(), child.stdout.take()) else {
             let _ = child.kill();
             return Err(ClientError::Unavailable);
@@ -200,8 +193,8 @@ impl WorkerPool {
             let (tx, rx) = mpsc::channel();
             let sent = Arc::clone(&bytes);
             thread::spawn(move || {
-                let outcome = write_frame(&mut stdin, &request, &sent, MAX_REQUEST_PAYLOAD)
-                    .and_then(|()| read_frame::<_, Reply>(&mut stdout, MAX_REPLY_PAYLOAD));
+                let outcome =
+                    write_frame(&mut stdin, &request, &sent, MAX_REQUEST_PAYLOAD).and_then(|()| read_frame::<_, Reply>(&mut stdout, MAX_REPLY_PAYLOAD));
                 let _ = tx.send((stdin, stdout, outcome));
             });
 

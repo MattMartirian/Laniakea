@@ -353,11 +353,8 @@ fn deleting_sends_items_and_folders_to_the_trash() {
     // Both went to the trash, not away: two entries, files intact.
     let trash: Vec<_> = fs::read_dir(tmp.path().join("lib/trash")).unwrap().flatten().collect();
     assert_eq!(trash.len(), 2);
-    let names: Vec<String> = trash
-        .iter()
-        .flat_map(|e| fs::read_dir(e.path()).unwrap().flatten())
-        .map(|e| e.file_name().to_string_lossy().into_owned())
-        .collect();
+    let names: Vec<String> =
+        trash.iter().flat_map(|e| fs::read_dir(e.path()).unwrap().flatten()).map(|e| e.file_name().to_string_lossy().into_owned()).collect();
     assert!(names.contains(&"b.png".to_owned()) && names.contains(&"Trips".to_owned()));
 
     // Fresh entries survive a scan's purge.
@@ -369,17 +366,8 @@ fn deleting_sends_items_and_folders_to_the_trash() {
 fn folder_views_are_stored_cleared_and_checked() {
     let (_dir, lib, _src) = setup();
     let trips = lib.create_folder(PUBLIC_ROOT, "Trips").unwrap();
-    let change = |folder: &str, field, value: Option<&str>| ViewChange {
-        folder_id: folder.to_owned(),
-        field,
-        value: value.map(str::to_owned),
-        below: true,
-    };
-    lib.set_folder_views(&[
-        change(ROOT, ViewField::Mode, Some("list")),
-        change(&trips, ViewField::Sort, Some("name")),
-    ])
-    .unwrap();
+    let change = |folder: &str, field, value: Option<&str>| ViewChange { folder_id: folder.to_owned(), field, value: value.map(str::to_owned), below: true };
+    lib.set_folder_views(&[change(ROOT, ViewField::Mode, Some("list")), change(&trips, ViewField::Sort, Some("name"))]).unwrap();
     let views = lib.folder_views().unwrap();
     assert_eq!(views.len(), 2);
     assert!(views.iter().any(|v| v.folder_id == ROOT && v.mode.as_deref() == Some("list") && v.mode_below && v.sort.is_none()));
@@ -551,7 +539,14 @@ fn tags_are_made_assigned_filtered_and_looked_after() {
     assert!(library.set_tag_color("contrato", Some("red")).is_err());
     assert_eq!(library.list_all_tags().unwrap()[0].color.as_deref(), Some("#ff8800"));
     library.delete_tag("contrato").unwrap();
-    assert!(found(&library, { let mut q = query(PUBLIC_ROOT, ""); q.tags = vec![with("contrato", false)]; q }).is_empty());
+    assert!(
+        found(&library, {
+            let mut q = query(PUBLIC_ROOT, "");
+            q.tags = vec![with("contrato", false)];
+            q
+        })
+        .is_empty()
+    );
     assert!(library.list_items(&query(PUBLIC_ROOT, ""), 0, 50).unwrap().items.iter().all(|i| !i.tags.iter().any(|t| t == "contrato")));
 }
 
@@ -870,8 +865,21 @@ fn kinds_can_be_left_out_of_a_listing_and_a_gif_is_not_a_plain_image() {
     let (_tmp, library, outside) = setup();
     // A one pixel GIF, small enough to write by hand.
     let gif = outside.join("loop.gif");
-    std::fs::write(&gif, [0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 1, 0, 1, 0, 0x80, 0, 0, 0, 0, 0, 0xff, 0xff, 0xff, 0x21, 0xf9, 4, 1, 0, 0, 0, 0, 0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 2, 0x44, 1, 0, 0x3b]).unwrap();
-    library.import(PUBLIC_ROOT, &[png(&outside.join("still.png"), 8, 8), gif, fake_mp4(&outside.join("clip.mp4")), real_wav(&outside.join("song.wav"))], ImportMode::Copy).unwrap();
+    std::fs::write(
+        &gif,
+        [
+            0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 1, 0, 1, 0, 0x80, 0, 0, 0, 0, 0, 0xff, 0xff, 0xff, 0x21, 0xf9, 4, 1, 0, 0, 0, 0, 0x2c, 0, 0, 0, 0, 1, 0, 1, 0,
+            0, 2, 2, 0x44, 1, 0, 0x3b,
+        ],
+    )
+    .unwrap();
+    library
+        .import(
+            PUBLIC_ROOT,
+            &[png(&outside.join("still.png"), 8, 8), gif, fake_mp4(&outside.join("clip.mp4")), real_wav(&outside.join("song.wav"))],
+            ImportMode::Copy,
+        )
+        .unwrap();
     let names = |hidden: &[&str]| {
         let mut q = query(PUBLIC_ROOT, "");
         q.hidden_kinds = hidden.iter().map(|s| (*s).to_owned()).collect();

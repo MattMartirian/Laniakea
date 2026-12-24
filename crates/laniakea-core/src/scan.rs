@@ -30,23 +30,15 @@ pub struct ScanReport {
 }
 
 fn child_folder(conn: &Connection, parent: &str, name: &str) -> Result<Option<String>> {
-    Ok(conn
-        .query_row(
-            "SELECT id FROM folders WHERE parent_id = ?1 AND name = ?2 COLLATE NOCASE",
-            params![parent, name],
-            |r| r.get(0),
-        )
-        .optional()?)
+    Ok(conn.query_row("SELECT id FROM folders WHERE parent_id = ?1 AND name = ?2 COLLATE NOCASE", params![parent, name], |r| r.get(0)).optional()?)
 }
 
 /// What the index remembers of a file already in it: its id, kind, size and modification time.
 fn indexed(conn: &Connection, folder: &str, file: &str) -> Result<Option<(String, String, i64, i64)>> {
     Ok(conn
-        .query_row(
-            "SELECT id, kind, size, modified FROM items WHERE folder_id = ?1 AND file_name = ?2 COLLATE NOCASE",
-            params![folder, file],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
-        )
+        .query_row("SELECT id, kind, size, modified FROM items WHERE folder_id = ?1 AND file_name = ?2 COLLATE NOCASE", params![folder, file], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
+        })
         .optional()?)
 }
 
@@ -97,14 +89,7 @@ impl Library {
         Ok(report)
     }
 
-    fn scan_dir(
-        &self,
-        dir: &Path,
-        folder_id: &str,
-        depth: usize,
-        report: &mut ScanReport,
-        dirs: &mut HashMap<String, PathBuf>,
-    ) -> Result<()> {
+    fn scan_dir(&self, dir: &Path, folder_id: &str, depth: usize, report: &mut ScanReport, dirs: &mut HashMap<String, PathBuf>) -> Result<()> {
         dirs.insert(folder_id.to_owned(), dir.to_owned());
         let Ok(entries) = fs::read_dir(dir) else { return Ok(()) };
         for entry in entries.flatten() {
@@ -127,10 +112,7 @@ impl Library {
                         Some(id) => id,
                         None => {
                             let id = ids::new_id();
-                            conn.execute(
-                                "INSERT INTO folders (id, parent_id, name) VALUES (?1, ?2, ?3)",
-                                params![id, folder_id, name],
-                            )?;
+                            conn.execute("INSERT INTO folders (id, parent_id, name) VALUES (?1, ?2, ?3)", params![id, folder_id, name])?;
                             report.folders_added += 1;
                             id
                         }
@@ -194,8 +176,7 @@ impl Library {
         let rows: Vec<(String, String, String, bool)> = {
             let conn = self.db();
             let mut stmt = conn.prepare("SELECT id, folder_id, file_name, missing FROM items")?;
-            stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get::<_, i64>(3)? != 0)))?
-                .collect::<rusqlite::Result<_>>()?
+            stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get::<_, i64>(3)? != 0)))?.collect::<rusqlite::Result<_>>()?
         };
         let mut changes = Vec::new();
         let mut missing = 0;

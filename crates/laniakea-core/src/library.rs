@@ -83,8 +83,7 @@ impl Library {
         if !ids::is_valid_id(id) && !ids::is_zone_root(id) {
             return Err(Error::NotFound);
         }
-        let found: Option<i32> =
-            conn.query_row("SELECT 1 FROM folders WHERE id = ?1", [id], |r| r.get(0)).optional()?;
+        let found: Option<i32> = conn.query_row("SELECT 1 FROM folders WHERE id = ?1", [id], |r| r.get(0)).optional()?;
         found.map(|_| ()).ok_or(Error::NotFound)
     }
 
@@ -94,11 +93,8 @@ impl Library {
         let mut current = id.to_owned();
         // Bounded walk: a corrupted parent chain must not loop forever.
         for _ in 0..4096 {
-            let (parent, name): (Option<String>, String) = conn.query_row(
-                "SELECT parent_id, name FROM folders WHERE id = ?1",
-                [&current],
-                |r| Ok((r.get(0)?, r.get(1)?)),
-            )?;
+            let (parent, name): (Option<String>, String) =
+                conn.query_row("SELECT parent_id, name FROM folders WHERE id = ?1", [&current], |r| Ok((r.get(0)?, r.get(1)?)))?;
             match parent {
                 None => {
                     names.reverse();
@@ -127,11 +123,7 @@ impl Library {
         if !ids::is_valid_id(id) || id == PUBLIC_ROOT {
             return Err(Error::NotFound);
         }
-        let (folder, file): (String, String) = conn.query_row(
-            "SELECT folder_id, file_name FROM items WHERE id = ?1",
-            [id],
-            |r| Ok((r.get(0)?, r.get(1)?)),
-        )?;
+        let (folder, file): (String, String) = conn.query_row("SELECT folder_id, file_name FROM items WHERE id = ?1", [id], |r| Ok((r.get(0)?, r.get(1)?)))?;
         Ok(self.folder_dir(conn, &folder)?.join(file))
     }
 
@@ -139,11 +131,7 @@ impl Library {
     pub(crate) fn free_file_name(conn: &Connection, folder_id: &str, dir: &Path, wanted: &str) -> Result<String> {
         let taken = |name: &str| -> Result<bool> {
             let in_db: Option<i32> = conn
-                .query_row(
-                    "SELECT 1 FROM items WHERE folder_id = ?1 AND file_name = ?2 COLLATE NOCASE",
-                    params![folder_id, name],
-                    |r| r.get(0),
-                )
+                .query_row("SELECT 1 FROM items WHERE folder_id = ?1 AND file_name = ?2 COLLATE NOCASE", params![folder_id, name], |r| r.get(0))
                 .optional()?;
             Ok(in_db.is_some() || dir.join(name).exists())
         };

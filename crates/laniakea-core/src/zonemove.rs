@@ -91,9 +91,8 @@ fn insert(conn: &Connection, id: &str, folder: &str, name: &str, c: &Carried, wr
 
 fn free_zone_name(conn: &Connection, folder: &str, wanted: &str) -> Result<String> {
     let taken = |name: &str| -> Result<bool> {
-        let found: Option<i32> = conn
-            .query_row("SELECT 1 FROM items WHERE folder_id = ?1 AND file_name = ?2 COLLATE NOCASE", params![folder, name], |r| r.get(0))
-            .optional()?;
+        let found: Option<i32> =
+            conn.query_row("SELECT 1 FROM items WHERE folder_id = ?1 AND file_name = ?2 COLLATE NOCASE", params![folder, name], |r| r.get(0)).optional()?;
         Ok(found.is_some())
     };
     if !taken(wanted)? {
@@ -128,7 +127,10 @@ impl Library {
             if source != ZoneKind::Public && !open.contains(&source) {
                 continue;
             }
-            let from_folder = self.with_index(source, |conn| Ok(conn.query_row("SELECT folder_id FROM items WHERE id = ?1", [id], |r| r.get::<_, String>(0)).optional()?)).ok().flatten();
+            let from_folder = self
+                .with_index(source, |conn| Ok(conn.query_row("SELECT folder_id FROM items WHERE id = ?1", [id], |r| r.get::<_, String>(0)).optional()?))
+                .ok()
+                .flatten();
             let Some(from_folder) = from_folder else { continue };
             let tags = self.with_index(source, |conn| Ok(meta(conn, id)?.tags)).unwrap_or_default();
             let (done, to, new_tags) = match (source, target) {
@@ -153,10 +155,9 @@ impl Library {
         self.with_index(zone, |conn| {
             let mut gone = 0;
             for name in names {
-                gone += conn.execute(
-                    "DELETE FROM tags WHERE name = ?1 COLLATE NOCASE AND NOT EXISTS (SELECT 1 FROM item_tags WHERE tag_id = tags.id)",
-                    [name],
-                )? as u64;
+                gone += conn
+                    .execute("DELETE FROM tags WHERE name = ?1 COLLATE NOCASE AND NOT EXISTS (SELECT 1 FROM item_tags WHERE tag_id = tags.id)", [name])?
+                    as u64;
             }
             Ok(gone)
         })
@@ -165,7 +166,8 @@ impl Library {
     fn move_within_zone(&self, zone: ZoneKind, id: &str, folder_id: &str) -> Result<bool> {
         let _files = self.files_lock();
         self.with_zone(zone, |conn| {
-            let (name, current): (String, String) = conn.query_row("SELECT file_name, folder_id FROM items WHERE id = ?1", [id], |r| Ok((r.get(0)?, r.get(1)?)))?;
+            let (name, current): (String, String) =
+                conn.query_row("SELECT file_name, folder_id FROM items WHERE id = ?1", [id], |r| Ok((r.get(0)?, r.get(1)?)))?;
             if current == folder_id {
                 return Ok(false);
             }
@@ -323,7 +325,14 @@ mod tests {
 
     fn names(library: &Library, zone: ZoneKind) -> Vec<String> {
         library
-            .with_index(zone, |c| Ok(c.prepare("SELECT file_name FROM items ORDER BY file_name").unwrap().query_map([], |r| r.get(0)).unwrap().collect::<std::result::Result<_, _>>().unwrap()))
+            .with_index(zone, |c| {
+                Ok(c.prepare("SELECT file_name FROM items ORDER BY file_name")
+                    .unwrap()
+                    .query_map([], |r| r.get(0))
+                    .unwrap()
+                    .collect::<std::result::Result<_, _>>()
+                    .unwrap())
+            })
             .unwrap()
     }
 
@@ -357,7 +366,14 @@ mod tests {
         assert_eq!(names(&library, ZoneKind::Private), ["pic.png"]);
         let private_id: String = library.with_zone(ZoneKind::Private, |c| Ok(c.query_row("SELECT id FROM items", [], |r| r.get(0)).unwrap())).unwrap();
         let tags: Vec<String> = library
-            .with_zone(ZoneKind::Private, |c| Ok(c.prepare("SELECT t.name FROM item_tags i JOIN tags t ON t.id = i.tag_id ORDER BY i.added").unwrap().query_map([], |r| r.get(0)).unwrap().collect::<std::result::Result<_, _>>().unwrap()))
+            .with_zone(ZoneKind::Private, |c| {
+                Ok(c.prepare("SELECT t.name FROM item_tags i JOIN tags t ON t.id = i.tag_id ORDER BY i.added")
+                    .unwrap()
+                    .query_map([], |r| r.get(0))
+                    .unwrap()
+                    .collect::<std::result::Result<_, _>>()
+                    .unwrap())
+            })
             .unwrap();
         assert_eq!(tags, ["holiday", "sun"]);
         assert_eq!(library.zone_item_file(ZoneKind::Private, &private_id, &sealer).unwrap().0.as_slice(), pic.as_slice());
@@ -399,7 +415,16 @@ mod tests {
         let there = library.move_items_traced(&[again[0].to.clone()], crate::PUBLIC_ROOT, &sealer, &BOTH).unwrap();
         assert!(there[0].new_tags.is_empty(), "Public kept the names from the earlier trip");
         let tag_names = |zone| -> Vec<String> {
-            library.with_index(zone, |c| Ok(c.prepare("SELECT name FROM tags ORDER BY name").unwrap().query_map([], |r| r.get(0)).unwrap().collect::<std::result::Result<_, _>>().unwrap())).unwrap()
+            library
+                .with_index(zone, |c| {
+                    Ok(c.prepare("SELECT name FROM tags ORDER BY name")
+                        .unwrap()
+                        .query_map([], |r| r.get(0))
+                        .unwrap()
+                        .collect::<std::result::Result<_, _>>()
+                        .unwrap())
+                })
+                .unwrap()
         };
         assert!(tag_names(ZoneKind::Public).contains(&"secret".to_owned()));
         // Moving the file out of Public and forgetting the new names removes only unused ones.
@@ -462,7 +487,9 @@ mod tests {
         let private_id: String = library.with_zone(ZoneKind::Private, |c| Ok(c.query_row("SELECT id FROM items", [], |r| r.get(0)).unwrap())).unwrap();
         let folder = library.create_zone_folder(ZoneKind::Private, root_of(ZoneKind::Private), "album").unwrap();
         assert_eq!(library.move_items_across(std::slice::from_ref(&private_id), &folder, &sealer, &BOTH).unwrap(), 1);
-        let in_folder: i64 = library.with_zone(ZoneKind::Private, |c| Ok(c.query_row("SELECT COUNT(*) FROM items WHERE folder_id = ?1", [&folder], |r| r.get(0)).unwrap())).unwrap();
+        let in_folder: i64 = library
+            .with_zone(ZoneKind::Private, |c| Ok(c.query_row("SELECT COUNT(*) FROM items WHERE folder_id = ?1", [&folder], |r| r.get(0)).unwrap()))
+            .unwrap();
         assert_eq!(in_folder, 1);
         assert_eq!(library.zone_item_file(ZoneKind::Private, &private_id, &sealer).unwrap().1, "image/png");
         // The session has Private closed: neither the item nor the target folder exist for it.

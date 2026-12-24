@@ -202,7 +202,10 @@ fn normalize_tag_names(conn: &Connection) -> Result<()> {
             conn.query_row("SELECT id FROM tags WHERE name = ?1 COLLATE NOCASE AND id != ?2", rusqlite::params![wanted, id], |r| r.get(0)).ok();
         match other {
             Some(other) => {
-                conn.execute("INSERT OR IGNORE INTO item_tags (item_id, tag_id) SELECT item_id, ?2 FROM item_tags WHERE tag_id = ?1", rusqlite::params![id, other])?;
+                conn.execute(
+                    "INSERT OR IGNORE INTO item_tags (item_id, tag_id) SELECT item_id, ?2 FROM item_tags WHERE tag_id = ?1",
+                    rusqlite::params![id, other],
+                )?;
                 conn.execute("DELETE FROM item_tags WHERE tag_id = ?1", [id])?;
                 conn.execute("DELETE FROM tags WHERE id = ?1", [id])?;
             }
@@ -392,7 +395,13 @@ mod tests {
     fn a_zone_index_has_its_own_root_and_the_same_schema_as_public() {
         let dir = tempfile::tempdir().unwrap();
         let conn = open_zone(&dir.path().join("index.db"), &KEY, "zone-hidden").unwrap();
-        let roots: Vec<String> = conn.prepare("SELECT id FROM folders WHERE parent_id IS NULL").unwrap().query_map([], |r| r.get(0)).unwrap().collect::<std::result::Result<_, _>>().unwrap();
+        let roots: Vec<String> = conn
+            .prepare("SELECT id FROM folders WHERE parent_id IS NULL")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .collect::<std::result::Result<_, _>>()
+            .unwrap();
         assert_eq!(roots, ["zone-hidden"]);
         let version: i32 = conn.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
         assert_eq!(version, SCHEMA_VERSION);

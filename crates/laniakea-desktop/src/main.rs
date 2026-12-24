@@ -37,9 +37,7 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
-            let running = tauri::async_runtime::block_on(laniakea_service::start(
-                laniakea_service::Options::for_current_user(),
-            ))?;
+            let running = tauri::async_runtime::block_on(laniakea_service::start(laniakea_service::Options::for_current_user()))?;
             if std::env::var_os(DEV_URL).is_some() && running.addr.port() != laniakea_service::PREFERRED_PORT {
                 eprintln!("Port {} is taken (another Laniakea?): the dev server cannot reach this service.", laniakea_service::PREFERRED_PORT);
             }

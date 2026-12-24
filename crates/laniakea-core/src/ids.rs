@@ -43,8 +43,7 @@ pub fn is_zone_root(id: &str) -> bool {
 /// True for strings that look like ids this library hands out. Anything else
 /// is rejected before it reaches a query or a path.
 pub fn is_valid_id(id: &str) -> bool {
-    id == PUBLIC_ROOT
-        || (id.len() == 32 && id.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)))
+    id == PUBLIC_ROOT || (id.len() == 32 && id.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)))
 }
 
 #[cfg(test)]

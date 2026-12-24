@@ -123,9 +123,8 @@ impl Library {
             if !Self::zone_folder_exists(conn, parent_id)? {
                 return Err(Error::NotFound);
             }
-            let taken: Option<i32> = conn
-                .query_row("SELECT 1 FROM folders WHERE parent_id = ?1 AND name = ?2 COLLATE NOCASE", params![parent_id, name], |r| r.get(0))
-                .optional()?;
+            let taken: Option<i32> =
+                conn.query_row("SELECT 1 FROM folders WHERE parent_id = ?1 AND name = ?2 COLLATE NOCASE", params![parent_id, name], |r| r.get(0)).optional()?;
             if taken.is_some() {
                 return Err(Error::NameTaken);
             }
@@ -137,14 +136,7 @@ impl Library {
 
     /// Imports image files into a folder of an open zone, sealing each one. Files that are not supported
     /// images are skipped and left untouched.
-    pub fn import_to_zone(
-        &self,
-        kind: ZoneKind,
-        folder_id: &str,
-        paths: &[impl AsRef<Path>],
-        mode: ImportMode,
-        sealer: &dyn Sealer,
-    ) -> Result<ImportReport> {
+    pub fn import_to_zone(&self, kind: ZoneKind, folder_id: &str, paths: &[impl AsRef<Path>], mode: ImportMode, sealer: &dyn Sealer) -> Result<ImportReport> {
         if kind == ZoneKind::Public {
             return Err(Error::InvalidRequest);
         }
@@ -212,7 +204,20 @@ impl Library {
             conn.execute(
                 "INSERT INTO items (id, folder_id, file_name, title, kind, size, modified, added, width, height, hash, wrapped_key)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
-                params![id, folder_id, name, title_of(&name), ItemKind::Image.as_str(), meta.len() as i64, millis(meta.modified()), now_millis(), width, height, hash, wrapped],
+                params![
+                    id,
+                    folder_id,
+                    name,
+                    title_of(&name),
+                    ItemKind::Image.as_str(),
+                    meta.len() as i64,
+                    millis(meta.modified()),
+                    now_millis(),
+                    width,
+                    height,
+                    hash,
+                    wrapped
+                ],
             )?;
             Ok(())
         });
@@ -232,8 +237,8 @@ impl Library {
 mod tests {
     use super::*;
     use crate::layout::Layout;
-    use std::sync::Mutex;
     use crate::sealer::testing::FakeSealer;
+    use std::sync::Mutex;
 
     fn png() -> Vec<u8> {
         let mut bytes = Vec::new();
@@ -330,7 +335,12 @@ mod tests {
         assert_eq!((report.imported, report.skipped), (2, 1));
         let names: Vec<String> = library
             .with_zone(ZoneKind::Private, |c| {
-                Ok(c.prepare("SELECT file_name FROM items ORDER BY file_name").unwrap().query_map([], |r| r.get(0)).unwrap().collect::<std::result::Result<_, _>>().unwrap())
+                Ok(c.prepare("SELECT file_name FROM items ORDER BY file_name")
+                    .unwrap()
+                    .query_map([], |r| r.get(0))
+                    .unwrap()
+                    .collect::<std::result::Result<_, _>>()
+                    .unwrap())
             })
             .unwrap();
         assert_eq!(names.len(), 2);
@@ -377,7 +387,15 @@ mod tests {
         let root = root_of(ZoneKind::Private);
         let folder = library.create_zone_folder(ZoneKind::Private, root, "album").unwrap();
         library.import_to_zone(ZoneKind::Private, &folder, &[&a], ImportMode::Copy, &sealer).unwrap();
-        let query = |folder_id: &str| ItemQuery { folder_id: folder_id.to_owned(), text: String::new(), tags: vec![], any_tags: vec![], hidden_kinds: vec![], sort: SortKey::Name, deep: false };
+        let query = |folder_id: &str| ItemQuery {
+            folder_id: folder_id.to_owned(),
+            text: String::new(),
+            tags: vec![],
+            any_tags: vec![],
+            hidden_kinds: vec![],
+            sort: SortKey::Name,
+            deep: false,
+        };
 
         let page = library.list_items(&query(&folder), 0, 50).unwrap();
         assert_eq!(page.total, 1);

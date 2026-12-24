@@ -106,3 +106,62 @@ export function colourRamp(stops: readonly (readonly [number, number, number])[]
     return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f] as [number, number, number];
   });
 }
+
+// --- the live views ---------------------------------------------------------------------------------------------------
+
+/** The lowest and highest level the band view draws, in dB. */
+export const BAND_FLOOR_DB = -90;
+export const BAND_CEIL_DB = 0;
+
+/** Where a level sits between the floor and the ceiling of the band view: 0 at the floor, 1 at the ceiling. */
+export function dbShare(db: number, floor = BAND_FLOOR_DB, ceil = BAND_CEIL_DB): number {
+  if (!Number.isFinite(db)) return 0;
+  return Math.min(1, Math.max(0, (db - floor) / (ceil - floor)));
+}
+
+/**
+ * For each of `count` bands spread on a log scale from `minHz` to `maxHz`, the first and last analyser bin it
+ * covers (inclusive). A band narrower than a bin still gets the bin it falls in.
+ */
+export function bandBins(count: number, minHz: number, maxHz: number, sampleRate: number, binCount: number): [number, number][] {
+  const hzPerBin = sampleRate / 2 / binCount;
+  const top = Math.min(maxHz, sampleRate / 2);
+  return Array.from({ length: count }, (_, i) => {
+    const lo = minHz * (top / minHz) ** (i / count);
+    const hi = minHz * (top / minHz) ** ((i + 1) / count);
+    const first = Math.min(binCount - 1, Math.max(0, Math.floor(lo / hzPerBin)));
+    const last = Math.min(binCount - 1, Math.max(first, Math.ceil(hi / hzPerBin) - 1));
+    return [first, last];
+  });
+}
+
+/** The strongest bin of each band, in dB. */
+export function bandLevels(db: ArrayLike<number>, bins: readonly (readonly [number, number])[]): number[] {
+  return bins.map(([first, last]) => {
+    let peak = -Infinity;
+    for (let k = first; k <= last && k < db.length; k++) peak = Math.max(peak, db[k] ?? -Infinity);
+    return peak;
+  });
+}
+
+/** Peak-hold caps: each cap jumps up to the level and then falls by `fall` per call, never below the level. */
+export function holdPeaks(previous: readonly number[], levels: readonly number[], fall: number): number[] {
+  return levels.map((level, i) => Math.max(level, (previous[i] ?? -Infinity) - fall));
+}
+
+/** The lowest and highest sample in each of `slots` equal slices of a waveform: the true shape above and below zero. */
+export function waveRanges(samples: ArrayLike<number>, slots: number): { min: number; max: number }[] {
+  if (slots <= 0 || samples.length === 0) return [];
+  return Array.from({ length: slots }, (_, i) => {
+    const from = Math.floor((i * samples.length) / slots);
+    const to = Math.max(from + 1, Math.floor(((i + 1) * samples.length) / slots));
+    let min = Infinity;
+    let max = -Infinity;
+    for (let k = from; k < Math.min(to, samples.length); k++) {
+      const s = samples[k] ?? 0;
+      if (s < min) min = s;
+      if (s > max) max = s;
+    }
+    return { min, max };
+  });
+}

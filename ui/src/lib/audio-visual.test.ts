@@ -69,3 +69,36 @@ test('a colour ramp starts and ends on its first and last stops and blends betwe
   assert.deepEqual(ramp[1], [50, 0, 0]);
   assert.deepEqual(colourRamp([], 3), []);
 });
+
+import { BAND_FLOOR_DB, bandBins, bandLevels, dbShare, holdPeaks, waveRanges } from './audio-visual.ts';
+
+test('a level maps between the floor and the ceiling and never leaves them', () => {
+  assert.equal(dbShare(0), 1);
+  assert.equal(dbShare(BAND_FLOOR_DB), 0);
+  assert.equal(dbShare(-45), 0.5);
+  assert.equal(dbShare(-200), 0);
+  assert.equal(dbShare(12), 1);
+  assert.equal(dbShare(-Infinity), 0);
+});
+
+test('log bands cover the bins in order without gaps going backwards, and the bass is not squeezed', () => {
+  const bins = bandBins(32, 20, 20000, 44100, 4096);
+  assert.equal(bins.length, 32);
+  assert.ok(bins.every(([a, b], i) => b >= a && (i === 0 || a >= bins[i - 1][0])));
+  assert.ok(bins[31][1] <= 4095);
+  // 1 kHz is bin 1000 / 5.38 = 186; the band holding it sits in the middle of the list, not near the start.
+  const holding = bins.findIndex(([a, b]) => a <= 186 && b >= 186);
+  assert.ok(holding > 12 && holding < 22, `band ${holding}`);
+});
+
+test('a band takes the strongest of its bins, and a cap falls slowly but jumps up at once', () => {
+  assert.deepEqual(bandLevels([-80, -60, -30, -90], [[0, 1], [2, 3]]), [-60, -30]);
+  assert.deepEqual(holdPeaks([-20, -50], [-40, -10], 3), [-23, -10]);
+  assert.deepEqual(holdPeaks([], [-40], 3), [-40]);
+});
+
+test('a waveform gives its real lowest and highest value per slice, not a mirrored copy', () => {
+  const ranges = waveRanges([0.2, 0.9, -0.1, -0.7, 0.3, 0.5], 3);
+  assert.deepEqual(ranges, [{ min: 0.2, max: 0.9 }, { min: -0.7, max: -0.1 }, { min: 0.3, max: 0.5 }]);
+  assert.deepEqual(waveRanges([], 3), []);
+});

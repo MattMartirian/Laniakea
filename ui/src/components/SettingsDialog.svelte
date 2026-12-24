@@ -1,5 +1,6 @@
 <script lang="ts">
   import { i18n, LOCALES, t, type Locale } from '../lib/i18n/index.svelte';
+  import Select from './Select.svelte';
   import { motion, type MotionPreference } from '../lib/motion/index.svelte';
   import { COMMON_EXTENSIONS } from '../lib/extensions';
   import { CRISP_CHOICES, IMMERSIVE_HIDE_CHOICES, MAX_AUTO_LOCK, ORPHAN_POLICIES, settings } from '../lib/state/settings.svelte';
@@ -114,18 +115,15 @@
         <h3 class="pane-title">{t(`settings.cat.${category}`)}</h3>
 
         {#if category === 'general'}
-          <label class="field">
+          <div class="field">
             <span>{t('settings.language')}</span>
-            <select
-              class="input"
+            <Select
+              label={t('settings.language')}
               value={i18n.locale}
-              onchange={(e) => i18n.set(e.currentTarget.value as Locale)}
-            >
-              {#each LOCALES as locale (locale.id)}
-                <option value={locale.id}>{locale.label}</option>
-              {/each}
-            </select>
-          </label>
+              options={LOCALES.map((l) => ({ value: l.id, label: l.label }))}
+              onchange={(v) => i18n.set(v as Locale)}
+            />
+          </div>
 
           <fieldset class="field">
             <legend>{t('settings.motion')}</legend>

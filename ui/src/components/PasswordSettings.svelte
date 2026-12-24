@@ -5,6 +5,7 @@
   import { passwordStrength } from '../lib/password-strength';
   import { library } from '../lib/state/library.svelte';
   import { toasts } from '../lib/state/toasts.svelte';
+  import Select from './Select.svelte';
   import type { ZoneKind } from '../lib/api/types';
 
   type Target = 'master' | 'private' | 'hidden';
@@ -61,14 +62,16 @@
   <p class="hint">{t('password.explain')}</p>
 
   <form class="form" onsubmit={save}>
-    <label>
+    <div class="pick">
       <span>{t('password.which')}</span>
-      <select class="input" bind:value={target} disabled={busy}>
-        {#each targets as kind (kind)}
-          <option value={kind}>{label(kind)}</option>
-        {/each}
-      </select>
-    </label>
+      <Select
+        label={t('password.which')}
+        value={target}
+        options={targets.map((kind) => ({ value: kind, label: label(kind) }))}
+        disabled={busy}
+        onchange={(v) => (target = v as Target)}
+      />
+    </div>
     <label>
       <span>{isMaster ? t('password.currentMaster') : t('password.currentZone')}</span>
       <input class="input" type="password" autocomplete="off" spellcheck="false" disabled={busy} bind:value={current} />
@@ -118,7 +121,8 @@
     gap: 6px;
     align-items: flex-start;
   }
-  label {
+  label,
+  .pick {
     display: flex;
     flex-direction: column;
     gap: 4px;

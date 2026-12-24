@@ -153,7 +153,7 @@
 
 <style>
   .select {
-    display: inline-block;
+    display: block;
     min-width: 0;
     --s-bg: var(--surface-1);
     --s-pop: var(--surface-2);

@@ -170,6 +170,8 @@
   .check,
   .menu {
     position: absolute;
+    /* Above everything the preview draws (the GIF badge and its click layer), so a small card still hits them. */
+    z-index: 3;
     top: 8px;
     opacity: 0;
     transition: opacity var(--m-micro) ease-out;

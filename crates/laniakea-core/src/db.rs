@@ -442,7 +442,7 @@ mod tests {
         };
         assert_eq!(
             rows("SELECT id || '/' || parent_id || '/' || name FROM folders WHERE parent_id IS NOT NULL ORDER BY id"),
-            [format!("f-day/f-trip/Day 1"), format!("f-trip/{root}/Trip")],
+            ["f-day/f-trip/Day 1".to_string(), format!("f-trip/{root}/Trip")],
             "folders from version {from}"
         );
         assert_eq!(

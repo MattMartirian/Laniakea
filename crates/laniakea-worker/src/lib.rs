@@ -73,8 +73,14 @@ pub struct ExifEntry {
 /// How many bars of waveform a song gets, and the size of its spectrogram. Small on purpose: the answer is
 /// kept and sent whole.
 pub const PEAK_COUNT: usize = 1024;
-pub const SPECTRUM_COLS: usize = 192;
-pub const SPECTRUM_BANDS: usize = 64;
+pub const SPECTRUM_COLS: usize = 768;
+pub const SPECTRUM_BANDS: usize = 128;
+/// The range the spectrogram covers: the audible band, cut at the top by the song's own sample rate.
+pub const SPECTRUM_MIN_HZ: u32 = 20;
+pub const SPECTRUM_MAX_HZ: u32 = 20_000;
+/// How far below the loud parts a value of 0 sits, in dB. Typical music spans 60 to 80 dB between its loudest
+/// and its faintest audible parts.
+pub const SPECTRUM_RANGE_DB: i16 = 75;
 
 /// One line of a song's tags, ready to show. `key` is a short stable name (`title`, `artist`, ...) or the tag's
 /// own name; `common` marks the few the viewer shows by default.
@@ -86,10 +92,16 @@ pub struct AudioTag {
 }
 
 /// How strong each frequency band is over time: `cols` columns, each `bands` values (low to high), 0 to 255.
+/// The bands are spread evenly on a log scale from `min_hz` to `max_hz`. A value of 255 is `ceil_db` (the level
+/// the loud parts of this song reach, so every song uses its full range) and 0 is `floor_db`, in dB.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Spectrogram {
     pub cols: u16,
     pub bands: u16,
+    pub min_hz: u32,
+    pub max_hz: u32,
+    pub floor_db: i16,
+    pub ceil_db: i16,
     pub data: Vec<u8>,
 }
 

@@ -13,9 +13,14 @@ use crate::ids::{self, PUBLIC_ROOT};
 use crate::library::Library;
 use crate::media;
 
+/// Bumped when the worker changes what it puts in an answer, so older kept answers are read again.
+const ANALYSIS_VERSION: u32 = 2;
+
 /// An answer kept on disk with what the file looked like when it was made, so a changed file is read again.
 #[derive(Serialize, Deserialize)]
 struct Kept {
+    #[serde(default)]
+    version: u32,
     size: i64,
     modified: i64,
     info: AudioInfo,
@@ -40,12 +45,12 @@ impl Library {
         };
         let kept = self.layout.thumb_path(id).with_extension("audio");
         if let Some(found) = fs::read(&kept).ok().and_then(|b| serde_json::from_slice::<Kept>(&b).ok()) {
-            if (found.size, found.modified) == (size, modified) {
+            if (found.version, found.size, found.modified) == (ANALYSIS_VERSION, size, modified) {
                 return Ok(found.info);
             }
         }
         let info = self.decoder.audio_info(media::read_file(&path)?)?;
-        if let Ok(json) = serde_json::to_vec(&Kept { size, modified, info: info.clone() }) {
+        if let Ok(json) = serde_json::to_vec(&Kept { version: ANALYSIS_VERSION, size, modified, info: info.clone() }) {
             // Nothing is lost if this cannot be kept: the next open reads the song again.
             let _ = media::store_thumbnail(&kept, &json);
         }

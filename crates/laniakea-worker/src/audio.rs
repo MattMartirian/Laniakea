@@ -17,7 +17,7 @@ use symphonia::core::formats::probe::Hint;
 use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
 
-use crate::{AudioInfo, AudioTag, Failure, PEAK_COUNT, SPECTRUM_BANDS, SPECTRUM_COLS, Spectrogram};
+use crate::{AudioInfo, AudioTag, Failure, PEAK_COUNT, SPECTRUM_BANDS, SPECTRUM_COLS, SPECTRUM_MAX_HZ, SPECTRUM_MIN_HZ, SPECTRUM_RANGE_DB, Spectrogram};
 
 /// Most tag lines, and longest value, passed on: a hostile file cannot fill the answer with text.
 const MAX_TAGS: usize = 200;
@@ -25,8 +25,10 @@ const MAX_VALUE: usize = 400;
 /// A song longer than this is not decoded for the waveform (about 2.5 hours at 44.1 kHz): the answer would take
 /// longer than the worker is given.
 const MAX_FRAMES: u64 = 400_000_000;
-/// Samples per spectrogram column's window (a power of two).
-const WINDOW: usize = 2048;
+/// Samples per spectrogram window (a power of two): 4096 gives about 10 Hz between bins at 44.1 kHz, enough to
+/// tell the bass notes apart, and the windows overlap by half.
+const WINDOW: usize = 4096;
+const HOP: usize = WINDOW / 2;
 /// Frames per step of the loudness measure, before it is brought down to `PEAK_COUNT` values.
 const CHUNK: usize = 1024;
 
@@ -171,77 +173,130 @@ fn bucket(chunks: &[f32]) -> Vec<u8> {
         .collect()
 }
 
-/// Builds the spectrogram while the song streams past: for each of the columns spread over the song, one
-/// window of samples is taken and turned into band strengths.
+/// Builds the spectrogram while the song streams past. Windows follow one another with half overlap through the
+/// whole song, each is turned into the strength of `SPECTRUM_BANDS` bands spread on a log scale, and the windows
+/// that fall in the same column are averaged (in power). At the end the values are brought into dB and spread over
+/// 0 to 255 relative to the loud parts of the song, so a quiet recording and a loud master both fill the range.
 struct Spectrum {
-    starts: Vec<u64>,
-    next: usize,
-    window: Vec<f32>,
-    collecting: bool,
-    data: Vec<u8>,
-    edges: Vec<usize>,
+    total: u64,
+    cols: usize,
+    /// Sum of power per (column, band), and how many windows went into each column.
+    power: Vec<f32>,
+    count: Vec<u32>,
+    ring: Vec<f32>,
+    filled: usize,
+    /// Position (in frames) of the first sample of the window being filled.
+    window_start: u64,
+    /// For each band, the (low, high) bin positions, fractional.
+    edges: Vec<(f32, f32)>,
+    top_hz: u32,
     hann: Vec<f32>,
 }
 
 impl Spectrum {
     fn new(total: u64, rate: f32) -> Self {
-        // One window needs `WINDOW` samples in a row, so a short song gets fewer columns, and a clip too short for
-        // a handful of them has no spectrogram.
-        let cols = ((total / WINDOW as u64) as usize).min(SPECTRUM_COLS);
-        let starts = if cols >= 8 {
-            let span = total - WINDOW as u64;
-            (0..cols).map(|c| span * c as u64 / cols as u64).collect()
-        } else {
-            Vec::new()
-        };
-        // Band edges, spread evenly on a logarithmic scale from 40 Hz up to 16 kHz (or the top of the song).
-        let top = 16_000f32.min(rate / 2.0 * 0.95);
-        let bin = |hz: f32| ((hz / rate * WINDOW as f32).round() as usize).clamp(1, WINDOW / 2);
-        let edges = (0..=SPECTRUM_BANDS).map(|b| bin(40.0 * (top / 40.0).powf(b as f32 / SPECTRUM_BANDS as f32))).collect();
+        // A clip shorter than a few windows has no spectrogram worth drawing.
+        let cols = if total >= (WINDOW * 4) as u64 { ((total / HOP as u64) as usize).clamp(1, SPECTRUM_COLS) } else { 0 };
+        let top = (SPECTRUM_MAX_HZ as f32).min(rate / 2.0 * 0.98);
+        let low = SPECTRUM_MIN_HZ as f32;
+        let bin = |hz: f32| hz / rate * WINDOW as f32;
+        let edge = |b: usize| low * (top / low).powf(b as f32 / SPECTRUM_BANDS as f32);
+        let edges = (0..SPECTRUM_BANDS).map(|b| (bin(edge(b)), bin(edge(b + 1)))).collect();
         let hann = (0..WINDOW).map(|n| 0.5 - 0.5 * (2.0 * PI * n as f32 / (WINDOW - 1) as f32).cos()).collect();
-        Spectrum { starts, next: 0, window: Vec::with_capacity(WINDOW), collecting: false, data: Vec::new(), edges, hann }
+        Spectrum {
+            total,
+            cols,
+            power: vec![0.0; cols * SPECTRUM_BANDS],
+            count: vec![0; cols],
+            ring: Vec::with_capacity(WINDOW),
+            filled: 0,
+            window_start: 0,
+            edges,
+            top_hz: top as u32,
+            hann,
+        }
     }
 
     fn feed(&mut self, position: u64, sample: f32) {
-        if self.next >= self.starts.len() {
+        if self.cols == 0 {
             return;
         }
-        if !self.collecting && position >= self.starts[self.next] {
-            self.collecting = true;
+        if self.ring.is_empty() {
+            self.window_start = position;
         }
-        if !self.collecting {
-            return;
-        }
-        self.window.push(sample);
-        if self.window.len() == WINDOW {
+        self.ring.push(sample);
+        if self.ring.len() == WINDOW {
             self.column();
-            self.window.clear();
-            self.collecting = false;
-            self.next += 1;
+            // Half overlap: the second half becomes the first half of the next window.
+            self.ring.drain(..HOP);
         }
     }
 
     fn column(&mut self) {
-        let mut re: Vec<f32> = self.window.iter().zip(&self.hann).map(|(s, w)| s * w).collect();
+        let mut re: Vec<f32> = self.ring.iter().zip(&self.hann).map(|(s, w)| s * w).collect();
         let mut im = vec![0f32; WINDOW];
         fft(&mut re, &mut im);
         // A full-scale sine gives a magnitude of about WINDOW / 4 with this window.
         let scale = WINDOW as f32 / 4.0;
-        for band in 0..SPECTRUM_BANDS {
-            let (from, to) = (self.edges[band], self.edges[band + 1].max(self.edges[band] + 1));
-            let to = to.min(WINDOW / 2);
-            let from = from.min(to - 1);
-            let strongest = (from..to).map(|k| (re[k] * re[k] + im[k] * im[k]).sqrt()).fold(0f32, f32::max);
-            let db = 20.0 * (strongest / scale + 1e-6).log10();
-            self.data.push(((db + 80.0) / 80.0 * 255.0).round().clamp(0.0, 255.0) as u8);
+        let mag = |k: usize| {
+            let k = k.min(WINDOW / 2 - 1);
+            (re[k] * re[k] + im[k] * im[k]).sqrt() / scale
+        };
+        // The window's middle decides the column it belongs to.
+        let middle = self.window_start + (WINDOW / 2) as u64;
+        let col = ((middle * self.cols as u64 / self.total.max(1)) as usize).min(self.cols - 1);
+        for (band, &(lo, hi)) in self.edges.iter().enumerate() {
+            let strength = if hi - lo < 1.0 {
+                // Narrower than one bin (the lowest bands): read between the two bins around its centre.
+                let at = (lo + hi) / 2.0;
+                let k = at.floor() as usize;
+                let f = at - k as f32;
+                mag(k) * (1.0 - f) + mag(k + 1) * f
+            } else {
+                (lo.floor() as usize..=hi.ceil() as usize).map(mag).fold(0f32, f32::max)
+            };
+            self.power[col * SPECTRUM_BANDS + band] += strength * strength;
         }
+        self.count[col] += 1;
+        self.window_start += HOP as u64;
     }
 
     fn finish(self) -> Option<Spectrogram> {
-        let cols = self.data.len() / SPECTRUM_BANDS;
-        // A song that ended before every column was taken (a wrong length in its header) still gets what was read.
-        (cols > 0).then(|| Spectrogram { cols: cols as u16, bands: SPECTRUM_BANDS as u16, data: self.data })
+        // A song that ended before the length in its header (or has none) leaves empty columns at the end.
+        let cols = self.count.iter().rposition(|c| *c > 0).map_or(0, |last| last + 1);
+        if cols < 8 {
+            return None;
+        }
+        // Columns the windows skipped (a very short hop) take the previous one.
+        let mut db: Vec<f32> = Vec::with_capacity(cols * SPECTRUM_BANDS);
+        for col in 0..cols {
+            let n = self.count[col].max(1) as f32;
+            for band in 0..SPECTRUM_BANDS {
+                let p = if self.count[col] == 0 && col > 0 { db_to_power(db[(col - 1) * SPECTRUM_BANDS + band]) } else { self.power[col * SPECTRUM_BANDS + band] / n };
+                db.push(10.0 * (p + 1e-12).log10());
+            }
+        }
+        // The loud parts of the song set the top: the 99.5th percentile ignores a stray click.
+        let mut sorted = db.clone();
+        sorted.sort_by(|a, b| a.total_cmp(b));
+        let ceil = sorted[((sorted.len() as f32 * 0.995) as usize).min(sorted.len() - 1)];
+        let range = SPECTRUM_RANGE_DB as f32;
+        let floor = ceil - range;
+        let data = db.iter().map(|v| ((v - floor) / range * 255.0).round().clamp(0.0, 255.0) as u8).collect();
+        Some(Spectrogram {
+            cols: cols as u16,
+            bands: SPECTRUM_BANDS as u16,
+            min_hz: SPECTRUM_MIN_HZ,
+            max_hz: self.top_hz,
+            floor_db: floor.round() as i16,
+            ceil_db: ceil.round() as i16,
+            data,
+        })
     }
+}
+
+fn db_to_power(db: f32) -> f32 {
+    10f32.powf(db / 10.0)
 }
 
 /// In-place radix-2 FFT of `re` and `im` (their length is a power of two).
@@ -316,11 +371,16 @@ mod tests {
         assert!(info.peaks.iter().all(|p| *p > 200), "a steady tone is loud all along");
         let spectrogram = info.spectrogram.expect("a decodable song has a spectrogram");
         assert_eq!(spectrogram.bands as usize, SPECTRUM_BANDS);
-        assert!((80..=SPECTRUM_COLS).contains(&(spectrogram.cols as usize)), "cols {}", spectrogram.cols);
-        // The strongest band of the first column sits near 1 kHz: about 40 * (400)^(b/64) = 1000 → b = 35.
+        assert!((60..=SPECTRUM_COLS).contains(&(spectrogram.cols as usize)), "cols {}", spectrogram.cols);
+        assert_eq!((spectrogram.min_hz, spectrogram.max_hz), (SPECTRUM_MIN_HZ, 10_804), "the top follows the sample rate");
+        // The strongest band of a column sits near 1 kHz: 20 * (540)^(b/128) = 1000 → b ≈ 80.
         let column = &spectrogram.data[..SPECTRUM_BANDS];
         let strongest = column.iter().enumerate().max_by_key(|(_, v)| **v).unwrap().0;
-        assert!((32..=38).contains(&strongest), "band {strongest}");
+        assert!((77..=83).contains(&strongest), "band {strongest}");
+        // The loudest values use the top of the range, and a tone leaves its neighbours well below.
+        assert!(*column.iter().max().unwrap() >= 250);
+        assert!(column[10] < 60, "a band far from the tone stays dark: {}", column[10]);
+        assert_eq!(spectrogram.ceil_db - spectrogram.floor_db, SPECTRUM_RANGE_DB);
     }
 
     #[test]

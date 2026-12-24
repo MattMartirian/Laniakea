@@ -1,6 +1,7 @@
 /** Appearance and behavior settings. They hold no library data, so localStorage is fine. */
 import { SHOW_HIDDEN_ZONE_DEFAULT } from '../config';
 import { COMMON_EXTENSIONS } from '../extensions';
+import { parseHidden, withHidden } from '../file-types';
 
 import { DEFAULT_THEME, isTheme, type Theme } from '../themes';
 
@@ -28,6 +29,7 @@ const GIF_AUTOPLAY_KEY = 'laniakea.gifAutoplay';
 const CRISP_BELOW_KEY = 'laniakea.crispBelow';
 const AUDIO_VIEW_KEY = 'laniakea.audioView';
 const AUDIO_NEXT_KEY = 'laniakea.audioNext';
+const HIDDEN_TYPES_KEY = 'laniakea.hiddenTypes';
 
 /** The ways a song is drawn in the viewer, in the order the button cycles through them. */
 export const AUDIO_VIEWS = ['bars', 'wave', 'spectrum', 'live'] as const;
@@ -142,6 +144,19 @@ class Settings {
 
   /** A video starts playing when it is opened in the viewer. Off: it opens paused. */
   videoAutoplay = $state(readFlag(VIDEO_AUTOPLAY_KEY, false));
+  /** Kinds of file left out of every listing (see file-types.ts). Empty shows everything. Kept between sessions. */
+  hiddenTypes = $state<string[]>(parseHidden(localStorage.getItem(HIDDEN_TYPES_KEY)));
+
+  setTypeHidden(id: string, hide: boolean): void {
+    this.hiddenTypes = withHidden(this.hiddenTypes, id, hide);
+    localStorage.setItem(HIDDEN_TYPES_KEY, JSON.stringify(this.hiddenTypes));
+  }
+
+  showAllTypes(): void {
+    this.hiddenTypes = [];
+    localStorage.removeItem(HIDDEN_TYPES_KEY);
+  }
+
   /** When a song ends, the next one in the folder starts. Off: it stops. */
   audioNext = $state(readFlag(AUDIO_NEXT_KEY, false));
 

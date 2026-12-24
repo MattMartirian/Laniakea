@@ -12,7 +12,7 @@
     "check": "svelte-check --tsconfig ./tsconfig.json",
     "check:i18n": "node scripts/check-i18n.mjs",
     "check:themes": "node scripts/check-themes.mjs",
-    "test": "node --test src/lib/player-math.test.ts src/lib/shortcuts.test.ts src/lib/histogram.test.ts src/lib/gif-timeline.test.ts src/lib/gif-live.test.ts src/lib/extensions.test.ts src/lib/color-lerp.test.ts src/lib/theme-vars.test.ts src/lib/tooltip.test.ts src/lib/audio-visual.test.ts src/lib/resume-point.test.ts"
+    "test": "node --test src/lib/player-math.test.ts src/lib/shortcuts.test.ts src/lib/histogram.test.ts src/lib/gif-timeline.test.ts src/lib/gif-live.test.ts src/lib/extensions.test.ts src/lib/color-lerp.test.ts src/lib/theme-vars.test.ts src/lib/tooltip.test.ts src/lib/audio-visual.test.ts src/lib/resume-point.test.ts src/lib/file-types.test.ts"
   },
   "devDependencies": {
     "@sveltejs/vite-plugin-svelte": "^7.3.3",

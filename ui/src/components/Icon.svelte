@@ -33,6 +33,8 @@
     cards: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z',
     list: 'M4 6h3v3H4zM9 7.5h11M4 15h3v3H4zM9 16.5h11',
     headlines: 'M4 6h16M4 10h16M4 14h16M4 18h16',
+    filter: 'M4 5h16l-6 7.5V19l-4 1.5v-8z',
+    gif: 'M4 7h16v10H4zM8.5 10.5h-2v3h2v-1M11.5 10.5v3M14.5 13.5v-3h2M14.5 12h1.5',
     sort: 'M7 4v16M4 17l3 3 3-3M13 6h7M13 11h5M13 16h3',
     key: 'M7.5 8.5a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7zM11 12h10M18 12v3M21 12v2',
     plus: 'M12 5v14M5 12h14',

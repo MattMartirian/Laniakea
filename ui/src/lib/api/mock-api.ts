@@ -538,6 +538,8 @@ export class MockApi implements LibraryApi {
     if (this.lastQuery?.key === key) return this.lastQuery.items;
     const text = query.text.trim().toLowerCase();
     const filtering = text !== '' || query.tags.length > 0 || !!query.anyTags?.length;
+    const hiddenKinds = query.hiddenKinds ?? [];
+    const kindOf = (item: Item) => (item.kind === 'image' && /\.gif$/i.test(item.name) ? 'gif' : item.kind);
     // Tag names match ignoring case, like the service.
     const has = (item: Item, tag: string) => item.tags.some((x) => x.toLowerCase() === tag.toLowerCase());
     let items: Item[];
@@ -561,6 +563,7 @@ export class MockApi implements LibraryApi {
     } else {
       items.sort(COMPARE[query.sort]);
     }
+    if (hiddenKinds.length > 0) items = items.filter((item) => !hiddenKinds.includes(kindOf(item)));
     this.lastQuery = { key, items };
     return items;
   }

@@ -97,6 +97,8 @@ export interface ItemQuery {
   tags: TagFilter[];
   /** Items that have at least one of these tags (an "or" group). */
   anyTags?: string[];
+  /** Kinds of file to leave out (`image`, `gif`, `video`, `audio`). */
+  hiddenKinds?: string[];
   sort: SortKey;
 }
 

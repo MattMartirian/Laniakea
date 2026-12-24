@@ -1202,6 +1202,12 @@
     }
     active = index;
     scroller?.focus();
+    // While something is selected, a plain click on a file picks or drops it: that is plainly what is wanted, and
+    // opening the viewer in the middle of choosing would be a surprise.
+    if (plain && id && selection.size > 0 && !(event.target as Element).closest('button, input, a')) {
+      selection.toggle(id, index);
+      return;
+    }
     // A click on the file itself goes straight to its detail view (a setting), not on its buttons.
     const target = event.target as Element;
     if (plain && id && settings.openOnClick && !target.closest('button, input, a')) open(index);

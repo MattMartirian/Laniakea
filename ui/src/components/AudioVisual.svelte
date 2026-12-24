@@ -231,26 +231,47 @@
     ctx.fillRect(x0 + Math.min(pw - dpr, share * pw), y0, dpr * 1.5, ph);
   }
 
+  /**
+   * The live bars: a fixed frequency band per bar (bass in the middle, treble at both edges, the same on each
+   * side), and every frame each bar takes the height of the sound its own band has right now. All of them move
+   * at once; nothing is written over time, so there is never an empty stretch. The bars grow up and down from
+   * the centre line and stay at a small idle height when nothing sounds.
+   */
   function drawLive(ctx: CanvasRenderingContext2D, w: number, h: number, c: { rest: string; done: string }, dpr: number): void {
     const analyser = player ? analyserOf(player) : undefined;
-    // What sounds now, in dB per frequency (the same measure as the band view, so loud music does not flatten
-    // every bar to the top), one bar per slice of a log scale. Nothing is kept except the fall of each bar.
     const db = new Float32Array(analyser?.frequencyBinCount ?? 4096).fill(-Infinity);
     if (!paused) analyser?.getFloatFrequencyData(db);
     const rate = analyser?.context.sampleRate ?? 44100;
-    const bar = 6 * dpr;
+    const bar = 5 * dpr;
     const gap = 4 * dpr;
-    const count = Math.max(8, Math.floor((w + gap) / (bar + gap)));
-    const values = bandLevels(db, bandBins(count, 30, 16000, rate, db.length)).map((v) => dbShare(v, LIVE_FLOOR_DB, LIVE_CEIL_DB));
-    values.forEach((v, i) => {
+    const side = Math.max(6, Math.floor((w / 2 + gap) / (bar + gap)));
+    const MIN = 40;
+    const MAX = 12000;
+    const bins = bandBins(side, MIN, MAX, rate, db.length);
+    const levels = bandLevels(db, bins).map((v, i) => {
+      // Music falls about 3 dB per octave towards the treble; adding it back makes the bars level, so the
+      // shape shows what is loud in each band and not just that the bass is always louder.
+      const hz = MIN * (MAX / MIN) ** ((i + 0.5) / side);
+      return dbShare(v + 3 * Math.log2(hz / 1000), LIVE_FLOOR_DB, LIVE_CEIL_DB);
+    });
+    const mid = h / 2;
+    const cx = w / 2;
+    ctx.fillStyle = c.rest;
+    ctx.globalAlpha = 0.35;
+    ctx.fillRect(cx - side * (bar + gap), mid - dpr / 2, side * (bar + gap) * 2, dpr);
+    levels.forEach((v, i) => {
       // Rises at once and falls at a steady speed, like a level meter.
       smooth[i] = Math.max(v, (smooth[i] ?? 0) - 0.03);
-      const bh = Math.max(3 * dpr, (smooth[i] ?? 0) * h * 0.92);
+      const s = smooth[i] ?? 0;
+      const half = Math.max(2 * dpr, s * (mid - 4 * dpr));
       ctx.fillStyle = c.done;
-      ctx.globalAlpha = 0.45 + 0.55 * (smooth[i] ?? 0);
-      ctx.beginPath();
-      ctx.roundRect(i * (bar + gap), h - bh, bar, bh, bar / 2);
-      ctx.fill();
+      ctx.globalAlpha = 0.4 + 0.6 * s;
+      for (const dir of [-1, 1]) {
+        const x = cx + dir * (i * (bar + gap) + gap / 2) - (dir < 0 ? bar : 0);
+        ctx.beginPath();
+        ctx.roundRect(x, mid - half, bar, half * 2, bar / 2);
+        ctx.fill();
+      }
     });
     ctx.globalAlpha = 1;
   }

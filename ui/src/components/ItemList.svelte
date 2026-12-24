@@ -988,6 +988,13 @@
       window.addEventListener('click', swallow, { capture: true, once: true });
       setTimeout(() => window.removeEventListener('click', swallow, true), 0);
       const folder = folderEl?.getAttribute('data-drop-folder');
+      // Dropped on the folder they already sit in: say so and send the copy back to where it was picked up.
+      if (folder && ids.every((id) => loaded.find((item) => item?.id === id)?.folderId === folder)) {
+        toasts.show(t('move.already', { count: ids.length }));
+        forceAmong = false;
+        settle('cancel', { x: box.left, y: box.top });
+        return;
+      }
       if (folder) {
         settleTo = 'folder';
         const rect = folderEl!.getBoundingClientRect();

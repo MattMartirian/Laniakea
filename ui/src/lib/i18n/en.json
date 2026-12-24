@@ -354,6 +354,8 @@
   "move.submit": "Move here",
   "move.done.one": "Moved {count} item.",
   "move.done.other": "Moved {count} items.",
+  "move.already.one": "This item is already in this folder.",
+  "move.already.other": "These items are already in this folder.",
   "move.visible.one": "Moved {count} item to {zone}. Its tags are now visible there: {tags}.",
   "move.visible.other": "Moved {count} items to {zone}. Their tags are now visible there: {tags}.",
   "move.undo": "Undo",

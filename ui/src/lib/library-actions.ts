@@ -115,7 +115,11 @@ const VISIBILITY: Record<ZoneKind, number> = { hidden: 0, private: 1, public: 2 
  * Says what a move did. When files go to a more visible zone, their tags go with them and become visible
  * there, so the message says so and offers to take the move back (which also forgets the names it made).
  */
-export function announceMove(result: MoveResult): void {
+export function announceMove(result: MoveResult, asked = 1): void {
+  if (result.moved === 0) {
+    toasts.show(t('move.already', { count: asked }));
+    return;
+  }
   const exposed = result.items.filter((item) => VISIBILITY[item.toZone] > VISIBILITY[item.fromZone] && item.tags.length > 0);
   if (exposed.length === 0) {
     toasts.show(t('move.done', { count: result.moved }));
@@ -141,7 +145,7 @@ export function announceMove(result: MoveResult): void {
 /** Moves items into a folder right away (dropped on it), with a note of the result. */
 export async function moveInto(ids: string[], folderId: string): Promise<void> {
   try {
-    announceMove(await api.moveItems(ids, folderId));
+    announceMove(await api.moveItems(ids, folderId), ids.length);
     await library.refresh();
   } catch (err) {
     toasts.show(errorText(err));

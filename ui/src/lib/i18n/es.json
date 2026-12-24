@@ -354,6 +354,8 @@
   "move.submit": "Mover aquí",
   "move.done.one": "Se movió {count} elemento.",
   "move.done.other": "Se movieron {count} elementos.",
+  "move.already.one": "El elemento ya se encuentra en esta carpeta.",
+  "move.already.other": "Los elementos ya se encuentran en esta carpeta.",
   "move.visible.one": "Se movió {count} elemento a {zone}. Sus etiquetas ahora se ven ahí: {tags}.",
   "move.visible.other": "Se movieron {count} elementos a {zone}. Sus etiquetas ahora se ven ahí: {tags}.",
   "move.undo": "Deshacer",

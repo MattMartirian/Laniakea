@@ -29,7 +29,7 @@
     timeTicks,
     } from '../lib/audio-visual';
   import type { AudioInfo } from '../lib/api/types';
-  import { AUDIO_VIEWS, type AudioView } from '../lib/state/settings.svelte';
+  import type { AudioView } from '../lib/state/settings.svelte';
   import { motion } from '../lib/motion/index.svelte';
   import { t } from '../lib/i18n/index.svelte';
 
@@ -438,15 +438,16 @@
   const SLIDE = 36;
 
   /**
-   * Changing view is a short carousel: the old picture, kept as it was, slides a little out and fades while the
-   * new one slides in and fades in, towards the side the new view is on in the list. Reduced motion keeps only the
+   * Changing view is a short carousel: the old picture, kept as it was, slides a little out to the left and fades
+   * while the new one slides in from the right and fades in, whatever the views are. Reduced motion keeps only the
    * fade, and no motion at all skips it.
    */
-  function transitionView(from: AudioView, to: AudioView): void {
+  function transitionView(): void {
     const target = canvas;
     const duration = motion.duration('view');
     if (!target || duration <= 0 || target.width < 2) return;
-    const dir = Math.sign(AUDIO_VIEWS.indexOf(to) - AUDIO_VIEWS.indexOf(from)) || 1;
+    // Always the same way: the old picture leaves to the left and the new one comes in from the right.
+    const dir = 1;
     const move = motion.allowsMovement ? SLIDE : 0;
     const ghost = document.createElement('canvas');
     ghost.width = target.width;
@@ -467,7 +468,7 @@
     if (!canvas || width < 2 || height < 2) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-    if (drawnView !== null && drawnView !== view) transitionView(drawnView, view);
+    if (drawnView !== null && drawnView !== view) transitionView();
     drawnView = view;
     const dpr = window.devicePixelRatio || 1;
     const w = Math.round(width * dpr);

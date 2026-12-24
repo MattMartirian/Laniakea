@@ -186,8 +186,12 @@
   // A GIF's player goes away with its item: do not keep it as the player of the next one.
   $effect(() => {
     void item?.id;
+    const timed = isTimed;
     untrack(() => {
-      if (video && !(video instanceof HTMLMediaElement)) video = undefined;
+      if (!video) return;
+      // The element of the video that was on screen is of no use to a picture: letting it stay kept the time
+      // control (and the keys that drive it) attached to a video nobody is looking at.
+      if (!(video instanceof HTMLMediaElement) || !timed || !video.isConnected) video = undefined;
     });
   });
 

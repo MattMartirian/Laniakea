@@ -748,6 +748,12 @@
   .play {
     color: inherit;
   }
+  /* A button that is switched on shows it: the accent colour and a soft pill behind it. */
+  .group :global(.control.active),
+  .compact-row :global(.control.active) {
+    color: var(--accent);
+    background: color-mix(in srgb, var(--accent) 22%, transparent);
+  }
   .play {
     width: 36px;
     height: 32px;

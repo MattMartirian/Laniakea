@@ -30,6 +30,7 @@
   import { hint, shortcuts } from '../lib/state/shortcuts.svelte';
   import { listing } from '../lib/state/listing.svelte';
   import { toasts } from '../lib/state/toasts.svelte';
+  import { formatDuration } from '../lib/format';
   import { bumpThumb } from '../lib/state/thumbversion.svelte';
   import { captureFrame } from '../lib/player';
   import { VideoControls } from '../lib/video-controls.svelte';
@@ -345,6 +346,7 @@
   async function toggleFollow(): Promise<void> {
     try {
       await resume.set(!resume.following, controls.time);
+      toasts.show(t(resume.following ? 'viewer.follow.enabled' : 'viewer.follow.disabled'));
     } catch {
       toasts.show(t('viewer.follow.failed'));
     }
@@ -374,6 +376,7 @@
     if (!isTimed) return;
     try {
       await marks.add(controls.time);
+      toasts.show(t('viewer.mark.added', { time: formatDuration(controls.time * 1000) }));
     } catch {
       toasts.show(t('viewer.mark.failed'));
     }

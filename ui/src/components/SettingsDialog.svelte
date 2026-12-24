@@ -229,6 +229,7 @@
             </fieldset>
             <Switch flat label={t('settings.videoAutoplay')} hint={t('settings.videoAutoplay.hint')} checked={settings.videoAutoplay} onchange={(on) => settings.setVideoAutoplay(on)} />
             <Switch flat label={t('settings.audioNext')} hint={t('settings.audioNext.hint')} checked={settings.audioNext} onchange={(on) => settings.setAudioNext(on)} />
+            <Switch flat label={t('settings.rootOrbit')} hint={t('settings.rootOrbit.hint')} checked={settings.rootOrbit} onchange={(on) => settings.setRootOrbit(on)} />
             <Switch flat label={t('settings.eqUnlimited')} hint={t('settings.eqUnlimited.hint')} checked={settings.eqUnlimited} onchange={(on) => settings.setEqUnlimited(on)} />
             <Switch flat label={t('settings.immersiveZoom')} hint={t('settings.immersiveZoom.hint')} checked={settings.immersiveZoom} onchange={(on) => settings.setImmersiveZoom(on)} />
           </div>

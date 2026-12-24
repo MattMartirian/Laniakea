@@ -30,6 +30,7 @@ const CRISP_BELOW_KEY = 'laniakea.crispBelow';
 const AUDIO_VIEW_KEY = 'laniakea.audioView';
 const AUDIO_NEXT_KEY = 'laniakea.audioNext';
 const EQ_UNLIMITED_KEY = 'laniakea.eqUnlimited';
+const ROOT_ORBIT_KEY = 'laniakea.rootOrbit';
 const AUDIO_COVER_KEY = 'laniakea.audioCover';
 const AUDIO_META_KEY = 'laniakea.audioMeta';
 const HIDDEN_TYPES_KEY = 'laniakea.hiddenTypes';
@@ -174,6 +175,14 @@ class Settings {
   setAudioMeta(on: boolean): void {
     this.audioMeta = on;
     localStorage.setItem(AUDIO_META_KEY, on ? 'on' : 'off');
+  }
+
+  /** The root with only its folders shows them in orbit. Off: the three main folders are ordinary cards in the grid. */
+  rootOrbit = $state(readFlag(ROOT_ORBIT_KEY, true));
+
+  setRootOrbit(on: boolean): void {
+    this.rootOrbit = on;
+    localStorage.setItem(ROOT_ORBIT_KEY, on ? 'on' : 'off');
   }
 
   /** Let the equalizer boost past full scale, which can distort. Off: a limiter catches the peaks. */

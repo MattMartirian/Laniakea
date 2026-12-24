@@ -140,9 +140,10 @@
   /** The galaxy view, or the example galaxy, takes the place of the list. */
   const galaxyOn = $derived(mode === 'galaxy' || (DEVTOOLS && galaxy.demo));
   /** The root with only its folders showing gets a screen of its own in the card views. */
-  const orbit = $derived(
-    !library.current && !library.filtering && !rowsMode && folders.length > 0 && ready && total === 0,
-  );
+  const atBareRoot = $derived(!library.current && !library.filtering && !rowsMode && folders.length > 0 && settings.rootOrbit);
+  const orbit = $derived(atBareRoot && ready && total === 0);
+  /** Until the list says whether the root has files of its own, neither layout is drawn: one frame of the grid before the orbit looked wrong. */
+  const rootPending = $derived(atBareRoot && !ready);
   /** Index of the first folder and of the first item among the entries. */
   /** For each folder, how many items come before it: 0 at the start, all of them at the end. */
   const folderSlot = $derived.by(() => {
@@ -156,7 +157,7 @@
   const folderPos = $derived(folderSlot.map((slot, k) => slot + k));
   // Folders at the end or among the items wait for them, or they would jump down the page.
   const waitsForItems = $derived(foldersLast || among);
-  const count = $derived(waitsForItems && !ready ? 0 : folderEntries + total);
+  const count = $derived((waitsForItems && !ready) || rootPending ? 0 : folderEntries + total);
   /** How many of the ascending numbers are below `limit` (or at most it, with `inclusive`). */
   function below(sorted: number[], limit: number, inclusive = false): number {
     let lo = 0;
@@ -1302,7 +1303,7 @@
           contextMenu.open(e.clientX, e.clientY, 'folder', folderContext(f));
         }}
       />
-    {:else if !rowsMode && !inlineFolders}
+    {:else if !rowsMode && !inlineFolders && !rootPending}
       <FolderStrip
         {folders}
         onOpen={(f) => library.navigate(f.id)}

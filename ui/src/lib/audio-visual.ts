@@ -45,3 +45,64 @@ export function liveBars(bins: ArrayLike<number>, count: number): number[] {
     return peak;
   });
 }
+
+// --- axes of the spectrogram ----------------------------------------------------------------------------------------
+
+const FREQUENCY_MARKS = [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000];
+
+/** Where `hz` sits between `minHz` and `maxHz` on a log scale: 0 at the bottom, 1 at the top. */
+export function freqPosition(hz: number, minHz: number, maxHz: number): number {
+  if (!(hz > 0) || !(minHz > 0) || maxHz <= minHz) return 0;
+  return Math.min(1, Math.max(0, Math.log(hz / minHz) / Math.log(maxHz / minHz)));
+}
+
+/** A frequency written the way audio tools do: 100, 1k, 2.5k, 10k. */
+export function formatHz(hz: number): string {
+  return hz >= 1000 ? `${Number((hz / 1000).toFixed(1))}k` : String(Math.round(hz));
+}
+
+/** The frequency marks that fall inside the range and are at least `minGap` (0 to 1 of the height) apart. */
+export function frequencyTicks(minHz: number, maxHz: number, minGap = 0.07): { hz: number; at: number }[] {
+  const ticks: { hz: number; at: number }[] = [];
+  for (const hz of FREQUENCY_MARKS) {
+    if (hz < minHz || hz > maxHz) continue;
+    const at = freqPosition(hz, minHz, maxHz);
+    const last = ticks[ticks.length - 1];
+    if (!last || at - last.at >= minGap) ticks.push({ hz, at });
+  }
+  return ticks;
+}
+
+const TIME_STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800, 3600];
+
+/** Marks along the time axis, in seconds, at a round step that keeps them at least `minPixels` apart. */
+export function timeTicks(length: number, width: number, minPixels = 64): number[] {
+  if (!(length > 0) || !(width > 0)) return [];
+  const step = TIME_STEPS.find((s) => (s / length) * width >= minPixels) ?? TIME_STEPS[TIME_STEPS.length - 1];
+  const ticks: number[] = [];
+  for (let t = 0; t <= length; t += step) ticks.push(t);
+  return ticks;
+}
+
+/** 83 seconds as 1:23, an hour and a bit as 1:02:03. */
+export function formatClock(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = String(s % 60).padStart(2, '0');
+  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`;
+}
+
+/** `count` colours along `stops` (each an [r, g, b] triple of 0 to 255), blended in a straight line between neighbours. */
+export function colourRamp(stops: readonly (readonly [number, number, number])[], count: number): [number, number, number][] {
+  if (stops.length === 0 || count <= 0) return [];
+  if (stops.length === 1) return Array.from({ length: count }, () => [...stops[0]] as [number, number, number]);
+  return Array.from({ length: count }, (_, i) => {
+    const x = (i / Math.max(1, count - 1)) * (stops.length - 1);
+    const k = Math.min(stops.length - 2, Math.floor(x));
+    const f = x - k;
+    const a = stops[k];
+    const b = stops[k + 1];
+    return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f] as [number, number, number];
+  });
+}

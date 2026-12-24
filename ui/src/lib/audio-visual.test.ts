@@ -30,3 +30,42 @@ test('live bars give one bar per slot and the bass gets its own bars', () => {
   assert.ok((bars[0] ?? 0) === 200 || (bars[1] ?? 0) === 200 || (bars[2] ?? 0) === 200);
   assert.ok(bars.slice(16).every((v) => v === 0));
 });
+
+import { colourRamp, formatClock, formatHz, freqPosition, frequencyTicks, timeTicks } from './audio-visual.ts';
+
+test('frequencies sit on a log axis and are written like audio tools write them', () => {
+  assert.equal(freqPosition(20, 20, 20000), 0);
+  assert.equal(freqPosition(20000, 20, 20000), 1);
+  assert.ok(Math.abs(freqPosition(632.45, 20, 20000) - 0.5) < 0.001, 'the middle of a log axis is the geometric mean');
+  assert.equal(freqPosition(5, 20, 20000), 0, 'below the range is clamped');
+  assert.equal(formatHz(100), '100');
+  assert.equal(formatHz(1000), '1k');
+  assert.equal(formatHz(2500), '2.5k');
+  assert.equal(formatHz(10000), '10k');
+});
+
+test('frequency marks stay inside the range and apart from each other', () => {
+  const marks = frequencyTicks(20, 20000);
+  assert.ok(marks.length >= 6 && marks.length <= 10);
+  assert.ok(marks.every((m, i) => i === 0 || m.at - marks[i - 1].at >= 0.07));
+  assert.deepEqual(frequencyTicks(20, 10804).map((m) => m.hz).filter((hz) => hz > 10000), [], 'a song with a lower top has no mark past it');
+});
+
+test('time marks use a round step and are never too close', () => {
+  assert.deepEqual(timeTicks(30, 600).slice(0, 3), [0, 5, 10]);
+  const ticks = timeTicks(240, 500);
+  const step = ticks[1] - ticks[0];
+  assert.ok((step / 240) * 500 >= 64);
+  assert.deepEqual(timeTicks(0, 500), []);
+  assert.equal(formatClock(83), '1:23');
+  assert.equal(formatClock(3723), '1:02:03');
+});
+
+test('a colour ramp starts and ends on its first and last stops and blends between', () => {
+  const ramp = colourRamp([[0, 0, 0], [100, 0, 0], [100, 200, 0]], 5);
+  assert.deepEqual(ramp[0], [0, 0, 0]);
+  assert.deepEqual(ramp[2], [100, 0, 0]);
+  assert.deepEqual(ramp[4], [100, 200, 0]);
+  assert.deepEqual(ramp[1], [50, 0, 0]);
+  assert.deepEqual(colourRamp([], 3), []);
+});

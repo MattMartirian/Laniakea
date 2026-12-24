@@ -199,6 +199,15 @@ export class HttpApi implements LibraryApi {
     return get(`/items/${encodeURIComponent(id)}/resume`);
   }
 
+  async eq(id: string): Promise<unknown | null> {
+    const r = await get<{ settings: unknown | null }>(`/items/${encodeURIComponent(id)}/eq`);
+    return r.settings ?? null;
+  }
+
+  async setEq(id: string, settings: unknown | null): Promise<void> {
+    await post(`/items/${encodeURIComponent(id)}/eq`, { settings });
+  }
+
   async setResume(id: string, following: boolean, atMs?: number): Promise<void> {
     await post(`/items/${encodeURIComponent(id)}/resume`, { following, atMs: atMs === undefined ? null : Math.round(atMs) });
   }

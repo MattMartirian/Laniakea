@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ADVANCED_BANDS, GAIN_LIMIT, MAX_PRO_BANDS, PRESETS, curve, defaultEq, filtersFor, peakBoost, presetOf, responseAt, sanitizeEq } from './eq.ts';
+import { ADVANCED_BANDS, GAIN_LIMIT, MAX_PRO_BANDS, PRESETS, curve, defaultEq, filtersFor, isDefaultEq, isFlat, peakBoost, presetOf, responseAt, sanitizeEq } from './eq.ts';
 
 const near = (a: number, b: number, tol = 0.15) => assert.ok(Math.abs(a - b) <= tol, `${a} is not within ${tol} of ${b}`);
 
@@ -75,4 +75,14 @@ test('the boost warning measures the real peak of the curve, not just the larges
 test('a preset is recognised until a band is moved', () => {
   assert.equal(presetOf(PRESETS[2].gains), 'treble');
   assert.equal(presetOf([1, 0, 0, 0, 0, 0]), undefined);
+});
+
+test('flat is recognised, so a file nobody equalized never gets an audio graph', () => {
+  assert.ok(isFlat(filtersFor(defaultEq())));
+  assert.ok(isFlat(filtersFor({ ...defaultEq(), enabled: false })));
+  assert.ok(!isFlat(filtersFor({ ...defaultEq(), simple: [0, 2, 0] })));
+  const pass = { ...defaultEq(), mode: 'pro' as const, pro: [{ type: 'highpass' as const, freq: 80, gain: 0, q: 0.7, on: true }] };
+  assert.ok(!isFlat(filtersFor(pass)), 'a pass filter is not flat even with no gain');
+  assert.ok(isDefaultEq(defaultEq()));
+  assert.ok(!isDefaultEq({ ...defaultEq(), mode: 'pro' }));
 });

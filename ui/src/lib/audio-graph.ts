@@ -36,6 +36,11 @@ export interface Graph {
 
 const graphs = new WeakMap<HTMLMediaElement, Graph>();
 
+/** The graph of `element` if one was already built, without building it. */
+export function existingGraph(element: HTMLMediaElement): Graph | undefined {
+  return graphs.get(element);
+}
+
 /** The graph of `element`, built on first use. Undefined when the browser cannot build one. */
 export function graphOf(element: HTMLMediaElement): Graph | undefined {
   const found = graphs.get(element);

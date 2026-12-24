@@ -229,6 +229,17 @@ export class MockApi implements LibraryApi {
     else this.followed.set(id, atMs === undefined ? (this.followed.get(id) ?? 0) : Math.round(atMs));
   }
 
+  private eqs = new Map<string, unknown>();
+
+  async eq(id: string): Promise<unknown | null> {
+    return this.eqs.get(id) ?? null;
+  }
+
+  async setEq(id: string, settings: unknown | null): Promise<void> {
+    if (settings === null) this.eqs.delete(id);
+    else this.eqs.set(id, settings);
+  }
+
   private marks = new Map<string, VideoMark[]>();
   private nextMark = 1;
 

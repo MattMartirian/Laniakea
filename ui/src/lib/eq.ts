@@ -177,6 +177,16 @@ export function curve(specs: readonly FilterSpec[], points: number, sampleRate =
   });
 }
 
+/** True when these filters leave the sound untouched, so nothing needs to be put in the audio path for them. */
+export function isFlat(specs: readonly FilterSpec[]): boolean {
+  return specs.every((s) => (s.type === 'peaking' || s.type === 'lowshelf' || s.type === 'highshelf') && s.gain === 0);
+}
+
+/** True when the settings are the untouched defaults, so there is nothing to keep for the file. */
+export function isDefaultEq(eq: EqSettings): boolean {
+  return JSON.stringify(eq) === JSON.stringify(defaultEq());
+}
+
 /** The most the settings lift any frequency, in dB (0 when they only cut or are flat). */
 export function peakBoost(eq: EqSettings): number {
   return Math.max(0, ...curve(filtersFor(eq), 96));

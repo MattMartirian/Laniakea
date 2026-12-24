@@ -344,6 +344,10 @@ export interface LibraryApi {
   resume(id: string): Promise<{ following: boolean; atMs: number }>;
   /** Starts or stops following it; `atMs` saves where it is now (only kept while it is followed). */
   setResume(id: string, following: boolean, atMs?: number): Promise<void>;
+  /** The equalizer of a video or song as the player saved it, or null when it plays flat. */
+  eq(id: string): Promise<unknown | null>;
+  /** Saves the equalizer of a video or song, or clears it with null. */
+  setEq(id: string, settings: unknown | null): Promise<void>;
   /** The marks of a video, earliest first. */
   listMarks(id: string): Promise<VideoMark[]>;
   addMark(id: string, atMs: number, name: string): Promise<VideoMark>;

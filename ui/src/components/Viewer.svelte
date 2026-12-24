@@ -12,7 +12,7 @@
   import AudioTags from './AudioTags.svelte';
   import { Resume } from '../lib/state/resume.svelte';
   import { Equalizer } from '../lib/state/eq.svelte';
-  import { existingGraph, graphOf } from '../lib/audio-graph';
+  import { existingGraph, graphOf, releaseGraph } from '../lib/audio-graph';
   import { filtersFor, isFlat } from '../lib/eq';
   import EqPanel from './EqPanel.svelte';
   import { startPoint } from '../lib/resume-point';
@@ -314,6 +314,12 @@
   $effect(() => {
     void equalizer.load(isTimed && item ? item.id : null);
     return () => equalizer.flush();
+  });
+  // The audio graph belongs to the element on screen: when it goes, so does the context behind it.
+  $effect(() => {
+    const player = video;
+    if (!(player instanceof HTMLMediaElement)) return undefined;
+    return () => releaseGraph(player);
   });
   $effect(() => {
     const player = video;

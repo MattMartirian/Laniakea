@@ -36,6 +36,17 @@ export interface Graph {
 
 const graphs = new WeakMap<HTMLMediaElement, Graph>();
 
+/**
+ * Lets go of the graph of `element`: the context is closed so the browser frees its audio thread and buffers
+ * once the element is gone, instead of keeping one running context for every song that was opened.
+ */
+export function releaseGraph(element: HTMLMediaElement): void {
+  const graph = graphs.get(element);
+  if (!graph) return;
+  graphs.delete(element);
+  void graph.context.close().catch(() => undefined);
+}
+
 /** The graph of `element` if one was already built, without building it. */
 export function existingGraph(element: HTMLMediaElement): Graph | undefined {
   return graphs.get(element);

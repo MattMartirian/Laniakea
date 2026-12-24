@@ -4,18 +4,22 @@
   import Logo from './Logo.svelte';
   import { t } from '../lib/i18n/index.svelte';
   import { library, ROOT_ID } from '../lib/state/library.svelte';
+  import { mStage } from '../lib/motion/transitions';
+
+  /** Each part waits for the one before it; the first waits for the app's own fade. */
+  const stage = (index: number) => ({ index, lead: 60, gap: 70 });
 </script>
 
 <section class="welcome" aria-labelledby="welcome-title">
-  <Logo size={72} />
-  <h1 id="welcome-title">{t('welcome.title')}</h1>
-  <p class="lead">{t('welcome.lead')}</p>
+  <div in:mStage|global={stage(0)}><Logo size={72} /></div>
+  <h1 id="welcome-title" in:mStage|global={stage(1)}>{t('welcome.title')}</h1>
+  <p class="lead" in:mStage|global={stage(2)}>{t('welcome.lead')}</p>
   <ul>
-    <li><Icon name="shield" size={18} /><span>{t('welcome.local')}</span></li>
-    <li><Icon name="lock" size={18} /><span>{t('welcome.private')}</span></li>
-    <li><Icon name="folder" size={18} /><span>{t('welcome.start')}</span></li>
+    <li in:mStage|global={stage(3)}><Icon name="shield" size={18} /><span>{t('welcome.local')}</span></li>
+    <li in:mStage|global={stage(4)}><Icon name="lock" size={18} /><span>{t('welcome.private')}</span></li>
+    <li in:mStage|global={stage(5)}><Icon name="folder" size={18} /><span>{t('welcome.start')}</span></li>
   </ul>
-  <button class="btn primary" type="button" onclick={() => library.navigate(ROOT_ID)}>
+  <button class="btn primary" type="button" in:mStage|global={stage(6)} onclick={() => library.navigate(ROOT_ID)}>
     {t('welcome.browse')}
   </button>
 </section>

@@ -27,6 +27,7 @@
   import { contextMenu, wantsNativeMenu } from './lib/state/contextmenu.svelte';
   import { i18n, t } from './lib/i18n/index.svelte';
   import { applyMotionToDocument, motion } from './lib/motion/index.svelte';
+  import { mFade } from './lib/motion/transitions';
   import { library } from './lib/state/library.svelte';
   import { settings } from './lib/state/settings.svelte';
   import { layout, type LayoutId } from './lib/state/layout.svelte';
@@ -121,11 +122,14 @@
 {#if phase === 'setup'}
   <Wizard {suggested} onClose={() => void start()} />
 {:else if phase === 'ready'}
-  <Layout
-    onOpenSettings={() => settingsDialog?.open()}
-    onRevealHidden={() => hiddenDialog?.open()}
-    onUnlockAll={() => masterDialog?.open()}
-  />
+  <!-- The whole app fades in once the library is ready, instead of appearing in one frame. -->
+  <div class="app-root" in:mFade={{ kind: 'view' }}>
+    <Layout
+      onOpenSettings={() => settingsDialog?.open()}
+      onRevealHidden={() => hiddenDialog?.open()}
+      onUnlockAll={() => masterDialog?.open()}
+    />
+  </div>
 {/if}
 
 {#if DEVTOOLS && wizardPreview.open && phase !== 'setup'}
@@ -158,6 +162,9 @@
 {/if}
 
 <style>
+  .app-root {
+    height: 100%;
+  }
   .skip {
     position: absolute;
     left: 8px;

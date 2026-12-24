@@ -54,6 +54,24 @@ export function mRise(
 }
 
 
+/**
+ * One part of a screen arriving in order: it waits for its turn (`index` steps of `gap` ms, after `lead` ms), then
+ * fades in and rises a little. At "none" there is no wait and no motion.
+ */
+export function mStage(
+  _node: Element,
+  { index = 0, gap = 110, lead = 0, distance = 10 }: { index?: number; gap?: number; lead?: number; distance?: number } = {},
+): TransitionConfig {
+  const duration = motion.duration('view');
+  const move = motion.allowsMovement ? distance : 0;
+  return {
+    duration,
+    delay: duration > 0 ? lead + index * gap : 0,
+    easing: cubicOut,
+    css: (t, u) => `opacity: ${t}; transform: translateY(${u * move}px)`,
+  };
+}
+
 /** Slides in from the right edge plus fade; a plain fade when movement is off. */
 export function mSlide(
   _node: Element,

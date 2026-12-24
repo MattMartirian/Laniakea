@@ -35,7 +35,7 @@
   import { captureFrame } from '../lib/player';
   import { VideoControls } from '../lib/video-controls.svelte';
   import { VideoMarks } from '../lib/state/video-marks.svelte';
-  import { mFade } from '../lib/motion/transitions';
+  import { mCollapse, mFade } from '../lib/motion/transitions';
   import { motion } from '../lib/motion/index.svelte';
   import type { AudioInfo, Item, VideoMark } from '../lib/api/types';
 
@@ -685,7 +685,10 @@
           {:else}
             <div class="dock">
               {#if equalizer.open && eqAvailable}
-                <EqPanel {equalizer} />
+                <!-- Opens and closes by growing from nothing, pushing the controls down with it. -->
+                <div class="eq-wrap" transition:mCollapse>
+                  <EqPanel {equalizer} />
+                </div>
               {/if}
               <VideoBar
                 {controls}
@@ -884,6 +887,9 @@
   }
   .dock {
     display: contents;
+  }
+  .eq-wrap {
+    width: 100%;
   }
   /* Immersive: the video takes the screen; the title bar and the controls float over it and fade when still. */
   .viewer.immersive .info,

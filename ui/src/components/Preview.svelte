@@ -14,6 +14,7 @@
   import { MAX_LIVE_BYTES, requestLive } from '../lib/gif-live';
   import { motion } from '../lib/motion/index.svelte';
   import { settings } from '../lib/state/settings.svelte';
+  import { thumbLog, timing, who } from '../lib/state/thumblog.svelte';
   import { badgeFor } from '../lib/extensions';
   import { downsample, pseudoPeaks } from '../lib/audio-visual';
 
@@ -52,6 +53,7 @@
   const retry = (wasFor: string | null) => {
     if (src !== wasFor || loaded) return;
     tries = { src: wasFor, n: attempt + 1 };
+    thumbLog.add('retry', { card: who(item), n: attempt + 1 });
     if (item.kind === 'video') requestFrame(item);
   };
 
@@ -63,17 +65,31 @@
     const wanted = shown;
     const base = src;
     if (!el || !wanted || item.missing || (item.kind !== 'image' && item.kind !== 'video')) return;
+    thumbLog.add('src', { card: who(item), url: wanted.slice(-30), attempt, complete: el.complete, width: el.naturalWidth });
     const timer = setTimeout(() => {
-      if (el.getAttribute('src') !== wanted || loadedSrc === wanted) return;
+      const state = { card: who(item), attempt, complete: el.complete, width: el.naturalWidth, opacity: getComputedStyle(el).opacity, shown: loadedSrc === wanted, current: el.getAttribute('src') === wanted };
+      if (el.getAttribute('src') !== wanted || loadedSrc === wanted) {
+        // Loaded but still invisible is the case to catch: the picture is there and the card shows nothing.
+        if (state.shown && state.opacity === '0') thumbLog.add('BLANK', { ...state, request: timing(wanted) });
+        return;
+      }
       if (el.complete && el.naturalWidth > 0) {
+        thumbLog.add('late-ok', { ...state, request: timing(wanted) });
         loadedSrc = wanted;
         return;
       }
       // Off screen, a card has no reason to have its picture yet: that is not a failure.
       const box = el.getBoundingClientRect();
-      if (box.bottom < 0 || box.top > innerHeight || box.right < 0 || box.left > innerWidth) return;
+      if (box.bottom < 0 || box.top > innerHeight || box.right < 0 || box.left > innerWidth) {
+        thumbLog.add('offscreen', state);
+        return;
+      }
+      thumbLog.add('stalled', { ...state, request: timing(wanted) });
       if (attempt < RETRIES) retry(base);
-      else failedSrc = wanted;
+      else {
+        failedSrc = wanted;
+        thumbLog.add('FALLBACK', { card: who(item) });
+      }
     }, WATCH_MS);
     return () => clearTimeout(timer);
   });
@@ -137,9 +153,13 @@
       decoding="async"
       draggable="false"
       {@attach settled}
-      onload={(e) => (loadedSrc = e.currentTarget.getAttribute('src') ?? undefined)}
+      onload={(e) => {
+        loadedSrc = e.currentTarget.getAttribute('src') ?? undefined;
+        thumbLog.add('load', { card: who(item), attempt, width: (e.currentTarget as HTMLImageElement).naturalWidth, request: timing(shown) });
+      }}
       onerror={(e) => {
         const wasFor = src;
+        thumbLog.add('error', { card: who(item), attempt, request: timing(shown) });
         if ((item.kind === 'image' || item.kind === 'video') && attempt < RETRIES && !loaded) {
           setTimeout(() => retry(wasFor), 500 * (attempt + 1));
           return;

@@ -24,6 +24,7 @@
   import { deleteFolder, deleteItems, editItemTitle, errorText, moveInto } from '../lib/library-actions';
   import { motion } from '../lib/motion/index.svelte';
   import { toasts } from '../lib/state/toasts.svelte';
+  import { thumbLog } from '../lib/state/thumblog.svelte';
   import { clearMarks, dragDebug, drawMarks, listenForDragDebug, type Mark } from '../lib/devtools/drag-debug';
   import { DEVTOOLS } from '../lib/devtools';
   import { t } from '../lib/i18n/index.svelte';
@@ -208,6 +209,7 @@
       // Where the cards were, so the ones that stay glide to their new place instead of jumping (a search, a sort).
       // A different folder has nothing to glide from: its cards arrive one after another.
       const sameFolder = ready && arrivedIn === q.folderId;
+      thumbLog.add('RELOAD', { gen, sameFolder, folder: q.folderId.slice(0, 8), text: q.text.length, tags: q.tags.length, sort: q.sort, hidden: q.hiddenKinds?.length ?? 0 });
       arrival = { before: sameFolder && motion.duration('view') > 0 ? snapshot() : null };
       arrivedIn = q.folderId;
       requested = new Set([0]);
@@ -230,6 +232,7 @@
           if (gen !== generation) return;
           const items: (Item | undefined)[] = new Array(page.total);
           page.items.forEach((item, i) => (items[i] = item));
+          thumbLog.add('arrived', { gen, total: page.total, first: page.items.slice(0, 4).map((i) => i.id.slice(0, 6)) });
           loaded = items;
           total = page.total;
           if (newShapes) shapes = newShapes;
@@ -601,6 +604,7 @@
 
   /** Puts the moving items right before `before` in the loaded list and shapes. Returns false when some are not loaded. */
   function placeLocally(moving: Set<string>, before: string | null): boolean {
+    thumbLog.add('REORDER', { moving: [...moving].map((id) => id.slice(0, 6)), before: before?.slice(0, 6) ?? 'end', first: loaded.slice(0, 4).map((i) => i?.id.slice(0, 6)) });
     const slots = loaded.map((_, i) => i);
     const isMoving = (i: number) => !!loaded[i] && moving.has(loaded[i]!.id);
     const taken = slots.filter(isMoving);

@@ -14,6 +14,8 @@
   import PasswordSettings from './PasswordSettings.svelte';
   import MenuSettings from './MenuSettings.svelte';
   import ShortcutSettings from './ShortcutSettings.svelte';
+  import { thumbLog } from '../lib/state/thumblog.svelte';
+  import { toasts } from '../lib/state/toasts.svelte';
   import { saveRepeatAll, savedRepeatAll } from '../lib/video-controls.svelte';
   import Icon from './Icon.svelte';
   import Switch from './Switch.svelte';
@@ -253,6 +255,21 @@
                 saveRepeatAll(on);
               }}
             />
+            <Switch flat label={t('settings.thumbLog')} hint={t('settings.thumbLog.hint')} checked={thumbLog.on} onchange={(on) => thumbLog.setOn(on)} />
+            {#if thumbLog.on}
+              <div class="field">
+                <button
+                  class="btn"
+                  type="button"
+                  onclick={() => {
+                    void navigator.clipboard.writeText(thumbLog.text()).then(() => toasts.show(t('settings.thumbLog.copied', { n: thumbLog.count })));
+                  }}
+                >
+                  {t('settings.thumbLog.copy', { n: thumbLog.count })}
+                </button>
+                <button class="btn" type="button" onclick={() => thumbLog.clear()}>{t('settings.thumbLog.clear')}</button>
+              </div>
+            {/if}
             <Switch flat label={t('settings.gifThumbs')} hint={t('settings.gifThumbs.hint')} checked={settings.gifThumbs} onchange={(on) => settings.setGifThumbs(on)} />
             <fieldset class="field">
               <legend>{t('settings.crispBelow')}</legend>

@@ -29,6 +29,7 @@ const GIF_AUTOPLAY_KEY = 'laniakea.gifAutoplay';
 const CRISP_BELOW_KEY = 'laniakea.crispBelow';
 const AUDIO_VIEW_KEY = 'laniakea.audioView';
 const AUDIO_NEXT_KEY = 'laniakea.audioNext';
+const AUDIO_COVER_KEY = 'laniakea.audioCover';
 const HIDDEN_TYPES_KEY = 'laniakea.hiddenTypes';
 
 /** The ways a song is drawn in the viewer, in the order the button cycles through them. */
@@ -155,6 +156,14 @@ class Settings {
   showAllTypes(): void {
     this.hiddenTypes = [];
     localStorage.removeItem(HIDDEN_TYPES_KEY);
+  }
+
+  /** Show a song's cover beside the drawing. A song with no cover never shows the slot. */
+  audioCover = $state(readFlag(AUDIO_COVER_KEY, true));
+
+  setAudioCover(on: boolean): void {
+    this.audioCover = on;
+    localStorage.setItem(AUDIO_COVER_KEY, on ? 'on' : 'off');
   }
 
   /** When a song ends, the next one in the folder starts. Off: it stops. */

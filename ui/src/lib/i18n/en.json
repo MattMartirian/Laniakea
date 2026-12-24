@@ -643,6 +643,8 @@
   "audio.tech.sampleRate": "Sample rate",
   "audio.tech.channels": "Channels",
   "audio.tech.bitDepth": "Bit depth",
+  "audio.cover.hide": "Hide the cover",
+  "audio.cover.show": "Show the cover",
   "audio.view": "View: {view}",
   "audio.view.bars": "Bars",
   "audio.view.wave": "Waveform",

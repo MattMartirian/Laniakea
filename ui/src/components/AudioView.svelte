@@ -10,7 +10,8 @@
   import type { AudioInfo, Item } from '../lib/api/types';
   import type { Playable } from '../lib/playable';
   import type { VideoControls } from '../lib/video-controls.svelte';
-  import type { AudioView } from '../lib/state/settings.svelte';
+  import { settings, type AudioView } from '../lib/state/settings.svelte';
+  import { t } from '../lib/i18n/index.svelte';
 
   let {
     item,
@@ -32,8 +33,10 @@
   } = $props();
 
   const src = $derived(api.fileUrl(item) ?? undefined);
+  /** The cover, when the song has one: until the worker has answered there is none to show, so no empty box flashes. */
   const cover = $derived(info?.hasCover ? api.thumbUrl(item) : null);
   let coverFailed = $state(false);
+  const hasCover = $derived(!!cover && !coverFailed);
   $effect(() => {
     void item.id;
     coverFailed = false;
@@ -48,10 +51,20 @@
 
 <div class="audio">
   <div class="panel">
-    {#if cover && !coverFailed}
+    {#if cover && settings.audioCover && !coverFailed}
       <img class="cover" src={cover} alt="" draggable="false" onerror={() => (coverFailed = true)} />
-    {:else}
-      <span class="note"><Icon name="audio" size={56} /></span>
+    {/if}
+    {#if hasCover}
+      <button
+        class="cover-toggle"
+        type="button"
+        aria-pressed={settings.audioCover}
+        title={t(settings.audioCover ? 'audio.cover.hide' : 'audio.cover.show')}
+        aria-label={t(settings.audioCover ? 'audio.cover.hide' : 'audio.cover.show')}
+        onclick={() => settings.setAudioCover(!settings.audioCover)}
+      >
+        <Icon name="image" size={16} />
+      </button>
     {/if}
     <AudioVisual
       {view}
@@ -84,6 +97,7 @@
     height: 100%;
   }
   .panel {
+    position: relative;
     display: flex;
     align-items: stretch;
     gap: 20px;
@@ -94,8 +108,7 @@
     border-radius: var(--radius-l, 14px);
     background: color-mix(in oklch, var(--accent) 12%, #0c0e16);
   }
-  .cover,
-  .note {
+  .cover {
     flex: none;
     align-self: center;
     width: min(100%, 220px);
@@ -104,10 +117,27 @@
     border-radius: var(--radius-m);
     object-fit: cover;
   }
-  .note {
+  .cover-toggle {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    z-index: 2;
     display: grid;
     place-items: center;
-    color: color-mix(in oklch, var(--accent) 60%, white);
-    background: color-mix(in oklch, var(--accent) 18%, #0c0e16);
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-s);
+    background: rgb(0 0 0 / 0.35);
+    color: rgb(255 255 255 / 0.75);
+    cursor: pointer;
+  }
+  .cover-toggle:hover {
+    color: #fff;
+    background: rgb(0 0 0 / 0.55);
+  }
+  .cover-toggle[aria-pressed='false'] {
+    color: rgb(255 255 255 / 0.45);
   }
 </style>

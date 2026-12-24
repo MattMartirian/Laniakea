@@ -643,6 +643,8 @@
   "audio.tech.sampleRate": "Frecuencia",
   "audio.tech.channels": "Canales",
   "audio.tech.bitDepth": "Profundidad",
+  "audio.cover.hide": "Ocultar la portada",
+  "audio.cover.show": "Mostrar la portada",
   "audio.view": "Visualización: {view}",
   "audio.view.bars": "Barras",
   "audio.view.wave": "Onda",

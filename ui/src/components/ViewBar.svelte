@@ -18,7 +18,38 @@
   import { mFade } from '../lib/motion/transitions';
 
   /** Adds where subfolders go to the sort menu. */
-  let { folderOptions = false }: { folderOptions?: boolean } = $props();
+  let { folderOptions = false, compact = false }: { folderOptions?: boolean; compact?: boolean } = $props();
+
+  // In a narrow bar the five views fold into one button that shows the chosen one.
+  let modeOpen = $state(false);
+  let modeTrigger = $state<HTMLButtonElement>();
+  let modeList = $state<HTMLDivElement>();
+  $effect(() => {
+    if (!compact) modeOpen = false;
+  });
+  $effect(() => {
+    if (modeOpen) modeList?.querySelector<HTMLElement>('[aria-checked=true]')?.focus();
+  });
+
+  function chooseMode(mode: ViewMode): void {
+    galaxy.demo = false;
+    view.setMode(mode);
+    modeOpen = false;
+    modeTrigger?.focus();
+  }
+
+  function onModeKey(event: KeyboardEvent): void {
+    const items = [...(modeList?.querySelectorAll<HTMLElement>('[role=menuitemradio]') ?? [])];
+    const at = items.indexOf(document.activeElement as HTMLElement);
+    if (event.key === 'Escape') {
+      modeOpen = false;
+      modeTrigger?.focus();
+    } else if (event.key === 'ArrowDown') items[(at + 1) % items.length]?.focus();
+    else if (event.key === 'ArrowUp') items[(at - 1 + items.length) % items.length]?.focus();
+    else if (event.key === 'Tab') modeOpen = false;
+    else return;
+    if (event.key !== 'Tab') event.preventDefault();
+  }
 
   type Value = SortKey | ViewMode | FolderPlacement | Subitems;
   interface Option {
@@ -232,6 +263,40 @@
   </div>
   {/if}
 
+  {#if compact}
+    <div class="sort">
+      <button
+        bind:this={modeTrigger}
+        class="sort-button"
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={modeOpen}
+        title={`${t('view.mode')}: ${t(`view.mode.${view.mode}`)}`}
+        aria-label={`${t('view.mode')}: ${t(`view.mode.${view.mode}`)}`}
+        onclick={() => (modeOpen = !modeOpen)}
+      >
+        <Icon name={galaxy.demo ? 'sparkles' : view.mode} size={16} />
+        <span class="caret"><Icon name="chevron" size={14} /></span>
+      </button>
+      {#if modeOpen}
+        <div class="backdrop" role="presentation" onclick={() => (modeOpen = false)}></div>
+        <div bind:this={modeList} class="list mode-list" role="menu" tabindex="-1" aria-label={t('view.mode')} onkeydown={onModeKey} transition:mFade>
+          {#each VIEW_MODES as mode (mode)}
+            <button
+              type="button"
+              role="menuitemradio"
+              aria-checked={view.mode === mode && !galaxy.demo}
+              class={['mode-item', { on: view.mode === mode && !galaxy.demo }]}
+              onclick={() => chooseMode(mode)}
+            >
+              <Icon name={mode} size={16} />
+              {t(`view.mode.${mode}`)}
+            </button>
+          {/each}
+        </div>
+      {/if}
+    </div>
+  {:else}
   <div class="modes" role="radiogroup" aria-label={t('view.mode')}>
     {#each VIEW_MODES as mode (mode)}
       <button
@@ -257,6 +322,7 @@
       </button>
     {/each}
   </div>
+  {/if}
 </div>
 
 <style>
@@ -356,6 +422,35 @@
     padding: 2px;
     border: 1px solid var(--border);
     border-radius: var(--radius-s);
+  }
+  .mode-list {
+    display: flex;
+    flex-direction: column;
+    min-width: 150px;
+  }
+  .mode-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 10px;
+    border: 0;
+    border-radius: var(--radius-s);
+    background: none;
+    color: var(--text-2);
+    font: inherit;
+    font-size: 13px;
+    text-align: left;
+    cursor: pointer;
+  }
+  .mode-item:hover,
+  .mode-item:focus-visible {
+    background: var(--surface-3);
+    color: var(--text);
+    outline: none;
+  }
+  .mode-item.on {
+    color: var(--text);
+    box-shadow: inset 2px 0 0 var(--accent);
   }
   .mode {
     display: inline-flex;

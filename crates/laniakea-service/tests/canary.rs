@@ -2,7 +2,7 @@
 //! can put text (folder name, file name, file content, title, tag, trash), must not be found anywhere on disk
 //! once the zones are locked, nor after the service stops. It runs the real service, key guardian and worker
 //! over HTTP, with throwaway passwords in temporary folders. It needs `LANIAKEA_WORKER` to point at the built
-//! worker program, as the CI does.
+//! worker program, as the CI does; without it the test skips, and in CI it fails.
 //!
 //! What it scans: the whole library and settings folder, and the files of the operating system's temporary
 //! folder that were written during the test. The marker is random per run, so no other file can match by
@@ -214,10 +214,12 @@ fn fill_zone(s: &Session, zone: &str, root: &str, marker: &str, source: &Path) {
 #[test]
 fn text_marked_in_the_protected_zones_is_nowhere_on_disk_once_they_are_locked() {
     // Imports decode through the real worker; without it every import fails and the test would prove nothing.
-    assert!(
-        std::env::var_os("LANIAKEA_WORKER").is_some_and(|p| Path::new(&p).is_file()),
-        "build the worker (cargo build -p laniakea-worker) and set LANIAKEA_WORKER to it; CI does both"
-    );
+    // Outside CI that is a skip with a message, like the core's real-worker test; in CI it is a failure.
+    if !std::env::var_os("LANIAKEA_WORKER").is_some_and(|p| Path::new(&p).is_file()) {
+        assert!(std::env::var_os("CI").is_none(), "CI must build the worker and set LANIAKEA_WORKER");
+        eprintln!("LANIAKEA_WORKER is not set: skipping the canary test (cargo build -p laniakea-worker, then set it)");
+        return;
+    }
     let started = SystemTime::now() - Duration::from_secs(2);
     let tmp = tempfile::tempdir().unwrap();
     let (config, library, source) = (tmp.path().join("service"), tmp.path().join("files"), tmp.path().join("source"));

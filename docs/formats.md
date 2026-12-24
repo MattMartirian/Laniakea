@@ -40,7 +40,7 @@ The media worker reads each song once, with no keys and a hard limit on time and
 | --- | --- | --- |
 | Tags and properties | `lofty` | title, artist, album, year and the like; every other tag too, cleaned of control characters and cut to a sane length |
 | Cover | `lofty`, drawn again by the image decoder | the front cover, else the first picture; it becomes the thumbnail. The embedded bytes are never served as they are |
-| Waveform and spectrogram | `symphonia` | 1024 loudness peaks and a 192 × 64 spectrogram, kept as a small JSON beside the thumbnail |
+| Waveform and spectrogram | `symphonia` | 1024 loudness peaks, a 768 × 128 spectrogram, and the real waveform (the lowest and highest sample of each bucket, 1200 buckets for the overview and up to 30,000 for the close-up, scaled so the loudest sample of the song is full height), kept as a small JSON beside the thumbnail |
 
 `symphonia` decodes mp3, flac, wav, ogg Vorbis, aac and m4a (aac and alac). **It does not decode Opus**, so an Opus file
 has its tags and cover but no real waveform; the viewer then draws a made-up one, the same for the same file. The

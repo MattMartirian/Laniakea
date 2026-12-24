@@ -14,7 +14,7 @@ use crate::library::Library;
 use crate::media;
 
 /// Bumped when the worker changes what it puts in an answer, so older kept answers are read again.
-const ANALYSIS_VERSION: u32 = 2;
+const ANALYSIS_VERSION: u32 = 3;
 
 /// An answer kept on disk with what the file looked like when it was made, so a changed file is read again.
 #[derive(Serialize, Deserialize)]

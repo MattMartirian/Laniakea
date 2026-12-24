@@ -17,7 +17,7 @@ use symphonia::core::formats::probe::Hint;
 use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
 
-use crate::{AudioInfo, AudioTag, Failure, PEAK_COUNT, SPECTRUM_BANDS, SPECTRUM_COLS, SPECTRUM_MAX_HZ, SPECTRUM_MIN_HZ, SPECTRUM_RANGE_DB, Spectrogram};
+use crate::{AudioInfo, AudioTag, Failure, PEAK_COUNT, SPECTRUM_BANDS, WAVE_COARSE, WAVE_FINE_MAX, Waveform, SPECTRUM_COLS, SPECTRUM_MAX_HZ, SPECTRUM_MIN_HZ, SPECTRUM_RANGE_DB, Spectrogram};
 
 /// Most tag lines, and longest value, passed on: a hostile file cannot fill the answer with text.
 const MAX_TAGS: usize = 200;
@@ -122,6 +122,10 @@ fn analyse(bytes: &[u8], expected_frames: u64, out: &mut AudioInfo) {
     let total = if expected_frames > 0 { expected_frames } else { track.num_frames.unwrap_or(0) };
     let mut spectrum = Spectrum::new(total, rate);
     let mut chunks: Vec<f32> = Vec::new();
+    // The lowest and highest value of each step, on the mono mix, for the real waveform.
+    let mut lows: Vec<f32> = Vec::new();
+    let mut highs: Vec<f32> = Vec::new();
+    let (mut chunk_low, mut chunk_high) = (0f32, 0f32);
     let (mut chunk_peak, mut chunk_len) = (0f32, 0usize);
     let mut position = 0u64;
     let mut samples: Vec<f32> = Vec::new();
@@ -137,10 +141,15 @@ fn analyse(bytes: &[u8], expected_frames: u64, out: &mut AudioInfo) {
         for frame in samples.chunks_exact(channels) {
             let mono = frame.iter().sum::<f32>() / channels as f32;
             chunk_peak = chunk_peak.max(frame.iter().fold(0f32, |m, s| m.max(s.abs())));
+            chunk_low = chunk_low.min(mono);
+            chunk_high = chunk_high.max(mono);
             chunk_len += 1;
             if chunk_len == CHUNK {
                 chunks.push(chunk_peak);
+                lows.push(chunk_low);
+                highs.push(chunk_high);
                 (chunk_peak, chunk_len) = (0.0, 0);
+                (chunk_low, chunk_high) = (0.0, 0.0);
             }
             spectrum.feed(position, mono);
             position += 1;
@@ -151,9 +160,37 @@ fn analyse(bytes: &[u8], expected_frames: u64, out: &mut AudioInfo) {
     }
     if chunk_len > 0 {
         chunks.push(chunk_peak);
+        lows.push(chunk_low);
+        highs.push(chunk_high);
     }
     out.peaks = bucket(&chunks);
+    out.waveform = waveform(&lows, &highs);
     out.spectrogram = spectrum.finish();
+}
+
+/// The real waveform from the lowest and highest value of every step: the song's loudest sample is the full
+/// height (127) and zero stays zero, so values never leave -127 to 127 and the wave always fills the drawing.
+/// A bucket keeps the lowest low and the highest high of the steps it covers.
+fn waveform(lows: &[f32], highs: &[f32]) -> Option<Waveform> {
+    let loudest = lows.iter().chain(highs).fold(0f32, |m, v| m.max(v.abs()));
+    if lows.is_empty() || loudest <= 0.0 {
+        return None;
+    }
+    let scale = 127.0 / loudest;
+    let buckets = |count: usize| -> Vec<i8> {
+        let count = count.min(lows.len()).max(1);
+        let mut out = Vec::with_capacity(count * 2);
+        for i in 0..count {
+            let from = i * lows.len() / count;
+            let to = ((i + 1) * lows.len() / count).max(from + 1).min(lows.len());
+            let low = lows[from..to].iter().copied().fold(0f32, f32::min);
+            let high = highs[from..to].iter().copied().fold(0f32, f32::max);
+            out.push((low * scale).round().clamp(-127.0, 127.0) as i8);
+            out.push((high * scale).round().clamp(-127.0, 127.0) as i8);
+        }
+        out
+    };
+    Some(Waveform { coarse: buckets(WAVE_COARSE), fine: buckets(WAVE_FINE_MAX) })
 }
 
 /// `PEAK_COUNT` values from the loudness steps, 0 to 255, scaled so the loudest is full height. The square root
@@ -381,6 +418,31 @@ mod tests {
         assert!(*column.iter().max().unwrap() >= 250);
         assert!(column[10] < 60, "a band far from the tone stays dark: {}", column[10]);
         assert_eq!(spectrogram.ceil_db - spectrogram.floor_db, SPECTRUM_RANGE_DB);
+        let wave = info.waveform.expect("a decodable song has a real waveform");
+        assert!(wave.coarse.len() % 2 == 0 && wave.fine.len() >= wave.coarse.len());
+        assert!(wave.fine.chunks(2).all(|p| p[0] <= 0 && p[1] >= 0), "low below zero, high above it");
+        assert_eq!(wave.fine.iter().map(|v| v.unsigned_abs()).max(), Some(127), "the loudest sample is full height");
+    }
+
+    #[test]
+    fn the_waveform_keeps_lows_and_highs_apart_and_scales_the_loudest_to_full_height() {
+        // A quiet and asymmetric song: the lows reach 0.2, the highs 0.1, so the lows set the full height.
+        let lows = [-0.2, -0.1, -0.05, 0.0];
+        let highs = [0.1, 0.05, 0.0, 0.1];
+        let wave = waveform(&lows, &highs).unwrap();
+        assert_eq!(&wave.fine[..2], &[-127, 64], "bucket 0: the low is the loudest, the high is half of it");
+        assert_eq!(&wave.fine[2..4], &[-64, 32]);
+        assert!(wave.fine.chunks(2).all(|p| p[0] <= 0 && p[1] >= 0));
+        // Fewer steps than buckets gives fewer buckets, not invented ones; silence gives nothing.
+        assert_eq!(wave.fine.len(), 8);
+        assert_eq!(waveform(&[0.0, 0.0], &[0.0, 0.0]), None);
+        assert_eq!(waveform(&[], &[]), None);
+        // A bucket spanning several steps keeps the lowest low and the highest high.
+        let many_lows: Vec<f32> = (0..2400).map(|i| if i == 1 { -1.0 } else { -0.1 }).collect();
+        let many_highs: Vec<f32> = (0..2400).map(|i| if i == 0 { 0.5 } else { 0.0 }).collect();
+        let coarse = waveform(&many_lows, &many_highs).unwrap().coarse;
+        assert_eq!(coarse.len(), WAVE_COARSE * 2);
+        assert_eq!(&coarse[..2], &[-127, 64], "two steps per bucket: the spikes are in the first bucket");
     }
 
     #[test]

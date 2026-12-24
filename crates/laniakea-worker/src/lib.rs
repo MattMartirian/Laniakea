@@ -73,6 +73,10 @@ pub struct ExifEntry {
 /// How many bars of waveform a song gets, and the size of its spectrogram. Small on purpose: the answer is
 /// kept and sent whole.
 pub const PEAK_COUNT: usize = 1024;
+/// Buckets of the whole-song waveform, and the most buckets of the close-up one (a song longer than about 12
+/// minutes gets fewer than 40 per second, so the answer stays small).
+pub const WAVE_COARSE: usize = 1200;
+pub const WAVE_FINE_MAX: usize = 30_000;
 pub const SPECTRUM_COLS: usize = 768;
 pub const SPECTRUM_BANDS: usize = 128;
 /// The range the spectrogram covers: the audible band, cut at the top by the song's own sample rate.
@@ -105,6 +109,18 @@ pub struct Spectrogram {
     pub data: Vec<u8>,
 }
 
+/// The real shape of a song's signal: for each bucket the lowest and highest sample, so the part above zero and the
+/// part below it are measured on their own and are not mirror copies. Both lists hold `[low, high, low, high, ...]`
+/// as -127 to 127, scaled so the loudest sample of the whole song reaches 127 (or -127): every song fills the
+/// height of the drawing whatever its loudness.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct Waveform {
+    /// About `WAVE_COARSE` buckets over the whole song, for the small overview.
+    pub coarse: Vec<i8>,
+    /// Up to `WAVE_FINE_MAX` buckets over the whole song, for the close-up.
+    pub fine: Vec<i8>,
+}
+
 /// Everything the worker learns from a song in one pass.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct AudioInfo {
@@ -120,6 +136,8 @@ pub struct AudioInfo {
     /// The loudness of the song over time, `PEAK_COUNT` values of 0 to 255; empty when it could not be decoded.
     pub peaks: Vec<u8>,
     pub spectrogram: Option<Spectrogram>,
+    /// The real waveform with its lows and highs; `None` when the song could not be decoded.
+    pub waveform: Option<Waveform>,
 }
 
 /// Why the worker could not do it. The service maps these to its own errors.

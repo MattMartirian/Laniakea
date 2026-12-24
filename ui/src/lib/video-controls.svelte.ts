@@ -59,6 +59,20 @@ function load(): Saved {
   }
 }
 
+/** Whether videos and GIFs start over by themselves, as the viewer will open them. */
+export function savedRepeatAll(): boolean {
+  return load().repeatAll;
+}
+
+/** Remembers the choice for the next video or GIF opened; the viewer's own menu changes the same value. */
+export function saveRepeatAll(on: boolean): void {
+  try {
+    localStorage.setItem(KEY, JSON.stringify({ ...load(), repeatAll: on }));
+  } catch {
+    // Storage may be unavailable: the choice then lasts only until the viewer closes.
+  }
+}
+
 export class VideoControls {
   /** Seconds played, and the length of the video (0 until known). */
   time = $state(0);

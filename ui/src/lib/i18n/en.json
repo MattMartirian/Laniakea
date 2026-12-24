@@ -508,6 +508,8 @@
   "settings.group.images.hint": "How small images and GIFs look.",
   "settings.gifThumbs": "Move GIFs in thumbnails",
   "settings.gifThumbs.hint": "GIFs in view move in the lists, up to 6 at a time so the window is not loaded; the rest show their first frame. GIFs over 8 MB, and all of them when motion is reduced in Settings, stay still. Off, all show still with their .gif tag.",
+  "settings.repeatMedia": "Repeat videos and GIFs automatically",
+  "settings.repeatMedia.hint": "At the end, the video or GIF open in the viewer starts over by itself. The viewer menu has the same choice, under Repeat.",
   "settings.crispBelow": "Automatic sharp pixels",
   "settings.crispBelow.hint": "A picture whose longest side is no more than this is drawn with hard pixels (pixel art mode) without being asked, so it does not blur when enlarged. The viewer's pixel art button changes it for that picture only.",
   "settings.crispBelow.never": "Never",

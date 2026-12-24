@@ -14,10 +14,14 @@
   import PasswordSettings from './PasswordSettings.svelte';
   import MenuSettings from './MenuSettings.svelte';
   import ShortcutSettings from './ShortcutSettings.svelte';
+  import { saveRepeatAll, savedRepeatAll } from '../lib/video-controls.svelte';
   import Icon from './Icon.svelte';
   import Switch from './Switch.svelte';
   import Reveal from './Reveal.svelte';
   import { mRise } from '../lib/motion/transitions';
+
+  /** Videos and GIFs start over by themselves; the viewer's menu keeps the same choice. */
+  let repeatMedia = $state(savedRepeatAll());
 
   let { onUnlockAll }: { onUnlockAll: () => void } = $props();
 
@@ -239,6 +243,16 @@
           <p class="group-desc">{t('settings.group.images.hint')}</p>
           <div class="list">
             <Switch flat label={t('settings.gifAutoplay')} hint={t('settings.gifAutoplay.hint')} checked={settings.gifAutoplay} onchange={(on) => settings.setGifAutoplay(on)} />
+            <Switch
+              flat
+              label={t('settings.repeatMedia')}
+              hint={t('settings.repeatMedia.hint')}
+              checked={repeatMedia}
+              onchange={(on) => {
+                repeatMedia = on;
+                saveRepeatAll(on);
+              }}
+            />
             <Switch flat label={t('settings.gifThumbs')} hint={t('settings.gifThumbs.hint')} checked={settings.gifThumbs} onchange={(on) => settings.setGifThumbs(on)} />
             <fieldset class="field">
               <legend>{t('settings.crispBelow')}</legend>

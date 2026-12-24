@@ -323,7 +323,8 @@
     const wave = info?.waveform;
     if (!wave || length <= 0) return;
     const now = playing && player ? player.currentTime : time;
-    const topH = Math.round(h * 0.72);
+    // The overview below is a thin strip (a fifth of the height); the zoomed wave takes the rest.
+    const topH = Math.round(h * 0.78);
     const mid = topH / 2;
     const reach = mid - 4 * dpr;
     const column = 2 * dpr;
@@ -350,8 +351,8 @@
     ctx.globalAlpha = 1;
 
     // The whole song, small, below.
-    const overviewTop = topH + 10 * dpr;
-    const overviewH = h - overviewTop;
+    const overviewTop = topH + 8 * dpr;
+    const overviewH = Math.min(h - overviewTop, Math.round(h * 0.2));
     if (overviewH < 8 * dpr) return;
     const omid = overviewTop + overviewH / 2;
     const oreach = overviewH / 2 - dpr;
@@ -498,7 +499,7 @@
     dragging = true;
     canvas?.setPointerCapture(event.pointerId);
     zoomDrag = null;
-    if (view === 'realWave' && canvas && event.clientY - canvas.getBoundingClientRect().top < canvas.clientHeight * 0.72) {
+    if (view === 'realWave' && canvas && event.clientY - canvas.getBoundingClientRect().top < canvas.clientHeight * 0.78) {
       zoomDrag = { x: event.clientX, time: playing && player ? player.currentTime : time };
     }
     onscrub(true);

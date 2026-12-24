@@ -61,7 +61,6 @@
     camera: 'M4 8h3.5l1.5-2h6l1.5 2H20v11H4zM12 11a3 3 0 1 1 0 6 3 3 0 0 1 0-6z',
     fast: 'M4 6l7 6-7 6zM13 6l7 6-7 6z',
     reverse: 'M3 12h18M9 6l-6 6 6 6',
-    viewBars: 'M5 19v-6M10 19V6M15 19V10M20 19V4',
     viewWave: 'M2 12h2.5l2-6 3 12 3-9 2 5 2-2H22',
     viewSpectrum: 'M4 4h5v5H4zM11 4h4v5h-4zM17 4h3v5h-3zM4 11h5v4H4zM11 11h4v4h-4zM4 17h5v3H4zM17 11h3v4h-3z',
     equalizer: 'M6 4v6M6 14v6M12 4v2M12 10v10M18 4v9M18 17v3M4 10h4M10 6h4M16 13h4',

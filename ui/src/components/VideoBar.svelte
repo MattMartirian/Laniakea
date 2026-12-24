@@ -31,7 +31,7 @@
     onframe,
     gif = false,
     audio = false,
-    view = 'bars',
+    view = 'wave',
     onview,
   }: {
     controls: VideoControls;
@@ -59,7 +59,7 @@
     onview?: (view: AudioView) => void;
   } = $props();
 
-  const VIEW_ICONS = { bars: 'viewBars', wave: 'viewWave', spectrum: 'viewSpectrum', live: 'viewLive', liveWave: 'viewLiveWave', realWave: 'viewRealWave', bands: 'viewBands' } as const;
+  const VIEW_ICONS = { wave: 'viewWave', spectrum: 'viewSpectrum', live: 'viewLive', liveWave: 'viewLiveWave', realWave: 'viewRealWave', bands: 'viewBands' } as const;
   const viewGroups = $derived<MenuGroup[]>([
     {
       columns: 3,
@@ -593,7 +593,7 @@
           label={t('audio.view', { view: t(`audio.view.${view}`) })}
           groups={viewGroups}
           align="end"
-          onclick={() => onview?.(AUDIO_VIEWS[(AUDIO_VIEWS.indexOf(view) + 1) % AUDIO_VIEWS.length] ?? 'bars')}
+          onclick={() => onview?.(AUDIO_VIEWS[(AUDIO_VIEWS.indexOf(view) + 1) % AUDIO_VIEWS.length] ?? 'wave')}
         />
       {/if}
       {#if oneq}<MenuButton icon="equalizer" label={t('eq.title')} active={eqOpen} pressed={eqOpen} onclick={oneq} />{/if}

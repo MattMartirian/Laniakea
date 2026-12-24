@@ -1,8 +1,8 @@
 <script lang="ts">
   /**
-   * A song drawn four ways, chosen with the button of the bar: bars, the whole waveform, the spectrogram, and
-   * bars that dance with what is playing now. The first three come from numbers the media worker made once;
-   * the live one reads the player's own output. Clicking or dragging jumps in the song (not on the live view).
+   * A song drawn several ways, chosen with the button of the bar: the whole waveform, the spectrogram, the real
+   * waveform, and live views that dance with what is playing now. The first ones come from numbers the media worker
+   * made once; the live ones read the player's own output. Clicking or dragging jumps in the song (not on the live view).
    * Colours come from the theme, read each time it draws, so the fade between themes is followed.
    */
   import { graphOf } from '../lib/audio-graph';
@@ -94,20 +94,6 @@
 
   function colours(): { rest: string; done: string } {
     return { rest: rest ? getComputedStyle(rest).color : '#666', done: done ? getComputedStyle(done).color : '#99f' };
-  }
-
-  function drawBars(ctx: CanvasRenderingContext2D, w: number, h: number, c: { rest: string; done: string }, share: number, dpr: number): void {
-    const bar = 4 * dpr;
-    const gap = 3 * dpr;
-    const count = Math.max(8, Math.floor((w + gap) / (bar + gap)));
-    const values = downsample(peaks, count);
-    values.forEach((v, i) => {
-      const bh = Math.max(3 * dpr, (v / 255) * h * 0.86);
-      ctx.fillStyle = (i + 0.5) / count <= share ? c.done : c.rest;
-      ctx.beginPath();
-      ctx.roundRect(i * (bar + gap), (h - bh) / 2, bar, bh, bar / 2);
-      ctx.fill();
-    });
   }
 
   function drawWave(ctx: CanvasRenderingContext2D, w: number, h: number, c: { rest: string; done: string }, share: number, dpr: number): void {
@@ -460,8 +446,7 @@
     ctx.clearRect(0, 0, w, h);
     const share = length > 0 ? Math.min(1, time / length) : 0;
     const c = colours();
-    if (view === 'bars') drawBars(ctx, w, h, c, share, dpr);
-    else if (view === 'wave') drawWave(ctx, w, h, c, share, dpr);
+    if (view === 'wave') drawWave(ctx, w, h, c, share, dpr);
     else if (view === 'spectrum') drawSpectrum(ctx, w, h, c, share, dpr);
     else if (view === 'live') drawLive(ctx, w, h, c, dpr);
     else if (view === 'liveWave') drawLiveWave(ctx, w, h, c, dpr);

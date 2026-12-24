@@ -33,7 +33,7 @@ const AUDIO_COVER_KEY = 'laniakea.audioCover';
 const HIDDEN_TYPES_KEY = 'laniakea.hiddenTypes';
 
 /** The ways a song is drawn in the viewer, in the order the button cycles through them. */
-export const AUDIO_VIEWS = ['bars', 'wave', 'spectrum', 'live', 'liveWave', 'bands', 'realWave'] as const;
+export const AUDIO_VIEWS = ['wave', 'spectrum', 'live', 'liveWave', 'bands', 'realWave'] as const;
 export type AudioView = (typeof AUDIO_VIEWS)[number];
 
 /** Seconds without movement before the immersive full screen hides its controls. */
@@ -196,7 +196,7 @@ class Settings {
   }
 
   /** How a song is drawn in the viewer; the one last chosen is kept. */
-  audioView = $state<AudioView>(((v) => (AUDIO_VIEWS.includes(v as AudioView) ? (v as AudioView) : 'bars'))(localStorage.getItem(AUDIO_VIEW_KEY)));
+  audioView = $state<AudioView>(((v) => (AUDIO_VIEWS.includes(v as AudioView) ? (v as AudioView) : 'wave'))(localStorage.getItem(AUDIO_VIEW_KEY)));
 
   setAudioView(view: AudioView): void {
     this.audioView = view;

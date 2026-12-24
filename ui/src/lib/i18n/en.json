@@ -648,7 +648,6 @@
   "audio.cover.hide": "Hide the cover",
   "audio.cover.show": "Show the cover",
   "audio.view": "View: {view}",
-  "audio.view.bars": "Bars",
   "audio.view.wave": "Waveform",
   "audio.view.spectrum": "Spectrogram",
   "audio.view.realWave": "Real waveform",

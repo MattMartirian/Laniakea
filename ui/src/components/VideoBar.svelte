@@ -63,7 +63,7 @@
   const VIEW_ICONS = { wave: 'viewWave', spectrum: 'viewSpectrum', live: 'viewLive', liveWave: 'viewLiveWave', realWave: 'viewRealWave', bands: 'viewBands' } as const;
   const viewGroups = $derived<MenuGroup[]>([
     {
-      columns: 6,
+      columns: 3,
       iconOnly: true,
       items: AUDIO_VIEWS.map((v) => ({
         id: v,

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { mRise } from '../lib/motion/transitions';
   import LockIcon from './LockIcon.svelte';
   import PasswordForm from './PasswordForm.svelte';
   import type { FolderNode } from '../lib/api/types';
@@ -16,7 +17,7 @@
   }
 </script>
 
-<section class="panel" aria-labelledby="unlock-title">
+<section class="panel" aria-labelledby="unlock-title" in:mRise|global={{ kind: 'view', distance: 12 }}>
   <span class="lock"><LockIcon open={false} size={36} /></span>
   <h2 id="unlock-title">{t('unlock.title', { name })}</h2>
   <p>{isZone ? t('unlock.zoneBody') : t('unlock.folderBody')}</p>

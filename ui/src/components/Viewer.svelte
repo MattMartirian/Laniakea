@@ -775,6 +775,8 @@
 
 <style>
   .viewer {
+    /* One width for the song's panel, the equaliser and the player bar, so they line up. */
+    --player-w: min(100%, 880px);
     position: fixed;
     inset: 0;
     z-index: 80;

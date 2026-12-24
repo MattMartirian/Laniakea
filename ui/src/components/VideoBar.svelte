@@ -609,7 +609,7 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
-    width: min(100%, 880px);
+    width: var(--player-w, min(100%, 880px));
     margin: 0 auto;
     /* The extra room above the timeline is for the pins of the marks. */
     padding: 20px 10px 4px;

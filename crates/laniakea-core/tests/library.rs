@@ -476,6 +476,44 @@ fn found(library: &Library, mut q: ItemQuery) -> Vec<String> {
     titles
 }
 
+/// Every item of the library as (id, title, tags in the order given), sorted by title.
+fn everything(library: &Library) -> Vec<(String, String, Vec<String>)> {
+    let mut q = query(PUBLIC_ROOT, "");
+    q.deep = true;
+    let mut all: Vec<_> = library.list_items(&q, 0, 50).unwrap().items.into_iter().map(|i| (i.id, i.title, i.tags)).collect();
+    all.sort_by(|a, b| a.1.cmp(&b.1));
+    all
+}
+
+#[test]
+fn moving_items_between_folders_and_renaming_a_folder_keeps_every_id_and_tag() {
+    let (_tmp, library, outside) = setup();
+    let ids = tagged(&library, &outside, &["a", "b", "c"]);
+    library.tag_items(&[ids[0].clone(), ids[1].clone()], &["trip".into(), "sun".into()]).unwrap();
+    library.tag_items(&[ids[2].clone()], &["trip".into()]).unwrap();
+    let before = everything(&library);
+    let counts = || library.list_all_tags().unwrap().iter().map(|t| (t.name.clone(), t.count)).collect::<Vec<_>>();
+    let tags_before = counts();
+
+    // Into a folder, deeper, back up to the root, and the folder that held them renamed along the way.
+    let outer = library.create_folder(PUBLIC_ROOT, "Outer").unwrap();
+    let inner = library.create_folder(&outer, "Inner").unwrap();
+    library.move_items(&ids, &outer).unwrap();
+    assert_eq!(everything(&library), before, "into a folder");
+    library.move_items(&[ids[0].clone(), ids[1].clone()], &inner).unwrap();
+    assert_eq!(everything(&library), before, "deeper");
+    library.rename_folder(&outer, "Renamed").unwrap();
+    assert_eq!(everything(&library), before, "after renaming the folder above");
+    library.move_items(&ids, PUBLIC_ROOT).unwrap();
+    assert_eq!(everything(&library), before, "back at the root");
+    assert_eq!(counts(), tags_before, "no tag was lost, made or counted twice");
+
+    // A search by tag still finds the same files wherever they sit.
+    let mut by_tag = query(PUBLIC_ROOT, "");
+    by_tag.tags = vec![TagFilter { tag: "sun".into(), exclude: false }];
+    assert_eq!(found(&library, by_tag), ["a", "b"]);
+}
+
 #[test]
 fn tags_are_made_assigned_filtered_and_looked_after() {
     let (_tmp, library, outside) = setup();

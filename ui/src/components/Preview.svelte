@@ -46,8 +46,25 @@
   const loaded = $derived(shown != null && loadedSrc === shown);
   const failed = $derived(shown != null && failedSrc === shown && !loaded);
   let img = $state<HTMLImageElement>();
+  /** The picture was shown by hand because the card's own fade never did (see the check below). */
+  let revealed = false;
   const RETRIES = 3;
   const WATCH_MS = 1500;
+
+  /** For the log: what could hide a loaded picture, the size it has and the first ancestor that is see-through or hidden. */
+  const whyInvisible = (el: HTMLElement) => {
+    const own = getComputedStyle(el);
+    const box = el.getBoundingClientRect();
+    let hidden = 'none';
+    for (let up = el.parentElement; up && up !== document.body; up = up.parentElement) {
+      const css = getComputedStyle(up);
+      if (css.opacity !== '1' || css.visibility !== 'visible' || css.display === 'none') {
+        hidden = `${up.tagName.toLowerCase()}.${String(up.className).split(' ')[0]}:opacity=${css.opacity},visibility=${css.visibility},display=${css.display}`;
+        break;
+      }
+    }
+    return { class: el.className, visibility: own.visibility, transition: own.transitionDuration, box: `${Math.round(box.width)}x${Math.round(box.height)}`, ancestor: hidden, motion: document.documentElement.dataset.motion ?? '' };
+  };
 
   /** Asks again for the thumbnail of this card's file under a new address; a video also gets its frame drawn again. */
   const retry = (wasFor: string | null) => {
@@ -69,8 +86,16 @@
     const timer = setTimeout(() => {
       const state = { card: who(item), attempt, complete: el.complete, width: el.naturalWidth, opacity: getComputedStyle(el).opacity, shown: loadedSrc === wanted, current: el.getAttribute('src') === wanted };
       if (el.getAttribute('src') !== wanted || loadedSrc === wanted) {
-        // Loaded but still invisible is the case to catch: the picture is there and the card shows nothing.
-        if (state.shown && state.opacity === '0') thumbLog.add('BLANK', { ...state, request: timing(wanted) });
+        // Loaded but still invisible is the case to catch: the picture is there and the card shows nothing. (A GIF
+        // that is playing hides its still on purpose.)
+        if (state.shown && state.opacity === '0' && !liveLoaded) {
+          thumbLog.add('BLANK', { ...state, ...whyInvisible(el), request: timing(wanted) });
+          // Show it by hand, without waiting for the class and its transition, until this address changes.
+          el.style.transition = 'none';
+          el.style.opacity = '1';
+          revealed = true;
+          requestAnimationFrame(() => thumbLog.add('revealed', { card: who(item), opacity: getComputedStyle(el).opacity }));
+        }
         return;
       }
       if (el.complete && el.naturalWidth > 0) {
@@ -91,7 +116,14 @@
         thumbLog.add('FALLBACK', { card: who(item) });
       }
     }, WATCH_MS);
-    return () => clearTimeout(timer);
+    return () => {
+      clearTimeout(timer);
+      if (revealed) {
+        el.style.removeProperty('transition');
+        el.style.removeProperty('opacity');
+        revealed = false;
+      }
+    };
   });
 
   /** An image that is already complete (from the cache) may never fire `load` for the address it was given. */

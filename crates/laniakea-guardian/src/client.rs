@@ -62,11 +62,10 @@ pub fn find_guardian() -> PathBuf {
     let beside = dir.join(name);
     // Debug builds only: a test executable sits a few folders below the built programs (`target/debug/...`).
     // A release build looks beside itself and nowhere else.
-    if cfg!(debug_assertions) && !beside.is_file() {
-        if let Some(found) = dir.ancestors().skip(1).take(5).map(|up| up.join(name)).find(|p| p.is_file()) {
+    if cfg!(debug_assertions) && !beside.is_file()
+        && let Some(found) = dir.ancestors().skip(1).take(5).map(|up| up.join(name)).find(|p| p.is_file()) {
             return found;
         }
-    }
     beside
 }
 

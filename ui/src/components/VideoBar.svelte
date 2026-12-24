@@ -58,7 +58,7 @@
     onview?: (view: AudioView) => void;
   } = $props();
 
-  const VIEW_ICONS = { bars: 'viewBars', wave: 'viewWave', spectrum: 'viewSpectrum', live: 'viewLive', mirror: 'viewMirror', bands: 'viewBands' } as const;
+  const VIEW_ICONS = { bars: 'viewBars', wave: 'viewWave', spectrum: 'viewSpectrum', live: 'viewLive', scope: 'viewScope', bands: 'viewBands' } as const;
   const viewGroups = $derived<MenuGroup[]>([
     {
       columns: 3,

@@ -135,20 +135,3 @@ export function bandLevels(db: ArrayLike<number>, bins: readonly (readonly [numb
 export function holdPeaks(previous: readonly number[], levels: readonly number[], fall: number): number[] {
   return levels.map((level, i) => Math.max(level, (previous[i] ?? -Infinity) - fall));
 }
-
-/** The lowest and highest sample in each of `slots` equal slices of a waveform: the true shape above and below zero. */
-export function waveRanges(samples: ArrayLike<number>, slots: number): { min: number; max: number }[] {
-  if (slots <= 0 || samples.length === 0) return [];
-  return Array.from({ length: slots }, (_, i) => {
-    const from = Math.floor((i * samples.length) / slots);
-    const to = Math.max(from + 1, Math.floor(((i + 1) * samples.length) / slots));
-    let min = Infinity;
-    let max = -Infinity;
-    for (let k = from; k < Math.min(to, samples.length); k++) {
-      const s = samples[k] ?? 0;
-      if (s < min) min = s;
-      if (s > max) max = s;
-    }
-    return { min, max };
-  });
-}

@@ -649,7 +649,7 @@
   "audio.view.bars": "Barras",
   "audio.view.wave": "Onda",
   "audio.view.spectrum": "Espectrograma",
-  "audio.view.mirror": "Espejo",
+  "audio.view.scope": "Onda en vivo",
   "eq.title": "Ecualizador",
   "eq.mode": "Modo del ecualizador",
   "eq.mode.simple": "Simple",

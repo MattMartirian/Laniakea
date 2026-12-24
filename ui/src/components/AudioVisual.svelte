@@ -22,8 +22,7 @@
     pseudoPeaks,
     shareAt,
     timeTicks,
-    waveRanges,
-  } from '../lib/audio-visual';
+    } from '../lib/audio-visual';
   import type { AudioInfo } from '../lib/api/types';
   import type { AudioView } from '../lib/state/settings.svelte';
   import { t } from '../lib/i18n/index.svelte';
@@ -60,7 +59,7 @@
   let height = $state(0);
   let dragging = false;
 
-  const isLive = $derived(view === 'live' || view === 'mirror' || view === 'bands');
+  const isLive = $derived(view === 'live' || view === 'scope' || view === 'bands');
   const peaks = $derived(info && info.peaks.length > 0 ? info.peaks : pseudoPeaks(seedKey));
   const spectrogram = $derived(info?.spectrogram ?? null);
 
@@ -76,8 +75,8 @@
   let spectrumKey = '';
   let frame = 0;
   const smooth: number[] = [];
-  /** The mirror view's bars and the band view's levels and caps, kept between frames so they move smoothly. */
-  const mirror: { min: number; max: number }[] = [];
+  /** The band view's levels and caps, kept between frames so they move smoothly; and how loud the last waveform drawn was. */
+  let scopeLevel = 0;
   let bandCaps: number[] = [];
   let bandSmooth: number[] = [];
 
@@ -268,33 +267,52 @@
     ctx.globalAlpha = 1;
   }
 
-  function drawMirror(ctx: CanvasRenderingContext2D, w: number, h: number, c: { rest: string; done: string }, dpr: number): void {
+  /**
+   * The live waveform: the signal of this instant as one continuous line through the middle of the panel, above
+   * the centre line where the wave is positive and below it where it is negative. It reads the last samples the
+   * player produced and starts the trace at a rising zero crossing, so a steady note holds still instead of
+   * jittering. Nothing is kept from before, and a silent or paused song is a flat line.
+   */
+  function drawScope(ctx: CanvasRenderingContext2D, w: number, h: number, c: { rest: string; done: string }, dpr: number): void {
     const analyser = player ? analyserOf(player) : undefined;
-    const wave = new Float32Array(analyser?.fftSize ?? 2048);
-    analyser?.getFloatTimeDomainData(wave);
-    const bar = 4 * dpr;
-    const gap = 3 * dpr;
-    const count = Math.max(8, Math.floor((w + gap) / (bar + gap)));
-    const ranges = waveRanges(wave, count);
+    const samples = new Float32Array(analyser?.fftSize ?? 2048);
+    if (!paused) analyser?.getFloatTimeDomainData(samples);
     const mid = h / 2;
+    const span = Math.min(1536, samples.length >> 1);
+    // The first place the wave crosses zero going up, in the first half, so the picture is stable.
+    let start = 0;
+    for (let i = 1; i < samples.length - span; i++) {
+      if ((samples[i - 1] ?? 0) < 0 && (samples[i] ?? 0) >= 0) {
+        start = i;
+        break;
+      }
+    }
     ctx.fillStyle = c.rest;
-    ctx.globalAlpha = 0.5;
+    ctx.globalAlpha = 0.4;
     ctx.fillRect(0, mid - dpr / 2, w, dpr);
     ctx.globalAlpha = 1;
-    ranges.forEach((r, i) => {
-      // The real crests: the highest sample above the line and the lowest below it. Rise at once, fall slowly.
-      const prev = mirror[i] ?? { min: 0, max: 0 };
-      const next = { max: Math.max(Math.max(0, r.max), prev.max - 0.03), min: Math.min(Math.min(0, r.min), prev.min + 0.03) };
-      mirror[i] = next;
-      const up = Math.min(1, next.max * 1.6) * (mid - 2 * dpr);
-      const down = Math.min(1, -next.min * 1.6) * (mid - 2 * dpr);
-      ctx.fillStyle = c.done;
-      ctx.globalAlpha = 0.55 + 0.45 * Math.min(1, Math.max(next.max, -next.min) * 1.6);
-      ctx.beginPath();
-      ctx.roundRect(i * (bar + gap), mid - Math.max(dpr, up), bar, Math.max(dpr, up) + Math.max(dpr, down), bar / 2);
-      ctx.fill();
-    });
-    ctx.globalAlpha = 1;
+    const reach = mid - 6 * dpr;
+    const columns = Math.max(2, Math.floor(w / (2 * dpr)));
+    ctx.beginPath();
+    let level = 0;
+    for (let x = 0; x < columns; x++) {
+      const from = start + Math.floor((x * span) / columns);
+      const to = Math.max(from + 1, start + Math.floor(((x + 1) * span) / columns));
+      // Of the samples under this pixel column take the one furthest from zero, so a sharp peak is not lost.
+      let v = 0;
+      for (let k = from; k < to && k < samples.length; k++) if (Math.abs(samples[k] ?? 0) > Math.abs(v)) v = samples[k] ?? 0;
+      level = Math.max(level, Math.abs(v));
+      const y = mid - Math.max(-1, Math.min(1, v * 1.6)) * reach;
+      const px = (x / (columns - 1)) * w;
+      if (x === 0) ctx.moveTo(px, y);
+      else ctx.lineTo(px, y);
+    }
+    ctx.strokeStyle = c.done;
+    ctx.lineWidth = 2.5 * dpr;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.stroke();
+    scopeLevel = level;
   }
 
   function drawBands(ctx: CanvasRenderingContext2D, w: number, h: number, c: { rest: string; done: string }, dpr: number): void {
@@ -378,11 +396,11 @@
     else if (view === 'wave') drawWave(ctx, w, h, c, share, dpr);
     else if (view === 'spectrum') drawSpectrum(ctx, w, h, c, share, dpr);
     else if (view === 'live') drawLive(ctx, w, h, c, dpr);
-    else if (view === 'mirror') drawMirror(ctx, w, h, c, dpr);
+    else if (view === 'scope') drawScope(ctx, w, h, c, dpr);
     else drawBands(ctx, w, h, c, dpr);
     // The live views keep going while it plays, and for a moment after, so the bars can settle.
-    const moving = playing || smooth.some((v) => v > 0.01) || mirror.some((r) => r.max > 0.01 || r.min < -0.01) || bandSmooth.some((v, i) => v > BAND_FLOOR_DB + 1 || (bandCaps[i] ?? BAND_FLOOR_DB) > BAND_FLOOR_DB + 1);
-    if ((view === 'live' || view === 'mirror' || view === 'bands') && moving) frame = requestAnimationFrame(draw);
+    const moving = playing || smooth.some((v) => v > 0.01) || scopeLevel > 0.005 || bandSmooth.some((v, i) => v > BAND_FLOOR_DB + 1 || (bandCaps[i] ?? BAND_FLOOR_DB) > BAND_FLOOR_DB + 1);
+    if ((view === 'live' || view === 'scope' || view === 'bands') && moving) frame = requestAnimationFrame(draw);
   }
 
   function schedule(): void {

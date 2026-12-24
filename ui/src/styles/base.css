@@ -113,6 +113,34 @@ button {
   color: var(--text-3);
 }
 
+/* Every modal dialog (settings, trash, the rest) opens with a short fade, rising a little when movement is on.
+   The durations are 0 at "none", so nothing moves there. */
+dialog[open] {
+  animation: dialog-in var(--m-view) ease-out;
+}
+dialog[open]::backdrop {
+  animation: backdrop-in var(--m-view) ease-out;
+}
+:root[data-motion='full'] dialog[open] {
+  animation-name: dialog-rise;
+}
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes dialog-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.985);
+  }
+}
+@keyframes backdrop-in {
+  from {
+    opacity: 0;
+  }
+}
+
 /* Shared look for modal dialogs (<dialog class="panel-dialog">). */
 .panel-dialog {
   width: min(460px, calc(100vw - 32px));

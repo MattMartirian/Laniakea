@@ -36,6 +36,8 @@
   /** The cover, when the song has one: until the worker has answered there is none to show, so no empty box flashes. */
   const cover = $derived(info?.hasCover ? api.thumbUrl(item) : null);
   let coverFailed = $state(false);
+  /** Width over height of the cover as it was drawn, so its box can fit it exactly. */
+  let coverRatio = $state(1);
   const hasCover = $derived(!!cover && !coverFailed);
   $effect(() => {
     void item.id;
@@ -52,7 +54,18 @@
 <div class="audio">
   <div class="panel">
     {#if cover && settings.audioCover && !coverFailed}
-      <img class="cover" src={cover} alt="" draggable="false" onerror={() => (coverFailed = true)} />
+      <div class="cover" style:--ratio={coverRatio}>
+        <img
+          src={cover}
+          alt=""
+          draggable="false"
+          onload={(e) => {
+            const img = e.currentTarget as HTMLImageElement;
+            coverRatio = img.naturalWidth / Math.max(1, img.naturalHeight) || 1;
+          }}
+          onerror={() => (coverFailed = true)}
+        />
+      </div>
     {/if}
     {#if hasCover}
       <button
@@ -101,20 +114,29 @@
     display: flex;
     align-items: stretch;
     gap: 20px;
-    width: min(100%, 820px);
+    width: var(--player-w, min(100%, 880px));
     height: min(100%, 300px);
+    container-type: size;
     padding: 20px;
     border: 1px solid rgb(255 255 255 / 0.1);
     border-radius: var(--radius-l, 14px);
     background: color-mix(in oklch, var(--accent) 12%, #0c0e16);
   }
+  /* As tall as the panel allows, so it keeps the same margin above, below and on the left whatever its shape;
+     one so wide that it would take more than 42% of the width gets shorter instead, and is centred. The box has
+     the shape of the picture, so nothing is cropped, stretched or letterboxed. */
   .cover {
     flex: none;
     align-self: center;
-    width: min(100%, 220px);
-    max-width: 38%;
-    aspect-ratio: 1;
+    height: min(100cqh, calc(42cqw / var(--ratio, 1)));
+    aspect-ratio: var(--ratio, 1);
+    overflow: hidden;
     border-radius: var(--radius-m);
+  }
+  .cover img {
+    display: block;
+    width: 100%;
+    height: 100%;
     object-fit: cover;
   }
   .cover-toggle {

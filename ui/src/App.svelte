@@ -107,7 +107,9 @@
       void library.lockAll();
     } else if (event.key === '/' && !isTyping(event.target)) {
       event.preventDefault();
-      document.getElementById('search-input')?.focus();
+      // A layout that folds the search into a button opens its panel on this event.
+      window.dispatchEvent(new CustomEvent('laniakea:search'));
+      requestAnimationFrame(() => document.getElementById('search-input')?.focus());
     }
   }
 </script>

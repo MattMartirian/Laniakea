@@ -44,6 +44,53 @@
   let dragging = $state(false);
   let tagsOpen = $state(false);
 
+  // How much room the bar has decides which of its controls fold into a button with a small panel.
+  let barWidth = $state(1200);
+  const SEARCH_FOLDS = 900;
+  const MODES_FOLD = 780;
+  const compactSearch = $derived(barWidth < SEARCH_FOLDS);
+  const compactModes = $derived(barWidth < MODES_FOLD);
+  let searchOpen = $state(false);
+  let searchButton = $state<HTMLButtonElement>();
+  $effect(() => {
+    if (!compactSearch) searchOpen = false;
+  });
+
+  function widthOf(node: HTMLElement): () => void {
+    const observer = new ResizeObserver(([entry]) => (barWidth = entry?.contentRect.width ?? barWidth));
+    observer.observe(node);
+    return () => observer.disconnect();
+  }
+
+  /** Puts the cursor in the search box that pops up from the magnifier. */
+  function focusSearch(node: HTMLElement): void {
+    node.querySelector<HTMLInputElement>('input')?.focus();
+  }
+
+  /** A press anywhere else puts the panel away; the text stays in the filter. */
+  function pressOutside(event: PointerEvent): void {
+    if (!searchOpen) return;
+    const target = event.target as Node | null;
+    if (target && (searchButton?.contains(target) || (target as Element).closest?.('.search-pop'))) return;
+    searchOpen = false;
+  }
+
+  function closeSearch(event: KeyboardEvent): void {
+    if (event.key !== 'Escape') return;
+    event.stopPropagation();
+    searchOpen = false;
+    searchButton?.focus();
+  }
+
+  // The "/" key asks for the search box: when it is folded away, open it.
+  onMount(() => {
+    const open = () => {
+      if (compactSearch) searchOpen = true;
+    };
+    window.addEventListener('laniakea:search', open);
+    return () => window.removeEventListener('laniakea:search', open);
+  });
+
   // The tag bar opens and closes by one number, 0 to 1, that glides toward its target. The bar's
   // height and the files below it both follow that number, so pressing the button again halfway
   // simply turns the glide around from where it is, and nothing is measured or settled at the end.
@@ -262,6 +309,7 @@
 </script>
 
 <svelte:window
+  onpointerdown={pressOutside}
   onkeydown={(e) => {
     if (e.key === 'Escape' && drawerOpen) drawerOpen = false;
   }}
@@ -312,7 +360,8 @@
 
   <main id="main" class="main">
     <!-- The whole bar drags the window; its controls stay clickable. -->
-    <header class="bar" data-tauri-drag-region>
+    <header class="bar" data-tauri-drag-region {@attach widthOf}>
+      <div class="lead" data-tauri-drag-region>
       <button
         class="btn icon ghost"
         type="button"
@@ -328,7 +377,22 @@
         </h1>
 
         {#if !locked}
-          <div class="search"><SearchBox /></div>
+          {#if compactSearch}
+            <button
+              bind:this={searchButton}
+              class={['btn icon ghost', { on: searchOpen || library.text !== '' }]}
+              type="button"
+              aria-expanded={searchOpen}
+              aria-controls="v2-search-pop"
+              title={t('search.label')}
+              aria-label={t('search.label')}
+              onclick={() => (searchOpen = !searchOpen)}
+            >
+              <Icon name="search" />
+            </button>
+          {:else}
+            <div class="search"><SearchBox /></div>
+          {/if}
           <button
             class={['btn ghost tags-toggle', { on: tagsOpen || library.tags.length > 0 }]}
             type="button"
@@ -343,18 +407,26 @@
               <span class="badge">{library.tags.length}</span>
             {/if}
           </button>
-          <ViewBar folderOptions />
+          <ViewBar folderOptions compact={compactModes} />
         {/if}
       {/if}
 
       <!-- Always some empty bar to move the window by. -->
       <div class="grab" data-tauri-drag-region></div>
+      </div>
 
       <!-- App buttons and window controls share one row of caption buttons. -->
       <div class="end">
         <AppActions {onOpenSettings} caption />
         <WindowControls />
       </div>
+
+      {#if compactSearch && searchOpen && !locked && !library.home}
+        <!-- svelte-ignore a11y_no_noninteractive_element_interactions (Escape closes the panel) -->
+        <div id="v2-search-pop" class="search-pop" role="search" onkeydown={closeSearch} {@attach focusSearch}>
+          <SearchBox />
+        </div>
+      {/if}
     </header>
 
     {#if library.home}
@@ -470,13 +542,42 @@
     container-type: inline-size;
   }
   .bar {
-    display: flex;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
-    gap: 10px;
     flex: none;
     height: 52px;
     padding-left: 10px;
     user-select: none;
+    position: relative;
+    min-width: 0;
+    /* Whatever does not fit is cut at the edge, never scrolled in: the window buttons stay where they are. */
+    overflow-x: clip;
+    overflow-y: visible;
+  }
+  /* Everything but the window buttons. It gets what the buttons leave, and is cut if it needs more. */
+  .lead {
+    display: flex;
+    align-items: center;
+    align-self: stretch;
+    gap: 10px;
+    min-width: 0;
+  }
+  .lead > :global(.btn.on) {
+    color: var(--text);
+    background: var(--surface-2);
+  }
+  .search-pop {
+    position: absolute;
+    top: calc(100% - 4px);
+    left: 10px;
+    z-index: 30;
+    width: min(360px, calc(100% - 20px));
+    padding: 6px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-m);
+    background: var(--surface-2);
+    box-shadow: 0 12px 32px rgb(0 0 0 / 0.35);
   }
   .where {
     flex: 0 1 auto;
@@ -520,10 +621,15 @@
     align-items: center;
     align-self: stretch;
     flex: none;
+    /* Always on top of the rest of the bar, and the last thing to go: the window buttons are never pushed out. */
+    position: relative;
+    z-index: 2;
+    background: var(--bg);
   }
   .grab {
     align-self: stretch;
-    flex: 1 0 96px;
+    flex: 1 1 0;
+    min-width: 0;
   }
   /* Only its height changes while it opens. The panel inside is always its full size and just fades in. */
   .tags-reveal {
@@ -564,26 +670,10 @@
     .where {
       display: none;
     }
-    .search {
-      min-width: 60px;
-    }
   }
-  @container (max-width: 750px) {
-    .bar :global(.modes) {
-      display: none;
-    }
-  }
-  @container (max-width: 615px) {
-    .bar :global(.viewbar) {
-      display: none;
-    }
-  }
-  @container (max-width: 555px) {
+  @container (max-width: 700px) {
     .tags-toggle {
       display: none;
-    }
-    .grab {
-      flex-basis: 40px;
     }
   }
 

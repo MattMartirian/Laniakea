@@ -218,11 +218,17 @@ fn normalize_tag_names(conn: &Connection) -> Result<()> {
 }
 
 fn migrate(conn: &Connection, root_id: &str) -> Result<()> {
+    migrate_to(conn, root_id, SCHEMA_VERSION)
+}
+
+/// Runs the migration steps up to `target` (the current version outside tests, where older ones are built to check
+/// that every one of them can still be opened).
+fn migrate_to(conn: &Connection, root_id: &str, target: i32) -> Result<()> {
     let version: i32 = conn.query_row("PRAGMA user_version", [], |row| row.get(0))?;
     if version > SCHEMA_VERSION {
         return Err(Error::FormatTooNew);
     }
-    if version < 1 {
+    if version < 1 && 1 <= target {
         // A migration is all or nothing (INV-D2).
         conn.execute_batch(&format!(
             "BEGIN;
@@ -232,40 +238,47 @@ fn migrate(conn: &Connection, root_id: &str) -> Result<()> {
              COMMIT;"
         ))?;
     }
-    if version < 2 {
+    if version < 2 && 2 <= target {
         conn.execute_batch(&format!("BEGIN; {SCHEMA_V2} PRAGMA user_version = 2; COMMIT;"))?;
     }
-    if version < 3 {
+    if version < 3 && 3 <= target {
         conn.execute_batch(&format!("BEGIN; {SCHEMA_V3} PRAGMA user_version = 3; COMMIT;"))?;
     }
-    if version < 4 {
+    if version < 4 && 4 <= target {
         conn.execute_batch(&format!("BEGIN; {SCHEMA_V4} PRAGMA user_version = 4; COMMIT;"))?;
     }
-    if version < 5 {
+    if version < 5 && 5 <= target {
         conn.execute_batch(&format!("BEGIN; {SCHEMA_V5} PRAGMA user_version = 5; COMMIT;"))?;
     }
-    if version < 6 {
+    if version < 6 && 6 <= target {
         conn.execute_batch(&format!("BEGIN; {SCHEMA_V6} PRAGMA user_version = 6; COMMIT;"))?;
     }
-    if version < 7 {
+    if version < 7 && 7 <= target {
         conn.execute_batch(&format!("BEGIN; {SCHEMA_V7} PRAGMA user_version = 7; COMMIT;"))?;
     }
-    if version < 8 {
+    if version < 8 && 8 <= target {
         conn.execute_batch(&format!("BEGIN; {SCHEMA_V8} PRAGMA user_version = 8; COMMIT;"))?;
     }
-    if version < 9 {
+    if version < 9 && 9 <= target {
         conn.execute_batch(&format!("BEGIN; {SCHEMA_V9} PRAGMA user_version = 9; COMMIT;"))?;
     }
-    if version < 10 {
+    if version < 10 && 10 <= target {
         conn.execute_batch(&format!("BEGIN; {SCHEMA_V10} PRAGMA user_version = 10; COMMIT;"))?;
     }
-    if version < 11 {
+    if version < 11 && 11 <= target {
         conn.execute_batch(&format!("BEGIN; {SCHEMA_V11} PRAGMA user_version = 11; COMMIT;"))?;
     }
-    if version < 12 {
-        conn.execute_batch(&format!("BEGIN; {SCHEMA_V12} PRAGMA user_version = 12; COMMIT;"))?;
+    if version < 12 && 12 <= target {
+        // Names that differ only by case would break the unique index below, so they are joined first (the same
+        // step as version 13, which then finds nothing left to do).
+        conn.execute_batch("BEGIN")?;
+        let done = normalize_tag_names(conn).and_then(|()| Ok(conn.execute_batch(&format!("{SCHEMA_V12} PRAGMA user_version = 12; COMMIT;"))?));
+        if done.is_err() {
+            let _ = conn.execute_batch("ROLLBACK");
+        }
+        done?;
     }
-    if version < 13 {
+    if version < 13 && 13 <= target {
         // Tag names are lowercase with `_` for spaces; names that become equal are joined.
         conn.execute_batch("BEGIN")?;
         let done = normalize_tag_names(conn).and_then(|()| Ok(conn.execute_batch("PRAGMA user_version = 13; COMMIT")?));
@@ -274,24 +287,24 @@ fn migrate(conn: &Connection, root_id: &str) -> Result<()> {
         }
         done?;
     }
-    if version < 14 {
+    if version < 14 && 14 <= target {
         // When each tag was given, so a file lists them in the order they were added.
         conn.execute_batch("BEGIN; ALTER TABLE item_tags ADD COLUMN added INTEGER NOT NULL DEFAULT 0; PRAGMA user_version = 14; COMMIT;")?;
     }
-    if version < 15 {
+    if version < 15 && 15 <= target {
         // The file key of a protected zone's item, wrapped by the zone key. Always NULL in Public.
         conn.execute_batch("BEGIN; ALTER TABLE items ADD COLUMN wrapped_key BLOB; PRAGMA user_version = 15; COMMIT;")?;
     }
-    if version < 16 {
+    if version < 16 && 16 <= target {
         // What is needed to bring a deleted item or folder back.
         conn.execute_batch("BEGIN; ALTER TABLE trash ADD COLUMN payload TEXT; PRAGMA user_version = 16; COMMIT;")?;
     }
-    if version < 17 {
+    if version < 17 && 17 <= target {
         // The entry of the folder that took an item with it, so a folder shows as one line in the trash and
         // restores or purges everything it held. NULL for what was deleted on its own.
         conn.execute_batch("BEGIN; ALTER TABLE trash ADD COLUMN parent_entry TEXT; PRAGMA user_version = 17; COMMIT;")?;
     }
-    if version < 18 {
+    if version < 18 && 18 <= target {
         // A tag renamed while another zone was locked: kept inside the encrypted index of a zone that held the
         // tag, until the locked zone opens and can follow. `applied` lists the zones that already did. The
         // Public index never gets a row (its names are readable without a key).
@@ -301,11 +314,11 @@ fn migrate(conn: &Connection, root_id: &str) -> Result<()> {
              PRAGMA user_version = 18; COMMIT;",
         )?;
     }
-    if version < 19 {
+    if version < 19 && 19 <= target {
         // Length of a video in milliseconds. NULL for images, and for a video until the app has played it once.
         conn.execute_batch("BEGIN; ALTER TABLE items ADD COLUMN duration INTEGER; PRAGMA user_version = 19; COMMIT;")?;
     }
-    if version < 20 {
+    if version < 20 && 20 <= target {
         // Moments the user marked in a video ("something happened here"), with a name they can change. They
         // live in the index of the zone that holds the video, so a protected zone's marks are encrypted with it.
         conn.execute_batch(
@@ -320,7 +333,7 @@ fn migrate(conn: &Connection, root_id: &str) -> Result<()> {
              PRAGMA user_version = 20; COMMIT;",
         )?;
     }
-    if version < 21 {
+    if version < 21 && 21 <= target {
         // A video or song the user wants to pick up where it stopped: a row means "follow it", and `at_ms` is
         // where it was left. No row (the default) means it always starts at the beginning.
         conn.execute_batch(
@@ -332,7 +345,7 @@ fn migrate(conn: &Connection, root_id: &str) -> Result<()> {
              PRAGMA user_version = 21; COMMIT;",
         )?;
     }
-    if version < 22 {
+    if version < 22 && 22 <= target {
         // The equalizer of a video or song, as the player's own JSON. No row (the default) plays it flat.
         conn.execute_batch(
             "BEGIN;
@@ -389,6 +402,100 @@ mod tests {
         // Without a key the file is noise, and the plain open refuses it too.
         assert!(open(&path).is_err());
         assert!(matches!(open_zone(&path, &KEY[..16], "zone-private"), Err(Error::InvalidRequest)));
+    }
+
+    /// An index as an older version of the app left it: the schema of `version`, filled through the columns every
+    /// version has. With a key it is an encrypted zone index, the same way `open_zone` opens one.
+    fn index_of_version(path: &Path, key: Option<&[u8; 32]>, root: &str, version: i32) {
+        let conn = Connection::open(path).unwrap();
+        if let Some(key) = key {
+            let hex: String = key.iter().map(|b| format!("{b:02x}")).collect();
+            conn.execute_batch(&format!("PRAGMA key = \"x'{hex}'\";")).unwrap();
+        }
+        migrate_to(&conn, root, version).unwrap();
+        // Before version 12 two spellings of one tag could exist; before 13 a name could hold a space or capitals.
+        let summer = if version < 13 { "Summer Trip" } else { "summer_trip" };
+        let beach = if version < 12 { "Beach" } else { "beach" };
+        conn.execute_batch(&format!(
+            "INSERT INTO folders (id, parent_id, name) VALUES ('f-trip', '{root}', 'Trip'), ('f-day', 'f-trip', 'Day 1');
+             INSERT INTO items (id, folder_id, file_name, title, kind, size, modified, added, width, height, hash)
+             VALUES ('i1', 'f-trip', 'a.png', 'A', 'image', 10, 100, 200, 4, 4, 'h1'),
+                    ('i2', 'f-day', 'b.png', 'B', 'image', 20, 110, 210, 8, 4, 'h2'),
+                    ('i3', 'f-day', 'c.png', 'C', 'image', 30, 120, 220, 4, 8, 'h3');
+             INSERT INTO tags (id, name) VALUES (1, '{summer}'), (2, 'dog'), (3, '{beach}');
+             INSERT INTO item_tags (item_id, tag_id) VALUES ('i1', 1), ('i1', 3), ('i2', 2), ('i3', 3);"
+        ))
+        .unwrap();
+        if version < 12 {
+            conn.execute_batch("INSERT INTO tags (id, name) VALUES (4, 'beach'); INSERT INTO item_tags (item_id, tag_id) VALUES ('i2', 4);").unwrap();
+        } else {
+            conn.execute_batch("INSERT INTO item_tags (item_id, tag_id) VALUES ('i2', 3);").unwrap();
+        }
+    }
+
+    /// Everything the older index held, as the current version shows it.
+    fn assert_nothing_was_lost(conn: &Connection, root: &str, from: i32) {
+        let version: i32 = conn.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
+        assert_eq!(version, SCHEMA_VERSION, "from version {from}");
+        let rows = |sql: &str| -> Vec<String> {
+            conn.prepare(sql).unwrap().query_map([], |r| r.get::<_, String>(0)).unwrap().collect::<std::result::Result<_, _>>().unwrap()
+        };
+        assert_eq!(
+            rows("SELECT id || '/' || parent_id || '/' || name FROM folders WHERE parent_id IS NOT NULL ORDER BY id"),
+            [format!("f-day/f-trip/Day 1"), format!("f-trip/{root}/Trip")],
+            "folders from version {from}"
+        );
+        assert_eq!(
+            rows(
+                "SELECT id || '/' || folder_id || '/' || file_name || '/' || title || '/' || size || '/' || modified || '/' || width || 'x' || height || '/' || hash FROM items ORDER BY id"
+            ),
+            ["i1/f-trip/a.png/A/10/100/4x4/h1", "i2/f-day/b.png/B/20/110/8x4/h2", "i3/f-day/c.png/C/30/120/4x8/h3"],
+            "items from version {from}"
+        );
+        assert_eq!(rows("SELECT name FROM tags ORDER BY name"), ["beach", "dog", "summer_trip"], "tags from version {from}");
+        assert_eq!(
+            rows(
+                "SELECT item_id || ':' || group_concat(name) FROM (SELECT item_id, name FROM item_tags JOIN tags ON tags.id = tag_id ORDER BY name) GROUP BY item_id ORDER BY item_id"
+            ),
+            ["i1:beach,summer_trip", "i2:beach,dog", "i3:beach"],
+            "tag assignments from version {from}"
+        );
+    }
+
+    #[test]
+    fn a_public_index_of_every_earlier_version_opens_with_nothing_lost() {
+        for version in 1..=SCHEMA_VERSION {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("index.db");
+            index_of_version(&path, None, PUBLIC_ROOT, version);
+            let conn = open(&path).unwrap();
+            assert_nothing_was_lost(&conn, PUBLIC_ROOT, version);
+            // Opening it again changes nothing.
+            drop(conn);
+            assert_nothing_was_lost(&open(&path).unwrap(), PUBLIC_ROOT, version);
+        }
+    }
+
+    #[test]
+    fn a_protected_zone_index_of_every_earlier_version_opens_with_nothing_lost() {
+        for version in 1..=SCHEMA_VERSION {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("index.db");
+            index_of_version(&path, Some(&KEY), "zone-private", version);
+            let conn = open_zone(&path, &KEY, "zone-private").unwrap();
+            assert_nothing_was_lost(&conn, "zone-private", version);
+        }
+    }
+
+    #[test]
+    fn an_index_from_a_newer_version_is_refused_and_left_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("index.db");
+        index_of_version(&path, None, PUBLIC_ROOT, SCHEMA_VERSION);
+        Connection::open(&path).unwrap().execute_batch(&format!("PRAGMA user_version = {}", SCHEMA_VERSION + 1)).unwrap();
+        assert!(matches!(open(&path), Err(Error::FormatTooNew)));
+        let version: i32 = Connection::open(&path).unwrap().query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
+        assert_eq!(version, SCHEMA_VERSION + 1);
     }
 
     #[test]

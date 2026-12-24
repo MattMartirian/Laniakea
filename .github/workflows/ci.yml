@@ -28,6 +28,18 @@ jobs:
           LANIAKEA_WORKER: ${{ github.workspace }}/target/debug/laniakea-worker
           LANIAKEA_GUARDIAN: ${{ github.workspace }}/target/debug/laniakea-guardian
 
+  clippy:
+    name: Clippy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      # Warnings fail the build. The desktop crate needs Tauri's system libraries and is linted with the app.
+      - run: cargo clippy --workspace --exclude laniakea-desktop --all-targets -- -D warnings
+
   load:
     name: Load tests (100,000 items)
     runs-on: ubuntu-latest

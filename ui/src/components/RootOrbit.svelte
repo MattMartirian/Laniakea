@@ -10,6 +10,7 @@
   import type { FolderNode } from '../lib/api/types';
   import { t } from '../lib/i18n/index.svelte';
   import { motion } from '../lib/motion/index.svelte';
+  import { mFade } from '../lib/motion/transitions';
 
   let {
     folders,
@@ -63,6 +64,7 @@
 
 <div
   class="sky"
+  in:mFade|global={{ kind: 'view' }}
   bind:clientWidth={width}
   bind:clientHeight={height}
   role="group"

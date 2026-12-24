@@ -20,6 +20,7 @@
     onhelp,
     disabled = false,
     flat = false,
+    bare = false,
     actions,
     onchange,
   }: {
@@ -29,6 +30,8 @@
     onhelp?: () => void;
     disabled?: boolean;
     flat?: boolean;
+    /** No card and no padding, and the label takes the colour around it: for a panel that is always dark. */
+    bare?: boolean;
     actions?: Snippet;
     /** Called with the new value after the user flips the switch (not when `checked` is set from outside). */
     onchange?: (on: boolean) => void;
@@ -70,7 +73,7 @@
   const stretch = $derived(motion.level === 'full' ? 1 + Math.min(Math.abs(v) * 0.07, 0.32) : 1);
 </script>
 
-<div class={['row', flat && 'flat', disabled && 'disabled']}>
+<div class={['row', flat && 'flat', bare && 'bare', disabled && 'disabled']}>
   <label class="main">
     <input class="box" type="checkbox" role="switch" bind:checked {disabled} onchange={(e) => onchange?.(e.currentTarget.checked)} />
     <span class="pill" style:--p={Math.max(0, Math.min(1, x))} aria-hidden="true">
@@ -105,6 +108,25 @@
   }
   .row.disabled {
     opacity: 0.55;
+  }
+  .bare,
+  .bare:hover {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+  }
+  .bare .pill {
+    width: 32px;
+    height: 18px;
+    border-radius: 9px;
+    border-color: color-mix(in srgb, var(--accent) calc(var(--p) * 100%), rgb(255 255 255 / 0.2));
+    background: color-mix(in srgb, var(--accent) calc(var(--p) * 100%), rgb(255 255 255 / 0.14));
+  }
+  .bare .knob {
+    width: 12px;
+    height: 12px;
+    background: color-mix(in srgb, #fff calc(var(--p) * 100%), rgb(255 255 255 / 0.72));
   }
   .flat {
     padding: 12px 2px;

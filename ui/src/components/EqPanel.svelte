@@ -25,6 +25,7 @@
   import { t } from '../lib/i18n/index.svelte';
   import type { Equalizer } from '../lib/state/eq.svelte';
   import Icon from './Icon.svelte';
+  import Switch from './Switch.svelte';
 
   let { equalizer }: { equalizer: Equalizer } = $props();
 
@@ -125,10 +126,7 @@
         >
       {/each}
     </div>
-    <label class="power">
-      <input type="checkbox" checked={eq.enabled} onchange={(e) => equalizer.update((d) => (d.enabled = e.currentTarget.checked))} />
-      {t('eq.enabled')}
-    </label>
+    <Switch bare checked={eq.enabled} label={t('eq.enabled')} onchange={(on) => equalizer.update((d) => (d.enabled = on))} />
     <button class="reset" type="button" onclick={() => equalizer.update((d) => Object.assign(d, { ...defaultEq(), mode: d.mode }))}>{t('eq.reset')}</button>
   </div>
 
@@ -237,7 +235,7 @@
             <output>{band.q.toFixed(1)}</output>
           </label>
           <div class="row">
-            <label class="power"><input type="checkbox" checked={band.on} onchange={(e) => equalizer.update((d) => d.pro[at] && (d.pro[at].on = e.currentTarget.checked))} /> {t('eq.band.on')}</label>
+            <Switch bare checked={band.on} label={t('eq.band.on')} onchange={(on) => equalizer.update((d) => d.pro[at] && (d.pro[at].on = on))} />
             <button type="button" class="reset" disabled={eq.pro.length <= 1} onclick={removeBand}><Icon name="trash" size={14} /> {t('eq.remove')}</button>
           </div>
         </div>
@@ -251,6 +249,10 @@
 
 <style>
   .eq {
+    box-sizing: border-box;
+    /* No wider than the player bar under it. */
+    width: var(--player-w, min(100%, 880px));
+    margin: 0 auto;
     display: grid;
     gap: 12px;
     padding: 14px 16px;
@@ -307,12 +309,6 @@
   .add:disabled {
     opacity: 0.4;
     cursor: default;
-  }
-  .power {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    color: var(--e-dim);
   }
   .body {
     display: grid;
@@ -407,10 +403,6 @@
   .editor {
     display: grid;
     gap: 10px;
-  }
-  .editor .row label {
-    display: inline-flex;
-    grid-template-columns: none;
   }
   .row {
     display: flex;

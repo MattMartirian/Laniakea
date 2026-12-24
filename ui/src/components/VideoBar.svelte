@@ -8,6 +8,7 @@
   import Icon from './Icon.svelte';
   import MarkPin from './MarkPin.svelte';
   import { t } from '../lib/i18n/index.svelte';
+  import { mFade } from '../lib/motion/transitions';
   import { hint } from '../lib/state/shortcuts.svelte';
   import type { VideoMark } from '../lib/api/types';
   import { formatDuration } from '../lib/format';
@@ -82,8 +83,16 @@
   let moreOpen = $state(false);
   let moreButton = $state<HTMLButtonElement>();
   let morePanel = $state<HTMLDivElement>();
+  /** Which page of the panel is showing: the list of categories, or one category's choices. */
+  let page = $state<'root' | 'speed' | 'loop' | 'view' | 'frame'>('root');
+  const pageTitle = $derived(
+    page === 'speed' ? t('viewer.more.speed') : page === 'loop' ? t('viewer.more.loop') : page === 'view' ? t('viewer.more.view') : t('viewer.more.frames'),
+  );
   $effect(() => {
     if (!compact) moreOpen = false;
+  });
+  $effect(() => {
+    if (!moreOpen) page = 'root';
   });
 
   function widthOf(node: HTMLElement): () => void {
@@ -103,6 +112,11 @@
     if (event.key !== 'Escape' || !moreOpen) return;
     event.preventDefault();
     event.stopPropagation();
+    // Escape steps back out of a category first, then closes.
+    if (page !== 'root') {
+      page = 'root';
+      return;
+    }
     moreOpen = false;
     moreButton?.focus();
   }
@@ -396,6 +410,7 @@
         <MenuButton
           icon={c.shownLevel === 0 ? 'mute' : 'volume'}
           label={hint(t(c.muted ? 'viewer.unmute' : 'viewer.mute'), 'mute')}
+          groups={volumeGroups}
           onclick={() => c.toggleMute()}
         />
       {/if}
@@ -414,84 +429,92 @@
         </button>
         {#if moreOpen}
           <!-- svelte-ignore a11y_no_noninteractive_element_interactions (Escape closes the panel) -->
-          <div bind:this={morePanel} class="more" role="group" aria-label={t('viewer.more')} onkeydown={moreKey}>
-            {#if !gif}
-              <label class="more-volume">
-                <Icon name={c.shownLevel === 0 ? 'mute' : 'volume'} size={16} />
-                <input
-                  class="volume"
-                  type="range"
-                  min="0"
-                  max="1"
-                  step="0.01"
-                  value={c.shownLevel}
-                  aria-label={t('viewer.volume')}
-                  aria-valuetext={`${Math.round(c.shownLevel * 100)}%`}
-                  style:--done={`${c.shownLevel * 100}%`}
-                  oninput={(e) => c.setLevel(Number(e.currentTarget.value))}
-                />
-              </label>
-            {/if}
-            <p class="more-title">{t('viewer.more.speed')}</p>
-            {#each speedGroups as group}
-              <div class="more-grid" style:--cols={group.columns ?? 1}>
-                {#each group.items as item (item.id)}
-                  <button type="button" class={['more-item', { on: item.checked, chip: !item.icon }]} aria-pressed={item.checked} onclick={() => pick(item.onselect)}>
-                    {#if item.icon}<Icon name={item.icon} size={16} />{/if}
-                    {item.label}
+          <div bind:this={morePanel} class="more" style:--panel-h={audio ? '256px' : '316px'} role="group" aria-label={t('viewer.more')} onkeydown={moreKey}>
+            {#key page}
+              <div class="more-page" in:mFade>
+                {#if page === 'root'}
+                  <button type="button" class="more-item" onclick={() => (page = 'speed')}>
+                    <Icon name="speed" size={16} /><span class="label">{t('viewer.more.speed')}</span><span class="value">{rate}</span><Icon name="chevron" size={14} />
                   </button>
-                {/each}
-              </div>
-            {/each}
-            <p class="more-title">{t('viewer.more.loop')}</p>
-            {#each loopGroups as group}
-              <div class="more-grid" style:--cols={1}>
-                {#each group.items as item (item.id)}
-                  <button type="button" class={['more-item', { on: item.checked }]} aria-pressed={item.checked} onclick={() => pick(item.onselect)}>
-                    {#if item.icon}<Icon name={item.icon} size={16} />{/if}
-                    {item.label}
+                  <button type="button" class="more-item" onclick={() => (page = 'loop')}>
+                    <Icon name="section" size={16} /><span class="label">{t('viewer.more.loop')}</span><span class="value">{sectionOn || c.repeatAll ? t('viewer.more.on') : ''}</span><Icon name="chevron" size={14} />
                   </button>
-                {/each}
-              </div>
-            {/each}
-            {#if audio}
-              <p class="more-title">{t('viewer.more.view')}</p>
-              {#each viewGroups as group}
-                <div class="more-grid" style:--cols={group.columns ?? 1}>
-                  {#each group.items as item (item.id)}
-                    <button type="button" class={['more-item', 'cell', { on: item.checked }]} title={item.label} aria-label={item.label} aria-pressed={item.checked} onclick={() => pick(item.onselect)}>
-                      {#if item.icon}<Icon name={item.icon} size={18} />{/if}
+                  {#if audio}
+                    <button type="button" class="more-item" onclick={() => (page = 'view')}>
+                      <Icon name={VIEW_ICONS[view]} size={16} /><span class="label">{t('viewer.more.view')}</span><span class="value">{t(`audio.view.${view}`)}</span><Icon name="chevron" size={14} />
                     </button>
-                  {/each}
-                </div>
-              {/each}
-            {/if}
-            <div class="more-line"></div>
-            <div class="more-grid" style:--cols={1}>
-              {#if !audio}
-                <button type="button" class={['more-item', { on: c.reverse }]} aria-pressed={c.reverse} onclick={() => pick(() => c.setReverse(!c.reverse))}>
-                  <Icon name="reverse" size={16} />{t(c.reverse ? 'viewer.reverse.off' : 'viewer.reverse.on')}
-                </button>
-                <button type="button" class="more-item" onclick={() => pick(() => c.step(-1))}><Icon name="framePrev" size={16} />{t('viewer.frame.prev')}</button>
-                <button type="button" class="more-item" onclick={() => pick(() => c.step(1))}><Icon name="frameNext" size={16} />{t('viewer.frame.next')}</button>
-              {/if}
-              {#if !gif && onfollow}
-                <button type="button" class={['more-item', { on: following }]} aria-pressed={following} onclick={() => pick(onfollow)}>
-                  <Icon name="follow" size={16} />{t(following ? 'viewer.follow.off' : 'viewer.follow.on')}
-                </button>
-              {/if}
-              {#if oneq}
-                <button type="button" class={['more-item', { on: eqOpen }]} aria-pressed={eqOpen} onclick={() => pick(oneq, true)}>
-                  <Icon name="equalizer" size={16} />{t('eq.title')}
-                </button>
-              {/if}
-              {#if !gif && !audio}
-                <button type="button" class="more-item" onclick={() => pick(onframe, true)}><Icon name="camera" size={16} />{t('viewer.frameThumb')}</button>
-              {/if}
-              {#if !audio}
-                <button type="button" class="more-item" onclick={() => pick(onfullscreen, true)}><Icon name="expand" size={16} />{t('viewer.fullscreen')}</button>
-              {/if}
-            </div>
+                  {:else}
+                    <button type="button" class="more-item" onclick={() => (page = 'frame')}>
+                      <Icon name="frameNext" size={16} /><span class="label">{t('viewer.more.frames')}</span><Icon name="chevron" size={14} />
+                    </button>
+                    <button type="button" class={['more-item', { on: c.reverse }]} aria-pressed={c.reverse} onclick={() => pick(() => c.setReverse(!c.reverse))}>
+                      <Icon name="reverse" size={16} /><span class="label">{t('viewer.more.reverse')}</span>{#if c.reverse}<Icon name="check" size={14} />{/if}
+                    </button>
+                  {/if}
+                  {#if !gif && onfollow}
+                    <button type="button" class={['more-item', { on: following }]} aria-pressed={following} onclick={() => pick(onfollow)}>
+                      <Icon name="follow" size={16} /><span class="label">{t('viewer.more.follow')}</span>{#if following}<Icon name="check" size={14} />{/if}
+                    </button>
+                  {/if}
+                  {#if oneq}
+                    <button type="button" class={['more-item', { on: eqOpen }]} aria-pressed={eqOpen} onclick={() => pick(oneq, true)}>
+                      <Icon name="equalizer" size={16} /><span class="label">{t('eq.title')}</span>{#if eqOpen}<Icon name="check" size={14} />{/if}
+                    </button>
+                  {/if}
+                  {#if !gif && !audio}
+                    <button type="button" class="more-item" onclick={() => pick(onframe, true)}>
+                      <Icon name="camera" size={16} /><span class="label">{t('viewer.more.thumb')}</span>
+                    </button>
+                  {/if}
+                  {#if !audio}
+                    <button type="button" class="more-item" onclick={() => pick(onfullscreen, true)}>
+                      <Icon name="expand" size={16} /><span class="label">{t('viewer.fullscreen')}</span>
+                    </button>
+                  {/if}
+                {:else}
+                  <button type="button" class="more-back" onclick={() => (page = 'root')}>
+                    <Icon name="chevron" size={14} />{pageTitle}
+                  </button>
+                  {#if page === 'speed'}
+                    {#each speedGroups as group}
+                      <div class="more-grid" style:--cols={group.columns ?? 1}>
+                        {#each group.items as item (item.id)}
+                          <button type="button" class={['more-item', { on: item.checked, chip: !item.icon }]} aria-pressed={item.checked} onclick={() => pick(item.onselect)}>
+                            {#if item.icon}<Icon name={item.icon} size={16} />{/if}
+                            {item.label}
+                          </button>
+                        {/each}
+                      </div>
+                    {/each}
+                  {:else if page === 'loop'}
+                    {#each loopGroups as group}
+                      <div class="more-grid" style:--cols={1}>
+                        {#each group.items as item (item.id)}
+                          <button type="button" class={['more-item', { on: item.checked }]} aria-pressed={item.checked} onclick={() => pick(item.onselect)}>
+                            {#if item.icon}<Icon name={item.icon} size={16} />{/if}
+                            {item.label}
+                          </button>
+                        {/each}
+                      </div>
+                    {/each}
+                  {:else if page === 'view'}
+                    {#each viewGroups as group}
+                      <div class="more-grid" style:--cols={2}>
+                        {#each group.items as item (item.id)}
+                          <button type="button" class={['more-item', { on: item.checked }]} aria-pressed={item.checked} onclick={() => pick(item.onselect)}>
+                            {#if item.icon}<Icon name={item.icon} size={16} />{/if}
+                            <span class="label">{item.label}</span>
+                          </button>
+                        {/each}
+                      </div>
+                    {/each}
+                  {:else if page === 'frame'}
+                    <button type="button" class="more-item" onclick={() => pick(() => c.step(-1))}><Icon name="framePrev" size={16} />{t('viewer.frame.prev')}</button>
+                    <button type="button" class="more-item" onclick={() => pick(() => c.step(1))}><Icon name="frameNext" size={16} />{t('viewer.frame.next')}</button>
+                  {/if}
+                {/if}
+              </div>
+            {/key}
           </div>
         {/if}
       </div>
@@ -631,38 +654,60 @@
     right: 0;
     bottom: calc(100% + 10px);
     z-index: 5;
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    width: min(260px, calc(100vw - 32px));
-    max-height: min(60vh, 460px);
-    padding: 8px;
-    overflow: auto;
+    box-sizing: border-box;
+    width: min(250px, calc(100vw - 32px));
+    /* One size for every page, so it does not jump while sliding from one to the next. */
+    height: min(var(--panel-h, 316px), calc(100vh - 170px));
+    padding: 6px;
+    overflow: hidden;
     border-radius: var(--radius-m);
     background: rgb(14 16 26 / 0.97);
     box-shadow: 0 12px 32px rgb(0 0 0 / 0.5), inset 0 0 0 1px rgb(255 255 255 / 0.1);
   }
-  .more-volume {
+  .more-page {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    height: 100%;
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+  .more-back {
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 4px 8px 8px;
+    gap: 8px;
+    margin-bottom: 4px;
+    padding: 8px;
+    border: 0;
+    border-bottom: 1px solid rgb(255 255 255 / 0.1);
+    border-radius: var(--radius-s) var(--radius-s) 0 0;
+    background: none;
+    color: #fff;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
   }
-  .more-volume .volume {
+  .more-back :global(svg) {
+    rotate: 180deg;
+  }
+  .more-back:hover,
+  .more-back:focus-visible {
+    background: rgb(255 255 255 / 0.08);
+    outline: none;
+  }
+  .more-item .label {
     flex: 1;
-    width: auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
-  .more-title {
-    margin: 6px 8px 2px;
-    font-size: 11px;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: rgb(255 255 255 / 0.5);
-  }
-  .more-line {
-    height: 1px;
-    margin: 6px 4px;
-    background: rgb(255 255 255 / 0.1);
+  .more-item .value {
+    color: rgb(255 255 255 / 0.55);
+    font-size: 12px;
+    white-space: nowrap;
   }
   .more-grid {
     display: grid;
@@ -684,8 +729,7 @@
     text-align: left;
     cursor: pointer;
   }
-  .more-item.chip,
-  .more-item.cell {
+  .more-item.chip {
     justify-content: center;
     padding: 6px 4px;
     text-align: center;

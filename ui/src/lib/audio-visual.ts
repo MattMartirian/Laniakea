@@ -139,7 +139,7 @@ export function holdPeaks(previous: readonly number[], levels: readonly number[]
 // --- the real waveform -----------------------------------------------------------------------------------------------
 
 /** Seconds of the song the close-up shows at once, with the playing moment in the middle. */
-export const ZOOM_SECONDS = 12;
+export const ZOOM_SECONDS = 10;
 
 /**
  * The lowest and highest value, -1 to 1, of the part of a real waveform between two positions of the song (0 to

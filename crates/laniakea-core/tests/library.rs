@@ -13,7 +13,7 @@ fn png(path: &Path, w: u32, h: u32) -> PathBuf {
 }
 
 fn query(folder: &str, text: &str) -> ItemQuery {
-    ItemQuery { folder_id: folder.into(), text: text.into(), tags: vec![], any_tags: vec![], sort: SortKey::Name, deep: false }
+    ItemQuery { folder_id: folder.into(), text: text.into(), tags: vec![], any_tags: vec![], hidden_kinds: vec![], sort: SortKey::Name, deep: false }
 }
 
 fn setup() -> (tempfile::TempDir, Library, PathBuf) {
@@ -805,4 +805,29 @@ fn a_followed_file_remembers_where_it_stopped_and_keeps_it_through_the_trash() {
     // Stopping forgets the point.
     library.set_following(&video, false, None).unwrap();
     assert_eq!(library.resume_point(&video).unwrap(), None);
+}
+
+#[test]
+fn kinds_can_be_left_out_of_a_listing_and_a_gif_is_not_a_plain_image() {
+    let (_tmp, library, outside) = setup();
+    // A one pixel GIF, small enough to write by hand.
+    let gif = outside.join("loop.gif");
+    std::fs::write(&gif, [0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 1, 0, 1, 0, 0x80, 0, 0, 0, 0, 0, 0xff, 0xff, 0xff, 0x21, 0xf9, 4, 1, 0, 0, 0, 0, 0x2c, 0, 0, 0, 0, 1, 0, 1, 0, 0, 2, 2, 0x44, 1, 0, 0x3b]).unwrap();
+    library.import(PUBLIC_ROOT, &[png(&outside.join("still.png"), 8, 8), gif, fake_mp4(&outside.join("clip.mp4")), real_wav(&outside.join("song.wav"))], ImportMode::Copy).unwrap();
+    let names = |hidden: &[&str]| {
+        let mut q = query(PUBLIC_ROOT, "");
+        q.hidden_kinds = hidden.iter().map(|s| (*s).to_owned()).collect();
+        let page = library.list_items(&q, 0, 10).unwrap();
+        let mut names: Vec<String> = page.items.into_iter().map(|i| i.name).collect();
+        names.sort();
+        (names, page.total)
+    };
+    assert_eq!(names(&[]).1, 4);
+    assert_eq!(names(&["image"]).0, vec!["clip.mp4", "loop.gif", "song.wav"], "hiding images leaves GIFs");
+    assert_eq!(names(&["gif"]).0, vec!["clip.mp4", "song.wav", "still.png"]);
+    assert_eq!(names(&["video", "audio"]).0, vec!["loop.gif", "still.png"]);
+    assert_eq!(names(&["image", "gif", "video", "audio"]), (vec![], 0), "the total follows the filter");
+    let mut bad = query(PUBLIC_ROOT, "");
+    bad.hidden_kinds = vec!["x'; DROP TABLE items; --".into()];
+    assert!(matches!(library.list_items(&bad, 0, 10), Err(Error::InvalidRequest)));
 }

@@ -377,7 +377,7 @@ mod tests {
         let root = root_of(ZoneKind::Private);
         let folder = library.create_zone_folder(ZoneKind::Private, root, "album").unwrap();
         library.import_to_zone(ZoneKind::Private, &folder, &[&a], ImportMode::Copy, &sealer).unwrap();
-        let query = |folder_id: &str| ItemQuery { folder_id: folder_id.to_owned(), text: String::new(), tags: vec![], any_tags: vec![], sort: SortKey::Name, deep: false };
+        let query = |folder_id: &str| ItemQuery { folder_id: folder_id.to_owned(), text: String::new(), tags: vec![], any_tags: vec![], hidden_kinds: vec![], sort: SortKey::Name, deep: false };
 
         let page = library.list_items(&query(&folder), 0, 50).unwrap();
         assert_eq!(page.total, 1);
@@ -410,7 +410,7 @@ mod tests {
         library.import(crate::PUBLIC_ROOT, &[&b], ImportMode::Copy).unwrap();
         let sealer = FakeSealer(Mutex::new(0));
         library.import_to_zone(ZoneKind::Private, root_of(ZoneKind::Private), &[&a], ImportMode::Copy, &sealer).unwrap();
-        let query = |sort| ItemQuery { folder_id: "root".into(), text: String::new(), tags: vec![], any_tags: vec![], sort, deep: true };
+        let query = |sort| ItemQuery { folder_id: "root".into(), text: String::new(), tags: vec![], any_tags: vec![], hidden_kinds: vec![], sort, deep: true };
         let names = |page: crate::ItemPage| page.items.iter().map(|i| (i.name.clone(), i.zone)).collect::<Vec<_>>();
 
         // Zone not asked for: Public only, even though the zone is open in the library.

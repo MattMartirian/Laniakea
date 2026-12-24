@@ -127,6 +127,10 @@ pub struct ItemQuery {
     /// Items that have at least one of these (an "or" group, next to the "and" of `tags`).
     #[serde(default)]
     pub any_tags: Vec<String>,
+    /// Kinds of file to leave out: `image`, `gif`, `video` or `audio`. A GIF is an image to the library but
+    /// has its own entry here, and `image` leaves GIFs alone. Unknown names are refused.
+    #[serde(default)]
+    pub hidden_kinds: Vec<String>,
     #[serde(default)]
     pub sort: SortKey,
     /// Also list the items of every folder under `folder_id`, like a flat

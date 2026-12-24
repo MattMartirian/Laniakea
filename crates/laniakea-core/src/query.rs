@@ -91,6 +91,18 @@ fn filter(lib: &Library, conn: &Connection, query: &ItemQuery) -> Result<(String
             marks.join(", ")
         ));
     }
+    for kind in &query.hidden_kinds {
+        clauses.push(
+            match kind.as_str() {
+                "image" => "NOT (i.kind = 'image' AND i.file_name NOT LIKE '%.gif')",
+                "gif" => "NOT (i.kind = 'image' AND i.file_name LIKE '%.gif')",
+                "video" => "i.kind <> 'video'",
+                "audio" => "i.kind <> 'audio'",
+                _ => return Err(Error::InvalidRequest),
+            }
+            .to_owned(),
+        );
+    }
     let mut join = String::new();
     let order = match query.sort {
         // The user's own order belongs to the view being looked at, so the

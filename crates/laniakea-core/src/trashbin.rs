@@ -525,7 +525,7 @@ mod tests {
     }
 
     fn query(folder: &str) -> ItemQuery {
-        ItemQuery { folder_id: folder.to_owned(), text: String::new(), tags: vec![], any_tags: vec![], sort: SortKey::Name, deep: false }
+        ItemQuery { folder_id: folder.to_owned(), text: String::new(), tags: vec![], any_tags: vec![], hidden_kinds: vec![], sort: SortKey::Name, deep: false }
     }
 
     fn only_item(library: &Library, folder: &str) -> crate::Item {

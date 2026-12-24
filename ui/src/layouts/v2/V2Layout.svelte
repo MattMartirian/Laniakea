@@ -46,8 +46,8 @@
 
   // How much room the bar has decides which of its controls fold into a button with a small panel.
   let barWidth = $state(1200);
-  const SEARCH_FOLDS = 900;
-  const MODES_FOLD = 780;
+  const SEARCH_FOLDS = 1060;
+  const MODES_FOLD = 900;
   const compactSearch = $derived(barWidth < SEARCH_FOLDS);
   const compactModes = $derived(barWidth < MODES_FOLD);
   let searchOpen = $state(false);
@@ -671,7 +671,7 @@
       display: none;
     }
   }
-  @container (max-width: 700px) {
+  @container (max-width: 800px) {
     .tags-toggle {
       display: none;
     }

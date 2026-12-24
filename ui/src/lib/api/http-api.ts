@@ -239,7 +239,15 @@ export class HttpApi implements LibraryApi {
       tags: AudioInfo['tags'];
       has_cover: boolean;
       peaks: number[];
-      spectrogram: AudioInfo['spectrogram'];
+      spectrogram: {
+        cols: number;
+        bands: number;
+        min_hz: number;
+        max_hz: number;
+        floor_db: number;
+        ceil_db: number;
+        data: number[];
+      } | null;
     }>(`/items/${encodeURIComponent(id)}/audio-info`);
     return {
       durationMs: r.duration_ms,
@@ -251,7 +259,15 @@ export class HttpApi implements LibraryApi {
       tags: r.tags,
       hasCover: r.has_cover,
       peaks: r.peaks,
-      spectrogram: r.spectrogram,
+      spectrogram: r.spectrogram && {
+        cols: r.spectrogram.cols,
+        bands: r.spectrogram.bands,
+        minHz: r.spectrogram.min_hz,
+        maxHz: r.spectrogram.max_hz,
+        floorDb: r.spectrogram.floor_db,
+        ceilDb: r.spectrogram.ceil_db,
+        data: r.spectrogram.data,
+      },
     };
   }
 

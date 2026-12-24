@@ -47,14 +47,19 @@ export function mockAudioInfo(id: string): AudioInfo {
     const swell = 0.6 + 0.4 * Math.sin(i / 60);
     return Math.round(Math.sqrt(level * swell) * 255);
   });
-  const cols = 192;
-  const bands = 64;
+  const cols = 768;
+  const bands = 128;
   const data: number[] = [];
   for (let c = 0; c < cols; c++) {
-    const drift = 0.5 + 0.5 * Math.sin(c / 17 + next());
+    // A beat every 24 columns that hits the bass, a melody that wanders over a few bands, and a gentle tilt.
+    const beat = Math.max(0, 1 - ((c % 24) / 24) * 3);
+    const note = 38 + Math.round(26 * (0.5 + 0.5 * Math.sin(c / 29)));
     for (let b = 0; b < bands; b++) {
-      const fall = Math.max(0, 1 - b / (bands * (0.55 + 0.35 * drift)));
-      data.push(Math.round(Math.min(1, fall * (0.6 + 0.5 * next())) * 255));
+      const tilt = Math.max(0, 1 - b / (bands * 0.95));
+      const bass = beat * Math.max(0, 1 - b / 26);
+      const tone = [1, 2, 3].reduce((sum, h) => sum + Math.max(0, 1 - Math.abs(b - (note + h * 17)) / 2.2) / h, 0) * 0.55;
+      const level = 0.12 + 0.34 * tilt + 0.5 * bass + tone * 0.6;
+      data.push(Math.round(Math.min(1, level * (0.8 + 0.3 * next())) * 255));
     }
   }
   return {
@@ -73,6 +78,6 @@ export function mockAudioInfo(id: string): AudioInfo {
       { key: 'Encoder', value: 'Mock 1.0', common: false },
     ],
     peaks,
-    spectrogram: { cols, bands, data },
+    spectrogram: { cols, bands, minHz: 20, maxHz: 20000, floorDb: -88, ceilDb: -13, data },
   };
 }

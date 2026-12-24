@@ -41,8 +41,19 @@ export interface AudioInfo {
   hasCover: boolean;
   /** The loudness over time, 0 to 255 each; empty when the song could not be decoded. */
   peaks: number[];
-  /** How strong each band is over time: `cols` columns of `bands` values, 0 to 255, low to high. */
-  spectrogram: { cols: number; bands: number; data: number[] } | null;
+  /**
+   * How strong each band is over time: `cols` columns of `bands` values, 0 to 255, low to high. The bands are
+   * spread on a log scale from `minHz` to `maxHz`; 255 is `ceilDb` and 0 is `floorDb`.
+   */
+  spectrogram: {
+    cols: number;
+    bands: number;
+    minHz: number;
+    maxHz: number;
+    floorDb: number;
+    ceilDb: number;
+    data: number[];
+  } | null;
 }
 
 /** A moment the user marked in a video ("something happened here"). */

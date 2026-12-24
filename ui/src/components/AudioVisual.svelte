@@ -5,7 +5,7 @@
    * the live one reads the player's own output. Clicking or dragging jumps in the song (not on the live view).
    * Colours come from the theme, read each time it draws, so the fade between themes is followed.
    */
-  import { downsample, liveBars, pseudoPeaks, shareAt } from '../lib/audio-visual';
+  import { colourRamp, downsample, formatClock, formatHz, frequencyTicks, liveBars, pseudoPeaks, shareAt, timeTicks } from '../lib/audio-visual';
   import type { AudioInfo } from '../lib/api/types';
   import type { AudioView } from '../lib/state/settings.svelte';
   import { t } from '../lib/i18n/index.svelte';
@@ -37,6 +37,7 @@
   let box = $state<HTMLDivElement>();
   let rest = $state<HTMLSpanElement>();
   let done = $state<HTMLSpanElement>();
+  let swatches = $state<Record<'s0' | 's1' | 's2' | 's3' | 's4', HTMLSpanElement | undefined>>({ s0: undefined, s1: undefined, s2: undefined, s3: undefined, s4: undefined });
   let width = $state(0);
   let height = $state(0);
   let dragging = false;
@@ -105,35 +106,122 @@
     ctx.fillRect(Math.min(w - dpr, share * w), 0, dpr, h);
   }
 
+  // The spectrogram has labels around it, so it draws inside a plot area; clicks map onto that area too.
+  const GUTTER = { left: 40, bottom: 18, right: 48, top: 8 };
+
+  function plotShare(x: number): number {
+    return shareAt(x - GUTTER.left, width - GUTTER.left - GUTTER.right);
+  }
+
+  /** The colour a CSS colour really is, as [r, g, b]: a canvas turns any CSS colour into pixels. */
+  function rgbOf(css: string): [number, number, number] {
+    const probe = document.createElement('canvas');
+    probe.width = probe.height = 1;
+    const p = probe.getContext('2d', { willReadFrequently: true });
+    if (!p) return [128, 128, 160];
+    p.fillStyle = css;
+    p.fillRect(0, 0, 1, 1);
+    const [r = 0, g = 0, b = 0] = p.getImageData(0, 0, 1, 1).data;
+    return [r, g, b];
+  }
+
+  let ramp: [number, number, number][] = [];
+  let rampKey = '';
+
+  /** 256 colours from the theme: dark, then the accent, then bright, so loud parts glow and quiet ones sink into the page. */
+  function themeRamp(): [number, number, number][] {
+    const names = ['s0', 's1', 's2', 's3', 's4'] as const;
+    const css = names.map((n) => (swatches[n] ? getComputedStyle(swatches[n]).color : '#000'));
+    const key = css.join('|');
+    if (key !== rampKey) {
+      ramp = colourRamp(css.map(rgbOf), 256);
+      rampKey = key;
+    }
+    return ramp;
+  }
+
   function drawSpectrum(ctx: CanvasRenderingContext2D, w: number, h: number, c: { rest: string; done: string }, share: number, dpr: number): void {
     const data = spectrogram;
     if (!data) return;
-    // Drawn once for these numbers and this colour, then only scaled.
-    const key = `${data.cols}x${data.bands}:${data.data.length}:${c.done}:${seedKey}`;
+    const colours = themeRamp();
+    const x0 = GUTTER.left * dpr;
+    const y0 = GUTTER.top * dpr;
+    const pw = w - x0 - GUTTER.right * dpr;
+    const ph = h - y0 - GUTTER.bottom * dpr;
+    if (pw < 20 || ph < 20) return;
+
+    // The picture itself, one pixel per value, drawn once for these numbers and this theme, then only scaled.
+    const key = `${data.cols}x${data.bands}:${data.data.length}:${rampKey}:${seedKey}`;
     if (!spectrumCanvas || spectrumKey !== key) {
       spectrumCanvas = document.createElement('canvas');
       spectrumCanvas.width = data.cols;
       spectrumCanvas.height = data.bands;
       const s = spectrumCanvas.getContext('2d');
       if (!s) return;
-      s.fillStyle = c.done;
+      const image = s.createImageData(data.cols, data.bands);
       for (let col = 0; col < data.cols; col++) {
         for (let band = 0; band < data.bands; band++) {
-          const v = (data.data[col * data.bands + band] ?? 0) / 255;
-          if (v < 0.04) continue;
-          s.globalAlpha = Math.min(1, v * v * 1.3 + 0.05);
-          s.fillRect(col, data.bands - 1 - band, 1, 1);
+          const v = data.data[col * data.bands + band] ?? 0;
+          const [r, g, b] = colours[v] ?? [0, 0, 0];
+          const at = ((data.bands - 1 - band) * data.cols + col) * 4;
+          image.data[at] = r;
+          image.data[at + 1] = g;
+          image.data[at + 2] = b;
+          image.data[at + 3] = 255;
         }
       }
+      s.putImageData(image, 0, 0);
       spectrumKey = key;
     }
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(spectrumCanvas, 0, 0, w, h);
+    ctx.drawImage(spectrumCanvas, x0, y0, pw, ph);
+
+    ctx.font = `${11 * dpr}px system-ui, sans-serif`;
+    ctx.fillStyle = c.rest;
+    ctx.strokeStyle = 'rgb(255 255 255 / 0.14)';
+    ctx.lineWidth = dpr;
+    // Frequency axis, log scale.
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    for (const tick of frequencyTicks(data.minHz, data.maxHz)) {
+      const y = y0 + ph * (1 - tick.at);
+      ctx.beginPath();
+      ctx.moveTo(x0, y);
+      ctx.lineTo(x0 + pw, y);
+      ctx.stroke();
+      ctx.fillText(formatHz(tick.hz), x0 - 6 * dpr, y);
+    }
+    // Time axis.
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    for (const second of timeTicks(length, pw / dpr)) {
+      const x = x0 + (second / length) * pw;
+      ctx.beginPath();
+      ctx.moveTo(x, y0 + ph);
+      ctx.lineTo(x, y0 + ph + 3 * dpr);
+      ctx.stroke();
+      ctx.fillText(formatClock(second), Math.min(w - 14 * dpr, Math.max(x0 + 8 * dpr, x)), y0 + ph + 4 * dpr);
+    }
+    // Level scale: the colours from the loudest (top) to the quietest, with their dB.
+    const bx = x0 + pw + 10 * dpr;
+    const bw = 10 * dpr;
+    for (let i = 0; i < ph; i++) {
+      const [r, g, b] = colours[Math.round(255 * (1 - i / (ph - 1)))] ?? [0, 0, 0];
+      ctx.fillStyle = `rgb(${r} ${g} ${b})`;
+      ctx.fillRect(bx, y0 + i, bw, 1);
+    }
+    ctx.fillStyle = c.rest;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillText(`${data.ceilDb}`, bx + bw + 4 * dpr, y0);
+    ctx.textBaseline = 'bottom';
+    ctx.fillText(`${data.floorDb}`, bx + bw + 4 * dpr, y0 + ph);
+    ctx.textBaseline = 'middle';
+    ctx.fillText('dB', bx + bw + 4 * dpr, y0 + ph / 2);
+    // The playhead.
     ctx.fillStyle = c.done;
-    ctx.globalAlpha = 0.9;
-    ctx.fillRect(Math.min(w - dpr, share * w), 0, dpr * 1.5, h);
-    ctx.globalAlpha = 1;
+    ctx.fillRect(x0 + Math.min(pw - dpr, share * pw), y0, dpr * 1.5, ph);
   }
 
   function drawLive(ctx: CanvasRenderingContext2D, w: number, h: number, c: { rest: string; done: string }, dpr: number): void {
@@ -205,7 +293,8 @@
   // --- pointer ------------------------------------------------------------------------------------------------------
   function seekAt(event: PointerEvent): void {
     if (!canvas || length <= 0) return;
-    onseek(shareAt(event.clientX - canvas.getBoundingClientRect().left, canvas.clientWidth) * length);
+    const x = event.clientX - canvas.getBoundingClientRect().left;
+    onseek((view === 'spectrum' ? plotShare(x) : shareAt(x, canvas.clientWidth)) * length);
   }
 
   function down(event: PointerEvent): void {
@@ -227,6 +316,11 @@
   <!-- Two hidden swatches: the theme's colours as the browser resolves them, for the canvas. -->
   <span bind:this={rest} class="swatch rest"></span>
   <span bind:this={done} class="swatch done"></span>
+  <span bind:this={swatches.s0} class="swatch s0"></span>
+  <span bind:this={swatches.s1} class="swatch s1"></span>
+  <span bind:this={swatches.s2} class="swatch s2"></span>
+  <span bind:this={swatches.s3} class="swatch s3"></span>
+  <span bind:this={swatches.s4} class="swatch s4"></span>
   {#if view === 'spectrum' && !spectrogram}
     <p class="none">{t('audio.noSpectrum')}</p>
   {/if}
@@ -264,10 +358,25 @@
     visibility: hidden;
   }
   .rest {
-    color: color-mix(in oklch, var(--accent) 22%, #596074);
+    color: color-mix(in oklch, var(--accent) 22%, #8a90a6);
   }
   .done {
     color: color-mix(in oklch, var(--accent) 60%, white);
+  }
+  .s0 {
+    color: color-mix(in oklch, var(--accent) 8%, #05060a);
+  }
+  .s1 {
+    color: color-mix(in oklch, var(--accent) 45%, #0a0c14);
+  }
+  .s2 {
+    color: var(--accent);
+  }
+  .s3 {
+    color: color-mix(in oklch, var(--accent) 45%, #ffe9c4);
+  }
+  .s4 {
+    color: #fff;
   }
   .none {
     position: absolute;

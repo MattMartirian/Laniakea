@@ -177,7 +177,7 @@ mod tests {
         }
         // "contracts" exists in both protected zones, and in Public.
         for zone in [ZoneKind::Public, ZoneKind::Private, ZoneKind::Hidden] {
-            library.with_index(zone, |c| Ok(Library::create_tag_in(c, "contracts").map(|_| ())?)).unwrap();
+            library.with_index(zone, |c| Library::create_tag_in(c, "contracts").map(|_| ())).unwrap();
         }
         (dir, library)
     }
@@ -232,7 +232,7 @@ mod tests {
         library.rename_tag_across("contracts", "agreements", &[ZoneKind::Private, ZoneKind::Hidden]).unwrap();
         assert_eq!((rows(&library, ZoneKind::Private), rows(&library, ZoneKind::Hidden)), (0, 0));
         // A zone that has no such tag has nothing to follow.
-        library.with_index(ZoneKind::Hidden, |c| Ok(Library::rename_tag_in(c, "agreements", "other")?)).unwrap();
+        library.with_index(ZoneKind::Hidden, |c| Library::rename_tag_in(c, "agreements", "other")).unwrap();
         library.close_zone(ZoneKind::Hidden);
         library.rename_tag_across("agreements", "deals", &[ZoneKind::Private]).unwrap();
         library.open_zone(ZoneKind::Hidden, &[ZoneKind::Hidden as u8 + 1; 32]).unwrap();

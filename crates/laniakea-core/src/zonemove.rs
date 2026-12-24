@@ -317,7 +317,7 @@ mod tests {
         library.import(crate::PUBLIC_ROOT, &[&source], crate::model::ImportMode::Copy).unwrap();
         fs::remove_file(&source).ok();
         let id: String = library.db().query_row("SELECT id FROM items", [], |r| r.get(0)).unwrap();
-        library.tag_items(&[id.clone()], &["holiday".into(), "sun".into()]).unwrap();
+        library.tag_items(std::slice::from_ref(&id), &["holiday".into(), "sun".into()]).unwrap();
         (dir, library, id)
     }
 
@@ -383,7 +383,7 @@ mod tests {
         let sealer = FakeSealer(Mutex::new(0));
         let private = root_of(ZoneKind::Private);
         // Public -> Private: a less visible zone, the tags are new there but nothing becomes more visible.
-        let first = library.move_items_traced(&[id.clone()], private, &sealer, &BOTH).unwrap();
+        let first = library.move_items_traced(std::slice::from_ref(&id), private, &sealer, &BOTH).unwrap();
         assert_eq!(first.len(), 1);
         assert_eq!((first[0].from_zone, first[0].to_zone), (ZoneKind::Public, ZoneKind::Private));
         assert_eq!(first[0].from_folder, crate::PUBLIC_ROOT);
@@ -461,7 +461,7 @@ mod tests {
         library.move_items_across(&[id], root_of(ZoneKind::Private), &sealer, &BOTH).unwrap();
         let private_id: String = library.with_zone(ZoneKind::Private, |c| Ok(c.query_row("SELECT id FROM items", [], |r| r.get(0)).unwrap())).unwrap();
         let folder = library.create_zone_folder(ZoneKind::Private, root_of(ZoneKind::Private), "album").unwrap();
-        assert_eq!(library.move_items_across(&[private_id.clone()], &folder, &sealer, &BOTH).unwrap(), 1);
+        assert_eq!(library.move_items_across(std::slice::from_ref(&private_id), &folder, &sealer, &BOTH).unwrap(), 1);
         let in_folder: i64 = library.with_zone(ZoneKind::Private, |c| Ok(c.query_row("SELECT COUNT(*) FROM items WHERE folder_id = ?1", [&folder], |r| r.get(0)).unwrap())).unwrap();
         assert_eq!(in_folder, 1);
         assert_eq!(library.zone_item_file(ZoneKind::Private, &private_id, &sealer).unwrap().1, "image/png");

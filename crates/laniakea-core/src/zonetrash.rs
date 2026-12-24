@@ -269,7 +269,7 @@ mod tests {
     fn deleting_an_item_moves_its_sealed_file_to_the_zone_trash_and_keeps_what_a_restore_needs() {
         let (dir, library, folder, sealer) = setup();
         let id: String = library.with_zone(ZoneKind::Private, |c| Ok(c.query_row("SELECT id FROM items WHERE folder_id = ?1", [&folder], |r| r.get(0)).unwrap())).unwrap();
-        library.tag_items_across(&[id.clone()], &["t".into()], &[ZoneKind::Private]).unwrap();
+        library.tag_items_across(std::slice::from_ref(&id), &["t".into()], &[ZoneKind::Private]).unwrap();
         library.zone_thumbnail(ZoneKind::Private, &id, &sealer).unwrap();
         library.delete_zone_item(ZoneKind::Private, &id).unwrap();
         library.delete_zone_item(ZoneKind::Private, &id).unwrap(); // again: ignored

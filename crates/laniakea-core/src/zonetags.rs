@@ -112,7 +112,7 @@ impl Library {
     pub fn orphan_tags_across(&self, open: &[ZoneKind]) -> Result<Vec<String>> {
         let mut names: Vec<String> = Vec::new();
         for zone in Self::tag_sources(open) {
-            for name in self.with_index(zone, |c| Self::orphan_tags_in(c))? {
+            for name in self.with_index(zone, Self::orphan_tags_in)? {
                 if !names.iter().any(|n| n.eq_ignore_ascii_case(&name)) {
                     names.push(name);
                 }
@@ -242,7 +242,7 @@ mod tests {
         let public_tags: Vec<String> = library.list_all_tags().unwrap().into_iter().map(|t| t.name).collect();
         assert_eq!(public_tags.len(), 2, "Public gets its own copy of a tag only for its own item");
         // Only the zone's item carries the zone-only tags in its index; the merged list counts both.
-        library.untag_items_across(&[zone_id.clone()], "secret-tag", &open).unwrap();
+        library.untag_items_across(std::slice::from_ref(&zone_id), "secret-tag", &open).unwrap();
         let merged = library.list_all_tags_across(&open).unwrap();
         let shared = merged.iter().find(|t| t.name == "shared").unwrap();
         assert_eq!(shared.count, 2);
@@ -279,7 +279,7 @@ mod manage_tests {
         library.import_to_zone(ZoneKind::Private, crate::PRIVATE_ROOT, &[&src], ImportMode::Copy, &FakeSealer(Mutex::new(0))).unwrap();
         let id: String = library.with_zone(ZoneKind::Private, |c| Ok(c.query_row("SELECT id FROM items", [], |r| r.get(0)).unwrap())).unwrap();
         let open = [ZoneKind::Private];
-        library.tag_items_across(&[id.clone()], &["contratos".into()], &open).unwrap();
+        library.tag_items_across(std::slice::from_ref(&id), &["contratos".into()], &open).unwrap();
 
         library.set_tag_color_across("contratos", Some("#aabbcc"), &open).unwrap();
         let renamed = library.rename_tag_across("contratos", "contratos_2026", &open).unwrap();

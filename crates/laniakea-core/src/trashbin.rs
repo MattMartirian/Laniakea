@@ -148,7 +148,7 @@ fn free_item_name(conn: &Connection, folder: &str, wanted: &str, on_disk: impl F
 }
 
 fn unhex(text: &str) -> Option<Vec<u8>> {
-    if text.len() % 2 != 0 {
+    if !text.len().is_multiple_of(2) {
         return None;
     }
     (0..text.len()).step_by(2).map(|i| u8::from_str_radix(&text[i..i + 2], 16).ok()).collect()
@@ -375,7 +375,7 @@ impl Library {
                 if data.exists() {
                     let _ = fs::rename(&data, waiting.join("data"));
                 }
-                return other.and_then(|_| Err(Error::InvalidRequest));
+                return other.and(Err(Error::InvalidRequest));
             }
         }
         let _ = fs::remove_dir_all(&waiting);
@@ -541,7 +541,7 @@ mod tests {
         let folder = library.create_folder(PUBLIC_ROOT, "photos").unwrap();
         library.import(&folder, &[source(&dir, "a.png")], ImportMode::Copy).unwrap();
         let item = only_item(&library, &folder);
-        library.tag_items(&[item.id.clone()], &["trip".into()]).unwrap();
+        library.tag_items(std::slice::from_ref(&item.id), &["trip".into()]).unwrap();
         library.delete_item(&item.id).unwrap();
 
         let list = library.list_trash(ZoneKind::Public).unwrap();
@@ -629,7 +629,7 @@ mod tests {
         library.import_to_zone(ZoneKind::Private, &album, &[source(&dir, "a.png")], ImportMode::Copy, &sealer).unwrap();
         library.import_to_zone(ZoneKind::Private, &sub, &[source(&dir, "b.png")], ImportMode::Copy, &sealer).unwrap();
         let deep = library.list_items(&query(&sub), 0, 10).unwrap().items.remove(0);
-        library.tag_items_across(&[deep.id.clone()], &["secret".into()], &[ZoneKind::Private]).unwrap();
+        library.tag_items_across(std::slice::from_ref(&deep.id), &["secret".into()], &[ZoneKind::Private]).unwrap();
         library.delete_zone_folder(ZoneKind::Private, &album).unwrap();
 
         let list = library.list_trash(ZoneKind::Private).unwrap();

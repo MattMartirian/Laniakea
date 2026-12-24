@@ -20,6 +20,10 @@
     frequencyTicks,
     freqPosition,
     holdPeaks,
+    ZOOM_SECONDS,
+    scrubbedTime,
+    waveRange,
+    zoomStart,
     pseudoPeaks,
     shareAt,
     timeTicks,
@@ -311,6 +315,62 @@
     ctx.globalAlpha = 1;
   }
 
+  /**
+   * The real waveform in two parts. Above, a close-up of ZOOM_SECONDS of the song with the playing moment fixed
+   * in the middle: the wave moves past it, the part already played in one colour and the part to come in the
+   * other, each column showing the song's real lowest and highest sample. Below, the whole song small, with a
+   * marker at the position. Both are scaled in the worker so the loudest sample of the song is full height.
+   */
+  function drawRealWave(ctx: CanvasRenderingContext2D, w: number, h: number, c: { rest: string; done: string }, dpr: number): void {
+    const wave = info?.waveform;
+    if (!wave || length <= 0) return;
+    const now = playing && player ? player.currentTime : time;
+    const topH = Math.round(h * 0.72);
+    const mid = topH / 2;
+    const reach = mid - 4 * dpr;
+    const column = 2 * dpr;
+    const columns = Math.ceil(w / column);
+    const start = zoomStart(now);
+    ctx.fillStyle = c.rest;
+    ctx.globalAlpha = 0.3;
+    ctx.fillRect(0, mid - dpr / 2, w, dpr);
+    ctx.globalAlpha = 1;
+    for (let i = 0; i < columns; i++) {
+      const t0 = start + (i / columns) * ZOOM_SECONDS;
+      const t1 = start + ((i + 1) / columns) * ZOOM_SECONDS;
+      const r = waveRange(wave.fine, t0 / length, t1 / length);
+      if (!r) continue;
+      ctx.fillStyle = (t0 + t1) / 2 <= now ? c.done : c.rest;
+      const top = mid - r.high * reach;
+      const bottom = mid - r.low * reach;
+      ctx.fillRect(i * column, top, column - dpr * 0.5, Math.max(dpr, bottom - top));
+    }
+    // The fixed playhead in the middle.
+    ctx.fillStyle = c.done;
+    ctx.globalAlpha = 0.9;
+    ctx.fillRect(w / 2 - dpr, 0, 2 * dpr, topH);
+    ctx.globalAlpha = 1;
+
+    // The whole song, small, below.
+    const overviewTop = topH + 10 * dpr;
+    const overviewH = h - overviewTop;
+    if (overviewH < 8 * dpr) return;
+    const omid = overviewTop + overviewH / 2;
+    const oreach = overviewH / 2 - dpr;
+    const share = Math.min(1, Math.max(0, now / length));
+    const ocolumns = Math.ceil(w / column);
+    for (let i = 0; i < ocolumns; i++) {
+      const r = waveRange(wave.coarse, i / ocolumns, (i + 1) / ocolumns);
+      if (!r) continue;
+      ctx.fillStyle = (i + 0.5) / ocolumns <= share ? c.done : c.rest;
+      const top = omid - r.high * oreach;
+      const bottom = omid - r.low * oreach;
+      ctx.fillRect(i * column, top, column - dpr * 0.5, Math.max(dpr, bottom - top));
+    }
+    ctx.fillStyle = c.done;
+    ctx.fillRect(Math.min(w - 2 * dpr, share * w), overviewTop, 2 * dpr, overviewH);
+  }
+
   function drawBands(ctx: CanvasRenderingContext2D, w: number, h: number, c: { rest: string; done: string }, dpr: number): void {
     const analyser = player ? analyserOf(player) : undefined;
     const db = new Float32Array(analyser?.frequencyBinCount ?? 4096).fill(-Infinity);
@@ -393,10 +453,11 @@
     else if (view === 'spectrum') drawSpectrum(ctx, w, h, c, share, dpr);
     else if (view === 'live') drawLive(ctx, w, h, c, dpr);
     else if (view === 'liveWave') drawLiveWave(ctx, w, h, c, dpr);
+    else if (view === 'realWave') drawRealWave(ctx, w, h, c, dpr);
     else drawBands(ctx, w, h, c, dpr);
     // The live views keep going while it plays, and for a moment after, so the bars can settle.
     const moving = playing || smooth.some((v) => v > 0.01) || smoothUp.some((v) => v > 0.01) || smoothDown.some((v) => v > 0.01) || bandSmooth.some((v, i) => v > BAND_FLOOR_DB + 1 || (bandCaps[i] ?? BAND_FLOOR_DB) > BAND_FLOOR_DB + 1);
-    if ((view === 'live' || view === 'liveWave' || view === 'bands') && moving) frame = requestAnimationFrame(draw);
+    if (((view === 'live' || view === 'liveWave' || view === 'bands') && moving) || (view === 'realWave' && playing)) frame = requestAnimationFrame(draw);
   }
 
   function schedule(): void {
@@ -422,8 +483,15 @@
   });
 
   // --- pointer ------------------------------------------------------------------------------------------------------
+  /** In the real waveform, dragging the close-up moves the song under the fixed playhead; the small one seeks. */
+  let zoomDrag: { x: number; time: number } | null = null;
+
   function seekAt(event: PointerEvent): void {
     if (!canvas || length <= 0) return;
+    if (zoomDrag) {
+      onseek(scrubbedTime(zoomDrag.time, event.clientX - zoomDrag.x, canvas.clientWidth, length));
+      return;
+    }
     const x = event.clientX - canvas.getBoundingClientRect().left;
     onseek((view === 'spectrum' ? plotShare(x) : shareAt(x, canvas.clientWidth)) * length);
   }
@@ -432,6 +500,10 @@
     if (isLive || event.button !== 0) return;
     dragging = true;
     canvas?.setPointerCapture(event.pointerId);
+    zoomDrag = null;
+    if (view === 'realWave' && canvas && event.clientY - canvas.getBoundingClientRect().top < canvas.clientHeight * 0.72) {
+      zoomDrag = { x: event.clientX, time: playing && player ? player.currentTime : time };
+    }
     onscrub(true);
     seekAt(event);
   }
@@ -439,6 +511,7 @@
   function up(): void {
     if (!dragging) return;
     dragging = false;
+    zoomDrag = null;
     onscrub(false);
   }
 </script>
@@ -454,6 +527,9 @@
   <span bind:this={swatches.s4} class="swatch s4"></span>
   {#if view === 'spectrum' && !spectrogram}
     <p class="none">{t('audio.noSpectrum')}</p>
+  {/if}
+  {#if view === 'realWave' && !info?.waveform}
+    <p class="none">{t('audio.noWave')}</p>
   {/if}
   <canvas
     bind:this={canvas}

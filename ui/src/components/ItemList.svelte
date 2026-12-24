@@ -210,22 +210,29 @@
       arrival = { before: sameFolder && motion.duration('view') > 0 ? snapshot() : null };
       arrivedIn = q.folderId;
       requested = new Set([0]);
-      ready = false;
-      loaded = [];
-      shapes = new Float32Array(0);
-      total = 0;
+      // In the same folder the cards on screen stay where they are until the new list arrives, so they are not torn
+      // down and rebuilt (which would reload their thumbnails); another folder starts from an empty list.
+      if (!sameFolder) {
+        ready = false;
+        loaded = [];
+        shapes = new Float32Array(0);
+        total = 0;
+      }
       active = 0;
       selection.clear();
       scroller?.scrollTo(0, 0);
-      api.listItems(q, 0, PAGE).then(
-        (page) => {
+      // Masonry needs the shapes of the new list too; in the same folder they come together with it.
+      const withShapes = sameFolder && mode === 'masonry';
+      Promise.all([api.listItems(q, 0, PAGE), withShapes ? api.listShapes(q) : Promise.resolve(null)]).then(
+        ([page, newShapes]) => {
           if (gen !== generation) return;
           const items: (Item | undefined)[] = new Array(page.total);
           page.items.forEach((item, i) => (items[i] = item));
           loaded = items;
           total = page.total;
+          if (newShapes) shapes = newShapes;
           ready = true;
-          if (mode !== 'masonry') void playArrival();
+          if (mode !== 'masonry' || newShapes) void playArrival();
         },
         () => {
           if (gen === generation) ready = true;

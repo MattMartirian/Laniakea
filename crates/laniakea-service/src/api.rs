@@ -56,6 +56,7 @@ pub fn routes() -> Router<Shared> {
         .route("/items/{id}/video-meta", post(set_video_meta))
         .route("/items/{id}/audio-meta", post(set_audio_meta))
         .route("/items/{id}/resume", get(get_resume).post(set_resume))
+        .route("/items/{id}/eq", get(get_eq).post(set_eq))
         .route("/items/{id}/marks", get(list_marks).post(add_mark))
         .route("/items/{id}/marks/{mark}/rename", post(rename_mark))
         .route("/items/{id}/marks/{mark}/delete", post(delete_mark))
@@ -619,6 +620,28 @@ async fn get_resume(State(state): State<Shared>, headers: HeaderMap, Path(id): P
 async fn set_resume(State(state): State<Shared>, headers: HeaderMap, Path(id): Path<String>, Json(body): Json<ResumeBody>) -> ApiResult<Json<Value>> {
     public_item(&state, &headers, &id)?;
     blocking(&state, move |l| l.set_following(&id, body.following, body.at_ms)).await?;
+    Ok(Json(json!({})))
+}
+
+#[derive(Deserialize)]
+struct EqBody {
+    /// The settings object, or null to play the file flat again.
+    settings: Option<Value>,
+}
+
+/// The equalizer of a video or song: `null` settings when it plays flat.
+async fn get_eq(State(state): State<Shared>, headers: HeaderMap, Path(id): Path<String>) -> ApiResult<Json<Value>> {
+    public_item(&state, &headers, &id)?;
+    let text = blocking(&state, move |l| l.eq_settings(&id)).await?;
+    let settings = text.and_then(|t| serde_json::from_str::<Value>(&t).ok());
+    Ok(Json(json!({ "settings": settings })))
+}
+
+/// Saves or clears the equalizer of a video or song.
+async fn set_eq(State(state): State<Shared>, headers: HeaderMap, Path(id): Path<String>, Json(body): Json<EqBody>) -> ApiResult<Json<Value>> {
+    public_item(&state, &headers, &id)?;
+    let text = body.settings.map(|v| v.to_string());
+    blocking(&state, move |l| l.set_eq_settings(&id, text.as_deref())).await?;
     Ok(Json(json!({})))
 }
 

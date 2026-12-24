@@ -9,7 +9,7 @@ use rusqlite::Connection;
 use crate::error::{Error, Result};
 use crate::ids::PUBLIC_ROOT;
 
-const SCHEMA_VERSION: i32 = 21;
+const SCHEMA_VERSION: i32 = 22;
 
 const SCHEMA_V1: &str = "
 CREATE TABLE folders (
@@ -327,6 +327,17 @@ fn migrate(conn: &Connection, root_id: &str) -> Result<()> {
                  at_ms   INTEGER NOT NULL
              );
              PRAGMA user_version = 21; COMMIT;",
+        )?;
+    }
+    if version < 22 {
+        // The equalizer of a video or song, as the player's own JSON. No row (the default) plays it flat.
+        conn.execute_batch(
+            "BEGIN;
+             CREATE TABLE eq (
+                 item_id  TEXT PRIMARY KEY REFERENCES items(id) ON DELETE CASCADE,
+                 settings TEXT NOT NULL
+             );
+             PRAGMA user_version = 22; COMMIT;",
         )?;
     }
     Ok(())

@@ -808,6 +808,38 @@ fn a_followed_file_remembers_where_it_stopped_and_keeps_it_through_the_trash() {
 }
 
 #[test]
+fn an_equalizer_belongs_to_its_file_and_comes_back_from_the_trash() {
+    let (_tmp, library, outside) = setup();
+    library.import(PUBLIC_ROOT, &[real_wav(&outside.join("song.wav")), png(&outside.join("still.png"), 8, 8)], ImportMode::Copy).unwrap();
+    let items = library.list_items(&query(PUBLIC_ROOT, ""), 0, 10).unwrap().items;
+    let song = items.iter().find(|i| i.name == "song.wav").unwrap().id.clone();
+    let still = items.iter().find(|i| i.name == "still.png").unwrap().id.clone();
+
+    assert_eq!(library.eq_settings(&song).unwrap(), None, "flat by default");
+    library.set_eq_settings(&song, Some(r#"{"mode":"pro","simple":[1,0,0]}"#)).unwrap();
+    assert_eq!(library.eq_settings(&song).unwrap().as_deref(), Some(r#"{"mode":"pro","simple":[1,0,0]}"#));
+    library.set_eq_settings(&song, Some(r#"{"mode":"simple"}"#)).unwrap();
+    assert_eq!(library.eq_settings(&song).unwrap().as_deref(), Some(r#"{"mode":"simple"}"#), "saving again replaces it");
+
+    // Only an object, and only a small one; only what has sound.
+    assert!(matches!(library.set_eq_settings(&song, Some("[1,2]")), Err(Error::InvalidRequest)));
+    assert!(matches!(library.set_eq_settings(&song, Some("not json")), Err(Error::InvalidRequest)));
+    let big = format!(r#"{{"x":"{}"}}"#, "a".repeat(9000));
+    assert!(matches!(library.set_eq_settings(&song, Some(&big)), Err(Error::InvalidRequest)));
+    assert!(matches!(library.set_eq_settings(&still, Some("{}")), Err(Error::Unsupported)));
+    assert!(matches!(library.eq_settings("nope"), Err(Error::NotFound)));
+
+    // It travels with the file through the trash.
+    library.delete_item(&song).unwrap();
+    let entry = library.list_trash(ZoneKind::Public).unwrap()[0].id.clone();
+    library.restore_trash(ZoneKind::Public, &entry).unwrap();
+    assert_eq!(library.eq_settings(&song).unwrap().as_deref(), Some(r#"{"mode":"simple"}"#));
+
+    library.set_eq_settings(&song, None).unwrap();
+    assert_eq!(library.eq_settings(&song).unwrap(), None);
+}
+
+#[test]
 fn kinds_can_be_left_out_of_a_listing_and_a_gif_is_not_a_plain_image() {
     let (_tmp, library, outside) = setup();
     // A one pixel GIF, small enough to write by hand.

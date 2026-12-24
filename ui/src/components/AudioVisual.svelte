@@ -6,6 +6,7 @@
    * Colours come from the theme, read each time it draws, so the fade between themes is followed.
    */
   import { graphOf } from '../lib/audio-graph';
+  import { SCOPE_SIZE, bandExcursions } from '../lib/band-wave';
   import {
     BAND_CEIL_DB,
     BAND_FLOOR_DB,
@@ -75,7 +76,8 @@
   let spectrumKey = '';
   let frame = 0;
   const smooth: number[] = [];
-  const smoothCentred: number[] = [];
+  const smoothUp: number[] = [];
+  const smoothDown: number[] = [];
   /** The band view's levels and caps, kept between frames so they move smoothly;. */
   let bandCaps: number[] = [];
   let bandSmooth: number[] = [];
@@ -234,9 +236,9 @@
    * The live bars: one row of fixed frequency bands, bass on the left to treble on the right, every bar growing
    * up from one baseline. Each frame every bar takes the height of the sound its own band has right now, so they
    * all move at once; nothing is written over time and there is no copy of anything. A bar rests at a small
-   * height when nothing sounds. `centred` grows each bar both ways from the middle instead of up from the floor.
+   * height when nothing sounds.
    */
-  function drawLive(ctx: CanvasRenderingContext2D, w: number, h: number, c: { rest: string; done: string }, dpr: number, centred = false): void {
+  function drawLive(ctx: CanvasRenderingContext2D, w: number, h: number, c: { rest: string; done: string }, dpr: number): void {
     const analyser = player ? analyserOf(player) : undefined;
     const db = new Float32Array(analyser?.frequencyBinCount ?? 4096).fill(-Infinity);
     if (!paused) analyser?.getFloatFrequencyData(db);
@@ -255,16 +257,57 @@
     const left = (w - (count * (bar + gap) - gap)) / 2;
     levels.forEach((v, i) => {
       // Rises at once and falls at a steady speed, like a level meter.
-      const kept = centred ? smoothCentred : smooth;
-      kept[i] = Math.max(v, (kept[i] ?? 0) - 0.03);
-      const s = kept[i] ?? 0;
+      smooth[i] = Math.max(v, (smooth[i] ?? 0) - 0.03);
+      const s = smooth[i] ?? 0;
       const bh = Math.max(3 * dpr, s * h * 0.92);
       ctx.fillStyle = c.done;
       ctx.globalAlpha = 0.4 + 0.6 * s;
       ctx.beginPath();
-      ctx.roundRect(left + i * (bar + gap), centred ? (h - bh) / 2 : h - bh, bar, bh, bar / 2);
+      ctx.roundRect(left + i * (bar + gap), h - bh, bar, bh, bar / 2);
       ctx.fill();
     });
+    ctx.globalAlpha = 1;
+  }
+
+  /**
+   * The live wave: the same fixed bands, bass on the left to treble on the right, but each bar grows from the
+   * middle line by two lengths of its own: how far the band's signal reaches above zero and how far below it,
+   * measured separately from the real samples (see band-wave.ts). A symmetric sound gives equal halves, and a
+   * real one, with kicks, distortion or an offset, gives halves of different size. Nothing is kept except the
+   * fall of each half, and a bar rests at a small height when nothing sounds.
+   */
+  function drawLiveWave(ctx: CanvasRenderingContext2D, w: number, h: number, c: { rest: string; done: string }, dpr: number): void {
+    const analyser = player ? analyserOf(player) : undefined;
+    const samples = new Float32Array(analyser?.fftSize ?? SCOPE_SIZE);
+    if (!paused) analyser?.getFloatTimeDomainData(samples);
+    const rate = analyser?.context.sampleRate ?? 44100;
+    const bar = 6 * dpr;
+    const gap = 4 * dpr;
+    const count = Math.max(8, Math.floor((w + gap) / (bar + gap)));
+    const MIN = 40;
+    const MAX = 14000;
+    const { up, down } = bandExcursions(samples, bandBins(count, MIN, MAX, rate, SCOPE_SIZE / 2));
+    // Amplitude to a share of the height: -70 dB is nothing and -4 dB is the top. The treble tilt is added back
+    // as in the other live view, so the bars show what is loud in each band.
+    const share = (amplitude: number, i: number): number => {
+      const hz = MIN * (MAX / MIN) ** ((i + 0.5) / count);
+      return dbShare(20 * Math.log10(Math.max(amplitude, 1e-5)) + 3 * Math.log2(hz / 1000), -70, -4);
+    };
+    const left = (w - (count * (bar + gap) - gap)) / 2;
+    const mid = h / 2;
+    for (let i = 0; i < count; i++) {
+      smoothUp[i] = Math.max(share(up[i] ?? 0, i), (smoothUp[i] ?? 0) - 0.03);
+      smoothDown[i] = Math.max(share(down[i] ?? 0, i), (smoothDown[i] ?? 0) - 0.03);
+      const u = smoothUp[i] ?? 0;
+      const d = smoothDown[i] ?? 0;
+      const above = Math.max(1.5 * dpr, u * (mid - 3 * dpr));
+      const below = Math.max(1.5 * dpr, d * (mid - 3 * dpr));
+      ctx.fillStyle = c.done;
+      ctx.globalAlpha = 0.4 + 0.6 * Math.max(u, d);
+      ctx.beginPath();
+      ctx.roundRect(left + i * (bar + gap), mid - above, bar, above + below, bar / 2);
+      ctx.fill();
+    }
     ctx.globalAlpha = 1;
   }
 
@@ -349,10 +392,10 @@
     else if (view === 'wave') drawWave(ctx, w, h, c, share, dpr);
     else if (view === 'spectrum') drawSpectrum(ctx, w, h, c, share, dpr);
     else if (view === 'live') drawLive(ctx, w, h, c, dpr);
-    else if (view === 'liveWave') drawLive(ctx, w, h, c, dpr, true);
+    else if (view === 'liveWave') drawLiveWave(ctx, w, h, c, dpr);
     else drawBands(ctx, w, h, c, dpr);
     // The live views keep going while it plays, and for a moment after, so the bars can settle.
-    const moving = playing || smooth.some((v) => v > 0.01) || smoothCentred.some((v) => v > 0.01) || bandSmooth.some((v, i) => v > BAND_FLOOR_DB + 1 || (bandCaps[i] ?? BAND_FLOOR_DB) > BAND_FLOOR_DB + 1);
+    const moving = playing || smooth.some((v) => v > 0.01) || smoothUp.some((v) => v > 0.01) || smoothDown.some((v) => v > 0.01) || bandSmooth.some((v, i) => v > BAND_FLOOR_DB + 1 || (bandCaps[i] ?? BAND_FLOOR_DB) > BAND_FLOOR_DB + 1);
     if ((view === 'live' || view === 'liveWave' || view === 'bands') && moving) frame = requestAnimationFrame(draw);
   }
 

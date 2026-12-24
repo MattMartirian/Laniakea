@@ -74,6 +74,44 @@
 
   const c = $derived(controls);
   const rate = $derived(formatRate(c.rate));
+
+  // Narrow: the secondary controls fold into one panel opened by a "more" button.
+  const COMPACT_BELOW = 560;
+  let barWidth = $state(900);
+  const compact = $derived(barWidth < COMPACT_BELOW);
+  let moreOpen = $state(false);
+  let moreButton = $state<HTMLButtonElement>();
+  let morePanel = $state<HTMLDivElement>();
+  $effect(() => {
+    if (!compact) moreOpen = false;
+  });
+
+  function widthOf(node: HTMLElement): () => void {
+    const observer = new ResizeObserver(([entry]) => (barWidth = entry?.contentRect.width ?? barWidth));
+    observer.observe(node);
+    return () => observer.disconnect();
+  }
+
+  function pressOutside(event: PointerEvent): void {
+    if (!moreOpen) return;
+    const target = event.target as Node | null;
+    if (target && (moreButton?.contains(target) || morePanel?.contains(target))) return;
+    moreOpen = false;
+  }
+
+  function moreKey(event: KeyboardEvent): void {
+    if (event.key !== 'Escape' || !moreOpen) return;
+    event.preventDefault();
+    event.stopPropagation();
+    moreOpen = false;
+    moreButton?.focus();
+  }
+
+  /** Runs a choice from the panel. The ones that leave the controls (full screen, a view) close it too. */
+  function pick(action: () => void, closes = false): void {
+    action();
+    if (closes) moreOpen = false;
+  }
   let jumpText = $state('');
   let jumpBad = $state(false);
 
@@ -250,7 +288,9 @@
   );
 </script>
 
-<div class="bar" role="group" aria-label={t('viewer.controls')}>
+<svelte:window onpointerdown={pressOutside} />
+
+<div class={['bar', { compact }]} role="group" aria-label={t('viewer.controls')} {@attach widthOf}>
   <div class="row">
     {#if c.jumping}
       <input
@@ -343,6 +383,120 @@
     </button>
   </div>
 
+  {#if compact}
+    <div class="row compact-row">
+      <button class="btn icon ghost play" type="button" aria-label={hint(t(c.paused ? 'viewer.play' : 'viewer.pause'), 'playPause')} onclick={() => c.togglePlay()}>
+        <Icon name={c.paused ? 'play' : 'pause'} size={20} />
+      </button>
+      <MenuButton icon="rewind" text={`${c.skip}s`} label={hint(t('viewer.skip.back', { s: c.skip }), 'skipBack')} groups={skipGroups(-1)} onclick={() => c.skipBy(-c.skip)} />
+      <MenuButton icon="fast" text={`${c.skip}s`} label={hint(t('viewer.skip.forward', { s: c.skip }), 'skipForward')} groups={skipGroups(1)} onclick={() => c.skipBy(c.skip)} />
+      {#if !gif}<MenuButton icon="pin" label={hint(t('viewer.mark.add'), 'mark')} onclick={onmark} />{/if}
+      <span class="spacer"></span>
+      {#if !gif}
+        <MenuButton
+          icon={c.shownLevel === 0 ? 'mute' : 'volume'}
+          label={hint(t(c.muted ? 'viewer.unmute' : 'viewer.mute'), 'mute')}
+          onclick={() => c.toggleMute()}
+        />
+      {/if}
+      <div class="more-wrap">
+        <button
+          bind:this={moreButton}
+          class={['btn icon ghost', { on: moreOpen || sectionOn || Math.abs(c.rate - 1) > 0.005 || eqOpen }]}
+          type="button"
+          aria-haspopup="true"
+          aria-expanded={moreOpen}
+          title={t('viewer.more')}
+          aria-label={t('viewer.more')}
+          onclick={() => (moreOpen = !moreOpen)}
+        >
+          <Icon name="more" />
+        </button>
+        {#if moreOpen}
+          <!-- svelte-ignore a11y_no_noninteractive_element_interactions (Escape closes the panel) -->
+          <div bind:this={morePanel} class="more" role="group" aria-label={t('viewer.more')} onkeydown={moreKey}>
+            {#if !gif}
+              <label class="more-volume">
+                <Icon name={c.shownLevel === 0 ? 'mute' : 'volume'} size={16} />
+                <input
+                  class="volume"
+                  type="range"
+                  min="0"
+                  max="1"
+                  step="0.01"
+                  value={c.shownLevel}
+                  aria-label={t('viewer.volume')}
+                  aria-valuetext={`${Math.round(c.shownLevel * 100)}%`}
+                  style:--done={`${c.shownLevel * 100}%`}
+                  oninput={(e) => c.setLevel(Number(e.currentTarget.value))}
+                />
+              </label>
+            {/if}
+            <p class="more-title">{t('viewer.more.speed')}</p>
+            {#each speedGroups as group}
+              <div class="more-grid" style:--cols={group.columns ?? 1}>
+                {#each group.items as item (item.id)}
+                  <button type="button" class={['more-item', { on: item.checked, chip: !item.icon }]} aria-pressed={item.checked} onclick={() => pick(item.onselect)}>
+                    {#if item.icon}<Icon name={item.icon} size={16} />{/if}
+                    {item.label}
+                  </button>
+                {/each}
+              </div>
+            {/each}
+            <p class="more-title">{t('viewer.more.loop')}</p>
+            {#each loopGroups as group}
+              <div class="more-grid" style:--cols={1}>
+                {#each group.items as item (item.id)}
+                  <button type="button" class={['more-item', { on: item.checked }]} aria-pressed={item.checked} onclick={() => pick(item.onselect)}>
+                    {#if item.icon}<Icon name={item.icon} size={16} />{/if}
+                    {item.label}
+                  </button>
+                {/each}
+              </div>
+            {/each}
+            {#if audio}
+              <p class="more-title">{t('viewer.more.view')}</p>
+              {#each viewGroups as group}
+                <div class="more-grid" style:--cols={group.columns ?? 1}>
+                  {#each group.items as item (item.id)}
+                    <button type="button" class={['more-item', 'cell', { on: item.checked }]} title={item.label} aria-label={item.label} aria-pressed={item.checked} onclick={() => pick(item.onselect)}>
+                      {#if item.icon}<Icon name={item.icon} size={18} />{/if}
+                    </button>
+                  {/each}
+                </div>
+              {/each}
+            {/if}
+            <div class="more-line"></div>
+            <div class="more-grid" style:--cols={1}>
+              {#if !audio}
+                <button type="button" class={['more-item', { on: c.reverse }]} aria-pressed={c.reverse} onclick={() => pick(() => c.setReverse(!c.reverse))}>
+                  <Icon name="reverse" size={16} />{t(c.reverse ? 'viewer.reverse.off' : 'viewer.reverse.on')}
+                </button>
+                <button type="button" class="more-item" onclick={() => pick(() => c.step(-1))}><Icon name="framePrev" size={16} />{t('viewer.frame.prev')}</button>
+                <button type="button" class="more-item" onclick={() => pick(() => c.step(1))}><Icon name="frameNext" size={16} />{t('viewer.frame.next')}</button>
+              {/if}
+              {#if !gif && onfollow}
+                <button type="button" class={['more-item', { on: following }]} aria-pressed={following} onclick={() => pick(onfollow)}>
+                  <Icon name="follow" size={16} />{t(following ? 'viewer.follow.off' : 'viewer.follow.on')}
+                </button>
+              {/if}
+              {#if oneq}
+                <button type="button" class={['more-item', { on: eqOpen }]} aria-pressed={eqOpen} onclick={() => pick(oneq, true)}>
+                  <Icon name="equalizer" size={16} />{t('eq.title')}
+                </button>
+              {/if}
+              {#if !gif && !audio}
+                <button type="button" class="more-item" onclick={() => pick(onframe, true)}><Icon name="camera" size={16} />{t('viewer.frameThumb')}</button>
+              {/if}
+              {#if !audio}
+                <button type="button" class="more-item" onclick={() => pick(onfullscreen, true)}><Icon name="expand" size={16} />{t('viewer.fullscreen')}</button>
+              {/if}
+            </div>
+          </div>
+        {/if}
+      </div>
+    </div>
+  {:else}
   <div class="row controls">
     <div class="group">
       <button class="btn icon ghost play" type="button" aria-label={hint(t(c.paused ? 'viewer.play' : 'viewer.pause'), 'playPause')} onclick={() => c.togglePlay()}>
@@ -424,6 +578,7 @@
       {#if !audio}<MenuButton icon="expand" label={hint(t('viewer.fullscreen'), 'fullscreen')} align="end" groups={fullscreenGroups} onclick={onfullscreen} />{/if}
     </div>
   </div>
+  {/if}
 </div>
 
 <style>
@@ -447,20 +602,103 @@
     align-items: center;
     gap: 8px;
   }
-  /* A narrow bar puts the second group on a line of its own instead of cutting it off. */
   .controls {
-    flex-wrap: wrap;
     justify-content: space-between;
-    row-gap: 2px;
   }
   .group {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
     gap: 2px;
   }
-  .group:last-child {
-    margin-left: auto;
+  /* A narrow bar keeps one row: play, the skips and a mark, then volume and a button for all the rest. */
+  .compact-row {
+    gap: 2px;
+  }
+  .compact-row :global(.btn.on) {
+    background: rgb(255 255 255 / 0.14);
+  }
+  .compact-row .play {
+    margin-right: 4px;
+  }
+  .spacer {
+    flex: 1;
+  }
+  .more-wrap {
+    position: relative;
+  }
+  .more {
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 10px);
+    z-index: 5;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    width: min(260px, calc(100vw - 32px));
+    max-height: min(60vh, 460px);
+    padding: 8px;
+    overflow: auto;
+    border-radius: var(--radius-m);
+    background: rgb(14 16 26 / 0.97);
+    box-shadow: 0 12px 32px rgb(0 0 0 / 0.5), inset 0 0 0 1px rgb(255 255 255 / 0.1);
+  }
+  .more-volume {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 4px 8px 8px;
+  }
+  .more-volume .volume {
+    flex: 1;
+    width: auto;
+  }
+  .more-title {
+    margin: 6px 8px 2px;
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: rgb(255 255 255 / 0.5);
+  }
+  .more-line {
+    height: 1px;
+    margin: 6px 4px;
+    background: rgb(255 255 255 / 0.1);
+  }
+  .more-grid {
+    display: grid;
+    grid-template-columns: repeat(var(--cols, 1), minmax(0, 1fr));
+    gap: 2px;
+  }
+  .more-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    padding: 7px 8px;
+    border: 0;
+    border-radius: var(--radius-s);
+    background: none;
+    color: rgb(255 255 255 / 0.85);
+    font: inherit;
+    font-size: 13px;
+    text-align: left;
+    cursor: pointer;
+  }
+  .more-item.chip,
+  .more-item.cell {
+    justify-content: center;
+    padding: 6px 4px;
+    text-align: center;
+  }
+  .more-item:hover,
+  .more-item:focus-visible {
+    background: rgb(255 255 255 / 0.1);
+    color: #fff;
+    outline: none;
+  }
+  .more-item.on {
+    color: #fff;
+    background: color-mix(in srgb, var(--accent) 32%, transparent);
   }
   .group :global(.btn),
   .play {

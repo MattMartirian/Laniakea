@@ -645,6 +645,8 @@
   "audio.tech.sampleRate": "Sample rate",
   "audio.tech.channels": "Channels",
   "audio.tech.bitDepth": "Bit depth",
+  "audio.meta.hide": "Hide the audio's details",
+  "audio.meta.show": "Show the audio's details",
   "audio.cover.hide": "Hide the cover",
   "audio.cover.show": "Show the cover",
   "audio.view": "View: {view}",

@@ -30,6 +30,7 @@ const CRISP_BELOW_KEY = 'laniakea.crispBelow';
 const AUDIO_VIEW_KEY = 'laniakea.audioView';
 const AUDIO_NEXT_KEY = 'laniakea.audioNext';
 const AUDIO_COVER_KEY = 'laniakea.audioCover';
+const AUDIO_META_KEY = 'laniakea.audioMeta';
 const HIDDEN_TYPES_KEY = 'laniakea.hiddenTypes';
 
 /** The ways a song is drawn in the viewer, in the order the button cycles through them. */
@@ -164,6 +165,14 @@ class Settings {
   setAudioCover(on: boolean): void {
     this.audioCover = on;
     localStorage.setItem(AUDIO_COVER_KEY, on ? 'on' : 'off');
+  }
+
+  /** Show the tags and the encoding of an audio in the side panel. Off: only the heading stays, with its button. */
+  audioMeta = $state(readFlag(AUDIO_META_KEY, true));
+
+  setAudioMeta(on: boolean): void {
+    this.audioMeta = on;
+    localStorage.setItem(AUDIO_META_KEY, on ? 'on' : 'off');
   }
 
   /** When a song ends, the next one in the folder starts. Off: it stops. */

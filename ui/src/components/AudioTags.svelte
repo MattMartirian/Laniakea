@@ -6,6 +6,8 @@
    */
   import type { AudioInfo } from '../lib/api/types';
   import { t, hasKey } from '../lib/i18n/index.svelte';
+  import { settings } from '../lib/state/settings.svelte';
+  import Icon from './Icon.svelte';
 
   let { info }: { info: AudioInfo | null } = $props();
 
@@ -40,7 +42,20 @@
 </script>
 
 {#if info}
-  <h3 class="heading">{t('audio.about')}</h3>
+  <div class="head">
+    <h3 class="heading">{t('audio.about')}</h3>
+    <button
+      type="button"
+      class="hide"
+      aria-pressed={settings.audioMeta}
+      title={t(settings.audioMeta ? 'audio.meta.hide' : 'audio.meta.show')}
+      aria-label={t(settings.audioMeta ? 'audio.meta.hide' : 'audio.meta.show')}
+      onclick={() => settings.setAudioMeta(!settings.audioMeta)}
+    >
+      <Icon name={settings.audioMeta ? 'eye' : 'hidden'} size={16} />
+    </button>
+  </div>
+  {#if settings.audioMeta}
   {#if common.length === 0 && !all}
     <p class="empty">{t('audio.noTags')}</p>
   {/if}
@@ -66,11 +81,40 @@
   <button type="button" class="toggle" aria-expanded={all} onclick={() => (all = !all)}>
     {all ? t('audio.hideAll') : t('audio.showAll')}
   </button>
+  {/if}
 {/if}
 
 <style>
-  .heading {
+  .head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
     margin: 16px 0 8px;
+  }
+  .hide {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border: 0;
+    border-radius: var(--radius-s);
+    background: none;
+    color: var(--accent);
+    cursor: pointer;
+    transition: color var(--m-micro) ease-out, background var(--m-micro) ease-out;
+  }
+  .hide[aria-pressed='false'] {
+    color: var(--text-3);
+  }
+  .hide:hover {
+    background: color-mix(in srgb, var(--accent) 14%, transparent);
+  }
+  .hide:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+  .heading {
+    margin: 0;
     font-size: 12px;
     font-weight: 600;
     color: var(--text-3);

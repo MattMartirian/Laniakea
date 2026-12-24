@@ -91,6 +91,8 @@ jobs:
       - run: npm run check
       - run: npm run check:i18n
       - run: npm run check:themes
+      # With animations set to "none" nothing may move: every animation goes through the motion module.
+      - run: npm run check:motion
       # What ships: devtools are removed from the bundle (see ui/src/lib/devtools).
       - run: npm run build
         env:

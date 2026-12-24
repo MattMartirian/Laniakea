@@ -32,8 +32,18 @@
   /** Tiny images (sprites, icons) enlarge with hard pixels instead of blur. */
   const tiny = $derived(item.width <= 128 && item.height <= 128);
 
-  let loaded = $state(false);
-  let failed = $state(false);
+  // What has loaded or failed is remembered by the address it was for, not as a flag to reset when the item changes:
+  // a card that now shows another file (or the same one again, after a filter) can never keep the last file's state,
+  // and a load that finishes before an effect could reset a flag is still counted.
+  let loadedSrc = $state<string | undefined>();
+  let failedSrc = $state<string | undefined>();
+  const loaded = $derived(src != null && loadedSrc === src);
+  const failed = $derived(src != null && failedSrc === src);
+
+  /** An image that is already complete (from the cache) may never fire `load` for the address it was given. */
+  const settled = (img: HTMLImageElement) => {
+    if (img.complete && img.naturalWidth > 0 && img.getAttribute('src') === src) loadedSrc = src ?? undefined;
+  };
 
   /** A song without a cover gets a made-up waveform behind its note: the same for the same file. */
   const isSong = $derived(item.kind === 'audio' && !item.missing);
@@ -69,12 +79,6 @@
     };
   });
 
-  // A new item in the same box starts over.
-  $effect(() => {
-    void src;
-    loaded = false;
-    failed = false;
-  });
 </script>
 
 <span
@@ -94,9 +98,10 @@
       loading="lazy"
       decoding="async"
       draggable="false"
-      onload={() => (loaded = true)}
-      onerror={() => {
-        failed = true;
+      {@attach settled}
+      onload={(e) => (loadedSrc = e.currentTarget.getAttribute('src') ?? undefined)}
+      onerror={(e) => {
+        failedSrc = e.currentTarget.getAttribute('src') ?? undefined;
         // A video has no thumbnail until the window draws one from its own player; a song without a cover has none at all.
         if (item.kind === 'video') requestFrame(item);
       }}

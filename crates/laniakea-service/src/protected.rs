@@ -517,7 +517,7 @@ mod tests {
         assert_eq!(items.len(), 2);
         let (keep_id, doom_id) = (items[1].id.clone(), items[0].id.clone());
         let open = [ZoneKind::Private];
-        library.tag_items_across(&[keep_id.clone()], &["canary-tag-name".into()], &open).unwrap();
+        library.tag_items_across(std::slice::from_ref(&keep_id), &["canary-tag-name".into()], &open).unwrap();
         library.set_zone_item_title(ZoneKind::Private, &keep_id, "canary-title-text").unwrap();
         library.zone_thumbnail(ZoneKind::Private, &keep_id, &sealer).unwrap();
         library.delete_zone_item(ZoneKind::Private, &doom_id).unwrap();

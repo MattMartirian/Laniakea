@@ -116,7 +116,7 @@ fn moving_items_moves_their_files() {
     library.import(PUBLIC_ROOT, &[png(&outside.join("x.png"), 4, 4)], ImportMode::Copy).unwrap();
     let id = library.list_item_ids(&query(PUBLIC_ROOT, "")).unwrap().remove(0);
 
-    assert_eq!(library.move_items(&[id.clone()], &dest).unwrap(), 1);
+    assert_eq!(library.move_items(std::slice::from_ref(&id), &dest).unwrap(), 1);
     assert!(tmp.path().join("lib/Public/Dest/x.png").is_file());
     assert!(!tmp.path().join("lib/Public/x.png").exists());
     assert_eq!(library.list_item_ids(&query(&dest, "")).unwrap(), [id]);
@@ -233,8 +233,8 @@ fn folders_sit_among_the_files_in_the_manual_order() {
     let id = |title: &str| items.iter().find(|i| i.title == title).unwrap().id.clone();
     // Put "First" before the third item, and "Second" at the very end.
     let third = items[2].id.clone();
-    library.reorder_items(PUBLIC_ROOT, &[first.clone()], Some(&third)).unwrap();
-    library.reorder_items(PUBLIC_ROOT, &[second.clone()], None).unwrap();
+    library.reorder_items(PUBLIC_ROOT, std::slice::from_ref(&first), Some(&third)).unwrap();
+    library.reorder_items(PUBLIC_ROOT, std::slice::from_ref(&second), None).unwrap();
     let placed: std::collections::HashMap<_, _> = slots(&library).into_iter().collect();
     assert_eq!(placed[&first], 2);
     assert_eq!(placed[&second], 4);
@@ -422,7 +422,7 @@ fn manual_order_survives_many_moves_and_crowded_gaps() {
         if moving == b {
             continue;
         }
-        library.reorder_items(&folder, &[moving.clone()], Some(&b)).unwrap_or_else(|e| panic!("round {round}: {e}"));
+        library.reorder_items(&folder, std::slice::from_ref(&moving), Some(&b)).unwrap_or_else(|e| panic!("round {round}: {e}"));
         expected.retain(|id| *id != moving);
         let at = expected.iter().position(|id| *id == b).unwrap();
         expected.insert(at, moving);

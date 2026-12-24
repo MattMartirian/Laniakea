@@ -11,6 +11,9 @@ import { bumpThumb } from './state/thumbversion.svelte';
 
 const queue: Item[] = [];
 const seen = new Set<string>();
+/** How many times a video's frame has failed to come: a busy window or a slow disk should not leave it blank for the session. */
+const failures = new Map<string, number>();
+const MAX_TRIES = 3;
 let running = false;
 let onChanged: (() => void) | undefined;
 
@@ -75,7 +78,17 @@ async function run(): Promise<void> {
           changed = true;
         }
       } catch {
-        // A format the window cannot play keeps the placeholder card: nothing else to do.
+        // A format the window cannot play keeps the placeholder card, but only after a few tries: the first can fail
+        // just because the window was busy.
+        const tries = (failures.get(item.id) ?? 0) + 1;
+        failures.set(item.id, tries);
+        if (tries < MAX_TRIES) {
+          const again = item;
+          setTimeout(() => {
+            seen.delete(again.id);
+            requestFrame(again);
+          }, 3000 * tries);
+        }
       }
     }
   } finally {

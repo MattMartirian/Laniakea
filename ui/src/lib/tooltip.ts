@@ -51,14 +51,18 @@ export function tip(text: string, delayMs = 0): (el: HTMLElement) => () => void 
     };
     el.addEventListener('pointerenter', show);
     el.addEventListener('pointerleave', hide);
-    el.addEventListener('focus', show);
+    // A tooltip that waits is for icon-only buttons: a click or a menu moving the focus must not raise it, only the keyboard.
+    const onFocus = (): void => {
+      if (delayMs === 0 || el.matches(':focus-visible')) show();
+    };
+    el.addEventListener('focus', onFocus);
     el.addEventListener('blur', hide);
     addEventListener('scroll', hide, true);
     return () => {
       hide();
       el.removeEventListener('pointerenter', show);
       el.removeEventListener('pointerleave', hide);
-      el.removeEventListener('focus', show);
+      el.removeEventListener('focus', onFocus);
       el.removeEventListener('blur', hide);
       removeEventListener('scroll', hide, true);
     };

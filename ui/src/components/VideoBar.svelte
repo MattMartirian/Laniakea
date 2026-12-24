@@ -15,6 +15,7 @@
   import { SKIPS, type VideoControls } from '../lib/video-controls.svelte';
   import { AUDIO_VIEWS, type AudioView } from '../lib/state/settings.svelte';
   import { SPEED_STEPS, formatRate, parseTime } from '../lib/player-math';
+  import { tip } from '../lib/tooltip';
 
   let {
     controls,
@@ -62,7 +63,8 @@
   const VIEW_ICONS = { wave: 'viewWave', spectrum: 'viewSpectrum', live: 'viewLive', liveWave: 'viewLiveWave', realWave: 'viewRealWave', bands: 'viewBands' } as const;
   const viewGroups = $derived<MenuGroup[]>([
     {
-      columns: 3,
+      columns: 6,
+      iconOnly: true,
       items: AUDIO_VIEWS.map((v) => ({
         id: v,
         icon: VIEW_ICONS[v],
@@ -499,11 +501,17 @@
                     {/each}
                   {:else if page === 'view'}
                     {#each viewGroups as group}
-                      <div class="more-grid" style:--cols={2}>
+                      <div class="more-grid" style:--cols={3}>
                         {#each group.items as item (item.id)}
-                          <button type="button" class={['more-item', { on: item.checked }]} aria-pressed={item.checked} onclick={() => pick(item.onselect)}>
-                            {#if item.icon}<Icon name={item.icon} size={16} />{/if}
-                            <span class="label">{item.label}</span>
+                          <button
+                            type="button"
+                            class={['more-item', 'chip', { on: item.checked }]}
+                            aria-pressed={item.checked}
+                            aria-label={item.label}
+                            onclick={() => pick(item.onselect)}
+                            {@attach tip(item.label, 200)}
+                          >
+                            {#if item.icon}<Icon name={item.icon} size={20} />{/if}
                           </button>
                         {/each}
                       </div>

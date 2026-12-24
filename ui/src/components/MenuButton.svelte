@@ -13,6 +13,8 @@
   export interface MenuGroup {
     /** Columns of the group's grid; one row when not given. */
     columns?: number;
+    /** Only the icons show; each name appears as a tooltip after a moment (and is the accessible name). */
+    iconOnly?: boolean;
     items: MenuItem[];
   }
 </script>
@@ -25,6 +27,7 @@
    */
   import Icon from './Icon.svelte';
   import { mRise } from '../lib/motion/transitions';
+  import { tip } from '../lib/tooltip';
   import { t } from '../lib/i18n/index.svelte';
 
   let {
@@ -161,14 +164,16 @@
         <div class="group" style:--cols={group.columns ?? group.items.length}>
           {#each group.items as item (item.id)}
             <button
-              class={['option', { on: item.checked }]}
+              class={['option', { on: item.checked, iconOnly: group.iconOnly }]}
               type="button"
               role={item.checked === undefined ? 'menuitem' : 'menuitemradio'}
               aria-checked={item.checked}
+              aria-label={group.iconOnly ? item.label : undefined}
               onclick={() => choose(item)}
+              {@attach group.iconOnly ? tip(item.label, 200) : undefined}
             >
               {#if item.icon}<Icon name={item.icon} size={20} />{/if}
-              <span class="name">{item.label}</span>
+              {#if !group.iconOnly}<span class="name">{item.label}</span>{/if}
             </button>
           {/each}
         </div>
@@ -291,6 +296,10 @@
   .option.on {
     color: var(--accent);
     background: color-mix(in srgb, var(--accent) 14%, transparent);
+  }
+  .option.iconOnly {
+    min-width: 44px;
+    padding: 10px;
   }
   .name {
     font-size: 12.5px;

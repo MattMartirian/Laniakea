@@ -109,7 +109,8 @@ pub fn png_noise(width: u32, height: u32, seed: u32) -> Vec<u8> {
     let mut state = seed.wrapping_mul(2_654_435_761).wrapping_add(1);
     let mut raw = Vec::new();
     for _ in 0..height {
-        raw.push(0);
+        // Filter type 0 (none) opens every row.
+        raw.extend([0u8]);
         for _ in 0..width * 4 {
             state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
             raw.push((state >> 24) as u8);

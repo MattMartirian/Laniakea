@@ -12,6 +12,8 @@ use rusqlite::params;
 use crate::{ImportMode, ItemQuery, Library, PUBLIC_ROOT, SortKey, ids};
 
 const N: usize = 100_000;
+/// The most resident memory a load test may reach (Linux, in CI). They measured 11 to 40 MiB on Windows.
+const MEMORY_LIMIT: u64 = 256 * 1024 * 1024;
 
 /// Runs `work`, prints how long it took and fails when it took longer than `limit`.
 fn within<T>(what: &str, limit: Duration, work: impl FnOnce() -> T) -> T {
@@ -106,6 +108,12 @@ fn a_hundred_thousand_items_stay_fast() {
     let at = order.iter().position(|id| *id == ids[5]).unwrap();
     assert_eq!(order[at - 3..at], moving[..]);
     within("where subfolders sit", Duration::from_secs(3), || library.folder_slots(&folder, false).unwrap());
+
+    // The whole run, with 100,000 items behind it, stays small (about 40 MiB measured on Windows).
+    if let Some(peak) = peak_memory() {
+        println!("peak memory: {} MiB (limit {} MiB)", peak >> 20, MEMORY_LIMIT >> 20);
+        assert!(peak <= MEMORY_LIMIT, "reached {} MiB with {N} items", peak >> 20);
+    }
 }
 
 /// The most resident memory this process has reached, where the operating system tells it (Linux, which is
@@ -140,7 +148,6 @@ fn empty_clips(dir: &std::path::Path, count: u64, each: u64) {
 #[ignore = "load test: run with --ignored, in release mode"]
 fn a_folder_of_thirty_gigabytes_is_scanned_and_imported_with_little_memory() {
     const FILES: u64 = 60;
-    const MEMORY_LIMIT: u64 = 400 * 1024 * 1024;
     let gib: u64 = std::env::var("LANIAKEA_BIG_GIB").ok().and_then(|v| v.parse().ok()).unwrap_or(30);
     let each = gib * 1024 * 1024 * 1024 / FILES;
     let tmp = tempfile::tempdir().unwrap();

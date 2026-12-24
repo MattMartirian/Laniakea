@@ -69,6 +69,12 @@
   const spectrogram = $derived(info?.spectrogram ?? null);
 
   // --- the live views: the player's output, through the shared audio graph (see audio-graph.ts) -------------------
+  /**
+   * How smooth the live wave is, in one place. `attack` is how much of the way to a higher value it covers each
+   * frame (1 is at once), `fall` how much a bar drops per frame, and `blur` how much of each bar is borrowed from
+   * its two neighbours. Raise `attack` and lower `fall` and `blur` for a livelier picture.
+   */
+  const LIVE_SMOOTHING = { attack: 0.6, fall: 0.022, blur: 0.18 };
   const LIVE_FLOOR_DB = -85;
   const LIVE_CEIL_DB = -12;
   /** A paused song is silent for the drawing: the bars fall to nothing instead of freezing on the last sound. */
@@ -299,9 +305,15 @@
     };
     const left = (w - (count * (bar + gap) - gap)) / 2;
     const mid = h / 2;
+    const { attack, fall, blur } = LIVE_SMOOTHING;
+    const rawUp = Array.from({ length: count }, (_, i) => share(up[i] ?? 0, i));
+    const rawDown = Array.from({ length: count }, (_, i) => share(down[i] ?? 0, i));
+    // A little of each neighbour, so one band that spikes on its own does not look like static.
+    const mix = (v: number[], i: number): number => (v[i] ?? 0) * (1 - 2 * blur) + (v[i - 1] ?? v[i] ?? 0) * blur + (v[i + 1] ?? v[i] ?? 0) * blur;
+    const ease = (prev: number, target: number): number => (target > prev ? prev + (target - prev) * attack : Math.max(target, prev - fall));
     for (let i = 0; i < count; i++) {
-      smoothUp[i] = Math.max(share(up[i] ?? 0, i), (smoothUp[i] ?? 0) - 0.03);
-      smoothDown[i] = Math.max(share(down[i] ?? 0, i), (smoothDown[i] ?? 0) - 0.03);
+      smoothUp[i] = ease(smoothUp[i] ?? 0, mix(rawUp, i));
+      smoothDown[i] = ease(smoothDown[i] ?? 0, mix(rawDown, i));
       const u = smoothUp[i] ?? 0;
       const d = smoothDown[i] ?? 0;
       const above = Math.max(1.5 * dpr, u * (mid - 3 * dpr));

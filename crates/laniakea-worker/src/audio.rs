@@ -221,7 +221,6 @@ struct Spectrum {
     power: Vec<f32>,
     count: Vec<u32>,
     ring: Vec<f32>,
-    filled: usize,
     /// Position (in frames) of the first sample of the window being filled.
     window_start: u64,
     /// For each band, the (low, high) bin positions, fractional.
@@ -246,7 +245,6 @@ impl Spectrum {
             power: vec![0.0; cols * SPECTRUM_BANDS],
             count: vec![0; cols],
             ring: Vec::with_capacity(WINDOW),
-            filled: 0,
             window_start: 0,
             edges,
             top_hz: top as u32,
@@ -419,7 +417,7 @@ mod tests {
         assert!(column[10] < 60, "a band far from the tone stays dark: {}", column[10]);
         assert_eq!(spectrogram.ceil_db - spectrogram.floor_db, SPECTRUM_RANGE_DB);
         let wave = info.waveform.expect("a decodable song has a real waveform");
-        assert!(wave.coarse.len() % 2 == 0 && wave.fine.len() >= wave.coarse.len());
+        assert!(wave.coarse.len().is_multiple_of(2) && wave.fine.len() >= wave.coarse.len());
         assert!(wave.fine.chunks(2).all(|p| p[0] <= 0 && p[1] >= 0), "low below zero, high above it");
         assert_eq!(wave.fine.iter().map(|v| v.unsigned_abs()).max(), Some(127), "the loudest sample is full height");
     }

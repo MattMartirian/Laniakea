@@ -187,10 +187,7 @@ pub fn write_frame<W: Write>(out: &mut W, header: &impl Serialize, payload: &[u8
 /// input in the middle of one is an error.
 pub fn read_frame<R: Read, T: DeserializeOwned>(input: &mut R, max_payload: u64) -> Result<Option<(T, Vec<u8>)>, ProtocolError> {
     let mut len = [0u8; 4];
-    match read_exact_or_eof(input, &mut len)? {
-        false => return Ok(None),
-        true => {}
-    }
+    if !read_exact_or_eof(input, &mut len)? { return Ok(None) }
     let header_len = u32::from_le_bytes(len);
     if header_len > MAX_HEADER {
         return Err(ProtocolError::HeaderTooBig(header_len));

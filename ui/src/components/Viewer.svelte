@@ -477,6 +477,17 @@
       return;
     }
     if (event.key === 'Tab') return trapTab(event);
+    // Space alone plays or pauses a video or an audio, unless the focus is on something Space already works on
+    // (a button, a menu entry, a switch...): that one gets it, so nothing is toggled twice.
+    if (event.key === ' ' && !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey && isTimed) {
+      const own = target instanceof HTMLElement && target.closest('button, a[href], summary, select, [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="option"], [role="radio"], [role="tab"], [role="switch"], [role="combobox"], input:not([type="range"])');
+      if (!own) {
+        controls.togglePlay();
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+    }
     // A slider (the timeline, the volume) that has the focus keeps its own bare keys; a combination still works.
     if (slider && !event.ctrlKey && !event.altKey && !event.metaKey) return;
     const id = shortcuts.match(event);

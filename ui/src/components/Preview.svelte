@@ -37,12 +37,17 @@
   // and a load that finishes before an effect could reset a flag is still counted.
   let loadedSrc = $state<string | undefined>();
   let failedSrc = $state<string | undefined>();
-  const loaded = $derived(src != null && loadedSrc === src);
-  const failed = $derived(src != null && failedSrc === src);
+  // A thumbnail that fails to come is asked for again, twice, a little later (a busy service, a request cut short
+  // when a card was reused): the retry is a new address, so the browser does not answer from the failure.
+  let tries = $state<{ src: string | null; n: number }>({ src: null, n: 0 });
+  const attempt = $derived(tries.src === src ? tries.n : 0);
+  const shown = $derived(src != null && attempt > 0 ? `${src}${src.includes('?') ? '&' : '?'}r=${attempt}` : src);
+  const loaded = $derived(shown != null && loadedSrc === shown);
+  const failed = $derived(shown != null && failedSrc === shown && !loaded);
 
   /** An image that is already complete (from the cache) may never fire `load` for the address it was given. */
   const settled = (img: HTMLImageElement) => {
-    if (img.complete && img.naturalWidth > 0 && img.getAttribute('src') === src) loadedSrc = src ?? undefined;
+    if (img.complete && img.naturalWidth > 0 && img.getAttribute('src') === shown) loadedSrc = shown ?? undefined;
   };
 
   /** A song without a cover gets a made-up waveform behind its note: the same for the same file. */
@@ -93,7 +98,7 @@
   {#if src && !failed}
     <img
       class={{ loaded: loaded && !liveLoaded, tiny }}
-      {src}
+      src={shown}
       alt=""
       loading="lazy"
       decoding="async"
@@ -101,6 +106,13 @@
       {@attach settled}
       onload={(e) => (loadedSrc = e.currentTarget.getAttribute('src') ?? undefined)}
       onerror={(e) => {
+        const wasFor = src;
+        if (item.kind === 'image' && attempt < 2 && !loaded) {
+          setTimeout(() => {
+            if (src === wasFor) tries = { src: wasFor, n: attempt + 1 };
+          }, 500 * (attempt + 1));
+          return;
+        }
         failedSrc = e.currentTarget.getAttribute('src') ?? undefined;
         // A video has no thumbnail until the window draws one from its own player; a song without a cover has none at all.
         if (item.kind === 'video') requestFrame(item);

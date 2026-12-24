@@ -113,6 +113,14 @@ button {
   color: var(--text-3);
 }
 
+/* While the theme colours are blended frame by frame, no element also transitions its colours on its own. */
+.theme-blending,
+.theme-blending *,
+.theme-blending *::before,
+.theme-blending *::after {
+  transition: none !important;
+}
+
 /* Every modal dialog (settings, trash, the rest) opens with a short fade, rising a little when movement is on.
    The durations are 0 at "none", so nothing moves there. */
 dialog[open] {

@@ -32,6 +32,15 @@ function stop(): void {
   frame = 0;
 }
 
+/**
+ * While colours are being blended by hand, the CSS colour transitions are switched off (see base.css): each frame
+ * changes every variable, and a transition on top would start a new 160 ms slide on every element every frame,
+ * which costs a lot and makes colours trail behind the blend.
+ */
+function setBlending(on: boolean): void {
+  root().classList.toggle('theme-blending', on);
+}
+
 function clearInline(): void {
   for (const name of VARS) root().style.removeProperty(`--${name}`);
 }
@@ -39,6 +48,8 @@ function clearInline(): void {
 /** Puts a theme on the page, fading from whatever is on screen over `ms`. Reduced motion or none switches at once. */
 export function fadeToTheme(theme: Theme, ms: number = FADE_MS): void {
   if (root().dataset.theme === theme && !frame) return;
+  const blend = motion.level === 'full' && ms > 0 && typeof requestAnimationFrame !== 'undefined';
+  setBlending(blend);
   if (motion.level !== 'full' || ms <= 0 || typeof requestAnimationFrame === 'undefined') {
     stop();
     shown = null;
@@ -57,18 +68,22 @@ export function fadeToTheme(theme: Theme, ms: number = FADE_MS): void {
   clearInline();
   applyTheme(theme);
 
+  // Read every target first and write afterwards: a read after a write makes the browser restyle the whole page
+  // again, and with thirty variables that alternation cost 40 to 70 ms before the first frame.
+  const targets = new Map<string, Oklch | null>();
+  for (const name of VARS) targets.set(name, hexToOklch(read(name)));
   const channels: Channel[] = [];
   for (const name of VARS) {
     const from = start.get(name);
-    const to = hexToOklch(read(name));
+    const to = targets.get(name);
     if (!from || !to) continue; // not a plain #rrggbb: it takes the new theme at once
     if (from.l === to.l && from.c === to.c && from.h === to.h) continue;
-    const hex = oklchToHex(from);
-    channels.push({ name, from, to, last: hex });
-    root().style.setProperty(`--${name}`, hex);
+    channels.push({ name, from, to, last: oklchToHex(from) });
   }
+  for (const ch of channels) root().style.setProperty(`--${ch.name}`, ch.last);
   if (channels.length === 0) {
     shown = null;
+    setBlending(false);
     return;
   }
   shown = new Map(start);
@@ -80,6 +95,7 @@ export function fadeToTheme(theme: Theme, ms: number = FADE_MS): void {
       frame = 0;
       shown = null;
       clearInline(); // the theme's own tokens, to the last digit
+      setBlending(false);
       return;
     }
     const eased = easeInOut(t);

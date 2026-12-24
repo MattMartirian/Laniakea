@@ -40,6 +40,19 @@ jobs:
       # Warnings fail the build. The desktop crate needs Tauri's system libraries and is linted with the app.
       - run: cargo clippy --workspace --exclude laniakea-desktop --all-targets -- -D warnings
 
+  supply-chain:
+    name: Dependencies (audit and deny)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit,cargo-deny
+      # Known vulnerabilities in Cargo.lock fail the build; an unmaintained crate only warns.
+      - run: cargo audit
+      # Licenses, banned or unknown sources and wildcard versions (rules in deny.toml).
+      - run: cargo deny check
+
   load:
     name: Load tests (100,000 items)
     runs-on: ubuntu-latest

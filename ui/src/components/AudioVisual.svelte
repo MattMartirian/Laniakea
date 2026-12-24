@@ -19,7 +19,6 @@
     frequencyTicks,
     freqPosition,
     holdPeaks,
-    liveBars,
     pseudoPeaks,
     shareAt,
     timeTicks,
@@ -66,6 +65,10 @@
   const spectrogram = $derived(info?.spectrogram ?? null);
 
   // --- the live views: the player's output, through the shared audio graph (see audio-graph.ts) -------------------
+  const LIVE_FLOOR_DB = -85;
+  const LIVE_CEIL_DB = -12;
+  /** A paused song is silent for the drawing: the bars fall to nothing instead of freezing on the last sound. */
+  const paused = $derived(!playing);
   const analyserOf = (el: HTMLAudioElement): AnalyserNode | undefined => graphOf(el)?.analyser;
 
   // --- drawing ----------------------------------------------------------------------------------------------------
@@ -230,18 +233,21 @@
 
   function drawLive(ctx: CanvasRenderingContext2D, w: number, h: number, c: { rest: string; done: string }, dpr: number): void {
     const analyser = player ? analyserOf(player) : undefined;
-    const bins = new Uint8Array(analyser?.frequencyBinCount ?? 256);
-    analyser?.getByteFrequencyData(bins);
+    // What sounds now, in dB per frequency (the same measure as the band view, so loud music does not flatten
+    // every bar to the top), one bar per slice of a log scale. Nothing is kept except the fall of each bar.
+    const db = new Float32Array(analyser?.frequencyBinCount ?? 4096).fill(-Infinity);
+    if (!paused) analyser?.getFloatFrequencyData(db);
+    const rate = analyser?.context.sampleRate ?? 44100;
     const bar = 6 * dpr;
     const gap = 4 * dpr;
     const count = Math.max(8, Math.floor((w + gap) / (bar + gap)));
-    const values = liveBars(bins, count);
+    const values = bandLevels(db, bandBins(count, 30, 16000, rate, db.length)).map((v) => dbShare(v, LIVE_FLOOR_DB, LIVE_CEIL_DB));
     values.forEach((v, i) => {
-      // Rises at once, falls slowly, like a level meter.
-      smooth[i] = Math.max(v, (smooth[i] ?? 0) - 9);
-      const bh = Math.max(3 * dpr, ((smooth[i] ?? 0) / 255) * h * 0.92);
+      // Rises at once and falls at a steady speed, like a level meter.
+      smooth[i] = Math.max(v, (smooth[i] ?? 0) - 0.03);
+      const bh = Math.max(3 * dpr, (smooth[i] ?? 0) * h * 0.92);
       ctx.fillStyle = c.done;
-      ctx.globalAlpha = 0.45 + 0.55 * ((smooth[i] ?? 0) / 255);
+      ctx.globalAlpha = 0.45 + 0.55 * (smooth[i] ?? 0);
       ctx.beginPath();
       ctx.roundRect(i * (bar + gap), h - bh, bar, bh, bar / 2);
       ctx.fill();
@@ -362,7 +368,7 @@
     else if (view === 'mirror') drawMirror(ctx, w, h, c, dpr);
     else drawBands(ctx, w, h, c, dpr);
     // The live views keep going while it plays, and for a moment after, so the bars can settle.
-    const moving = playing || smooth.some((v) => v > 1) || mirror.some((r) => r.max > 0.01 || r.min < -0.01) || bandSmooth.some((v, i) => v > BAND_FLOOR_DB + 1 || (bandCaps[i] ?? BAND_FLOOR_DB) > BAND_FLOOR_DB + 1);
+    const moving = playing || smooth.some((v) => v > 0.01) || mirror.some((r) => r.max > 0.01 || r.min < -0.01) || bandSmooth.some((v, i) => v > BAND_FLOOR_DB + 1 || (bandCaps[i] ?? BAND_FLOOR_DB) > BAND_FLOOR_DB + 1);
     if ((view === 'live' || view === 'mirror' || view === 'bands') && moving) frame = requestAnimationFrame(draw);
   }
 

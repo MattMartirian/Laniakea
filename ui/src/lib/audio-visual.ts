@@ -33,19 +33,6 @@ export function shareAt(x: number, width: number): number {
   return width > 0 ? Math.min(1, Math.max(0, x / width)) : 0;
 }
 
-/** Bar heights for the live view from a frequency snapshot (0 to 255 each): `count` bars spread evenly on a
- *  log scale over the lower four fifths of the bins, so the bass is not squeezed into one bar. */
-export function liveBars(bins: ArrayLike<number>, count: number): number[] {
-  const usable = Math.max(1, Math.floor(bins.length * 0.8));
-  return Array.from({ length: count }, (_, i) => {
-    const from = Math.floor(Math.pow(usable, i / count));
-    const to = Math.max(from + 1, Math.floor(Math.pow(usable, (i + 1) / count)));
-    let peak = 0;
-    for (let k = from; k < Math.min(to, bins.length); k++) peak = Math.max(peak, bins[k] ?? 0);
-    return peak;
-  });
-}
-
 // --- axes of the spectrogram ----------------------------------------------------------------------------------------
 
 const FREQUENCY_MARKS = [20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000];

@@ -339,6 +339,7 @@
     const specs = filtersFor(equalizer.eq);
     const graph = existingGraph(player) ?? (isFlat(specs) ? undefined : graphOf(player));
     graph?.setFilters(specs);
+    graph?.limit(!settings.eqUnlimited);
   });
   $effect(() => {
     if (!eqAvailable) equalizer.open = false;

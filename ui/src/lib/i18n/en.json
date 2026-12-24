@@ -512,6 +512,8 @@
   "settings.crispBelow.px": "Up to {pixels} px",
   "settings.audioNext": "Play the next audio when one ends",
   "settings.audioNext.hint": "By default the audio stops at the end. With this, the next audio in the folder starts by itself, if there is one.",
+  "settings.eqUnlimited": "Do not limit the equalizer level",
+  "settings.eqUnlimited.hint": "By default a limiter keeps raised bands from distorting the audio. With this on it is bypassed: the audio can clip, and you decide how far to raise it.",
   "viewer.follow.enabled": "It will pick up where it stopped the next time you open it.",
   "viewer.follow.disabled": "It will no longer pick up where it stopped.",
   "viewer.follow.failed": "The choice could not be saved.",

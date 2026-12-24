@@ -32,6 +32,8 @@ export interface Graph {
   volume: GainNode;
   /** Replaces the equalizer chain: nodes are reused and eased to their new values when the count is the same. */
   setFilters(specs: readonly FilterSpec[]): void;
+  /** Turns the limiter on, or off so a boost can go past full scale and distort. */
+  limit(on: boolean): void;
 }
 
 const graphs = new WeakMap<HTMLMediaElement, Graph>();
@@ -87,6 +89,11 @@ export function graphOf(element: HTMLMediaElement): Graph | undefined {
       limiter,
       volume,
       filters: [],
+      limit(on) {
+        // A ratio of 1 with the threshold at full scale leaves the signal untouched.
+        limiter.threshold.value = on ? -2 : 0;
+        limiter.ratio.value = on ? 20 : 1;
+      },
       setFilters(specs) {
         const same = specs.length === graph.filters.length;
         if (!same) {

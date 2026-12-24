@@ -29,6 +29,7 @@ const GIF_AUTOPLAY_KEY = 'laniakea.gifAutoplay';
 const CRISP_BELOW_KEY = 'laniakea.crispBelow';
 const AUDIO_VIEW_KEY = 'laniakea.audioView';
 const AUDIO_NEXT_KEY = 'laniakea.audioNext';
+const EQ_UNLIMITED_KEY = 'laniakea.eqUnlimited';
 const AUDIO_COVER_KEY = 'laniakea.audioCover';
 const AUDIO_META_KEY = 'laniakea.audioMeta';
 const HIDDEN_TYPES_KEY = 'laniakea.hiddenTypes';
@@ -173,6 +174,14 @@ class Settings {
   setAudioMeta(on: boolean): void {
     this.audioMeta = on;
     localStorage.setItem(AUDIO_META_KEY, on ? 'on' : 'off');
+  }
+
+  /** Let the equalizer boost past full scale, which can distort. Off: a limiter catches the peaks. */
+  eqUnlimited = $state(readFlag(EQ_UNLIMITED_KEY, false));
+
+  setEqUnlimited(on: boolean): void {
+    this.eqUnlimited = on;
+    localStorage.setItem(EQ_UNLIMITED_KEY, on ? 'on' : 'off');
   }
 
   /** When a song ends, the next one in the folder starts. Off: it stops. */

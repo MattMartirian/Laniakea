@@ -512,6 +512,8 @@
   "settings.crispBelow.px": "Hasta {pixels} px",
   "settings.audioNext": "Pasar al siguiente audio al terminar",
   "settings.audioNext.hint": "Por defecto el audio se detiene al final. Con esto, empieza solo el siguiente audio de la carpeta, si lo hay.",
+  "settings.eqUnlimited": "No limitar el volumen del ecualizador",
+  "settings.eqUnlimited.hint": "Por defecto un limitador evita que subir las bandas distorsione el audio. Con esto se desactiva: el audio puede saturarse, y tú decides hasta dónde subir.",
   "viewer.follow.enabled": "Se retomará donde quedó cuando lo abras de nuevo.",
   "viewer.follow.disabled": "Ya no se retomará donde quedó.",
   "viewer.follow.failed": "No se pudo guardar la elección.",

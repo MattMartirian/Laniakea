@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use rusqlite::params;
 
-use crate::{ItemQuery, Library, PUBLIC_ROOT, SortKey, ids};
+use crate::{ImportMode, ItemQuery, Library, PUBLIC_ROOT, SortKey, ids};
 
 const N: usize = 100_000;
 
@@ -106,4 +106,70 @@ fn a_hundred_thousand_items_stay_fast() {
     let at = order.iter().position(|id| *id == ids[5]).unwrap();
     assert_eq!(order[at - 3..at], moving[..]);
     within("where subfolders sit", Duration::from_secs(3), || library.folder_slots(&folder, false).unwrap());
+}
+
+/// The most resident memory this process has reached, where the operating system tells it (Linux, which is
+/// where CI runs). Elsewhere the test still runs and only prints that it could not measure.
+#[cfg(target_os = "linux")]
+fn peak_memory() -> Option<u64> {
+    let status = std::fs::read_to_string("/proc/self/status").ok()?;
+    let kib: u64 = status.lines().find(|l| l.starts_with("VmHWM:"))?.split_whitespace().nth(1)?.parse().ok()?;
+    Some(kib * 1024)
+}
+
+#[cfg(not(target_os = "linux"))]
+fn peak_memory() -> Option<u64> {
+    None
+}
+
+/// `count` video files of `each` bytes in `dir`: a real MP4 signature, then nothing. Where the file system
+/// allows holes (ext4, as on CI) they take no disk; reading them gives zeros, so hashing still reads every byte.
+fn empty_clips(dir: &std::path::Path, count: u64, each: u64) {
+    use std::io::Write;
+    std::fs::create_dir_all(dir).unwrap();
+    for n in 0..count {
+        let mut file = std::fs::File::create(dir.join(format!("clip-{n:03}.mp4"))).unwrap();
+        file.write_all(&[0, 0, 0, 0x18, b'f', b't', b'y', b'p', b'i', b's', b'o', b'm', 0, 0, 2, 0]).unwrap();
+        file.set_len(each).unwrap();
+    }
+}
+
+/// A folder of 30 GB (GDD section 11, INV-R2): looking at it and importing it must not load it. `LANIAKEA_BIG_GIB`
+/// sets another size, for a machine that cannot spare the disk (a file system without holes reserves it all).
+#[test]
+#[ignore = "load test: run with --ignored, in release mode"]
+fn a_folder_of_thirty_gigabytes_is_scanned_and_imported_with_little_memory() {
+    const FILES: u64 = 60;
+    const MEMORY_LIMIT: u64 = 400 * 1024 * 1024;
+    let gib: u64 = std::env::var("LANIAKEA_BIG_GIB").ok().and_then(|v| v.parse().ok()).unwrap_or(30);
+    let each = gib * 1024 * 1024 * 1024 / FILES;
+    let tmp = tempfile::tempdir().unwrap();
+    let library = Library::open_with(&tmp.path().join("lib"), Box::new(crate::InProcessDecoder)).unwrap();
+
+    // Files put in the library folder from outside, found by a scan: only their first bytes are read.
+    empty_clips(&tmp.path().join("lib/Public/Seen"), FILES, each);
+    let report = within("scan", Duration::from_secs(120), || library.scan().unwrap());
+    assert_eq!((report.folders_added, report.items_added), (1, FILES));
+
+    // Files brought in from another folder, moved in: each is hashed, one buffer at a time.
+    let incoming = tmp.path().join("incoming");
+    empty_clips(&incoming, FILES, each);
+    let paths: Vec<_> = (0..FILES).map(|n| incoming.join(format!("clip-{n:03}.mp4"))).collect();
+    let folder = library.create_folder(PUBLIC_ROOT, "Imported").unwrap();
+    let report = within("import, moving", Duration::from_secs(900), || library.import(&folder, &paths, ImportMode::Move).unwrap());
+    assert_eq!((report.imported, report.skipped, report.failed), (FILES, 0, 0));
+
+    // The folders still list quickly with that much behind them.
+    let page = within("first page of the imported folder", Duration::from_millis(400), || {
+        library.list_items(&query(&folder, SortKey::Name, "", false), 0, 100).unwrap()
+    });
+    assert_eq!(page.total, FILES);
+
+    match peak_memory() {
+        Some(peak) => {
+            println!("peak memory: {} MiB (limit {} MiB) for {gib} GiB", peak >> 20, MEMORY_LIMIT >> 20);
+            assert!(peak <= MEMORY_LIMIT, "reached {} MiB handling {gib} GiB", peak >> 20);
+        }
+        None => println!("peak memory: not measured on this system"),
+    }
 }

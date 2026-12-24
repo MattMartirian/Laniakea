@@ -26,12 +26,17 @@
   import type { Equalizer } from '../lib/state/eq.svelte';
   import Icon from './Icon.svelte';
   import Switch from './Switch.svelte';
+  import Slider from './Slider.svelte';
+  import Select from './Select.svelte';
+  import { mFade } from '../lib/motion/transitions';
+  import { motion } from '../lib/motion/index.svelte';
 
   let { equalizer }: { equalizer: Equalizer } = $props();
 
   const eq = $derived(equalizer.eq);
   const MODES: EqMode[] = ['simple', 'advanced', 'pro'];
-  const W = 600;
+  /** The curve is drawn in real pixels, so it takes the whole width it is given and nothing is left empty at the sides. */
+  let W = $state(600);
   const H = 150;
   const specs = $derived(filtersFor(eq));
   const path = $derived(
@@ -111,11 +116,42 @@
     selected = Math.max(0, gone - 1);
   }
   const bandNames = ['eq.bass', 'eq.mids', 'eq.highs'] as const;
+
+  // Changing mode: the highlight slides to the new tab, the old page fades out and the new one in, and the panel
+  // takes the height of the new page smoothly.
+  let tabs = $state<HTMLDivElement>();
+  let pillX = $state(0);
+  let pillW = $state(0);
+  let pillReady = $state(false);
+  $effect(() => {
+    void eq.mode;
+    const on = tabs?.querySelector<HTMLElement>('[aria-checked="true"]');
+    if (!on) return;
+    pillX = on.offsetLeft;
+    pillW = on.offsetWidth;
+    // The first placement is instant; only later ones glide.
+    requestAnimationFrame(() => (pillReady = true));
+  });
+
+  let pageH = $state(0);
+  const stageH = $derived(pageH > 0 ? pageH : null);
+  /** The page leaving drops out of the flow so the panel can already grow or shrink to the new page. */
+  function fadeOut(node: Element) {
+    const el = node as HTMLElement;
+    el.style.position = 'absolute';
+    el.style.inset = '0 0 auto 0';
+    return mFade(node);
+  }
+  function fadeIn(node: Element) {
+    const base = mFade(node);
+    return { ...base, delay: motion.allowsMovement ? (base.duration ?? 0) * 0.5 : 0 };
+  }
 </script>
 
 <section class="eq" aria-label={t('eq.title')}>
   <div class="top">
-    <div class="modes" role="radiogroup" aria-label={t('eq.mode')}>
+    <div class="modes" role="radiogroup" aria-label={t('eq.mode')} bind:this={tabs}>
+      <span class={['pill', { ready: pillReady }]} style:width="{pillW}px" style:transform="translateX({pillX}px)" aria-hidden="true"></span>
       {#each MODES as mode (mode)}
         <button
           type="button"
@@ -130,19 +166,22 @@
     <button class="reset" type="button" onclick={() => equalizer.update((d) => Object.assign(d, { ...defaultEq(), mode: d.mode }))}>{t('eq.reset')}</button>
   </div>
 
-  <div class={{ body: true, off: !eq.enabled }}>
+  <div class={{ stage: true, off: !eq.enabled }} style:height={stageH === null ? undefined : `${stageH}px`}>
+   {#key eq.mode}
+   <div class="body" bind:offsetHeight={pageH} in:fadeIn out:fadeOut>
     {#if eq.mode === 'simple'}
       <div class="simple">
         {#each bandNames as name, i (name)}
           <label class="slider">
             <span>{t(name)}</span>
-            <input
-              type="range"
+            <Slider
+              centered
+              label={t(name)}
               min={-GAIN_LIMIT}
               max={GAIN_LIMIT}
-              step="0.5"
-              value={eq.simple[i]}
-              oninput={(e) => equalizer.update((d) => (d.simple[i] = Number(e.currentTarget.value)))}
+              step={0.5}
+              value={eq.simple[i] ?? 0}
+              oninput={(v) => equalizer.update((d) => (d.simple[i] = v))}
             />
             <output>{sign(eq.simple[i] ?? 0)} dB</output>
           </label>
@@ -150,23 +189,23 @@
       </div>
     {:else}
       {#if eq.mode === 'advanced'}
-        <label class="preset">
-          {t('eq.preset')}
-          <select
+        <div class="preset">
+          <span>{t('eq.preset')}</span>
+          <Select
+            dark
+            compact
+            label={t('eq.preset')}
+            placeholder={t('eq.preset.custom')}
             value={presetOf(eq.advanced) ?? ''}
-            onchange={(e) => {
-              const p = PRESETS.find((x) => x.id === e.currentTarget.value);
+            options={PRESETS.map((p) => ({ value: p.id, label: t(`eq.preset.${p.id}`) }))}
+            onchange={(id) => {
+              const p = PRESETS.find((x) => x.id === id);
               if (p) equalizer.update((d) => (d.advanced = [...p.gains]));
             }}
-          >
-            <option value="" disabled>{t('eq.preset.custom')}</option>
-            {#each PRESETS as p (p.id)}
-              <option value={p.id}>{t(`eq.preset.${p.id}`)}</option>
-            {/each}
-          </select>
-        </label>
+          />
+        </div>
       {/if}
-      <svg bind:this={svg} class="curve" viewBox="0 0 {W} {H}" role="group" aria-label={t('eq.curve')} onpointermove={move} onpointerup={() => (dragging = -1)} onpointercancel={() => (dragging = -1)}>
+      <svg bind:this={svg} bind:clientWidth={W} class="curve" viewBox="0 0 {W} {H}" height={H} role="group" aria-label={t('eq.curve')} onpointermove={move} onpointerup={() => (dragging = -1)} onpointercancel={() => (dragging = -1)}>
         {#each [-12, 0, 12] as db (db)}
           <line class="grid" x1="0" x2={W} y1={yOf(db)} y2={yOf(db)} />
           <text class="axis" x="4" y={yOf(db) - 3}>{sign(db)}</text>
@@ -205,35 +244,38 @@
           <button class="add" type="button" disabled={eq.pro.length >= MAX_PRO_BANDS} aria-label={t('eq.add')} title={t('eq.add')} onclick={addBand}>+</button>
         </div>
         <div class="editor">
-          <label>
-            {t('eq.type')}
-            <select value={band.type} onchange={(e) => equalizer.update((d) => d.pro[at] && (d.pro[at].type = e.currentTarget.value as BandType))}>
-              {#each BAND_TYPES as type (type)}
-                <option value={type}>{formatBandType(type, t)}</option>
-              {/each}
-            </select>
-          </label>
-          <label>
-            {t('eq.freq')}
-            <input
-              type="range"
-              min="0"
-              max="1000"
+          <div class="field">
+            <span>{t('eq.type')}</span>
+            <Select
+              dark
+              compact
+              label={t('eq.type')}
+              value={band.type}
+              options={BAND_TYPES.map((type) => ({ value: type, label: formatBandType(type, t) }))}
+              onchange={(v) => equalizer.update((d) => d.pro[at] && (d.pro[at].type = v as BandType))}
+            />
+          </div>
+          <div class="field">
+            <span>{t('eq.freq')}</span>
+            <Slider
+              label={t('eq.freq')}
+              min={0}
+              max={1000}
               value={Math.round(freqPosition(band.freq, MIN_HZ, MAX_HZ) * 1000)}
-              oninput={(e) => equalizer.update((d) => d.pro[at] && (d.pro[at].freq = hzOf((Number(e.currentTarget.value) / 1000) * W)))}
+              oninput={(v) => equalizer.update((d) => d.pro[at] && (d.pro[at].freq = hzOf((v / 1000) * W)))}
             />
             <output>{formatHz(band.freq)} Hz</output>
-          </label>
-          <label>
-            {t('eq.gain')}
-            <input type="range" min={-GAIN_LIMIT} max={GAIN_LIMIT} step="0.5" value={band.gain} oninput={(e) => equalizer.update((d) => d.pro[at] && (d.pro[at].gain = Number(e.currentTarget.value)))} />
+          </div>
+          <div class="field">
+            <span>{t('eq.gain')}</span>
+            <Slider centered label={t('eq.gain')} min={-GAIN_LIMIT} max={GAIN_LIMIT} step={0.5} value={band.gain} oninput={(v) => equalizer.update((d) => d.pro[at] && (d.pro[at].gain = v))} />
             <output>{sign(band.gain)} dB</output>
-          </label>
-          <label>
-            {t('eq.q')}
-            <input type="range" min="0.1" max="18" step="0.1" value={band.q} oninput={(e) => equalizer.update((d) => d.pro[at] && (d.pro[at].q = Number(e.currentTarget.value)))} />
+          </div>
+          <div class="field">
+            <span>{t('eq.q')}</span>
+            <Slider label={t('eq.q')} min={0.1} max={18} step={0.1} value={band.q} oninput={(v) => equalizer.update((d) => d.pro[at] && (d.pro[at].q = v))} />
             <output>{band.q.toFixed(1)}</output>
-          </label>
+          </div>
           <div class="row">
             <Switch bare checked={band.on} label={t('eq.band.on')} onchange={(on) => equalizer.update((d) => d.pro[at] && (d.pro[at].on = on))} />
             <button type="button" class="reset" disabled={eq.pro.length <= 1} onclick={removeBand}><Icon name="trash" size={14} /> {t('eq.remove')}</button>
@@ -241,6 +283,8 @@
         </div>
       {/if}
     {/if}
+   </div>
+   {/key}
   </div>
   {#if boost > HEADROOM_DB && eq.enabled}
     <p class="warn" role="status">{t('eq.headroom', { db: String(Math.round(boost)) })}</p>
@@ -274,6 +318,7 @@
     flex-wrap: wrap;
   }
   .modes {
+    position: relative;
     display: inline-flex;
     padding: 2px;
     border-radius: var(--radius-s);
@@ -290,10 +335,29 @@
     font: inherit;
     cursor: pointer;
   }
-  .modes button.on,
+  .modes button {
+    position: relative;
+    z-index: 1;
+    transition: color var(--m-view) ease-out;
+  }
+  .modes button.on {
+    color: var(--accent-text);
+  }
   .chips button.on {
     background: var(--accent);
     color: var(--accent-text);
+  }
+  /* The highlight is one shape that slides under the tabs, not a colour that jumps between them. */
+  .pill {
+    position: absolute;
+    top: 2px;
+    bottom: 2px;
+    left: 0;
+    border-radius: var(--radius-s);
+    background: var(--accent);
+  }
+  .pill.ready {
+    transition: transform var(--m-view) cubic-bezier(0.3, 0.8, 0.3, 1), width var(--m-view) cubic-bezier(0.3, 0.8, 0.3, 1);
   }
   .reset {
     margin-left: auto;
@@ -310,19 +374,25 @@
     opacity: 0.4;
     cursor: default;
   }
+  .stage {
+    position: relative;
+    overflow: clip;
+    overflow-clip-margin: 8px;
+    transition: height var(--m-view) cubic-bezier(0.3, 0.8, 0.3, 1), opacity var(--m-micro) ease-out;
+  }
+  .stage.off {
+    opacity: 0.45;
+  }
   .body {
     display: grid;
     gap: 12px;
-  }
-  .body.off {
-    opacity: 0.45;
   }
   .simple {
     display: grid;
     gap: 10px;
   }
   .slider,
-  .editor label {
+  .editor .field {
     display: grid;
     grid-template-columns: 90px 1fr 64px;
     align-items: center;
@@ -334,28 +404,16 @@
     color: #e9ebf3;
     font-variant-numeric: tabular-nums;
   }
-  input[type='range'] {
-    width: 100%;
-    accent-color: var(--accent);
-  }
   .preset {
     display: inline-flex;
     align-items: center;
     gap: 8px;
     color: var(--e-dim);
   }
-  select {
-    padding: 4px 8px;
-    border: 1px solid var(--e-line);
-    border-radius: var(--radius-s);
-    background: var(--e-fill);
-    color: #e9ebf3;
-    font: inherit;
-  }
   .curve {
+    display: block;
     width: 100%;
-    height: auto;
-    max-height: 170px;
+    height: 150px;
     touch-action: none;
     border-radius: var(--radius-s);
     background: var(--e-fill);

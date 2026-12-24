@@ -64,7 +64,7 @@ export function auditCards(tag: string, delays = [1000, 3000]): void {
       let fixed = 0;
       for (const card of document.querySelectorAll<HTMLElement>('[id^="row-"] .preview')) {
         const img = card.querySelector<HTMLImageElement>('img:not(.live)');
-        if (!img || card.querySelector('img.live.loaded')) continue;
+        if (!img || card.querySelector('img.live')) continue;
         const box = card.getBoundingClientRect();
         if (box.width === 0 || box.bottom < 0 || box.top > innerHeight) continue;
         seen++;

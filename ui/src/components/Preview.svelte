@@ -2,8 +2,10 @@
   /**
    * Thumbnail of an item, filling its parent box. Shows a calm generated
    * placeholder (gradient from the id plus the type icon) until the real
-   * thumbnail arrives from the service, then fades it in through the motion
-   * module. Items without a thumbnail keep the placeholder.
+   * thumbnail arrives from the service. The picture is always drawn over the
+   * placeholder, with no state or fade between a loaded file and its being
+   * visible, so it can never be loaded and hidden. Items without a thumbnail
+   * keep the placeholder.
    */
   import Icon from './Icon.svelte';
   import { api } from '../lib/api';
@@ -88,7 +90,7 @@
       if (el.getAttribute('src') !== wanted || loadedSrc === wanted) {
         // Loaded but still invisible is the case to catch: the picture is there and the card shows nothing. (A GIF
         // that is playing hides its still on purpose.)
-        if (state.shown && state.opacity === '0' && !liveLoaded) {
+        if (state.shown && state.opacity === '0') {
           thumbLog.add('BLANK', { ...state, ...whyInvisible(el), request: timing(wanted) });
           // Show it by hand, without waiting for the class and its transition, until this address changes.
           el.style.transition = 'none';
@@ -142,7 +144,6 @@
   let root = $state<HTMLElement>();
   let visible = $state(false);
   let moving = $state(false);
-  let liveLoaded = $state(false);
   const liveSrc = $derived(moving ? api.fileUrl(item) : null);
 
   $effect(() => {
@@ -161,7 +162,6 @@
     return () => {
       give();
       moving = false;
-      liveLoaded = false;
     };
   });
 
@@ -179,10 +179,9 @@
   {#if src && !failed}
     <img
       bind:this={img}
-      class={{ loaded: loaded && !liveLoaded, tiny }}
+      class={{ tiny }}
       src={shown}
       alt=""
-      decoding="async"
       draggable="false"
       {@attach settled}
       onload={(e) => {
@@ -203,7 +202,7 @@
   {/if}
   {#if liveSrc}
     <!-- The GIF itself, over its still thumbnail, once it has loaded: the browser animates it. -->
-    <img class={['live', { loaded: liveLoaded, tiny }]} src={liveSrc} alt="" decoding="async" draggable="false" onload={() => (liveLoaded = true)} />
+    <img class={['live', { tiny }]} src={liveSrc} alt="" draggable="false" />
   {/if}
   {#if showWave}
     <span class="wave" aria-hidden="true">
@@ -252,11 +251,6 @@
     width: 100%;
     height: 100%;
     object-fit: cover;
-    opacity: 0;
-    transition: opacity var(--m-micro) ease-out;
-  }
-  img.loaded {
-    opacity: 1;
   }
   img.live {
     z-index: 1;

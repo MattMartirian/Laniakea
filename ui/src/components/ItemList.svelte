@@ -847,7 +847,7 @@
           { opacity: 0.45, transform: 'scale(1)' },
           { opacity: 0, transform: `scale(${1 + 14 / Math.max(rect.width, 80)}, ${1 + 14 / Math.max(rect.height, 80)})` },
         ],
-        { duration: 760, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+        { duration: motion.duration('view') * 3, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
       ).finished.then(() => ring.remove(), () => ring.remove());
     };
 

@@ -764,15 +764,15 @@
     border: 2px solid var(--border);
     border-top-color: var(--text-3);
     border-radius: 50%;
+  }
+  /* It turns only while motion is on; at "none" it stands still. */
+  :global([data-motion]:not([data-motion='none'])) .wait {
     animation: spin 0.9s linear infinite;
   }
   @keyframes spin {
     to {
       transform: rotate(360deg);
     }
-  }
-  :global([data-motion='none']) .wait {
-    animation: none;
   }
   .problem {
     margin: 0;
@@ -941,7 +941,7 @@
     display: block;
     height: 100%;
     background: var(--accent);
-    transition: width 120ms linear;
+    transition: width var(--m-micro) linear;
   }
 
   /* Done */

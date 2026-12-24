@@ -649,7 +649,7 @@
   "audio.view.bars": "Bars",
   "audio.view.wave": "Waveform",
   "audio.view.spectrum": "Spectrogram",
-  "audio.view.scope": "Live waveform",
+  "audio.view.liveWave": "Live waveform",
   "eq.title": "Equalizer",
   "eq.mode": "Equalizer mode",
   "eq.mode.simple": "Simple",

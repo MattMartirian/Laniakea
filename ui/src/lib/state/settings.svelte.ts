@@ -33,7 +33,7 @@ const AUDIO_COVER_KEY = 'laniakea.audioCover';
 const HIDDEN_TYPES_KEY = 'laniakea.hiddenTypes';
 
 /** The ways a song is drawn in the viewer, in the order the button cycles through them. */
-export const AUDIO_VIEWS = ['bars', 'wave', 'spectrum', 'live', 'scope', 'bands'] as const;
+export const AUDIO_VIEWS = ['bars', 'wave', 'spectrum', 'live', 'liveWave', 'bands'] as const;
 export type AudioView = (typeof AUDIO_VIEWS)[number];
 
 /** Seconds without movement before the immersive full screen hides its controls. */

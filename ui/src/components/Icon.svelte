@@ -65,7 +65,7 @@
     viewWave: 'M2 12h2.5l2-6 3 12 3-9 2 5 2-2H22',
     viewSpectrum: 'M4 4h5v5H4zM11 4h4v5h-4zM17 4h3v5h-3zM4 11h5v4H4zM11 11h4v4h-4zM4 17h5v3H4zM17 11h3v4h-3z',
     equalizer: 'M6 4v6M6 14v6M12 4v2M12 10v10M18 4v9M18 17v3M4 10h4M10 6h4M16 13h4',
-    viewScope: 'M2 12h3l2-6 3 12 3-10 2 6 2-4h5',
+    viewLiveWave: 'M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4',
     viewBands: 'M4 20V13M4 20h16M9 20V6M14 20v-9M19 20V9M7 7h4M12 12h4M17 10h4',
     viewLive: 'M12 12.5a1 1 0 1 0 0-1 1 1 0 0 0 0 1zM8 8a5.7 5.7 0 0 0 0 8M16 8a5.7 5.7 0 0 1 0 8M5 5a9.9 9.9 0 0 0 0 14M19 5a9.9 9.9 0 0 1 0 14',
     rewind: 'M20 6l-7 6 7 6zM11 6l-7 6 7 6z',

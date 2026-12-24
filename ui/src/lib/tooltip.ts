@@ -1,80 +1,66 @@
 /**
- * A small tooltip for buttons that show only an icon: `use:tooltip={'Name'}` (or `{@attach}` with the same
- * function). It appears a moment after the pointer rests on the element or the keyboard focuses it, above it or
- * below when there is no room, and goes away on leaving, blurring, pressing or Escape. The element keeps its own
- * aria-label; this is only the visible hint.
+ * A small tooltip that shows at once, on hover and on keyboard focus. It lives on <body>, above everything, so no
+ * card or list can clip it, and it is placed by `placeTip`: below its anchor, so it never covers the thing the
+ * anchor belongs to, flipped above only when there is no room below, and kept inside the window. Use it as `{@attach tip(text)}` on an element; the element also needs its own
+ * aria-label, because the tooltip is only for the eye.
  */
-import { motion } from './motion/index.svelte';
 
-const DELAY_MS = 200;
-
-let tip: HTMLDivElement | null = null;
-
-function hide(): void {
-  tip?.remove();
-  tip = null;
+export interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
 }
 
-function show(node: HTMLElement, text: string): void {
-  hide();
-  const el = document.createElement('div');
-  el.className = 'tip';
-  el.setAttribute('role', 'presentation');
-  el.textContent = text;
-  document.body.append(el);
-  const box = node.getBoundingClientRect();
-  const own = el.getBoundingClientRect();
-  const above = box.top - own.height - 8 >= 4;
-  const left = Math.min(Math.max(4, box.left + box.width / 2 - own.width / 2), window.innerWidth - own.width - 4);
-  el.style.left = `${left}px`;
-  el.style.top = `${above ? box.top - own.height - 8 : box.bottom + 8}px`;
-  const move = motion.allowsMovement ? (above ? 4 : -4) : 0;
-  el.animate(
-    [
-      { opacity: 0, transform: `translateY(${move}px)` },
-      { opacity: 1, transform: 'translateY(0)' },
-    ],
-    { duration: motion.duration('micro'), easing: 'ease-out' },
-  );
-  tip = el;
+/** Where a tooltip of size `tip` goes for an `anchor`, inside a window of `view`. Pure, so it can be tested. */
+export function placeTip(anchor: Box, tip: { w: number; h: number }, view: { w: number; h: number }, gap = 6, edge = 4): { x: number; y: number; below: boolean } {
+  const below = anchor.y + anchor.h + gap + tip.h <= view.h - edge;
+  const y = below ? anchor.y + anchor.h + gap : anchor.y - tip.h - gap;
+  const centred = anchor.x + anchor.w / 2 - tip.w / 2;
+  const x = Math.max(edge, Math.min(centred, view.w - tip.w - edge));
+  return { x, y: Math.max(edge, Math.min(y, view.h - tip.h - edge)), below };
 }
 
-export function tooltip(node: HTMLElement, text: string): { update(next: string): void; destroy(): void } {
-  let label = text;
-  let timer = 0;
-  const arm = () => {
-    clearTimeout(timer);
-    timer = window.setTimeout(() => show(node, label), DELAY_MS);
-  };
-  const off = () => {
-    clearTimeout(timer);
-    hide();
-  };
-  const focus = () => {
-    // Only for the keyboard: a click focuses too, and the tip would flash under the pointer.
-    if (node.matches(':focus-visible')) arm();
-  };
-  const key = (event: KeyboardEvent) => {
-    if (event.key === 'Escape') off();
-  };
-  node.addEventListener('pointerenter', arm);
-  node.addEventListener('pointerleave', off);
-  node.addEventListener('pointerdown', off);
-  node.addEventListener('focus', focus);
-  node.addEventListener('blur', off);
-  node.addEventListener('keydown', key);
-  return {
-    update(next) {
-      label = next;
-    },
-    destroy() {
-      off();
-      node.removeEventListener('pointerenter', arm);
-      node.removeEventListener('pointerleave', off);
-      node.removeEventListener('pointerdown', off);
-      node.removeEventListener('focus', focus);
-      node.removeEventListener('blur', off);
-      node.removeEventListener('keydown', key);
-    },
+/** An attachment that gives its element a tooltip with `text`, after `delayMs` (none by default). */
+export function tip(text: string, delayMs = 0): (el: HTMLElement) => () => void {
+  return (el) => {
+    let bubble: HTMLElement | null = null;
+    let timer = 0;
+    const hide = (): void => {
+      clearTimeout(timer);
+      bubble?.remove();
+      bubble = null;
+    };
+    const show = (): void => {
+      hide();
+      if (delayMs > 0) timer = window.setTimeout(place, delayMs);
+      else place();
+    };
+    const place = (): void => {
+      bubble = document.createElement('div');
+      bubble.className = 'tip';
+      bubble.setAttribute('aria-hidden', 'true');
+      bubble.textContent = text;
+      document.body.append(bubble);
+      const a = el.getBoundingClientRect();
+      const b = bubble.getBoundingClientRect();
+      const p = placeTip({ x: a.x, y: a.y, w: a.width, h: a.height }, { w: b.width, h: b.height }, { w: innerWidth, h: innerHeight });
+      bubble.style.left = `${p.x}px`;
+      bubble.style.top = `${p.y}px`;
+      bubble.classList.add('on');
+    };
+    el.addEventListener('pointerenter', show);
+    el.addEventListener('pointerleave', hide);
+    el.addEventListener('focus', show);
+    el.addEventListener('blur', hide);
+    addEventListener('scroll', hide, true);
+    return () => {
+      hide();
+      el.removeEventListener('pointerenter', show);
+      el.removeEventListener('pointerleave', hide);
+      el.removeEventListener('focus', show);
+      el.removeEventListener('blur', hide);
+      removeEventListener('scroll', hide, true);
+    };
   };
 }

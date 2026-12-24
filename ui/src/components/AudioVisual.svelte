@@ -29,7 +29,8 @@
     timeTicks,
     } from '../lib/audio-visual';
   import type { AudioInfo } from '../lib/api/types';
-  import type { AudioView } from '../lib/state/settings.svelte';
+  import { AUDIO_VIEWS, type AudioView } from '../lib/state/settings.svelte';
+  import { motion } from '../lib/motion/index.svelte';
   import { t } from '../lib/i18n/index.svelte';
 
   let {
@@ -432,11 +433,42 @@
     ctx.fillText('dB', 4 * dpr, 0);
   }
 
+  /** The view that was last drawn, so a change of view can be told apart from a plain redraw. */
+  let drawnView: AudioView | null = null;
+  const SLIDE = 36;
+
+  /**
+   * Changing view is a short carousel: the old picture, kept as it was, slides a little out and fades while the
+   * new one slides in and fades in, towards the side the new view is on in the list. Reduced motion keeps only the
+   * fade, and no motion at all skips it.
+   */
+  function transitionView(from: AudioView, to: AudioView): void {
+    const target = canvas;
+    const duration = motion.duration('view');
+    if (!target || duration <= 0 || target.width < 2) return;
+    const dir = Math.sign(AUDIO_VIEWS.indexOf(to) - AUDIO_VIEWS.indexOf(from)) || 1;
+    const move = motion.allowsMovement ? SLIDE : 0;
+    const ghost = document.createElement('canvas');
+    ghost.width = target.width;
+    ghost.height = target.height;
+    ghost.getContext('2d')?.drawImage(target, 0, 0);
+    ghost.className = 'ghost';
+    ghost.setAttribute('aria-hidden', 'true');
+    target.after(ghost);
+    const options = { duration, easing: 'cubic-bezier(0.3, 0.8, 0.3, 1)', fill: 'both' } as const;
+    ghost
+      .animate([{ opacity: 1, transform: 'translateX(0)' }, { opacity: 0, transform: `translateX(${-dir * move}px)` }], options)
+      .finished.then(() => ghost.remove(), () => ghost.remove());
+    target.animate([{ opacity: 0, transform: `translateX(${dir * move}px)` }, { opacity: 1, transform: 'translateX(0)' }], options);
+  }
+
   function draw(): void {
     frame = 0;
     if (!canvas || width < 2 || height < 2) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
+    if (drawnView !== null && drawnView !== view) transitionView(drawnView, view);
+    drawnView = view;
     const dpr = window.devicePixelRatio || 1;
     const w = Math.round(width * dpr);
     const h = Math.round(height * dpr);
@@ -552,6 +584,15 @@
     width: 100%;
     height: 100%;
     touch-action: none;
+  }
+  /* The picture that was on screen, sliding out over the new one while the view changes. */
+  .visual :global(canvas.ghost) {
+    position: absolute;
+    inset: 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
   }
   canvas.seekable {
     cursor: pointer;

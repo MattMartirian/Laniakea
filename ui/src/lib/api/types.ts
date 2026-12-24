@@ -45,6 +45,11 @@ export interface AudioInfo {
    * How strong each band is over time: `cols` columns of `bands` values, 0 to 255, low to high. The bands are
    * spread on a log scale from `minHz` to `maxHz`; 255 is `ceilDb` and 0 is `floorDb`.
    */
+  /**
+   * The real waveform: `[low, high, low, high, ...]` per bucket as -127 to 127, scaled so the loudest sample of the
+   * song is full height. `coarse` is for the overview, `fine` for the close-up; null when it could not be decoded.
+   */
+  waveform: { coarse: number[]; fine: number[] } | null;
   spectrogram: {
     cols: number;
     bands: number;

@@ -135,3 +135,37 @@ export function bandLevels(db: ArrayLike<number>, bins: readonly (readonly [numb
 export function holdPeaks(previous: readonly number[], levels: readonly number[], fall: number): number[] {
   return levels.map((level, i) => Math.max(level, (previous[i] ?? -Infinity) - fall));
 }
+
+// --- the real waveform -----------------------------------------------------------------------------------------------
+
+/** Seconds of the song the close-up shows at once, with the playing moment in the middle. */
+export const ZOOM_SECONDS = 12;
+
+/**
+ * The lowest and highest value, -1 to 1, of the part of a real waveform between two positions of the song (0 to
+ * 1). `buckets` holds `[low, high, low, high, ...]` as -127 to 127. Null when the span is outside the song.
+ */
+export function waveRange(buckets: ArrayLike<number>, from: number, to: number): { low: number; high: number } | null {
+  const count = Math.floor(buckets.length / 2);
+  if (count === 0 || to <= 0 || from >= 1 || !(to > from)) return null;
+  const first = Math.max(0, Math.min(count - 1, Math.floor(Math.max(0, from) * count)));
+  const last = Math.max(first + 1, Math.min(count, Math.ceil(Math.min(1, to) * count)));
+  let low = 0;
+  let high = 0;
+  for (let i = first; i < last; i++) {
+    low = Math.min(low, (buckets[i * 2] ?? 0) / 127);
+    high = Math.max(high, (buckets[i * 2 + 1] ?? 0) / 127);
+  }
+  return { low: Math.max(-1, low), high: Math.min(1, high) };
+}
+
+/** Where the close-up starts, in seconds: the moment playing is in the middle of the window. */
+export function zoomStart(time: number): number {
+  return time - ZOOM_SECONDS / 2;
+}
+
+/** The time after dragging the close-up by `dx` of its `width` pixels: the wave follows the pointer. */
+export function scrubbedTime(startTime: number, dx: number, width: number, length: number): number {
+  if (!(width > 0)) return startTime;
+  return Math.min(Math.max(0, length), Math.max(0, startTime - (dx / width) * ZOOM_SECONDS));
+}

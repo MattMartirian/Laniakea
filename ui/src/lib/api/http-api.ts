@@ -248,6 +248,7 @@ export class HttpApi implements LibraryApi {
       tags: AudioInfo['tags'];
       has_cover: boolean;
       peaks: number[];
+      waveform: { coarse: number[]; fine: number[] } | null;
       spectrogram: {
         cols: number;
         bands: number;
@@ -268,6 +269,7 @@ export class HttpApi implements LibraryApi {
       tags: r.tags,
       hasCover: r.has_cover,
       peaks: r.peaks,
+      waveform: r.waveform,
       spectrogram: r.spectrogram && {
         cols: r.spectrogram.cols,
         bands: r.spectrogram.bands,

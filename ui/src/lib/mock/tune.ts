@@ -47,6 +47,19 @@ export function mockAudioInfo(id: string): AudioInfo {
     const swell = 0.6 + 0.4 * Math.sin(i / 60);
     return Math.round(Math.sqrt(level * swell) * 255);
   });
+  // A real-looking waveform: a kick every beat that swings further down than up, and a wandering tone with an offset.
+  const wave = (count: number): number[] => {
+    const out: number[] = [];
+    for (let i = 0; i < count; i++) {
+      const t = (i / count) * 24;
+      const kick = Math.max(0, 1 - ((t * 2) % 1) * 4);
+      const body = 0.3 + 0.2 * Math.sin(t * 1.3) + 0.1 * next();
+      const high = Math.min(1, body * 0.7 + kick * 0.45);
+      const low = Math.min(1, body * 0.9 + kick * 0.95);
+      out.push(Math.round(-low * 127), Math.round(high * 127));
+    }
+    return out;
+  };
   const cols = 768;
   const bands = 128;
   const data: number[] = [];
@@ -78,6 +91,7 @@ export function mockAudioInfo(id: string): AudioInfo {
       { key: 'Encoder', value: 'Mock 1.0', common: false },
     ],
     peaks,
+    waveform: { coarse: wave(1200), fine: wave(960) },
     spectrogram: { cols, bands, minHz: 20, maxHz: 20000, floorDb: -88, ceilDb: -13, data },
   };
 }

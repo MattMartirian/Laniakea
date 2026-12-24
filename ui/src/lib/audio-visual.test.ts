@@ -87,3 +87,34 @@ test('a band takes the strongest of its bins, and a cap falls slowly but jumps u
   assert.deepEqual(holdPeaks([-20, -50], [-40, -10], 3), [-23, -10]);
   assert.deepEqual(holdPeaks([], [-40], 3), [-40]);
 });
+
+import { ZOOM_SECONDS, scrubbedTime, waveRange, zoomStart } from './audio-visual.ts';
+
+test('a span of the real waveform reports its own lowest and highest value, kept apart', () => {
+  // Four buckets: low and high of each, as -127 to 127.
+  const buckets = [-127, 64, -10, 20, -40, 127, 0, 0];
+  const first = waveRange(buckets, 0, 0.25);
+  assert.equal(first?.low, -1);
+  assert.ok(Math.abs((first?.high ?? 0) - 64 / 127) < 1e-9);
+  const spanning = waveRange(buckets, 0.2, 0.6);
+  assert.equal(spanning?.low, -1, 'a span over several buckets keeps the lowest low');
+  assert.equal(spanning?.high, 1, 'and the highest high');
+  assert.equal(waveRange(buckets, 0.5, 0.75)?.high, 1);
+});
+
+test('outside the song or with no data there is nothing to draw', () => {
+  const buckets = [-10, 10, -10, 10];
+  assert.equal(waveRange(buckets, -0.5, -0.1), null);
+  assert.equal(waveRange(buckets, 1, 1.4), null);
+  assert.equal(waveRange([], 0, 1), null);
+  assert.ok(waveRange(buckets, -0.2, 0.3), 'a span that overlaps the start still draws');
+});
+
+test('the close-up puts the playing moment in the middle and dragging it moves the wave with the pointer', () => {
+  assert.equal(zoomStart(30), 30 - ZOOM_SECONDS / 2);
+  // Dragging half the width to the right shows an earlier part: time goes back by half the window.
+  assert.equal(scrubbedTime(30, 100, 200, 120), 30 - ZOOM_SECONDS / 2);
+  assert.equal(scrubbedTime(30, -100, 200, 120), 30 + ZOOM_SECONDS / 2);
+  assert.equal(scrubbedTime(2, 400, 200, 120), 0, 'never before the start');
+  assert.equal(scrubbedTime(118, -400, 200, 120), 120, 'never past the end');
+});

@@ -649,6 +649,8 @@
   "audio.view.bars": "Bars",
   "audio.view.wave": "Waveform",
   "audio.view.spectrum": "Spectrogram",
+  "audio.view.realWave": "Real waveform",
+  "audio.noWave": "The real waveform is not available for this format.",
   "audio.view.liveWave": "Live waveform",
   "eq.title": "Equalizer",
   "eq.mode": "Equalizer mode",

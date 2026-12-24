@@ -649,6 +649,8 @@
   "audio.view.bars": "Barras",
   "audio.view.wave": "Onda",
   "audio.view.spectrum": "Espectrograma",
+  "audio.view.realWave": "Onda real",
+  "audio.noWave": "La onda real de esta canción no está disponible para este formato.",
   "audio.view.liveWave": "Onda en vivo",
   "eq.title": "Ecualizador",
   "eq.mode": "Modo del ecualizador",

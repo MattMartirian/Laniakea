@@ -204,6 +204,11 @@
     if (locked) return;
     untrack(() => {
       const gen = ++generation;
+      // Where the cards were, so the ones that stay glide to their new place instead of jumping (a search, a sort).
+      // A different folder has nothing to glide from: its cards arrive one after another.
+      const sameFolder = ready && arrivedIn === q.folderId;
+      arrival = { before: sameFolder && motion.duration('view') > 0 ? snapshot() : null };
+      arrivedIn = q.folderId;
       requested = new Set([0]);
       ready = false;
       loaded = [];
@@ -220,6 +225,7 @@
           loaded = items;
           total = page.total;
           ready = true;
+          if (mode !== 'masonry') void playArrival();
         },
         () => {
           if (gen === generation) ready = true;
@@ -246,7 +252,9 @@
     const gen = generation;
     const q = untrack(() => query);
     api.listShapes(q).then((s) => {
-      if (gen === generation) shapes = s;
+      if (gen !== generation) return;
+      shapes = s;
+      void playArrival();
     });
   });
 
@@ -493,6 +501,48 @@
   }
 
   const cards = () => [...(scroller?.querySelectorAll<HTMLElement>('[id^="row-"]') ?? [])];
+
+  /** Where every visible card is now, by item or folder id. */
+  function snapshot(): Map<string, DOMRect> {
+    const rects = new Map<string, DOMRect>();
+    for (const el of cards()) {
+      const id = anyIdAt(Number(el.id.slice(4)));
+      if (id) rects.set(id, el.getBoundingClientRect());
+    }
+    return rects;
+  }
+
+  let arrival: { before: Map<string, DOMRect> | null } | null = null;
+  let arrivedIn = '';
+
+  /**
+   * Plays the arrival of a freshly loaded list: a card that was already on screen glides from where it was, and the
+   * others fade in (rising a little when movement is on), one after another over the first few cards. At "none"
+   * there is nothing to play.
+   */
+  async function playArrival(): Promise<void> {
+    const pending = arrival;
+    if (!pending) return;
+    arrival = null;
+    await tick();
+    const duration = motion.duration('view');
+    if (duration <= 0) return;
+    const move = motion.allowsMovement;
+    let fresh = 0;
+    for (const el of cards()) {
+      const id = anyIdAt(Number(el.id.slice(4)));
+      const old = id ? pending.before?.get(id) : undefined;
+      if (old && move) {
+        const now = el.getBoundingClientRect();
+        const dx = old.left - now.left;
+        const dy = old.top - now.top;
+        if (Math.abs(dx) >= 0.5 || Math.abs(dy) >= 0.5) el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration, easing: EASE });
+      } else if (!old) {
+        const from = move ? { opacity: 0, transform: 'translateY(10px)' } : { opacity: 0 };
+        el.animate([from, { opacity: 1, transform: 'none' }], { duration, easing: EASE, delay: Math.min(fresh++, 14) * 22, fill: 'backwards' });
+      }
+    }
+  }
 
   /**
    * Changes the list and slides every visible card from where it was to where

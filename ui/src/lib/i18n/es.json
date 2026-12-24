@@ -690,7 +690,6 @@
   "eq.type.lowpass": "Pasa bajos",
   "eq.type.highpass": "Pasa altos",
   "eq.type.notch": "Muesca",
-  "eq.headroom": "Esta curva sube el volumen hasta {db} dB en algún punto. Un limitador evita que distorsione, pero conviene bajar un poco las bandas.",
   "audio.view.bands": "Analizador",
   "audio.view.live": "Espectro",
   "audio.noSpectrum": "No hay datos suficientes para dibujar el espectrograma de este audio.",

@@ -690,7 +690,6 @@
   "eq.type.lowpass": "Low pass",
   "eq.type.highpass": "High pass",
   "eq.type.notch": "Notch",
-  "eq.headroom": "This curve raises the level by up to {db} dB somewhere. A limiter keeps it from distorting, but it is better to lower the bands a little.",
   "audio.view.bands": "Analyzer",
   "audio.view.live": "Spectrum",
   "audio.noSpectrum": "There is not enough data to draw this audio's spectrogram.",

@@ -192,9 +192,6 @@ export function peakBoost(eq: EqSettings): number {
   return Math.max(0, ...curve(filtersFor(eq), 96));
 }
 
-/** Boosts beyond this can clip; the limiter catches them, but the user is told. */
-export const HEADROOM_DB = 6;
-
 // --- presets for the advanced bands ------------------------------------------------------------------------------------
 
 export const PRESETS: readonly { id: string; gains: EqSettings['advanced'] }[] = [

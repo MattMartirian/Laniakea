@@ -9,14 +9,12 @@
     ADVANCED_BANDS,
     BAND_TYPES,
     GAIN_LIMIT,
-    HEADROOM_DB,
     MAX_PRO_BANDS,
     PRESETS,
     curve,
     defaultEq,
     filtersFor,
     newBand,
-    peakBoost,
     presetOf,
     type BandType,
     type EqMode,
@@ -44,7 +42,6 @@
       .map((db, i) => `${i === 0 ? 'M' : 'L'}${((i / 119) * W).toFixed(1)} ${yOf(db).toFixed(1)}`)
       .join(' '),
   );
-  const boost = $derived(peakBoost(eq));
   let selected = $state(0);
   /** The chosen band, kept inside the list when bands are removed or the file changes. */
   const at = $derived(Math.min(selected, eq.pro.length - 1));
@@ -286,9 +283,6 @@
    </div>
    {/key}
   </div>
-  {#if boost > HEADROOM_DB && eq.enabled}
-    <p class="warn" role="status">{t('eq.headroom', { db: String(Math.round(boost)) })}</p>
-  {/if}
 </section>
 
 <style>
@@ -466,9 +460,4 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-  }
-  .warn {
-    margin: 0;
-    color: var(--warning);
-  }
-</style>
+  }</style>

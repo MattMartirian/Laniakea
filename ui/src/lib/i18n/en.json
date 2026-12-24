@@ -763,7 +763,7 @@
   "wizard.zones.hidden": "Hidden",
   "wizard.zones.hidden.body": "Encrypted and traceless: you can take it off the list.",
   "wizard.zones.showHidden": "Show the Hidden zone in the list",
-  "wizard.zones.showHidden.hint": "You can see the Hidden zone right in the list.",
+  "wizard.zones.showHidden.hint": "You can see the Hidden zone right in the list. (You can change this in settings)",
   "wizard.help": "More information",
   "wizard.help.close": "Close",
   "wizard.help.ok": "Got it",

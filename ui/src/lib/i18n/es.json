@@ -763,7 +763,7 @@
   "wizard.zones.hidden": "Oculta",
   "wizard.zones.hidden.body": "Cifrada y sin rastro: puedes sacarla de la lista.",
   "wizard.zones.showHidden": "Mostrar la zona Oculta en la lista",
-  "wizard.zones.showHidden.hint": "Puedes ver la zona Oculta directamente.",
+  "wizard.zones.showHidden.hint": "Puedes ver la zona Oculta directamente. (Puedes cambiarlo en la configuración)",
   "wizard.help": "Más información",
   "wizard.help.close": "Cerrar",
   "wizard.help.ok": "Entendido",

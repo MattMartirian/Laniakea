@@ -64,6 +64,8 @@
     viewBars: 'M5 19v-6M10 19V6M15 19V10M20 19V4',
     viewWave: 'M2 12h2.5l2-6 3 12 3-9 2 5 2-2H22',
     viewSpectrum: 'M4 4h5v5H4zM11 4h4v5h-4zM17 4h3v5h-3zM4 11h5v4H4zM11 11h4v4h-4zM4 17h5v3H4zM17 11h3v4h-3z',
+    viewMirror: 'M3 12h18M6 12V8M6 12v4M9.5 12V5M9.5 12v7M13 12V9M13 12v3M16.5 12V6M16.5 12v6M20 12v-2M20 12v2',
+    viewBands: 'M4 20V13M4 20h16M9 20V6M14 20v-9M19 20V9M7 7h4M12 12h4M17 10h4',
     viewLive: 'M12 12.5a1 1 0 1 0 0-1 1 1 0 0 0 0 1zM8 8a5.7 5.7 0 0 0 0 8M16 8a5.7 5.7 0 0 1 0 8M5 5a9.9 9.9 0 0 0 0 14M19 5a9.9 9.9 0 0 1 0 14',
     rewind: 'M20 6l-7 6 7 6zM11 6l-7 6 7 6z',
     frameNext: 'M5 6l9 6-9 6zM19 6v12',

@@ -5,7 +5,26 @@
    * the live one reads the player's own output. Clicking or dragging jumps in the song (not on the live view).
    * Colours come from the theme, read each time it draws, so the fade between themes is followed.
    */
-  import { colourRamp, downsample, formatClock, formatHz, frequencyTicks, liveBars, pseudoPeaks, shareAt, timeTicks } from '../lib/audio-visual';
+  import { graphOf } from '../lib/audio-graph';
+  import {
+    BAND_CEIL_DB,
+    BAND_FLOOR_DB,
+    bandBins,
+    bandLevels,
+    colourRamp,
+    dbShare,
+    downsample,
+    formatClock,
+    formatHz,
+    frequencyTicks,
+    freqPosition,
+    holdPeaks,
+    liveBars,
+    pseudoPeaks,
+    shareAt,
+    timeTicks,
+    waveRanges,
+  } from '../lib/audio-visual';
   import type { AudioInfo } from '../lib/api/types';
   import type { AudioView } from '../lib/state/settings.svelte';
   import { t } from '../lib/i18n/index.svelte';
@@ -42,37 +61,22 @@
   let height = $state(0);
   let dragging = false;
 
+  const isLive = $derived(view === 'live' || view === 'mirror' || view === 'bands');
   const peaks = $derived(info && info.peaks.length > 0 ? info.peaks : pseudoPeaks(seedKey));
   const spectrogram = $derived(info?.spectrogram ?? null);
 
-  // --- the live view: the player's output, through an analyser -------------------------------------------------
-  let context: AudioContext | undefined;
-  const analysers = new WeakMap<HTMLMediaElement, AnalyserNode>();
-
-  function analyserOf(el: HTMLAudioElement): AnalyserNode | undefined {
-    const found = analysers.get(el);
-    if (found) return found;
-    try {
-      context ??= new AudioContext();
-      const analyser = context.createAnalyser();
-      analyser.fftSize = 512;
-      analyser.smoothingTimeConstant = 0.78;
-      // From here the sound goes through the graph: it must be connected to the speakers and running, or it is silent.
-      context.createMediaElementSource(el).connect(analyser);
-      analyser.connect(context.destination);
-      void context.resume();
-      analysers.set(el, analyser);
-      return analyser;
-    } catch {
-      return undefined;
-    }
-  }
+  // --- the live views: the player's output, through the shared audio graph (see audio-graph.ts) -------------------
+  const analyserOf = (el: HTMLAudioElement): AnalyserNode | undefined => graphOf(el)?.analyser;
 
   // --- drawing ----------------------------------------------------------------------------------------------------
   let spectrumCanvas: HTMLCanvasElement | undefined;
   let spectrumKey = '';
   let frame = 0;
   const smooth: number[] = [];
+  /** The mirror view's bars and the band view's levels and caps, kept between frames so they move smoothly. */
+  const mirror: { min: number; max: number }[] = [];
+  let bandCaps: number[] = [];
+  let bandSmooth: number[] = [];
 
   function colours(): { rest: string; done: string } {
     return { rest: rest ? getComputedStyle(rest).color : '#666', done: done ? getComputedStyle(done).color : '#99f' };
@@ -245,6 +249,97 @@
     ctx.globalAlpha = 1;
   }
 
+  function drawMirror(ctx: CanvasRenderingContext2D, w: number, h: number, c: { rest: string; done: string }, dpr: number): void {
+    const analyser = player ? analyserOf(player) : undefined;
+    const wave = new Float32Array(analyser?.fftSize ?? 2048);
+    analyser?.getFloatTimeDomainData(wave);
+    const bar = 4 * dpr;
+    const gap = 3 * dpr;
+    const count = Math.max(8, Math.floor((w + gap) / (bar + gap)));
+    const ranges = waveRanges(wave, count);
+    const mid = h / 2;
+    ctx.fillStyle = c.rest;
+    ctx.globalAlpha = 0.5;
+    ctx.fillRect(0, mid - dpr / 2, w, dpr);
+    ctx.globalAlpha = 1;
+    ranges.forEach((r, i) => {
+      // The real crests: the highest sample above the line and the lowest below it. Rise at once, fall slowly.
+      const prev = mirror[i] ?? { min: 0, max: 0 };
+      const next = { max: Math.max(Math.max(0, r.max), prev.max - 0.03), min: Math.min(Math.min(0, r.min), prev.min + 0.03) };
+      mirror[i] = next;
+      const up = Math.min(1, next.max * 1.6) * (mid - 2 * dpr);
+      const down = Math.min(1, -next.min * 1.6) * (mid - 2 * dpr);
+      ctx.fillStyle = c.done;
+      ctx.globalAlpha = 0.55 + 0.45 * Math.min(1, Math.max(next.max, -next.min) * 1.6);
+      ctx.beginPath();
+      ctx.roundRect(i * (bar + gap), mid - Math.max(dpr, up), bar, Math.max(dpr, up) + Math.max(dpr, down), bar / 2);
+      ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+  }
+
+  function drawBands(ctx: CanvasRenderingContext2D, w: number, h: number, c: { rest: string; done: string }, dpr: number): void {
+    const analyser = player ? analyserOf(player) : undefined;
+    const db = new Float32Array(analyser?.frequencyBinCount ?? 4096).fill(-Infinity);
+    analyser?.getFloatFrequencyData(db);
+    const rate = analyser?.context.sampleRate ?? 44100;
+    const x0 = 38 * dpr;
+    const y0 = 6 * dpr;
+    const pw = w - x0 - 6 * dpr;
+    const ph = h - y0 - 20 * dpr;
+    if (pw < 40 || ph < 20) return;
+    const MIN_HZ = 20;
+    const MAX_HZ = 20000;
+    const count = Math.max(12, Math.min(64, Math.floor(pw / (9 * dpr))));
+    const bins = bandBins(count, MIN_HZ, MAX_HZ, rate, db.length);
+    const levels = bandLevels(db, bins).map((v) => (Number.isFinite(v) ? v : BAND_FLOOR_DB));
+    // The bars rise at once and fall at a steady speed; the caps hold longer.
+    bandSmooth = levels.map((v, i) => Math.max(v, (bandSmooth[i] ?? BAND_FLOOR_DB) - 1.2));
+    bandCaps = holdPeaks(bandCaps, bandSmooth, 0.35);
+
+    ctx.font = `${11 * dpr}px system-ui, sans-serif`;
+    ctx.lineWidth = dpr;
+    ctx.strokeStyle = 'rgb(255 255 255 / 0.12)';
+    ctx.fillStyle = c.rest;
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'middle';
+    for (let level = BAND_CEIL_DB; level >= BAND_FLOOR_DB + 10; level -= 20) {
+      const y = y0 + ph * (1 - dbShare(level));
+      ctx.beginPath();
+      ctx.moveTo(x0, y);
+      ctx.lineTo(x0 + pw, y);
+      ctx.stroke();
+      ctx.fillText(`${level}`, x0 - 6 * dpr, y);
+    }
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    for (const tick of frequencyTicks(MIN_HZ, MAX_HZ, 0.09)) {
+      const x = x0 + pw * freqPosition(tick.hz, MIN_HZ, MAX_HZ);
+      ctx.beginPath();
+      ctx.moveTo(x, y0 + ph);
+      ctx.lineTo(x, y0 + ph + 3 * dpr);
+      ctx.stroke();
+      ctx.fillText(formatHz(tick.hz), Math.min(w - 10 * dpr, Math.max(x0 + 6 * dpr, x)), y0 + ph + 5 * dpr);
+    }
+    const slot = pw / count;
+    const gap = Math.max(dpr, slot * 0.18);
+    const gradient = ctx.createLinearGradient(0, y0 + ph, 0, y0);
+    gradient.addColorStop(0, c.rest);
+    gradient.addColorStop(1, c.done);
+    bandSmooth.forEach((v, i) => {
+      const bh = ph * dbShare(v);
+      ctx.fillStyle = gradient;
+      ctx.fillRect(x0 + i * slot + gap / 2, y0 + ph - bh, slot - gap, Math.max(0, bh));
+      const cap = y0 + ph * (1 - dbShare(bandCaps[i] ?? BAND_FLOOR_DB));
+      ctx.fillStyle = c.done;
+      ctx.fillRect(x0 + i * slot + gap / 2, cap - 2 * dpr, slot - gap, 2 * dpr);
+    });
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = c.rest;
+    ctx.fillText('dB', 4 * dpr, 0);
+  }
+
   function draw(): void {
     frame = 0;
     if (!canvas || width < 2 || height < 2) return;
@@ -263,9 +358,12 @@
     if (view === 'bars') drawBars(ctx, w, h, c, share, dpr);
     else if (view === 'wave') drawWave(ctx, w, h, c, share, dpr);
     else if (view === 'spectrum') drawSpectrum(ctx, w, h, c, share, dpr);
-    else drawLive(ctx, w, h, c, dpr);
-    // The live view keeps going while it plays, and for a moment after, so the bars can settle.
-    if (view === 'live' && (playing || smooth.some((v) => v > 1))) frame = requestAnimationFrame(draw);
+    else if (view === 'live') drawLive(ctx, w, h, c, dpr);
+    else if (view === 'mirror') drawMirror(ctx, w, h, c, dpr);
+    else drawBands(ctx, w, h, c, dpr);
+    // The live views keep going while it plays, and for a moment after, so the bars can settle.
+    const moving = playing || smooth.some((v) => v > 1) || mirror.some((r) => r.max > 0.01 || r.min < -0.01) || bandSmooth.some((v, i) => v > BAND_FLOOR_DB + 1 || (bandCaps[i] ?? BAND_FLOOR_DB) > BAND_FLOOR_DB + 1);
+    if ((view === 'live' || view === 'mirror' || view === 'bands') && moving) frame = requestAnimationFrame(draw);
   }
 
   function schedule(): void {
@@ -298,7 +396,7 @@
   }
 
   function down(event: PointerEvent): void {
-    if (view === 'live' || event.button !== 0) return;
+    if (isLive || event.button !== 0) return;
     dragging = true;
     canvas?.setPointerCapture(event.pointerId);
     onscrub(true);
@@ -326,7 +424,7 @@
   {/if}
   <canvas
     bind:this={canvas}
-    class={{ seekable: view !== 'live' }}
+    class={{ seekable: !isLive }}
     aria-hidden="true"
     onpointerdown={down}
     onpointermove={(e) => dragging && seekAt(e)}

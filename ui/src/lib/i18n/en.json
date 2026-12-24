@@ -649,6 +649,8 @@
   "audio.view.bars": "Bars",
   "audio.view.wave": "Waveform",
   "audio.view.spectrum": "Spectrogram",
+  "audio.view.mirror": "Mirror",
+  "audio.view.bands": "Bands",
   "audio.view.live": "Live",
   "audio.noSpectrum": "There is not enough data to draw this song's spectrogram.",
   "viewer.speed": "Speed: {rate}",

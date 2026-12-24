@@ -649,6 +649,8 @@
   "audio.view.bars": "Barras",
   "audio.view.wave": "Onda",
   "audio.view.spectrum": "Espectrograma",
+  "audio.view.mirror": "Espejo",
+  "audio.view.bands": "Bandas",
   "audio.view.live": "En vivo",
   "audio.noSpectrum": "No hay datos suficientes para dibujar el espectrograma de esta canción.",
   "viewer.speed": "Velocidad: {rate}",

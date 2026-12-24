@@ -18,6 +18,7 @@
   import { demoItems } from '../lib/devtools/demo-galaxy';
   import { galaxy } from '../lib/state/galaxy.svelte';
   import { library } from '../lib/state/library.svelte';
+  import { settings } from '../lib/state/settings.svelte';
   import { view } from '../lib/state/view.svelte';
   import { viewer } from '../lib/state/viewer.svelte';
 
@@ -88,6 +89,7 @@
       text: library.text,
       ...library.queryTags(),
       sort: view.sort,
+      hiddenKinds: settings.hiddenTypes,
       deep: view.subitems === 'on',
     };
     const page = await api.listItems(query, 0, LIMIT);

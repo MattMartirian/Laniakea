@@ -193,6 +193,7 @@
     text: library.text,
     ...library.queryTags(),
     sort: view.sort,
+    hiddenKinds: settings.hiddenTypes,
     deep: view.subitems === 'on',
   });
 
@@ -1234,7 +1235,7 @@
       <!-- The galaxy or the orbit screen above is the whole view. -->
     {:else if ready && count === 0 && (rowsMode || folders.length === 0)}
       <div class="middle">
-        {#if library.filtering}
+        {#if library.filtering || settings.hiddenTypes.length > 0}
           <EmptyState icon="search" title={t('empty.noResults')} body={t('empty.noResultsBody')}>
             <button
               class="btn"
@@ -1242,6 +1243,7 @@
               onclick={() => {
                 library.tags = [];
                 library.text = '';
+                settings.showAllTypes();
               }}
             >
               {t('empty.clearFilters')}

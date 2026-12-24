@@ -7,6 +7,7 @@
    * subfolders among the items, it also says where they go.
    */
   import Icon from './Icon.svelte';
+  import TypeFilter from './TypeFilter.svelte';
   import type { SortKey } from '../lib/api/types';
   import { t } from '../lib/i18n/index.svelte';
   import type { MenuAction } from '../lib/menu-actions';
@@ -162,6 +163,7 @@
       aria-haspopup="menu"
       aria-expanded={open}
       aria-controls="sort-list"
+      title={`${t('view.sort')}: ${t(`view.sort.${view.sort}`)}`}
       aria-label={`${t('view.sort')}: ${t(`view.sort.${view.sort}`)}`}
       onclick={toggle}
       oncontextmenu={(e) => onMenu(e, 'sort', view.sort)}
@@ -176,7 +178,6 @@
       }}
     >
       <Icon name="sort" size={16} />
-      <span>{t(`view.sort.${view.sort}`)}</span>
       <span class="caret"><Icon name="chevron" size={14} /></span>
     </button>
     {#if open}
@@ -213,6 +214,8 @@
       </ul>
     {/if}
   </div>
+
+  <TypeFilter />
 
   {#if DEVTOOLS}
   <div class="modes">

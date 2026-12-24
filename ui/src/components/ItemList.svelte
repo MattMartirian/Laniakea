@@ -210,6 +210,7 @@
       arrival = { before: sameFolder && motion.duration('view') > 0 ? snapshot() : null };
       arrivedIn = q.folderId;
       requested = new Set([0]);
+      reloading = true;
       // In the same folder the cards on screen stay where they are until the new list arrives, so they are not torn
       // down and rebuilt (which would reload their thumbnails); another folder starts from an empty list.
       if (!sameFolder) {
@@ -232,10 +233,15 @@
           total = page.total;
           if (newShapes) shapes = newShapes;
           ready = true;
+          reloading = false;
+          // The window kept moving while the list was on its way: ask for the pages it shows now.
+          onRange(seen.start, seen.end);
           if (mode !== 'masonry' || newShapes) void playArrival();
         },
         () => {
-          if (gen === generation) ready = true;
+          if (gen !== generation) return;
+          ready = true;
+          reloading = false;
         },
       );
     });
@@ -312,7 +318,13 @@
     });
   }
 
+  /** The rows on screen, and whether a new list is still on its way (pages asked for now would land in the old one). */
+  let seen = { start: 0, end: 0 };
+  let reloading = false;
+
   function onRange(start: number, end: number): void {
+    seen = { start, end };
+    if (reloading) return;
     const first = Math.max(0, itemIndex(start));
     const last = Math.min(total, itemIndex(end)) - 1;
     if (last < first) return;

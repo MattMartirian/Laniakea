@@ -74,7 +74,7 @@
    * frame (1 is at once), `fall` how much a bar drops per frame, and `blur` how much of each bar is borrowed from
    * its two neighbours. Raise `attack` and lower `fall` and `blur` for a livelier picture.
    */
-  const LIVE_SMOOTHING = { attack: 0.6, fall: 0.022, blur: 0.18 };
+  const LIVE_SMOOTHING = { attack: 0.4, fall: 0.016, blur: 0.22 };
   const LIVE_FLOOR_DB = -85;
   const LIVE_CEIL_DB = -12;
   /** A paused song is silent for the drawing: the bars fall to nothing instead of freezing on the last sound. */

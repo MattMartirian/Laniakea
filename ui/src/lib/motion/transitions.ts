@@ -2,6 +2,7 @@
  * Svelte transitions wrapped by the motion module. Svelte transitions are
  * interruptible by design (V-01): a new state change reverses or skips them.
  */
+import { flip } from 'svelte/animate';
 import { cubicOut } from 'svelte/easing';
 import type { TransitionConfig } from 'svelte/transition';
 import { motion } from './index.svelte';
@@ -76,6 +77,30 @@ export function mPop(_node: Element, { kind = 'micro' }: { kind?: Kind } = {}): 
     duration: motion.duration(kind),
     easing: cubicOut,
     css: (t, u) => `opacity: ${t}; transform: scale(${1 - u * grow})`,
+  };
+}
+
+/**
+ * The siblings of a chip that came or went glide to their new place (FLIP) instead of appearing there. Use with
+ * `animate:` on the keyed child of an each block; with movement off it jumps.
+ */
+export function mFlip(node: Element, rects: { from: DOMRect; to: DOMRect }, { kind = 'view' }: { kind?: Kind } = {}) {
+  return flip(node, rects, { duration: motion.allowsMovement ? motion.duration(kind) : 0, easing: cubicOut });
+}
+
+/**
+ * A chip leaving: it fades and shrinks a little, and at once stops taking room in its row (it is lifted out of the flow
+ * where it was), so the chips after it glide into its place while it goes. The row needs `position: relative`.
+ */
+export function mLeave(node: Element, { kind = 'micro' }: { kind?: Kind } = {}): TransitionConfig {
+  const el = node as HTMLElement;
+  const { offsetLeft: left, offsetTop: top, offsetWidth: width } = el;
+  const shrink = motion.allowsMovement ? 0.08 : 0;
+  return {
+    duration: motion.duration(kind),
+    easing: cubicOut,
+    css: (t, u) =>
+      `position: absolute; left: ${left}px; top: ${top}px; width: ${width}px; margin: 0; opacity: ${t}; transform: scale(${1 - u * shrink})`,
   };
 }
 

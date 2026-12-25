@@ -5,7 +5,7 @@
   import { t } from '../lib/i18n/index.svelte';
   import { selection } from '../lib/state/selection.svelte';
   import { tags } from '../lib/state/tags.svelte';
-  import { mRise } from '../lib/motion/transitions';
+  import { mCollapse } from '../lib/motion/transitions';
 
   let { zone }: { zone: ZoneKind } = $props();
 
@@ -18,7 +18,7 @@
 </script>
 
 {#if selection.size > 0}
-  <div class="bar" role="toolbar" aria-label={t('selection.toolbar')} transition:mRise>
+  <div class="bar" role="toolbar" aria-label={t('selection.toolbar')} transition:mCollapse={{ gap: true }}>
     <span class="count" role="status">{t('selection.count', { count: selection.size })}</span>
     {#each ACTIONS as { action, icon } (action)}
       <button

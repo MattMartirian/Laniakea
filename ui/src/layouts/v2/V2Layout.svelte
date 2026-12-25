@@ -22,6 +22,7 @@
   import { t } from '../../lib/i18n/index.svelte';
   import { setNativeFrame } from '../../lib/native';
   import { motion } from '../../lib/motion/index.svelte';
+  import { mRise } from '../../lib/motion/transitions';
   import { library, ROOT_ID } from '../../lib/state/library.svelte';
   import type { LayoutProps } from '../types';
 
@@ -423,7 +424,7 @@
 
       {#if compactSearch && searchOpen && !locked && !library.home}
         <!-- svelte-ignore a11y_no_noninteractive_element_interactions (Escape closes the panel) -->
-        <div id="v2-search-pop" class="search-pop" role="search" onkeydown={closeSearch} {@attach focusSearch}>
+        <div id="v2-search-pop" class="search-pop" role="search" onkeydown={closeSearch} {@attach focusSearch} transition:mRise={{ kind: 'micro', distance: -8 }}>
           <SearchBox />
         </div>
       {/if}

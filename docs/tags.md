@@ -44,3 +44,10 @@ the service. Decisions are Matt's, from 2026-12-22.
 - **Moving a file to a more visible zone** makes its tags visible there; a notice with Undo says so.
   Setting: always tell me, or not.
 - Several protected zones are independent: only the unlocked ones contribute tags.
+- **Choosing the zones of a tag.** In the tag editor each tag lists the zones it is in. Ticking a zone makes the
+  tag in that zone's own index, empty and with its colour; unticking takes it out, but only where it has no
+  files. A tag can only be sent to Public or to a zone that is open. A locked zone is listed, disabled, with
+  a note to unlock it; its tags are never read or written. Giving a file a tag that exists only in another
+  zone creates it in the file's zone, which is the permission the user gives by tagging.
+- **Tag panel of a file.** It lists every tag the session can read, with a lock on the ones that come from a
+  zone the file is not in.

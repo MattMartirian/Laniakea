@@ -4,7 +4,7 @@
  * files is kept, deleted or asked about, as the settings say.
  */
 import { api } from '../api';
-import type { TagInfo } from '../api/types';
+import type { TagInfo, ZoneKind } from '../api/types';
 import { t } from '../i18n/index.svelte';
 import { library } from './library.svelte';
 import { notices } from './notices.svelte';
@@ -20,6 +20,11 @@ class Tags {
   private pendingTimer: ReturnType<typeof setTimeout> | undefined;
   /** The tag manager dialog is open. */
   managerOpen = $state(false);
+
+  /** The zones a tag can be sent to: Public and each protected zone, locked or not. */
+  zoneStates = $derived(
+    library.tree.filter((n) => n.zoneRoot).map((n): { zone: ZoneKind; locked: boolean } => ({ zone: n.zone, locked: n.locked })),
+  );
 
   /** The colour of a tag, if it has one. */
   colorOf(name: string): string | null {

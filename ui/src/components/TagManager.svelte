@@ -9,6 +9,7 @@
   import { t } from '../lib/i18n/index.svelte';
   import { formatCount } from '../lib/format';
   import { api } from '../lib/api';
+  import type { ZoneKind } from '../lib/api/types';
   import { library } from '../lib/state/library.svelte';
   import { tags } from '../lib/state/tags.svelte';
   import { mPop } from '../lib/motion/transitions';
@@ -20,7 +21,7 @@
   let fresh = $state('');
   let similar = $state<string[]>([]);
   let needle = $state('');
-  let editing = $state<{ name: string; color: string | null } | null>(null);
+  let editing = $state<{ name: string; color: string | null; zones: ZoneKind[] } | null>(null);
   /** Tags the user threw away; they go for real when the manager closes. */
   let marked = $state<string[]>([]);
 
@@ -71,8 +72,8 @@
     marked = marked.includes(name) ? marked.filter((m) => m !== name) : [...marked, name];
   }
 
-  function edit(name: string, color: string | null): void {
-    editing = { name, color };
+  function edit(name: string, color: string | null, zones: ZoneKind[]): void {
+    editing = { name, color, zones };
     queueMicrotask(() => editor?.open());
   }
 
@@ -165,7 +166,7 @@
               disabled={gone}
               aria-label={t('tags.manager.rename', { tag: tag.name })}
               title={t('tags.manager.rename', { tag: tag.name })}
-              onclick={() => edit(tag.name, tag.color)}
+              onclick={() => edit(tag.name, tag.color, tag.zones)}
             >
               <Icon name="edit" size={13} />
             </button>
@@ -204,6 +205,7 @@
     bind:this={editor}
     name={editing.name}
     color={editing.color}
+    zones={editing.zones}
     onSave={(to, color) => saveEdit(editing!.name, to, color)}
     onClose={() => (editing = null)}
   />

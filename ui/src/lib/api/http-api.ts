@@ -24,6 +24,7 @@ import {
   type TagSyncMode,
   type SetupRequest,
   type TagCount,
+  type TagCounts,
   type TagInfo,
   type TrashEntry,
   type ViewChange,
@@ -340,6 +341,15 @@ export class HttpApi implements LibraryApi {
   async untagItems(ids: string[], tag: string): Promise<string[]> {
     const reply = await post<{ orphans: string[] }>('/tags/remove', { ids, tag });
     return reply.orphans;
+  }
+
+  tagCounts(ids: string[]): Promise<TagCounts> {
+    return post('/tags/of', { ids });
+  }
+
+  async tagHolders(ids: string[], tag: string, has: boolean): Promise<string[]> {
+    const reply = await post<{ ids: string[] }>('/tags/holders', { ids, tag, has });
+    return reply.ids;
   }
 
   renameTag(oldName: string, newName: string): Promise<TagInfo> {

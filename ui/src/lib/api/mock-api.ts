@@ -26,6 +26,7 @@ import {
   type SetupRequest,
   type SortKey,
   type TagCount,
+  type TagCounts,
   type TagInfo,
   type TrashEntry,
   type ViewChange,
@@ -680,6 +681,22 @@ export class MockApi implements LibraryApi {
     for (const item of this.allItems().filter((i) => wanted.has(i.id))) item.tags = item.tags.filter((t) => t !== name);
     this.lastQuery = null;
     return this.listOrphanTags();
+  }
+
+  async tagCounts(ids: string[]): Promise<TagCounts> {
+    const wanted = new Set(ids);
+    const items = this.allItems().filter((i) => wanted.has(i.id));
+    const counts = new Map<string, number>();
+    for (const item of items) for (const tag of item.tags) counts.set(tag, (counts.get(tag) ?? 0) + 1);
+    return { total: items.length, tags: [...counts].map(([name, count]) => ({ name, count })) };
+  }
+
+  async tagHolders(ids: string[], tag: string, has: boolean): Promise<string[]> {
+    const name = this.checkTag(tag);
+    const wanted = new Set(ids);
+    return this.allItems()
+      .filter((i) => wanted.has(i.id) && i.tags.includes(name) === has)
+      .map((i) => i.id);
   }
 
   async renameTag(oldName: string, newName: string): Promise<TagInfo> {

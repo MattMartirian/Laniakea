@@ -7,9 +7,32 @@
 
   // Sit above the jobs pop-up when it is open.
   const bottom = $derived(16 + (jobs.popupHeight > 0 ? jobs.popupHeight + 8 : 0));
+
+  let region = $state<HTMLElement>();
+
+  // A modal dialog sits in the browser's top layer: it covers everything in the page, a notice included, with its
+  // backdrop, and keeps whatever is outside it from being clicked. So while one is open the notices live inside the
+  // topmost one, where nothing dims them and their buttons work, and go back to the page when it closes.
+  $effect(() => {
+    const el = region;
+    if (!el) return;
+    const home = el.parentElement;
+    const place = () => {
+      const open = [...document.querySelectorAll<HTMLDialogElement>('dialog[open]')];
+      const target = open.at(-1) ?? home;
+      if (target && el.parentElement !== target) target.append(el);
+    };
+    const watch = new MutationObserver(place);
+    watch.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['open'] });
+    place();
+    return () => {
+      watch.disconnect();
+      if (home && el.parentElement !== home) home.append(el);
+    };
+  });
 </script>
 
-<div class="toasts" role="status" aria-live="polite" style:bottom="{bottom}px">
+<div class="toasts" role="status" aria-live="polite" style:bottom="{bottom}px" bind:this={region}>
   {#each toasts.list as toast (toast.id)}
     <div class="toast" transition:mRise={{ distance: 10 }}>
       <span>{toast.text}</span>
@@ -38,7 +61,7 @@
     position: fixed;
     right: 16px;
     bottom: 16px;
-    z-index: 90;
+    z-index: 1000;
     display: flex;
     flex-direction: column;
     gap: 8px;

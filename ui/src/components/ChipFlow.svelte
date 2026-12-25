@@ -8,7 +8,8 @@
    *  - every chip sits at the top left of the list and is only ever moved by `transform`, and the list has an explicit
    *    height, so a change is just new targets and CSS transitions carry each chip from wherever it is;
    *  - a chip that arrives is placed at its final spot unseen and fades in; a chip that leaves stays where it was and
-   *    fades out while its slot closes at once, and is dropped when it is gone.
+   *    fades out while its slot closes at once, and is dropped when it is gone. Every other chip stays fully opaque and
+   *    slides to its place in the same moment, all with the same transition, also when that means another row.
    *
    * Nothing is measured from the live layout of the list, so scrolling, wrapping and reflow cannot disturb it, and no
    * animation is ever cancelled or restarted. "Ninguna" makes every transition instant, reduced motion keeps the
@@ -88,25 +89,6 @@
     return { at, height: rowHeight > 0 ? y + rowHeight : 0 };
   });
 
-  /**
-   * Chips that change row do not travel: they would cross the chips that are making room. They leave their old spot at
-   * once, wait there unseen while the others glide, and fade in at their new one.
-   */
-  const hopping = new SvelteSet<string>();
-  $effect.pre(() => {
-    if (!motion.allowsMovement) return;
-    for (const [k, p] of layout.at) {
-      const was = lastPlace.get(k);
-      if (!was || Math.abs(was.y - p.y) < 1 || hopping.has(k) || settling.has(k)) continue;
-      hopping.add(k);
-      const timer = setTimeout(() => {
-        timers.delete(timer);
-        hopping.delete(k);
-      }, motion.duration('view') + 60);
-      timers.add(timer);
-    }
-  });
-
   $effect(() => {
     for (const [k, p] of layout.at) lastPlace.set(k, p);
   });
@@ -167,9 +149,8 @@
   {#each rendered as r (r.k)}
     {const p = $derived(place(r.k, r.leaving))}
     {const fresh = $derived(settling.has(r.k))}
-    {const hop = $derived(hopping.has(r.k))}
     <li
-      class={['item', { leaving: r.leaving, fresh, hop, hidden: !sizes.has(r.k) || (fresh && !initial.has(r.k)) }]}
+      class={['item', { leaving: r.leaving, fresh, hidden: !sizes.has(r.k) || (fresh && !initial.has(r.k)) }]}
       style:transform="translate({p.x}px, {p.y}px)"
       {@attach (el) => untrack(() => measure(el, r.k))}
     >
@@ -199,10 +180,6 @@
   }
   .item.fresh {
     transition: none;
-  }
-  .item.hop {
-    transition: none;
-    opacity: 0;
   }
   .item.hidden {
     opacity: 0;

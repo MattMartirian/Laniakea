@@ -1,0 +1,25 @@
+/* Mono: pure black, white and greys for the whole interface, so that the colours of the files are the only colour on screen. */
+:root[data-theme='mono'] {
+  color-scheme: dark;
+  --bg: #000000;
+  --surface-1: #0b0b0b;
+  --surface-2: #161616;
+  --surface-3: #222222;
+  --border: #3d3d3d;
+  --text: #ffffff;
+  --text-2: #c9c9c9;
+  --text-3: #9c9c9c;
+  --accent: #ffffff;
+  --accent-strong: #d6d6d6;
+  --accent-text: #000000;
+  --danger: #e8b3ad;
+  --warning: #d8cfae;
+  --success: #b5cdb8;
+  --focus: #ffffff;
+  /* The status colours keep only a trace of hue, enough to tell them apart. File kinds and the shelf are left to show their own colours. */
+  --amber: #d9d9d9;
+  --amber-strong: #bfbfbf;
+  --amber-text: #000000;
+  --amber-focus: #ffffff;
+  --pole: #000000;
+}

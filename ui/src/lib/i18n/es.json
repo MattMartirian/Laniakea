@@ -385,6 +385,7 @@
   "detail.didYouMean": "¿Querías decir:",
   "detail.keepMine": "No, crear \"{tag}\"",
   "tags.manager.group": "Agrupar por zona",
+  "tags.drag.already": "{tag} ya está en esa zona.",
   "tags.edit.zones": "Zonas",
   "tags.edit.zoneLocked": "Debes descifrar la zona para enviar la etiqueta a esta zona.",
   "tags.edit.zoneHasFiles": "Aún tiene archivos en {zone}. Quítasela primero.",

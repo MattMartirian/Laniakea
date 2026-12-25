@@ -236,7 +236,7 @@
                 {#each list as tag (tag.name)}
                   {const gone = $derived(marked.includes(tag.name))}
                   <li>
-                    <span class={['chip', { gone }]} style={gone ? undefined : tint(tag.color)} onpointerdown={(e) => pickUp(e, tag)} role="group" aria-label={tag.name}>
+                    <span class={['chip', 'drag', { gone }]} style={gone ? undefined : tint(tag.color)} onpointerdown={(e) => pickUp(e, tag)} role="group" aria-label={tag.name}>
                       <span class="name">{tag.name}</span>
                       <span class="count">{formatCount(tag.count)}</span>
                       {#if tag.zones.length > 1}
@@ -346,6 +346,14 @@
     background: none;
     color: var(--accent);
     font: inherit;
+    cursor: pointer;
+  }
+  /* A chip in a zone section can be picked up: the hand shows it, and its text is not for selecting. */
+  .chip.drag {
+    cursor: grab;
+    user-select: none;
+  }
+  .chip.drag .act {
     cursor: pointer;
   }
   .sections {

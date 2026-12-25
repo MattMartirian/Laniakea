@@ -10,6 +10,7 @@
   import ItemList from '../../components/ItemList.svelte';
   import Logo from '../../components/Logo.svelte';
   import SearchBox from '../../components/SearchBox.svelte';
+  import BackButton from '../../components/BackButton.svelte';
   import Sidebar from '../../components/Sidebar.svelte';
   import TagFilter from '../../components/TagFilter.svelte';
   import ViewBar from '../../components/ViewBar.svelte';
@@ -88,6 +89,7 @@
       >
         <Icon name="menu" />
       </button>
+      <BackButton />
       <div class="search"><SearchBox /></div>
       <div class="tagfilter"><TagFilter /></div>
       <div class="spacer"></div>
@@ -216,7 +218,7 @@
     border-bottom: 1px solid var(--border);
   }
   .search {
-    width: min(420px, 40%);
+    width: min(280px, 30%);
   }
   .tagfilter {
     width: min(280px, 26%);

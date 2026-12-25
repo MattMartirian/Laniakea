@@ -47,6 +47,14 @@ export function mExpand(node: Element, { kind = 'view' }: { kind?: Kind } = {}):
   };
 }
 
+/**
+ * A side panel opening or closing: it grows sideways so what is beside it glides to its new size. Below the width
+ * where such a panel sits under the content (760 px) there is no sideways room to take, and it only fades.
+ */
+export function mSidePanel(node: Element, params: { kind?: Kind } = {}): TransitionConfig {
+  return window.matchMedia('(max-width: 760px)').matches ? mFade(node, params) : mExpand(node, params);
+}
+
 /** A chip appearing: fades in and grows slightly from 92%; a plain fade when movement is off. */
 export function mPop(_node: Element, { kind = 'micro' }: { kind?: Kind } = {}): TransitionConfig {
   const grow = motion.allowsMovement ? 0.08 : 0;

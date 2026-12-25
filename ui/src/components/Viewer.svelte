@@ -35,7 +35,7 @@
   import { captureFrame } from '../lib/player';
   import { VideoControls } from '../lib/video-controls.svelte';
   import { VideoMarks } from '../lib/state/video-marks.svelte';
-  import { mCollapse, mFade } from '../lib/motion/transitions';
+  import { mCollapse, mFade, mSidePanel } from '../lib/motion/transitions';
   import { motion } from '../lib/motion/index.svelte';
   import type { AudioInfo, Item, VideoMark } from '../lib/api/types';
 
@@ -731,7 +731,7 @@
       </button>
     </div>
     {#if showInfo && item}
-      <aside class="info" aria-label={t('detail.label')} transition:mFade>
+      <aside class="info" aria-label={t('detail.label')} transition:mSidePanel>
         {#if editing}
           <div class="title-edit">
           <label class="title-label" for="viewer-title">{t('item.title.label')}</label>

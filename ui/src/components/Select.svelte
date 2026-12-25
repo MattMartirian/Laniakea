@@ -69,13 +69,19 @@
       if (!button?.contains(target) && !list?.contains(target)) open = false;
     };
     const close = () => (open = false);
+    // The list is placed with fixed coordinates, so a scroll anywhere else would leave it hanging: it closes. The
+    // list's own scrolling (a long list) is what the user does inside it, and must not close it.
+    const scrolled = (event: Event) => {
+      if (event.target instanceof Node && list?.contains(event.target)) return;
+      close();
+    };
     window.addEventListener('pointerdown', outside, true);
     window.addEventListener('resize', close);
-    window.addEventListener('scroll', close, true);
+    window.addEventListener('scroll', scrolled, true);
     return () => {
       window.removeEventListener('pointerdown', outside, true);
       window.removeEventListener('resize', close);
-      window.removeEventListener('scroll', close, true);
+      window.removeEventListener('scroll', scrolled, true);
     };
   });
 

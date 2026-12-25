@@ -8,7 +8,7 @@ description = "Laniakea library model: storage layout, index, folders, items and
 [dependencies]
 # Same SQLite build as the encrypted zones will use (one SQLite per process).
 # Building it on Windows needs Strawberry Perl (first on PATH) and NASM.
-rusqlite = { version = "0.44", features = ["bundled-sqlcipher-vendored-openssl"] }
+rusqlite = { version = "0.44", features = ["bundled-sqlcipher-vendored-openssl", "functions"] }
 getrandom = "0.4"
 blake3 = "1"
 laniakea-worker = { path = "../laniakea-worker", default-features = false, features = ["client"] }

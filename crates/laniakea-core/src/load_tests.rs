@@ -26,7 +26,7 @@ fn within<T>(what: &str, limit: Duration, work: impl FnOnce() -> T) -> T {
 }
 
 fn query(folder: &str, sort: SortKey, text: &str, deep: bool) -> ItemQuery {
-    ItemQuery { folder_id: folder.into(), text: text.into(), tags: vec![], any_tags: vec![], hidden_kinds: vec![], sort, deep }
+    ItemQuery { folder_id: folder.into(), text: text.into(), tags: vec![], any_tags: vec![], hidden_kinds: vec![], sort, seed: 0, deep }
 }
 
 /// Puts `n` invented items in `folder` straight into the index, in one transaction.

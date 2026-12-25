@@ -293,6 +293,13 @@
   });
   /** The item the saved point was already applied to, so it is applied once per opening. */
   let resumed = '';
+  // Leaving the item forgets it, so coming back to it (another file in between, then this one again) resumes it again.
+  $effect(() => {
+    const id = item?.id;
+    return () => {
+      if (resumed === id) resumed = '';
+    };
+  });
   $effect(() => {
     const player = video;
     const id = item?.id;

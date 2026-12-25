@@ -12,6 +12,7 @@
   import type { VideoControls } from '../lib/video-controls.svelte';
   import { settings, type AudioView } from '../lib/state/settings.svelte';
   import { t } from '../lib/i18n/index.svelte';
+  import { mExpand } from '../lib/motion/transitions';
 
   let {
     item,
@@ -54,7 +55,7 @@
 <div class="audio">
   <div class="panel">
     {#if cover && settings.audioCover && !coverFailed}
-      <div class="cover" style:--ratio={coverRatio}>
+      <div class="cover" style:--ratio={coverRatio} transition:mExpand>
         <img
           src={cover}
           alt=""

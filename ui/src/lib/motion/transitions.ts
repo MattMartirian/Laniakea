@@ -30,6 +30,23 @@ export function mCollapse(node: Element, { kind = 'view' }: { kind?: Kind } = {}
   };
 }
 
+/**
+ * A block growing sideways from nothing to its width, so what sits beside it moves with it (the gap of the flex row it
+ * is in is taken back too); a fade when movement is off.
+ */
+export function mExpand(node: Element, { kind = 'view' }: { kind?: Kind } = {}): TransitionConfig {
+  const el = node as HTMLElement;
+  const width = el.getBoundingClientRect().width;
+  const gap = parseFloat(getComputedStyle(el.parentElement ?? el).columnGap) || 0;
+  const move = motion.allowsMovement;
+  return {
+    duration: motion.duration(kind),
+    easing: cubicOut,
+    css: (t, u) =>
+      move ? `overflow: hidden; opacity: ${t}; width: ${t * width}px; margin-right: ${-u * gap}px` : `opacity: ${t}`,
+  };
+}
+
 /** A chip appearing: fades in and grows slightly from 92%; a plain fade when movement is off. */
 export function mPop(_node: Element, { kind = 'micro' }: { kind?: Kind } = {}): TransitionConfig {
   const grow = motion.allowsMovement ? 0.08 : 0;

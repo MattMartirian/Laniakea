@@ -114,7 +114,7 @@
   }
   .row {
     display: grid;
-    grid-template-columns: repeat(var(--cols), 1fr);
+    grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
     gap: var(--gap);
     /* Each row starts with the gap, which also pads the top of the list. */
     padding: var(--gap) var(--pad) 0;

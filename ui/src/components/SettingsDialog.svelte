@@ -4,7 +4,8 @@
   import { motion, type MotionPreference } from '../lib/motion/index.svelte';
   import { COMMON_EXTENSIONS } from '../lib/extensions';
   import { CRISP_CHOICES, IMMERSIVE_HIDE_CHOICES, MAX_AUTO_LOCK, ORPHAN_POLICIES, settings } from '../lib/state/settings.svelte';
-  import { THEMES } from '../lib/themes';
+  import { CUSTOM_THEME, THEMES } from '../lib/themes';
+  import { customTheme } from '../lib/state/custom-theme.svelte';
   import type { ZoneKind } from '../lib/api/types';
   import { library } from '../lib/state/library.svelte';
   import { deletePolicy } from '../lib/state/deletepolicy.svelte';
@@ -178,6 +179,18 @@
                 <span class="desc">{theme.description[i18n.locale]}</span>
                 <span class="kind">{t(`settings.scheme.${theme.scheme}`)}</span>
               </label>
+              {#if theme.id === CUSTOM_THEME}
+                <button
+                  type="button"
+                  class="btn edit-colors"
+                  onclick={() => {
+                    settings.setTheme(CUSTOM_THEME);
+                    customTheme.open = true;
+                  }}
+                >
+                  {t('themeBuilder.edit')}
+                </button>
+              {/if}
               <button
                 type="button"
                 class={['star', { on: fav }]}
@@ -754,6 +767,10 @@
     gap: 4px;
     padding: 8px;
     cursor: pointer;
+  }
+  .edit-colors {
+    width: calc(100% - 16px);
+    margin: 0 8px 8px;
   }
   .star {
     position: absolute;

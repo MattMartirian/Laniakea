@@ -8,6 +8,7 @@
   import { setWindowIcon } from './lib/native';
   import SettingsDialog from './components/SettingsDialog.svelte';
   import TagManager from './components/TagManager.svelte';
+  import ThemeBuilder from './components/ThemeBuilder.svelte';
   import Toasts from './components/Toasts.svelte';
   import ContextMenu from './components/ContextMenu.svelte';
   import DeleteDialog from './components/DeleteDialog.svelte';
@@ -156,6 +157,7 @@
 <MasterDialog bind:this={masterDialog} />
 <NameDialog />
 <TagManager />
+<ThemeBuilder />
 <ImportDialog />
 <MoveDialog />
 <DeleteDialog />

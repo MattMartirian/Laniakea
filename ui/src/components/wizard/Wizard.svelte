@@ -443,7 +443,7 @@
             </div>
             <span class="field-label">{t('wizard.extras.theme')}</span>
             <div class="themes" role="radiogroup" aria-label={t('wizard.extras.theme')}>
-              {#each THEMES as theme (theme.id)}
+              {#each THEMES.filter((x) => x.id !== 'custom') as theme (theme.id)}
                 <button
                   class={['theme', settings.theme === theme.id && 'on']}
                   type="button"

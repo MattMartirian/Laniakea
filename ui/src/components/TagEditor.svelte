@@ -11,7 +11,7 @@
   import { t } from '../lib/i18n/index.svelte';
   import { library } from '../lib/state/library.svelte';
   import { tags } from '../lib/state/tags.svelte';
-  import { mFlip, mLeave, mPop } from '../lib/motion/transitions';
+  import { mExpand } from '../lib/motion/transitions';
 
   let { id, zone, current }: { id: string; zone: ZoneKind; current: string[] } = $props();
 
@@ -79,7 +79,7 @@
 {:else}
   <ul class="tags">
     {#each shown as tag (tag)}
-      <li class="chip" style={tint(tags.colorOf(tag))} in:mPop out:mLeave animate:mFlip>
+      <li class="chip" style={tint(tags.colorOf(tag))} transition:mExpand>
         <button type="button" class="tag" title={t('detail.filterBy', { tag })} onclick={() => library.addTag(tag)}>
           {tag}
         </button>
@@ -122,7 +122,7 @@
     <ul class="matches">
       {#each matches as match (match.name)}
         {const from = $derived(fromZone(match))}
-        <li in:mPop out:mLeave animate:mFlip>
+        <li transition:mExpand>
           <button
             type="button"
             class="suggest"
@@ -156,7 +156,6 @@
   }
   .tags,
   .matches {
-    position: relative;
     display: flex;
     flex-wrap: wrap;
     gap: 6px;

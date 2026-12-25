@@ -6,6 +6,7 @@
   import Icon from './Icon.svelte';
   import { t } from '../lib/i18n/index.svelte';
   import ColorPicker from './ColorPicker.svelte';
+  import Switch from './Switch.svelte';
   import { tint, parseHex, toHex } from '../lib/color';
   import { api } from '../lib/api';
   import type { ZoneKind } from '../lib/api/types';
@@ -107,14 +108,16 @@
       <div class="zones">
         <p class="label">{t('tags.edit.zones')}</p>
         {#each tags.zoneStates as { zone, locked } (zone)}
-          <label class={['zone', { off: locked }]}>
-            <input type="checkbox" checked={inZones.includes(zone)} disabled={locked} onchange={() => toggleZone(zone)} />
-            <span>{t(`zone.${zone}`)}</span>
-            {#if locked}<Icon name="lock" size={12} />{/if}
-          </label>
-          {#if locked}<p class="note">{t('tags.edit.zoneLocked')}</p>{/if}
+          <Switch
+            flat
+            label={t(`zone.${zone}`)}
+            hint={locked ? t('tags.edit.zoneLocked') : ''}
+            disabled={locked}
+            checked={inZones.includes(zone)}
+            onchange={() => toggleZone(zone)}
+          />
         {/each}
-        {#if zoneNote}<p class="note warn" role="status">{zoneNote}</p>{/if}
+        {#if zoneNote}<p class="note" role="status">{zoneNote}</p>{/if}
       </div>
       <div class="actions">
         <button class="btn" type="button" onclick={() => dialog?.close()}>{t('tags.manager.cancel')}</button>
@@ -205,25 +208,11 @@
   .zones {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    margin: 14px 0;
-  }
-  .zone {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 13px;
-  }
-  .zone.off {
-    color: var(--text-3);
+    margin: 8px 0;
   }
   .note {
-    margin: 0 0 2px 24px;
+    margin: 0;
     font-size: 12px;
-    color: var(--text-3);
-  }
-  .note.warn {
-    margin-left: 0;
     color: var(--warning);
   }
   .actions {

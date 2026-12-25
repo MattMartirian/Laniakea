@@ -5,6 +5,7 @@
    * A tag click filters by it.
    */
   import Icon from './Icon.svelte';
+  import ZoneMark from './ZoneMark.svelte';
   import { tint } from '../lib/color';
   import type { TagInfo, ZoneKind } from '../lib/api/types';
   import { t } from '../lib/i18n/index.svelte';
@@ -129,7 +130,7 @@
             title={from ? t('detail.tagFromZone', { from: t(`zone.${from}`), to: t(`zone.${zone}`) }) : undefined}
             onclick={() => add(match.name)}
           >
-            {match.name}{#if from}<Icon name="lock" size={10} />{/if}
+            {match.name}{#each match.zones as z (z)}<ZoneMark zone={z} size={10} />{/each}
           </button>
         </li>
       {/each}

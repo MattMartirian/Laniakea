@@ -11,6 +11,7 @@
   import RootOrbit from './RootOrbit.svelte';
   import { type RowData } from './ItemRow.svelte';
   import SelectionBar from './SelectionBar.svelte';
+  import Icon from './Icon.svelte';
   import UnlockPanel from './UnlockPanel.svelte';
   import ViewBar from './ViewBar.svelte';
   import GridView from './views/GridView.svelte';
@@ -173,7 +174,35 @@
   const folderPos = $derived(folderSlot.map((slot, k) => slot + k));
   // Folders at the end or among the items wait for them, or they would jump down the page.
   const waitsForItems = $derived(foldersLast || among);
-  const count = $derived((waitsForItems && !ready) || rootPending ? 0 : folderEntries + total);
+  /** Every entry of the list, folders and items, however many pages it is cut into. */
+  const allEntries = $derived((waitsForItems && !ready) || rootPending ? 0 : folderEntries + total);
+  // Pages: the view shows `count` entries, starting at entry `base` of the whole list. Everything below that takes an
+  // index (the cards, the keys, the selection) works inside the page; only these few functions reach past it.
+  const pageSize = $derived(settings.pageSizeFor(mode));
+  const paged = $derived(pageSize > 0 && allEntries > pageSize);
+  const pages = $derived(paged ? Math.ceil(allEntries / pageSize) : 1);
+  let pageNo = $state(0);
+  /** The query the current page belongs to. */
+  let pageKey = '';
+  /** Another view or another page size is another list of pages: back to the first. */
+  $effect(() => {
+    void mode;
+    void pageSize;
+    untrack(() => (pageNo = 0));
+  });
+
+  async function goToPage(next: number): Promise<void> {
+    const to = Math.max(0, Math.min(pages - 1, Math.round(next)));
+    if (to === page) return;
+    pageNo = to;
+    active = 0;
+    selection.clear();
+    await tick();
+    scroller?.scrollTo(0, 0);
+  }
+  const page = $derived(Math.min(pageNo, pages - 1));
+  const base = $derived(paged ? page * pageSize : 0);
+  const count = $derived(paged ? Math.min(pageSize, allEntries - base) : allEntries);
   /** How many of the ascending numbers are below `limit` (or at most it, with `inclusive`). */
   function below(sorted: number[], limit: number, inclusive = false): number {
     let lo = 0;
@@ -186,10 +215,10 @@
     return lo;
   }
   /** Index among the items of the entry at `index`. */
-  const itemIndex = (index: number): number => index - below(folderPos, index);
+  const itemIndex = (index: number): number => index + base - below(folderPos, index + base);
   /** Entry index of the item at `item`. */
-  const entryOfItem = (item: number): number => item + below(folderSlot, item, true);
-  const entryShapes = $derived.by(() => {
+  const entryOfItem = (item: number): number => item + below(folderSlot, item, true) - base;
+  const allShapes = $derived.by(() => {
     if (folderEntries === 0) return shapes;
     // Until every item's shape is here, folders after some items have no place yet.
     if (waitsForItems && shapes.length < total) return shapes;
@@ -205,6 +234,7 @@
     all.set(shapes.subarray(from), to);
     return all;
   });
+  const entryShapes = $derived(paged ? allShapes.subarray(base, base + count) : allShapes);
   const query = $derived<ItemQuery>({
     folderId: library.currentId,
     text: library.text,
@@ -240,6 +270,10 @@
       active = 0;
       selection.clear();
       scroller?.scrollTo(0, 0);
+      // A tag edit reloads the same list: the page stays. A new folder, search or order starts at the first one.
+      const key = JSON.stringify(q);
+      if (key !== pageKey) pageNo = 0;
+      pageKey = key;
       // Masonry needs the shapes of the new list too; in the same folder they come together with it.
       const withShapes = sameFolder && mode === 'masonry';
       Promise.all([api.listItems(q, 0, PAGE), withShapes ? api.listShapes(q) : Promise.resolve(null)]).then(
@@ -350,7 +384,8 @@
     for (let p = Math.floor(first / PAGE); p <= Math.floor(last / PAGE); p++) loadPage(p);
   }
 
-  function entry(index: number): RowData {
+  function entry(position: number): RowData {
+    const index = position + base;
     const folder = below(folderPos, index);
     if (folderPos[folder] === index) return { type: 'folder', folder: folders[folder] };
     const item = loaded[index - folder];
@@ -1384,6 +1419,39 @@
           />
         {/if}
       </div>
+      {#if paged}
+        <nav class="pager" aria-label={t('pager.label')}>
+          <button class="btn icon ghost" type="button" title={t('pager.first')} aria-label={t('pager.first')} disabled={page === 0} onclick={() => void goToPage(0)}>
+            <span class="flip"><Icon name="chevron" size={16} /></span><span class="flip second"><Icon name="chevron" size={16} /></span>
+          </button>
+          <button class="btn icon ghost" type="button" title={t('pager.prev')} aria-label={t('pager.prev')} disabled={page === 0} onclick={() => void goToPage(page - 1)}>
+            <span class="flip"><Icon name="chevron" size={16} /></span>
+          </button>
+          <label class="where">
+            <span class="visually-hidden">{t('pager.go')}</span>
+            <input
+              type="number"
+              min="1"
+              max={pages}
+              value={page + 1}
+              aria-label={t('pager.go')}
+              onchange={(e) => {
+                const n = e.currentTarget.valueAsNumber;
+                void goToPage(Number.isFinite(n) ? n - 1 : page);
+                e.currentTarget.value = String(Math.min(pages, Math.max(1, Number.isFinite(n) ? n : page + 1)));
+              }}
+            />
+            <span aria-live="polite">{t('pager.page', { page: page + 1, pages })}</span>
+          </label>
+          <button class="btn icon ghost" type="button" title={t('pager.next')} aria-label={t('pager.next')} disabled={page >= pages - 1} onclick={() => void goToPage(page + 1)}>
+            <Icon name="chevron" size={16} />
+          </button>
+          <button class="btn icon ghost" type="button" title={t('pager.last')} aria-label={t('pager.last')} disabled={page >= pages - 1} onclick={() => void goToPage(pages - 1)}>
+            <Icon name="chevron" size={16} /><Icon name="chevron" size={16} />
+          </button>
+          <span class="span">{t('pager.range', { from: base + 1, to: base + count, total: allEntries })}</span>
+        </nav>
+      {/if}
     {/if}
   </div>
 {/if}
@@ -1425,6 +1493,45 @@
     flex: 1;
     min-height: 0;
     overflow: hidden;
+  }
+  .pager {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 4px;
+    font-size: 13px;
+    color: var(--text-2);
+  }
+  .pager .btn {
+    display: inline-flex;
+  }
+  .flip {
+    display: inline-flex;
+    rotate: 180deg;
+  }
+  .flip.second {
+    margin-left: -10px;
+  }
+  .where {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 6px;
+  }
+  .where input {
+    width: 64px;
+    padding: 4px 6px;
+    color: var(--text);
+    background: var(--surface-1);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-m);
+    font: inherit;
+    font-variant-numeric: tabular-nums;
+  }
+  .span {
+    margin-left: 10px;
+    color: var(--text-3);
   }
   .framed {
     background: var(--surface-1);

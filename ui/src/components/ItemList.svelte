@@ -98,6 +98,21 @@
   const sized = $derived({ ...look, minColumn: Math.round(look.minColumn * zoom.factor) });
   const mode = $derived(fixedMode ?? view.mode);
   const rowsMode = $derived(mode === 'list' || mode === 'headlines');
+  // Another view is a different set of cards, so there is nothing to glide: the whole area arrives, fading in and
+  // rising a little (a fade alone when movement is off; nothing at "none").
+  let listboxEl = $state<HTMLElement>();
+  let shownMode = untrack(() => mode);
+  $effect(() => {
+    const now = mode;
+    if (now === shownMode) return;
+    shownMode = now;
+    void tick().then(() => {
+      const duration = motion.duration('view');
+      if (!listboxEl || duration <= 0) return;
+      const from = motion.allowsMovement ? { opacity: 0, transform: 'translateY(10px)' } : { opacity: 0 };
+      listboxEl.animate([from, { opacity: 1, transform: 'none' }], { duration, easing: EASE });
+    });
+  });
   const locked = $derived(library.current?.locked ?? false);
   const zone = $derived(library.current?.zone ?? 'public');
   /** Protected as soon as one selected item is, wherever it is listed. */
@@ -1347,7 +1362,7 @@
         {/if}
       </div>
     {:else if count > 0}
-      <div class={['listbox', { framed }]}>
+      <div class={['listbox', { framed }]} bind:this={listboxEl}>
         {#if mode === 'masonry'}
           <MasonryView
             bind:this={viewRef}

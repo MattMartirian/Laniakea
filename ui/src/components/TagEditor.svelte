@@ -11,8 +11,7 @@
   import { t } from '../lib/i18n/index.svelte';
   import { library } from '../lib/state/library.svelte';
   import { tags } from '../lib/state/tags.svelte';
-  import { flipList } from '../lib/motion/flip';
-  import { mArrive, mLeave } from '../lib/motion/transitions';
+  import ChipFlow from './ChipFlow.svelte';
 
   let { id, zone, current }: { id: string; zone: ZoneKind; current: string[] } = $props();
 
@@ -78,18 +77,18 @@
 {#if shown.length === 0}
   <p class="empty">{t('detail.noTags')}</p>
 {:else}
-  <ul class="tags" {@attach flipList}>
-    {#each shown as tag (tag)}
-      <li class="chip" style={tint(tags.colorOf(tag))} in:mArrive out:mLeave>
+  <ChipFlow items={shown} key={(tag) => tag}>
+    {#snippet chip(tag)}
+      <span class="chip" style={tint(tags.colorOf(tag))}>
         <button type="button" class="tag" title={t('detail.filterBy', { tag })} onclick={() => library.addTag(tag)}>
           {tag}
         </button>
         <button type="button" class="x" aria-label={t('detail.removeTag', { tag })} onclick={() => drop(tag)}>
           <Icon name="close" size={12} />
         </button>
-      </li>
-    {/each}
-  </ul>
+      </span>
+    {/snippet}
+  </ChipFlow>
 {/if}
 
 <form
@@ -120,22 +119,20 @@
 {:else}
   <h4 class="sub">{t('detail.availableTags')}</h4>
   {#if matches.length > 0}
-    <ul class="matches" {@attach flipList}>
-      {#each matches as match (match.name)}
+    <ChipFlow items={matches} key={(m) => m.name} class="matches">
+      {#snippet chip(match)}
         {const from = $derived(fromZone(match))}
-        <li in:mArrive out:mLeave>
-          <button
-            type="button"
-            class="suggest"
-            style={tint(match.color)}
-            title={from ? t('detail.tagFromZone', { from: t(`zone.${from}`), to: t(`zone.${zone}`) }) : undefined}
-            onclick={() => add(match.name)}
-          >
-            {match.name}{#each match.zones as z (z)}<ZoneMark zone={z} size={10} />{/each}
-          </button>
-        </li>
-      {/each}
-    </ul>
+        <button
+          type="button"
+          class="suggest"
+          style={tint(match.color)}
+          title={from ? t('detail.tagFromZone', { from: t(`zone.${from}`), to: t(`zone.${zone}`) }) : undefined}
+          onclick={() => add(match.name)}
+        >
+          {match.name}{#each match.zones as z (z)}<ZoneMark zone={z} size={10} />{/each}
+        </button>
+      {/snippet}
+    </ChipFlow>
   {:else}
     <p class="empty">{t('detail.noMoreTags')}</p>
   {/if}
@@ -154,16 +151,6 @@
     margin: 0;
     font-size: 13px;
     color: var(--text-3);
-  }
-  .tags,
-  .matches {
-    position: relative;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    margin: 0;
-    padding: 0;
-    list-style: none;
   }
   .chip {
     display: inline-flex;
@@ -211,8 +198,10 @@
     font: inherit;
     font-size: 13px;
   }
-  .near,
-  .matches {
+  :global(.flow.matches) {
+    margin-top: 8px;
+  }
+  .near {
     margin-top: 8px;
     display: flex;
     flex-wrap: wrap;

@@ -62,13 +62,17 @@
   const source = $derived(listing.source);
   const count = $derived(source?.count ?? 0);
   const fresh = $derived(source?.at(index));
-  // A refresh (a tag was added, say) empties the list for a moment. Keep showing the same file
-  // meanwhile, or the image is torn down and rebuilt, and visibly zooms and snaps back.
-  let held = $state<{ index: number; item: Item } | null>(null);
+  // The file the user chose by looking at it stays on screen until they move to another one. A refresh (a tag
+  // was added, say) empties the list for a moment, and one that drops the file from the list (the tag it was
+  // filtered by was just taken off) puts another file at this place. Neither may tear the image down, swap it or
+  // make it zoom and snap back.
+  let chosen = $state<{ index: number; item: Item } | null>(null);
   $effect(() => {
-    if (fresh) held = { index, item: fresh };
+    if (fresh && chosen?.index !== index) chosen = { index, item: fresh };
   });
-  const item = $derived(fresh ?? (held?.index === index ? held.item : undefined));
+  /** The list now has another file where the open one was: it no longer matches, but it stays open. */
+  const pinned = $derived(!!fresh && chosen?.index === index && chosen.item.id !== fresh.id);
+  const item = $derived(pinned ? chosen?.item : (fresh ?? (chosen?.index === index ? chosen.item : undefined)));
 
   // The title can be edited in the panel; the list catches up after a refresh.
   let edited = $state<{ id: string; title: string } | null>(null);
@@ -146,7 +150,12 @@
   });
 
   function go(delta: number): void {
-    index = Math.max(0, Math.min(count - 1, index + delta));
+    // The next file slid into the open one's place when it dropped out of the list, so forward is where it is.
+    const from = pinned && delta > 0 ? delta - 1 : delta;
+    const next = Math.max(0, Math.min(count - 1, index + from));
+    // Same place, other file: the one that slid in becomes the open one.
+    if (next === index && fresh) chosen = { index, item: fresh };
+    index = next;
   }
 
   // Every item starts fitted and upright.
@@ -162,12 +171,14 @@
   const isTimed = $derived(isVideo || isAudio);
   /** What the media worker read from the song on screen; null while it is read, and for anything but a song. */
   let audioInfo = $state<AudioInfo | null>(null);
+  // Followed by the song's id, so a tag edit (a new item object for the same file) does not read it again.
+  const songId = $derived(isAudio ? item?.id : undefined);
   $effect(() => {
-    const song = isAudio ? item : undefined;
+    const id = songId;
     audioInfo = null;
-    if (!song) return;
+    if (!id) return;
     let alive = true;
-    api.audioInfo(song.id).then(
+    api.audioInfo(id).then(
       (info) => alive && (audioInfo = info),
       () => undefined,
     );

@@ -73,7 +73,7 @@
   });
   const inner = $derived(Math.max(0, width - 22));
   const caps = $derived([
-    inner - TOOLS_W - (foldable ? FOLD_W : 0) - (library.tags.length > 0 ? CLEAR_W : 0),
+    inner - TOOLS_W - (foldable ? FOLD_W : 0) - CLEAR_W,
     inner,
     inner - PAGER_W,
   ]);
@@ -122,11 +122,15 @@
       </button>
     </div>
     {#if !folded}{@render pills(rows[0])}{/if}
-    {#if library.tags.length > 0}
-      <button class="btn ghost clear" type="button" onclick={() => (library.tags = [])}>
-        {t('tags.clear')}
-      </button>
-    {/if}
+    <!-- Always there, so nothing moves when a filter is turned on or off. -->
+    <button
+      class="btn ghost clear"
+      type="button"
+      disabled={library.tags.length === 0}
+      onclick={() => (library.tags = [])}
+    >
+      {t('tags.clear')}
+    </button>
     {#if foldable}
       <button
         class={['btn icon ghost fold', { folded }]}
@@ -296,10 +300,11 @@
     flex: none;
     margin-left: auto;
     font-size: 13px;
+    transition: opacity var(--m-micro) ease-out;
   }
-  /* With the chips folded away, the first button of the end takes the far side. */
-  .tools + .fold {
-    margin-left: auto;
+  .clear:disabled {
+    opacity: 0.35;
+    cursor: default;
   }
   /* The chevron points down when open, sideways when folded. */
   .fold :global(svg) {

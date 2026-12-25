@@ -180,6 +180,16 @@
     return Math.min(fill ? Infinity : MAX_FIT_UPSCALE, boxWidth / w, boxHeight / h);
   });
   const scale = $derived(fit * zoom);
+  // Until the box and the picture have a size, `fit` is 1 and the picture would be drawn at its real size, then glide
+  // to the fit once measured. So it stays invisible until the fit is known, and animates only after that: a zoom the
+  // user asks for glides, the first placing does not.
+  const placed = $derived(boxWidth > 0 && boxHeight > 0 && contentWidth > 0 && contentHeight > 0);
+  let armed = $state(false);
+  $effect(() => {
+    if (!placed || armed) return;
+    let frame = requestAnimationFrame(() => (frame = requestAnimationFrame(() => (armed = true))));
+    return () => cancelAnimationFrame(frame);
+  });
   $effect(() => {
     shown = scale;
   });
@@ -332,10 +342,11 @@
     </div>
   {:else}
     <div
-      class={['image', { pixelArt: crisp }]}
+      class={['image', { pixelArt: crisp, armed }]}
       style:width={`${contentWidth}px`}
       style:height={`${contentHeight}px`}
       style:transform={transformCss}
+      style:visibility={placed ? undefined : 'hidden'}
     >
       {#if isVideo}
         <!-- No native controls: they would take the wheel and the drag. The bar below the stage drives it. -->
@@ -369,7 +380,14 @@
           alt={item.title}
           decoding="async"
           draggable="false"
-          onload={() => (loaded = true)}
+          onload={(e) => {
+            // The thumbnail goes only when the full picture can be drawn, so nothing flickers between the two.
+            const image = e.currentTarget as HTMLImageElement;
+            image.decode().then(
+              () => (loaded = true),
+              () => (loaded = true),
+            );
+          }}
           onerror={() => (failed = true)}
         />
       {/if}
@@ -484,8 +502,10 @@
     top: 50%;
     left: 50%;
     transform-origin: center;
-    transition: transform var(--m-micro) ease-out;
     will-change: transform;
+  }
+  .image.armed {
+    transition: transform var(--m-micro) ease-out;
   }
   .dragging .image {
     transition: none;
@@ -529,7 +549,6 @@
     width: 100%;
     height: 100%;
     opacity: 0;
-    transition: opacity var(--m-micro) ease-out;
   }
   img.loaded {
     opacity: 1;

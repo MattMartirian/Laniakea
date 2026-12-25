@@ -974,5 +974,8 @@
   "selection.page": "Select everything on this page",
   "selection.page.off": "Unselect everything on this page",
   "selection.folder": "Select everything in this folder",
-  "selection.folder.off": "Unselect everything in this folder"
+  "selection.folder.off": "Unselect everything in this folder",
+  "header.back.label": "Back",
+  "header.back.history": "Back to the previous folder",
+  "header.back.parent": "Up to the parent folder"
 }

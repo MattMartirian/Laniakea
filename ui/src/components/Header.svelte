@@ -5,6 +5,8 @@
   import type { FolderNode } from '../lib/api/types';
   import { t } from '../lib/i18n/index.svelte';
   import { library, ROOT_ID } from '../lib/state/library.svelte';
+  import { settings } from '../lib/state/settings.svelte';
+  import { contextMenu } from '../lib/state/contextmenu.svelte';
 
   let {
     onOpenSettings,
@@ -29,6 +31,27 @@
 
   const title = $derived(library.current ? label(library.current) : t('zone.root'));
   const zone = $derived(library.current?.zone ?? 'public');
+  const backLabel = $derived(t(`header.back.${settings.backMode}`));
+  const backEnabled = $derived(settings.backMode === 'history' ? library.canGoBack : library.canGoUp);
+
+  function goBack(): void {
+    if (settings.backMode === 'history') library.goBack();
+    else library.goUp();
+  }
+
+  /** Right-click: the two things Back can mean; the one chosen stays as what a click does. */
+  function backMenu(event: MouseEvent): void {
+    event.preventDefault();
+    event.stopPropagation();
+    const choice = (mode: 'history' | 'parent') => ({
+      id: mode,
+      icon: (mode === 'history' ? 'back' : 'up') as 'back' | 'up',
+      label: () => t(`header.back.${mode}`),
+      checked: () => settings.backMode === mode,
+      run: () => settings.setBackMode(mode),
+    });
+    contextMenu.openActions(event.clientX, event.clientY, t('header.back.label'), [choice('history'), choice('parent')]);
+  }
   const canLockZone = $derived(zone !== 'public' && !library.current?.locked);
 </script>
 
@@ -40,6 +63,18 @@
     onclick={onToggleSidebar}
   >
     <Icon name="menu" />
+  </button>
+
+  <button
+    class="btn icon ghost back"
+    type="button"
+    title={backLabel}
+    aria-label={backLabel}
+    aria-disabled={!backEnabled}
+    onclick={() => backEnabled && goBack()}
+    oncontextmenu={backMenu}
+  >
+    <Icon name={settings.backMode === 'history' ? 'back' : 'up'} />
   </button>
 
   <div class="titles">
@@ -121,6 +156,14 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  .back {
+    align-self: center;
+  }
+  .back[aria-disabled='true'] {
+    opacity: 0.4;
+    cursor: default;
+  }
+
   .menu.always {
     display: inline-flex;
     align-self: center;

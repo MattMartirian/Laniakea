@@ -11,6 +11,10 @@ const ASK_DELETE_KEY = 'laniakea.askBeforeDelete';
 const JOBS_POPUP_KEY = 'laniakea.showJobsPopup';
 const HIDDEN_ZONE_KEY = 'laniakea.showHiddenZone';
 const OPEN_ON_CLICK_KEY = 'laniakea.openOnClick';
+const BACK_MODE_KEY = 'laniakea.backMode';
+
+/** What the Back button does: the folder visited before, or the folder above. */
+export type BackMode = 'history' | 'parent';
 const ORPHAN_TAGS_KEY = 'laniakea.orphanTags';
 const SUGGEST_TYPOS_KEY = 'laniakea.suggestTagTypos';
 const SHOW_ZONE_KEY = 'laniakea.showZoneBadge';
@@ -142,6 +146,8 @@ class Settings {
 
   /** A plain click on a file opens its detail view; off, it only highlights it and a double click opens. */
   openOnClick = $state(readOn(OPEN_ON_CLICK_KEY));
+
+  backMode = $state<BackMode>(localStorage.getItem(BACK_MODE_KEY) === 'parent' ? 'parent' : 'history');
 
   orphanPolicy = $state<OrphanPolicy>(
     ORPHAN_POLICIES.find((p) => p === localStorage.getItem(ORPHAN_TAGS_KEY)) ?? 'ask',
@@ -349,6 +355,11 @@ class Settings {
   setShowZoneBadge(on: boolean): void {
     this.showZoneBadge = on;
     writeOn(SHOW_ZONE_KEY, on);
+  }
+
+  setBackMode(mode: BackMode): void {
+    this.backMode = mode;
+    localStorage.setItem(BACK_MODE_KEY, mode);
   }
 
   setOpenOnClick(on: boolean): void {

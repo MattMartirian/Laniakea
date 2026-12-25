@@ -974,5 +974,8 @@
   "selection.page": "Seleccionar todo lo de esta página",
   "selection.page.off": "Deseleccionar todo lo de esta página",
   "selection.folder": "Seleccionar todo lo de esta carpeta",
-  "selection.folder.off": "Deseleccionar todo lo de esta carpeta"
+  "selection.folder.off": "Deseleccionar todo lo de esta carpeta",
+  "header.back.label": "Atrás",
+  "header.back.history": "Volver a la carpeta anterior",
+  "header.back.parent": "Subir a la carpeta superior"
 }

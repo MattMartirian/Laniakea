@@ -47,7 +47,7 @@
 
 {@render extra?.()}
 
-<TagEditor id={item.id} current={item.tags} />
+<TagEditor id={item.id} zone={item.zone} current={item.tags} />
 
 <style>
   .details {

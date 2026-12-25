@@ -6,12 +6,13 @@
    */
   import Icon from './Icon.svelte';
   import { tint } from '../lib/color';
+  import type { TagInfo, ZoneKind } from '../lib/api/types';
   import { t } from '../lib/i18n/index.svelte';
   import { library } from '../lib/state/library.svelte';
   import { tags } from '../lib/state/tags.svelte';
   import { mPop } from '../lib/motion/transitions';
 
-  let { id, current }: { id: string; current: string[] } = $props();
+  let { id, zone, current }: { id: string; zone: ZoneKind; current: string[] } = $props();
 
   let shown = $state<string[]>([]);
   let text = $state('');
@@ -28,11 +29,13 @@
   });
 
   const lower = (s: string) => s.trim().toLowerCase();
+  /** Every tag this session can read that the file does not have yet, narrowed by what is typed. */
   const matches = $derived.by(() => {
-    const q = lower(text);
-    if (q === '') return [];
-    return tags.all.filter((x) => lower(x.name).includes(q) && !shown.some((s) => lower(s) === lower(x.name))).slice(0, 6);
+    const q = lower(text).replace(/\s+/g, '_');
+    return tags.all.filter((x) => lower(x.name).includes(q) && !shown.some((s) => lower(s) === lower(x.name)));
   });
+  /** The zone a tag comes from, when it does not exist yet in the file's own zone: giving it brings it there. */
+  const fromZone = (x: TagInfo): ZoneKind | null => (x.zones.includes(zone) || x.zones.length === 0 ? null : x.zones[0]);
   const exists = $derived(tags.all.some((x) => lower(x.name) === lower(text)));
 
   async function add(name: string): Promise<void> {
@@ -112,12 +115,28 @@
     {/each}
     <button type="button" class="suggest keep" onclick={() => add(text)}>{t('detail.keepMine', { tag: text.trim() })}</button>
   </div>
-{:else if matches.length > 0}
-  <ul class="matches">
-    {#each matches as match (match.name)}
-      <li><button type="button" class="suggest" onclick={() => add(match.name)}>{match.name}</button></li>
-    {/each}
-  </ul>
+{:else}
+  <h4 class="sub">{t('detail.availableTags')}</h4>
+  {#if matches.length > 0}
+    <ul class="matches all">
+      {#each matches as match (match.name)}
+        {const from = $derived(fromZone(match))}
+        <li>
+          <button
+            type="button"
+            class="suggest"
+            style={tint(match.color)}
+            title={from ? t('detail.tagFromZone', { from: t(`zone.${from}`), to: t(`zone.${zone}`) }) : undefined}
+            onclick={() => add(match.name)}
+          >
+            {match.name}{#if from}<Icon name="lock" size={10} />{/if}
+          </button>
+        </li>
+      {/each}
+    </ul>
+  {:else}
+    <p class="empty">{t('detail.noMoreTags')}</p>
+  {/if}
 {/if}
 
 <style>
@@ -199,7 +218,22 @@
     font-size: 12px;
     color: var(--text-3);
   }
+  .sub {
+    margin: 12px 0 6px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-3);
+  }
+  /* A long list scrolls inside its own box, so the panel does not grow with the tags. */
+  .matches.all {
+    max-height: 132px;
+    overflow-y: auto;
+    padding-right: 2px;
+  }
   .suggest {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
     padding: 2px 9px;
     border: 1px dashed var(--border);
     border-radius: 999px;

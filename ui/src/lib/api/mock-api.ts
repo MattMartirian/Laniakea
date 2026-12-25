@@ -618,7 +618,7 @@ export class MockApi implements LibraryApi {
   }
 
   /** Tags made or colored by hand; the rest exist because some item carries them. */
-  private tagMeta = new Map<string, { color: string | null; kept: boolean }>();
+  private tagMeta = new Map<string, { color: string | null; kept: boolean; zones?: ZoneKind[] }>();
 
   private allItems(): Item[] {
     return this.subtreeItems('root');
@@ -632,7 +632,7 @@ export class MockApi implements LibraryApi {
 
   private tagInfo(name: string): TagInfo {
     const count = this.allItems().filter((i) => i.tags.includes(name)).length;
-    return { name, color: this.tagMeta.get(name)?.color ?? null, count };
+    return { name, color: this.tagMeta.get(name)?.color ?? null, count, zones: this.tagMeta.get(name)?.zones ?? ['public'] };
   }
 
   private checkTag(name: string): string {
@@ -716,6 +716,16 @@ export class MockApi implements LibraryApi {
   async setTagColor(name: string, color: string | null): Promise<void> {
     const tag = this.checkTag(name);
     this.tagMeta.set(tag, { ...(this.tagMeta.get(tag) ?? { kept: false }), color });
+  }
+
+  async setTagZone(name: string, zone: ZoneKind, present: boolean): Promise<void> {
+    const tag = this.checkTag(name);
+    const meta = this.tagMeta.get(tag) ?? { color: null, kept: true };
+    const zones = new Set<ZoneKind>(meta.zones ?? ['public']);
+    if (present) zones.add(zone);
+    else if (this.allItems().some((i) => i.tags.includes(tag) && i.zone === zone)) throw new ApiError('invalid_request');
+    else zones.delete(zone);
+    this.tagMeta.set(tag, { ...meta, zones: [...zones] });
   }
 
   async similarTags(name: string): Promise<string[]> {

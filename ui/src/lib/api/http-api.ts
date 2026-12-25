@@ -362,6 +362,10 @@ export class HttpApi implements LibraryApi {
     await post('/tags/color', { name, color });
   }
 
+  async setTagZone(name: string, zone: ZoneKind, present: boolean): Promise<void> {
+    await post('/tags/zone', { name, zone, present });
+  }
+
   similarTags(name: string): Promise<string[]> {
     return post('/tags/similar', { name });
   }

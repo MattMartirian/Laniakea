@@ -129,6 +129,8 @@ export interface TagInfo {
   color: string | null;
   /** Files that carry it. */
   count: number;
+  /** The zones, among the ones this session can read, whose index holds this tag. */
+  zones: ZoneKind[];
 }
 
 export interface TagCount {
@@ -390,6 +392,8 @@ export interface LibraryApi {
   listOrphanTags(): Promise<string[]>;
   keepTag(name: string): Promise<void>;
   setTagColor(name: string, color: string | null): Promise<void>;
+  /** Sends a tag to a zone (or takes it out of it). Only Public and open zones; a tag with files in a zone stays in it. */
+  setTagZone(name: string, zone: ZoneKind, present: boolean): Promise<void>;
   /** Existing tags that look like a mistyped version of `name`. */
   similarTags(name: string): Promise<string[]>;
   unlockZone(zone: 'private', password: string): Promise<boolean>;

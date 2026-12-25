@@ -156,24 +156,33 @@ class Library {
     };
   }
 
-  async unlockPrivate(password: string): Promise<boolean> {
+  /**
+   * `settled` runs once the service has said yes and before the view changes, so an animation can play without
+   * the answer waiting for it: a wrong password gets its answer at the same time as before.
+   */
+  async unlockPrivate(password: string, settled?: () => Promise<void>): Promise<boolean> {
     const ok = await api.unlockZone('private', password);
     if (ok) {
+      await settled?.();
       await this.refresh();
       this.expanded.add('zone-private');
     }
     return ok;
   }
 
-  async unlockFolder(id: string, password: string): Promise<boolean> {
+  async unlockFolder(id: string, password: string, settled?: () => Promise<void>): Promise<boolean> {
     const ok = await api.unlockFolder(id, password);
-    if (ok) await this.refresh();
+    if (ok) {
+      await settled?.();
+      await this.refresh();
+    }
     return ok;
   }
 
-  async revealHidden(password: string): Promise<boolean> {
+  async revealHidden(password: string, settled?: () => Promise<void>): Promise<boolean> {
     const ok = await api.revealHidden(password);
     if (ok) {
+      await settled?.();
       await this.refresh();
       this.navigate('zone-hidden');
       this.expanded.add('zone-hidden');

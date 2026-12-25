@@ -410,6 +410,9 @@
   }
   .body {
     padding-top: 8px;
+    /* The margin of its last line stays inside, as it does while the height animates (overflow hidden): otherwise it
+       would pop out when the animation ends and the section would jump by that much. */
+    display: flow-root;
   }
   .filter {
     display: flex;

@@ -4,8 +4,8 @@
   import { motion, type MotionPreference } from '../lib/motion/index.svelte';
   import { COMMON_EXTENSIONS } from '../lib/extensions';
   import { CRISP_CHOICES, IMMERSIVE_HIDE_CHOICES, MAX_AUTO_LOCK, ORPHAN_POLICIES, settings } from '../lib/state/settings.svelte';
-  import { CUSTOM_THEME, THEMES } from '../lib/themes';
-  import { customTheme } from '../lib/state/custom-theme.svelte';
+  import { allThemes } from '../lib/themes';
+  import { userThemes } from '../lib/state/user-themes.svelte';
   import type { ZoneKind } from '../lib/api/types';
   import { library } from '../lib/state/library.svelte';
   import { deletePolicy } from '../lib/state/deletepolicy.svelte';
@@ -75,6 +75,18 @@
     }
   });
 
+  /** The theme whose delete button was pressed once; a second press deletes it. */
+  let confirmDelete = $state<string | null>(null);
+  function removeTheme(id: string): void {
+    if (confirmDelete !== id) {
+      confirmDelete = id;
+      return;
+    }
+    confirmDelete = null;
+    userThemes.remove(id);
+    if (settings.theme === id) settings.setTheme('dark');
+  }
+
   type SchemeFilter = 'all' | 'light' | 'dark';
   const SCHEME_FILTERS: SchemeFilter[] = ['all', 'light', 'dark'];
   let schemeFilter = $state<SchemeFilter>('all');
@@ -82,8 +94,9 @@
   /** Favourites first, in the order they were marked, then the rest as listed; narrowed by the filter. */
   const shownThemes = $derived.by(() => {
     const favorites = settings.favoriteThemes;
-    const fav = favorites.flatMap((id) => THEMES.filter((th) => th.id === id));
-    const rest = THEMES.filter((th) => !favorites.includes(th.id));
+    const every = allThemes();
+    const fav = favorites.flatMap((id) => every.filter((th) => th.id === id));
+    const rest = every.filter((th) => !favorites.includes(th.id));
     return [...fav, ...rest].filter((th) => schemeFilter === 'all' || th.scheme === schemeFilter);
   });
 </script>
@@ -179,16 +192,19 @@
                 <span class="desc">{theme.description[i18n.locale]}</span>
                 <span class="kind">{t(`settings.scheme.${theme.scheme}`)}</span>
               </label>
-              {#if theme.id === CUSTOM_THEME}
+              {#if userThemes.find(theme.id)}
+                <button type="button" class="mine edit" aria-label={t('themeBuilder.edit', { name: theme.name[i18n.locale] })} title={t('themeBuilder.edit', { name: theme.name[i18n.locale] })} onclick={() => (userThemes.builder = { id: theme.id })}>
+                  <Icon name="edit" size={14} />
+                </button>
                 <button
                   type="button"
-                  class="btn edit-colors"
-                  onclick={() => {
-                    settings.setTheme(CUSTOM_THEME);
-                    customTheme.open = true;
-                  }}
+                  class={['mine', 'del', { sure: confirmDelete === theme.id }]}
+                  aria-label={t(confirmDelete === theme.id ? 'themeBuilder.deleteSure' : 'themeBuilder.delete', { name: theme.name[i18n.locale] })}
+                  title={t(confirmDelete === theme.id ? 'themeBuilder.deleteSure' : 'themeBuilder.delete', { name: theme.name[i18n.locale] })}
+                  onblur={() => (confirmDelete = null)}
+                  onclick={() => removeTheme(theme.id)}
                 >
-                  {t('themeBuilder.edit')}
+                  <Icon name="trash" size={14} />
                 </button>
               {/if}
               <button
@@ -203,6 +219,10 @@
               </button>
               </div>
             {/each}
+            <button type="button" class="theme new" disabled={userThemes.full} onclick={() => (userThemes.builder = { id: null })}>
+              <span class="swatch plus" aria-hidden="true"><Icon name="plus" size={34} /></span>
+              <span class="newlabel">{t('themeBuilder.new')}</span>
+            </button>
           </div>
         {:else if category === 'behavior'}
           <section class="group">
@@ -768,9 +788,65 @@
     padding: 8px;
     cursor: pointer;
   }
-  .edit-colors {
-    width: calc(100% - 16px);
-    margin: 0 8px 8px;
+  .mine {
+    position: absolute;
+    top: 12px;
+    display: grid;
+    place-items: center;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    color: var(--text-2);
+    background: color-mix(in srgb, var(--surface-1) 80%, transparent);
+    cursor: pointer;
+  }
+  .mine:hover {
+    color: var(--text);
+  }
+  .mine.edit {
+    right: 74px;
+  }
+  .mine.del {
+    right: 43px;
+  }
+  .mine.sure {
+    color: var(--accent-text);
+    background: var(--danger);
+  }
+  .theme.new {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 8px;
+    font: inherit;
+    color: var(--text);
+    text-align: center;
+    cursor: pointer;
+  }
+  .theme.new:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+  .swatch.plus {
+    display: grid;
+    place-items: center;
+    flex: 1;
+    min-height: 54px;
+    color: var(--text-2);
+    background: var(--surface-1);
+    border-style: dashed;
+  }
+  .theme.new:hover .swatch.plus {
+    color: var(--accent);
+    border-color: var(--accent);
+  }
+  .newlabel {
+    padding: 5px 8px;
+    font-weight: 600;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-s);
   }
   .star {
     position: absolute;

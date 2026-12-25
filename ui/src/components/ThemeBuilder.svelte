@@ -1,25 +1,29 @@
 <script lang="ts">
   /**
-   * "Build your own theme": every colour the app uses, one picker for the colour chosen, and a preview of the app in
-   * those colours. With "change the whole app" on, each colour is also shown on the real app as it is picked (and
-   * goes back on cancel); off, only the preview changes until the colours are applied.
+   * "Build your own theme": a name, every colour the app uses, one picker for the colour chosen, and a preview of the
+   * app in those colours. Applying keeps it as a theme of its own in the list (a new one each time, or the one being
+   * edited). With "change the whole app" on, each colour is also shown on the real app as it is picked (and goes back
+   * on cancel); off, only the preview changes until the colours are applied.
    */
   import ColorPicker from './ColorPicker.svelte';
   import Icon from './Icon.svelte';
   import Switch from './Switch.svelte';
   import { t } from '../lib/i18n/index.svelte';
   import { CUSTOM_GROUPS, type CustomColors, baseColors, contrast, inlineStyle } from '../lib/custom-theme';
-  import { customTheme } from '../lib/state/custom-theme.svelte';
+  import { userThemes } from '../lib/state/user-themes.svelte';
   import { settings } from '../lib/state/settings.svelte';
-  import { CUSTOM_THEME, type Scheme } from '../lib/themes';
+  import { applyTheme, type Scheme } from '../lib/themes';
 
   type VarName = keyof CustomColors;
 
   let dialog = $state<HTMLDialogElement>();
   let draft = $state<CustomColors>(baseColors('dark'));
   let scheme = $state<Scheme>('dark');
+  let name = $state('');
   let selected = $state<VarName>('accent');
   let applied = false;
+  /** The id of the theme being edited; null for a new one. */
+  let editing: string | null = null;
 
   /** The colour each text-like colour is read on, to show whether it reads well. */
   const READ_ON: Partial<Record<VarName, VarName>> = {
@@ -33,29 +37,34 @@
 
   // The dialog opens and closes with the state, so any panel can ask for it.
   $effect(() => {
-    if (customTheme.open && !dialog?.open) {
-      draft = { ...customTheme.colors };
-      scheme = customTheme.scheme;
+    const request = userThemes.builder;
+    if (request && !dialog?.open) {
+      const mine = request.id ? userThemes.find(request.id) : undefined;
+      draft = mine ? { ...mine.colors } : baseColors('dark');
+      scheme = mine?.scheme ?? 'dark';
+      name = mine?.name ?? t('themeBuilder.defaultName', { n: userThemes.list.length + 1 });
+      editing = mine?.id ?? null;
       applied = false;
-      if (customTheme.live) customTheme.show(draft, scheme);
+      if (userThemes.live) userThemes.showDraft(draft, scheme);
       dialog?.showModal();
-    } else if (!customTheme.open && dialog?.open) dialog.close();
+    } else if (!request && dialog?.open) dialog.close();
   });
 
   function onClose(): void {
-    // Whatever was shown on the app and not applied goes back to the saved colours.
-    if (!applied) customTheme.install();
-    customTheme.open = false;
+    // Whatever was shown on the app and not applied goes back to the theme that was on.
+    userThemes.clearDraft();
+    applyTheme(settings.theme);
+    userThemes.builder = undefined;
   }
 
   function change(name: VarName, hex: string): void {
     draft[name] = hex;
-    if (customTheme.live) customTheme.show(draft, scheme);
+    if (userThemes.live) userThemes.showDraft(draft, scheme);
   }
 
   function setScheme(next: Scheme): void {
     scheme = next;
-    if (customTheme.live) customTheme.show(draft, scheme);
+    if (userThemes.live) userThemes.showDraft(draft, scheme);
   }
 
   function startFrom(base: Scheme): void {
@@ -64,15 +73,22 @@
   }
 
   function setLive(on: boolean): void {
-    customTheme.setLive(on);
-    if (on) customTheme.show(draft, scheme);
-    else customTheme.install();
+    userThemes.setLive(on);
+    if (on) userThemes.showDraft(draft, scheme);
+    else {
+      userThemes.clearDraft();
+      applyTheme(settings.theme);
+    }
   }
 
   function apply(): void {
-    customTheme.save(draft, scheme);
-    settings.setTheme(CUSTOM_THEME);
+    const id = editing ?? userThemes.add(name, scheme, draft);
+    if (editing) userThemes.update(editing, name, scheme, draft);
     applied = true;
+    // Back to the theme that was on, then on to this one, so the page fades into it.
+    userThemes.clearDraft();
+    applyTheme(settings.theme);
+    settings.setTheme(id);
     dialog?.close();
   }
 
@@ -85,14 +101,19 @@
 
 <dialog bind:this={dialog} class="dialog" aria-labelledby="theme-builder-title" onclose={onClose}>
   <header>
-    <h2 id="theme-builder-title">{t('themeBuilder.title')}</h2>
+    <h2 id="theme-builder-title" class="visually-hidden">{t('themeBuilder.title')}</h2>
+    <label class="namefield">
+      <span class="visually-hidden">{t('themeBuilder.name')}</span>
+      <input type="text" maxlength="40" autocomplete="off" spellcheck="false" placeholder={t('themeBuilder.name')} bind:value={name} />
+      <Icon name="edit" size={16} />
+    </label>
     <button class="btn icon ghost" type="button" aria-label={t('themeBuilder.close')} onclick={() => dialog?.close()}>
       <Icon name="close" size={16} />
     </button>
   </header>
 
   <div class="options">
-    <Switch flat label={t('themeBuilder.live')} hint={t('themeBuilder.live.hint')} checked={customTheme.live} onchange={setLive} />
+    <Switch flat label={t('themeBuilder.live')} hint={t('themeBuilder.live.hint')} checked={userThemes.live} onchange={setLive} />
     <div class="scheme">
       <span class="scheme-label" id="theme-builder-scheme">{t('themeBuilder.scheme')}</span>
       <div class="chips" role="radiogroup" aria-labelledby="theme-builder-scheme">
@@ -203,9 +224,27 @@
   footer {
     justify-content: flex-end;
   }
-  h2 {
-    margin: 0;
+  .namefield {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    gap: 8px;
+    color: var(--text-3);
+  }
+  .namefield input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    border-bottom: 1px solid var(--border);
+    background: none;
+    color: var(--text);
+    font: inherit;
     font-size: 18px;
+    font-weight: 600;
+  }
+  .namefield input:focus {
+    outline: none;
+    border-bottom-color: var(--accent);
   }
   h3 {
     margin: 10px 0 4px;

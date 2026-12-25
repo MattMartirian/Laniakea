@@ -4,7 +4,7 @@
   import HiddenDialog from './components/HiddenDialog.svelte';
   import LayoutSwitcher from './components/LayoutSwitcher.svelte';
   import { fadeToTheme } from './lib/theme-fade';
-  import { THEMES } from './lib/themes';
+  import { allThemes } from './lib/themes';
   import { setWindowIcon } from './lib/native';
   import SettingsDialog from './components/SettingsDialog.svelte';
   import TagManager from './components/TagManager.svelte';
@@ -89,7 +89,7 @@
 
   // The window's icon wears the theme's colours.
   $effect(() => {
-    const info = THEMES.find((x) => x.id === settings.theme);
+    const info = allThemes().find((x) => x.id === settings.theme);
     if (info) void setWindowIcon(info.swatch[0], info.swatch[2]);
   });
 

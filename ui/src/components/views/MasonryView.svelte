@@ -45,17 +45,6 @@
   let viewport = $state(0);
   let scrollTop = $state(0);
 
-  /**
-   * How many entries at the start are folders. They are laid out as rows of their own and the items start below
-   * them; otherwise the short folder cards would take the first columns and the items would crowd into the
-   * empty ones beside them.
-   */
-  const lead = $derived.by(() => {
-    let k = 0;
-    while (k < count && entry(k).type === 'folder') k++;
-    return k;
-  });
-
   const layout = $derived.by(() => {
     const { pad, gap, minColumn, footer } = look;
     const inner = Math.max(0, width - pad * 2);
@@ -69,8 +58,6 @@
     const columns: number[][] = Array.from({ length: cols }, () => []);
     const colHeight = new Array<number>(cols).fill(pad);
     for (let i = 0; i < n; i++) {
-      // The items start below the leading folders, in every column.
-      if (i === lead && lead > 0) colHeight.fill(Math.max(...colHeight));
       let c = 0;
       for (let k = 1; k < cols; k++) if (colHeight[k] < colHeight[c]) c = k;
       const ratio = Math.min(MAX_RATIO, Math.max(MIN_RATIO, shapes[i] || 1));
@@ -156,7 +143,6 @@
       if (score < best.score) best = { before, score };
     };
     for (let i = 0; i < n; i++) {
-      if (i === lead && lead > 0) colHeight.fill(Math.max(...colHeight));
       if (moving.has(i)) continue;
       consider(i);
       let c = 0;

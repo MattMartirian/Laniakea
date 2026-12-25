@@ -119,7 +119,7 @@
 {:else}
   <h4 class="sub">{t('detail.availableTags')}</h4>
   {#if matches.length > 0}
-    <ul class="matches all">
+    <ul class="matches">
       {#each matches as match (match.name)}
         {const from = $derived(fromZone(match))}
         <li>
@@ -224,12 +224,6 @@
     font-size: 12px;
     font-weight: 600;
     color: var(--text-3);
-  }
-  /* A long list scrolls inside its own box, so the panel does not grow with the tags. */
-  .matches.all {
-    max-height: 132px;
-    overflow-y: auto;
-    padding-right: 2px;
   }
   .suggest {
     display: inline-flex;

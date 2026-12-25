@@ -1,36 +1,36 @@
-/* Atlas: aged vellum, navy ink, chart-sea teal, and the vermilion, olive and ochre of a printed map. */
+/* Atlas: a chart table at night. Deep sea-ink, parchment text, verdigris sea, and the vermilion, olive and ochre of a printed map. */
 :root[data-theme='atlas'] {
-  color-scheme: light;
-  --bg: #e6d9bb;
-  --surface-1: #f3ead4;
-  --surface-2: #e2d5b4;
-  --surface-3: #d3c49f;
-  --border: #ab9870;
-  --text: #1f2c38;
-  --text-2: #3d4a52;
-  --text-3: #4f5a5c;
-  --accent: #1c5a70;
-  --accent-strong: #154858;
-  --accent-text: #f8f1df;
-  --danger: #9c3519;
-  --warning: #75500a;
-  --success: #3a6228;
-  --focus: #154858;
+  color-scheme: dark;
+  --bg: #0e1a22;
+  --surface-1: #14232d;
+  --surface-2: #1c2f3b;
+  --surface-3: #263c4a;
+  --border: #3d5668;
+  --text: #efe4c8;
+  --text-2: #c9c0a4;
+  --text-3: #a5ab9b;
+  --accent: #66b6c4;
+  --accent-strong: #4fa2b2;
+  --accent-text: #06141a;
+  --danger: #ec8c6c;
+  --warning: #e2b556;
+  --success: #a9c97f;
+  --focus: #8fcdd8;
   /* File kinds: the sea, a boundary line, grassland, a desert and a mulberry stain. */
-  --kind-image: #2f7a93;
-  --kind-image-text: #164f65;
-  --kind-video: #b5472a;
-  --kind-video-text: #8f3219;
-  --kind-audio: #5d7f34;
-  --kind-audio-text: #3a5c1f;
-  --kind-link: #b78a1c;
-  --kind-link-text: #6c4a07;
-  --kind-note: #7d4a72;
-  --kind-note-text: #62345a;
+  --kind-image: #5fa6bd;
+  --kind-image-text: #9fcfdf;
+  --kind-video: #d9694a;
+  --kind-video-text: #f0a58b;
+  --kind-audio: #8fb35b;
+  --kind-audio-text: #b8d58d;
+  --kind-link: #d6a53a;
+  --kind-link-text: #ecc979;
+  --kind-note: #b4789f;
+  --kind-note-text: #d4a8c5;
   /* The shelf in gilt. */
-  --amber: #8a5c0d;
-  --amber-strong: #745009;
-  --amber-text: #fbf4e0;
-  --amber-focus: #745009;
-  --pole: #fff7e2;
+  --amber: #c9a24a;
+  --amber-strong: #b38d36;
+  --amber-text: #1a1305;
+  --amber-focus: #e0c27a;
+  --pole: #000000;
 }

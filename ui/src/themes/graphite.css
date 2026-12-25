@@ -1,0 +1,19 @@
+/* Graphite: pencil grey on white paper, one quiet accent. */
+:root[data-theme='graphite'] {
+  color-scheme: light;
+  --bg: #f4f4f2;
+  --surface-1: #ffffff;
+  --surface-2: #ebebe8;
+  --surface-3: #dfdfdb;
+  --border: #c3c3be;
+  --text: #1b1b1d;
+  --text-2: #46464a;
+  --text-3: #58585d;
+  --accent: #2f3440;
+  --accent-strong: #1f232c;
+  --accent-text: #ffffff;
+  --danger: #b3261e;
+  --warning: #7a5200;
+  --success: #1e6f3f;
+  --focus: #1f232c;
+}

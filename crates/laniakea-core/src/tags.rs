@@ -67,7 +67,7 @@ fn info(conn: &Connection, name: &str) -> Result<TagInfo> {
         "SELECT t.name, t.color, (SELECT COUNT(*) FROM item_tags it WHERE it.tag_id = t.id)
          FROM tags t WHERE t.name = ?1 COLLATE NOCASE",
         [name],
-        |r| Ok(TagInfo { name: r.get(0)?, color: r.get(1)?, count: r.get::<_, i64>(2)?.max(0) as u64 }),
+        |r| Ok(TagInfo { name: r.get(0)?, color: r.get(1)?, count: r.get::<_, i64>(2)?.max(0) as u64, zones: Vec::new() }),
     )?)
 }
 
@@ -83,7 +83,7 @@ impl Library {
              LEFT JOIN item_tags it ON it.tag_id = t.id GROUP BY t.id ORDER BY n DESC, t.name COLLATE NOCASE",
         )?;
         let tags = stmt
-            .query_map([], |r| Ok(TagInfo { name: r.get(0)?, color: r.get(1)?, count: r.get::<_, i64>(2)?.max(0) as u64 }))?
+            .query_map([], |r| Ok(TagInfo { name: r.get(0)?, color: r.get(1)?, count: r.get::<_, i64>(2)?.max(0) as u64, zones: Vec::new() }))?
             .collect::<rusqlite::Result<_>>()?;
         Ok(tags)
     }

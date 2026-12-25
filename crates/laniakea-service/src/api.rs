@@ -44,6 +44,7 @@ pub fn routes() -> Router<Shared> {
         .route("/tags/delete", post(delete_tag))
         .route("/tags/keep", post(keep_tag))
         .route("/tags/color", post(color_tag))
+        .route("/tags/zone", post(zone_tag))
         .route("/tags/similar", post(similar_tags))
         .route("/items/list", post(list_items))
         .route("/items/ids", post(list_ids))
@@ -401,6 +402,20 @@ struct ColorBody {
 async fn color_tag(State(state): State<Shared>, headers: HeaderMap, Json(body): Json<ColorBody>) -> ApiResult<Json<Value>> {
     let zones = open_zones_of(&state, &headers);
     blocking(&state, move |l| l.set_tag_color_across(&body.name, body.color.as_deref(), &zones)).await?;
+    Ok(Json(json!({})))
+}
+
+#[derive(Deserialize)]
+struct ZoneTagBody {
+    name: String,
+    zone: ZoneKind,
+    present: bool,
+}
+
+/// Sends a tag to a zone, or takes it out. Only Public and the zones this session has open can be named.
+async fn zone_tag(State(state): State<Shared>, headers: HeaderMap, Json(body): Json<ZoneTagBody>) -> ApiResult<Json<Value>> {
+    let zones = open_zones_of(&state, &headers);
+    blocking(&state, move |l| l.set_tag_zone_across(&body.name, body.zone, body.present, &zones)).await?;
     Ok(Json(json!({})))
 }
 

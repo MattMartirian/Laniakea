@@ -176,6 +176,34 @@ impl Library {
         Ok(changed)
     }
 
+    /// Puts a tag in one zone's index (`present`), empty and with its colour, or takes it out of it. Only
+    /// Public and the open zones can be named: a locked zone is never read or written. A tag that still has
+    /// files in the zone cannot be taken out of it; that would unlabel them.
+    pub fn set_tag_zone_across(&self, name: &str, zone: ZoneKind, present: bool, open: &[ZoneKind]) -> Result<()> {
+        let name = check_tag_name(name)?;
+        if !Self::tag_sources(open).contains(&zone) {
+            return Err(Error::NotFound);
+        }
+        let color = self.list_all_tags_across(open)?.into_iter().find(|t| t.name.eq_ignore_ascii_case(&name)).and_then(|t| t.color);
+        if present {
+            return self.with_index(zone, |c| {
+                Self::create_tag_in(c, &name)?;
+                if color.is_some() {
+                    Self::set_tag_color_in(c, &name, color.as_deref())?;
+                }
+                Ok(())
+            });
+        }
+        self.with_index(zone, |c| {
+            let have = Self::all_tags_in(c)?.into_iter().find(|t| t.name.eq_ignore_ascii_case(&name));
+            match have {
+                None => Ok(()),
+                Some(t) if t.count > 0 => Err(Error::InvalidRequest),
+                Some(_) => Self::delete_tag_in(c, &name),
+            }
+        })
+    }
+
     /// Every tag of Public and of the open zones, one entry per name, most used first. A tag that exists in
     /// several keeps Public's colour (else the first zone's) and the sum of its files.
     pub fn list_all_tags_across(&self, open: &[ZoneKind]) -> Result<Vec<TagInfo>> {
@@ -185,11 +213,13 @@ impl Library {
         sources.extend(open.iter().copied().filter(|z| *z != ZoneKind::Public));
         for zone in sources {
             let Ok(tags) = self.with_index(zone, Self::all_tags_in) else { continue };
-            for tag in tags {
+            for mut tag in tags {
+                tag.zones = vec![zone];
                 let key = tag.name.to_lowercase();
                 match merged.get_mut(&key) {
                     Some(have) => {
                         have.count += tag.count;
+                        have.zones.push(zone);
                         if have.color.is_none() {
                             have.color = tag.color;
                         }
@@ -298,6 +328,30 @@ mod manage_tests {
         assert!(library.orphan_tags_across(&open).unwrap().is_empty());
         library.delete_tag_across("contratos_2026", &open).unwrap();
         assert!(library.list_all_tags_across(&open).unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_tag_can_be_sent_to_and_taken_from_an_open_zone_but_never_a_locked_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let library = Library::open_with(dir.path(), Box::new(crate::InProcessDecoder)).unwrap();
+        let layout = Layout::new(dir.path());
+        ZoneRegistry::load(&layout).unwrap().add(&layout, ZoneKind::Private).unwrap();
+        library.open_zone(ZoneKind::Private, &[1; 32]).unwrap();
+        let open = [ZoneKind::Private];
+        library.with_zone(ZoneKind::Private, |c| Library::create_tag_in(c, "secret")).unwrap();
+        library.set_tag_color_across("secret", Some("#112233"), &open).unwrap();
+
+        library.set_tag_zone_across("secret", ZoneKind::Public, true, &open).unwrap();
+        let tag = library.list_all_tags_across(&open).unwrap().into_iter().find(|t| t.name == "secret").unwrap();
+        assert_eq!(tag.zones, vec![ZoneKind::Public, ZoneKind::Private]);
+        assert_eq!(library.list_all_tags().unwrap()[0].color.as_deref(), Some("#112233"), "the colour travels with it");
+
+        library.set_tag_zone_across("secret", ZoneKind::Private, false, &open).unwrap();
+        assert_eq!(library.list_all_tags_across(&open).unwrap()[0].zones, vec![ZoneKind::Public]);
+
+        // A locked zone is neither read nor written, and does not say whether it exists.
+        assert!(matches!(library.set_tag_zone_across("secret", ZoneKind::Private, true, &[]), Err(Error::NotFound)));
+        assert!(matches!(library.set_tag_zone_across("secret", ZoneKind::Hidden, true, &open), Err(Error::NotFound)));
     }
 
     #[test]

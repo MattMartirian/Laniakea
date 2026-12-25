@@ -151,6 +151,8 @@ pub struct TagInfo {
     pub name: String,
     pub color: Option<String>,
     pub count: u64,
+    /// The unlocked zones whose index holds this tag. Filled by the calls that merge zones; empty on a single index.
+    pub zones: Vec<ZoneKind>,
 }
 
 #[derive(Debug, Clone, Serialize)]

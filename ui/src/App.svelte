@@ -33,6 +33,7 @@
   import { applyMotionToDocument, motion } from './lib/motion/index.svelte';
   import { mFade } from './lib/motion/transitions';
   import { library } from './lib/state/library.svelte';
+  import { selection } from './lib/state/selection.svelte';
   import { settings } from './lib/state/settings.svelte';
   import { layout, type LayoutId } from './lib/state/layout.svelte';
   import { watchIdle } from './lib/state/autolock.svelte';
@@ -111,6 +112,17 @@
     });
   }
 
+  /**
+   * Escape, when nothing else wants it, goes back a folder. This runs before the other handlers, so it only acts
+   * where nothing is open that Escape would close: a dialog or the viewer, a menu, a text field, a selection.
+   */
+  function escapeBack(event: KeyboardEvent): void {
+    if (event.key !== 'Escape' || event.defaultPrevented || phase !== 'ready' || library.home) return;
+    if (isTyping(event.target) || contextMenu.current || selection.size > 0) return;
+    if (document.querySelector('dialog[open], [role="dialog"], [role="menu"], [aria-haspopup][aria-expanded="true"], input[aria-expanded="true"]')) return;
+    if (library.goBack()) event.preventDefault();
+  }
+
   function onKeydown(event: KeyboardEvent): void {
     // Panic shortcut (ARQ-06): locks every protected zone of this session.
     if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === 'l') {
@@ -125,7 +137,7 @@
   }
 </script>
 
-<svelte:window onkeydown={onKeydown} oncontextmenu={onContextMenu} />
+<svelte:window onkeydown={onKeydown} oncontextmenu={onContextMenu} onkeydowncapture={escapeBack} />
 
 <a class="skip" href="#main">{t('app.skip')}</a>
 

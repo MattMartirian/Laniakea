@@ -12,6 +12,15 @@
   let { item, video }: { item: Item; video?: HTMLVideoElement } = $props();
 
   const SIDE = 256;
+  /**
+   * What decides the work, as plain values: giving a file a tag replaces the `item` object with a new one for the same file,
+   * and that must not clear the histogram or ask for the camera data again.
+   */
+  const id = $derived(item.id);
+  const kind = $derived(item.kind);
+  const thumb = $derived(api.thumbUrl(item));
+  /** Camera data already read, so coming back to a file does not ask again. */
+  const exifCache = new Map<string, ExifEntry[]>();
   let canvas = $state<HTMLCanvasElement>();
   let hist = $state<Histogram | null>(null);
   let entries = $state<ExifEntry[] | null>(null);
@@ -36,8 +45,8 @@
   // An image: its thumbnail, loaded again here. A video: the frame on screen, when it changes.
   $effect(() => {
     hist = null;
-    if (item.kind === 'video' || item.kind === 'audio') return;
-    const url = api.thumbUrl(item);
+    if (kind === 'video' || kind === 'audio') return;
+    const url = thumb;
     if (!url) return;
     let alive = true;
     const img = new Image();
@@ -51,7 +60,7 @@
 
   $effect(() => {
     const player = video;
-    if (item.kind !== 'video' || !player) return;
+    if (kind !== 'video' || !player) return;
     let last = 0;
     const update = () => {
       const now = performance.now();
@@ -70,12 +79,20 @@
   });
 
   $effect(() => {
-    entries = null;
-    if (item.kind !== 'image') return;
+    if (kind !== 'image') {
+      entries = null;
+      return;
+    }
+    const cached = exifCache.get(id);
+    entries = cached ?? null;
+    if (cached) return;
     let alive = true;
     api
-      .itemExif(item.id)
-      .then((list) => alive && (entries = list))
+      .itemExif(id)
+      .then((list) => {
+        exifCache.set(id, list);
+        if (alive) entries = list;
+      })
       .catch(() => alive && (entries = []));
     return () => {
       alive = false;

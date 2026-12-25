@@ -145,6 +145,10 @@
   let visible = $state(false);
   let moving = $state(false);
   const liveSrc = $derived(moving ? api.fileUrl(item) : null);
+  // The still thumbnail is hidden only once the moving GIF over it has really been drawn (a transparent GIF would
+  // show both), and only for that address: a card handed another file, or a GIF that fails, shows its still again.
+  let paintedSrc = $state<string | undefined>();
+  const livePainted = $derived(liveSrc != null && paintedSrc === liveSrc);
 
   $effect(() => {
     if (!canMove || !root) return;
@@ -179,7 +183,7 @@
   {#if src && !failed}
     <img
       bind:this={img}
-      class={{ tiny }}
+      class={{ tiny, covered: livePainted }}
       src={shown}
       alt=""
       draggable="false"
@@ -202,7 +206,21 @@
   {/if}
   {#if liveSrc}
     <!-- The GIF itself, over its still thumbnail, once it has loaded: the browser animates it. -->
-    <img class={['live', { tiny }]} src={liveSrc} alt="" draggable="false" />
+    <img
+      class={['live', { tiny }]}
+      src={liveSrc}
+      alt=""
+      draggable="false"
+      onload={(e) => {
+        const live = e.currentTarget as HTMLImageElement;
+        const address = live.getAttribute('src') ?? undefined;
+        // Drawn means decoded: until then the still stays.
+        void live.decode().then(
+          () => (paintedSrc = address),
+          () => undefined,
+        );
+      }}
+    />
   {/if}
   {#if showWave}
     <span class="wave" aria-hidden="true">
@@ -251,6 +269,9 @@
     width: 100%;
     height: 100%;
     object-fit: cover;
+  }
+  img.covered {
+    visibility: hidden;
   }
   img.live {
     z-index: 1;

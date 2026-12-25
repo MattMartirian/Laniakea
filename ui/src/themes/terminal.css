@@ -1,0 +1,35 @@
+/* Terminal 80: an amber phosphor screen from the early 1980s, with the sixteen colours of an early PC for the file kinds. */
+:root[data-theme='terminal'] {
+  color-scheme: dark;
+  --bg: #100a02;
+  --surface-1: #1a1104;
+  --surface-2: #251806;
+  --surface-3: #332109;
+  --border: #6b4413;
+  --text: #ffbf3f;
+  --text-2: #dc9a2c;
+  --text-3: #bd8226;
+  --accent: #ffd24d;
+  --accent-strong: #f0b800;
+  --accent-text: #1a0f00;
+  --danger: #ff6a4a;
+  --warning: #ffe066;
+  --success: #7dff9a;
+  --focus: #ffe08a;
+  /* File kinds in the colours of the early PC text palette: cyan, magenta, green, yellow and light blue. */
+  --kind-image: #55ffff;
+  --kind-image-text: #8dffff;
+  --kind-video: #ff55ff;
+  --kind-video-text: #ff90ff;
+  --kind-audio: #55ff55;
+  --kind-audio-text: #90ff90;
+  --kind-link: #ffff55;
+  --kind-link-text: #ffff90;
+  --kind-note: #7d7dff;
+  --kind-note-text: #a9a9ff;
+  --amber: #ffb000;
+  --amber-strong: #e09b00;
+  --amber-text: #1a0f00;
+  --amber-focus: #ffd27a;
+  --pole: #000000;
+}

@@ -7,12 +7,15 @@
    */
   import ColorPicker from './ColorPicker.svelte';
   import Icon from './Icon.svelte';
+  import Select from './Select.svelte';
   import Switch from './Switch.svelte';
   import { t } from '../lib/i18n/index.svelte';
   import { CUSTOM_GROUPS, type CustomColors, baseColors, contrast, inlineStyle } from '../lib/custom-theme';
   import { userThemes } from '../lib/state/user-themes.svelte';
   import { settings } from '../lib/state/settings.svelte';
-  import { applyTheme, type Scheme } from '../lib/themes';
+  import { colorsOfTheme } from '../lib/theme-colors';
+  import { allThemes, applyTheme, schemeOf, type Scheme } from '../lib/themes';
+  import { i18n } from '../lib/i18n/index.svelte';
 
   type VarName = keyof CustomColors;
 
@@ -45,6 +48,7 @@
       name = mine?.name ?? t('themeBuilder.defaultName', { n: userThemes.list.length + 1 });
       editing = mine?.id ?? null;
       applied = false;
+      base = mine ? '' : 'dark';
       if (userThemes.live) userThemes.showDraft(draft, scheme);
       dialog?.showModal();
     } else if (!request && dialog?.open) dialog.close();
@@ -67,9 +71,15 @@
     if (userThemes.live) userThemes.showDraft(draft, scheme);
   }
 
-  function startFrom(base: Scheme): void {
-    draft = baseColors(base);
-    setScheme(base);
+  /** The theme the colours were copied from, shown in the list; it is only read, never changed. */
+  let base = $state('');
+  const bases = $derived(allThemes().filter((x) => x.id !== editing).map((x) => ({ value: x.id, label: x.name[i18n.locale] })));
+
+  /** Copies another theme's colours and scheme into the draft. */
+  function startFrom(id: string): void {
+    base = id;
+    draft = colorsOfTheme(id);
+    setScheme(schemeOf(id));
   }
 
   function setLive(on: boolean): void {
@@ -123,8 +133,10 @@
           </button>
         {/each}
       </div>
-      <button class="btn" type="button" onclick={() => startFrom('dark')}>{t('themeBuilder.startDark')}</button>
-      <button class="btn" type="button" onclick={() => startFrom('light')}>{t('themeBuilder.startLight')}</button>
+      <span class="scheme-label">{t('themeBuilder.base')}</span>
+      <div class="base">
+        <Select label={t('themeBuilder.base')} value={base} options={bases} placeholder={t('themeBuilder.basePlaceholder')} onchange={startFrom} />
+      </div>
     </div>
   </div>
 
@@ -265,6 +277,9 @@
     align-items: center;
     gap: 8px;
     font-size: 13px;
+  }
+  .base {
+    min-width: 200px;
   }
   .chips {
     display: flex;

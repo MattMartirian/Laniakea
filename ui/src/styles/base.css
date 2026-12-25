@@ -11,6 +11,12 @@ body,
   margin: 0;
 }
 
+/* The app is a fixed-size shell: every area scrolls on its own, and the page itself never does. A page scrollbar that appeared for a frame while a view was swapped used to push the whole top bar sideways. */
+html,
+body {
+  overflow: hidden;
+}
+
 body {
   background: var(--bg);
   color: var(--text);

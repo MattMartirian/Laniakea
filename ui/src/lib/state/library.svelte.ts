@@ -67,7 +67,46 @@ class Library {
     this.home = true;
   }
 
+  /** Folders left behind, the latest last. Going back pops it; nothing reached by going back is added. */
+  history = $state<string[]>([]);
+
+  /** Whether there is somewhere to go back to: an earlier folder, or a parent. */
+  canGoBack = $derived(this.history.length > 0 || this.path.length > 0);
+  canGoUp = $derived(this.path.length > 0);
+
+  /** A place the user can still be taken to: the root, or a folder that is in the tree and not locked. */
+  private reachable(id: string): boolean {
+    return id === ROOT_ID || (this.find(id) !== null && this.find(id)?.locked !== true);
+  }
+
+  /** To the folder above this one; false when already at the root. */
+  goUp(record = true): boolean {
+    if (this.path.length === 0) return false;
+    this.go(this.path.at(-2)?.id ?? ROOT_ID, record);
+    return true;
+  }
+
+  /** To the folder visited before this one, or when there is none, the one above. Neither is added to the history. */
+  goBack(): boolean {
+    while (this.history.length > 0) {
+      const id = this.history.pop() as string;
+      if (id !== this.currentId && this.reachable(id)) {
+        this.go(id, false);
+        return true;
+      }
+    }
+    return this.goUp(false);
+  }
+
   navigate(id: string): void {
+    this.go(id, true);
+  }
+
+  private go(id: string, record: boolean): void {
+    if (record && id !== this.currentId && !this.home) {
+      this.history.push(this.currentId);
+      if (this.history.length > 100) this.history.shift();
+    }
     this.home = false;
     this.currentId = id;
     this.text = '';

@@ -4,6 +4,7 @@
   import { actionLabel, runAction, type ItemAction } from '../lib/actions';
   import { t } from '../lib/i18n/index.svelte';
   import { selection } from '../lib/state/selection.svelte';
+  import { tags } from '../lib/state/tags.svelte';
   import { mRise } from '../lib/motion/transitions';
 
   let { zone }: { zone: ZoneKind } = $props();
@@ -23,7 +24,7 @@
       <button
         class={['btn', { danger: action === 'delete' }]}
         type="button"
-        onclick={() => runAction(action, selection.size, zone)}
+        onclick={() => (action === 'tag' ? (tags.bulkOpen = true) : runAction(action, selection.size, zone))}
       >
         <Icon name={icon} size={16} />
         {actionLabel(action, zone)}

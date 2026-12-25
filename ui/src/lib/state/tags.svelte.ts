@@ -20,6 +20,8 @@ class Tags {
   private pendingTimer: ReturnType<typeof setTimeout> | undefined;
   /** The tag manager dialog is open. */
   managerOpen = $state(false);
+  /** The bulk tag panel for the selection is open. */
+  bulkOpen = $state(false);
 
   /** The zones a tag can be sent to: Public and each protected zone, locked or not. */
   zoneStates = $derived(

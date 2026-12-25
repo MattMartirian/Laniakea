@@ -150,7 +150,7 @@
   "menu.target.folder": "Menú de carpeta",
   "menu.target.background": "Menú de área vacía",
   "menu.action.open": "Abrir",
-  "menu.action.select": "Seleccionar o quitar",
+  "menu.action.select": "Selección",
   "menu.action.download": "Descargar",
   "menu.action.tag": "Editar etiquetas",
   "menu.action.move": "Mover",
@@ -966,5 +966,13 @@
   "pager.page": "Página {page} de {pages}",
   "pager.go": "Ir a la página",
   "pager.range": "{from} a {to} de {total}",
-  "view.sort.shuffle": "Aleatorizar ordenamiento"
+  "view.sort.shuffle": "Aleatorizar ordenamiento",
+  "selection.this": "Seleccionar",
+  "selection.this.off": "Deseleccionar",
+  "selection.visible": "Seleccionar todo lo visible en pantalla",
+  "selection.visible.off": "Deseleccionar todo lo visible en pantalla",
+  "selection.page": "Seleccionar todo lo de esta página",
+  "selection.page.off": "Deseleccionar todo lo de esta página",
+  "selection.folder": "Seleccionar todo lo de esta carpeta",
+  "selection.folder.off": "Deseleccionar todo lo de esta carpeta"
 }

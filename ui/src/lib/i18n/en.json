@@ -150,7 +150,7 @@
   "menu.target.folder": "Folder menu",
   "menu.target.background": "Empty area menu",
   "menu.action.open": "Open",
-  "menu.action.select": "Select or unselect",
+  "menu.action.select": "Selection",
   "menu.action.download": "Download",
   "menu.action.tag": "Edit tags",
   "menu.action.move": "Move",
@@ -966,5 +966,13 @@
   "pager.page": "Page {page} of {pages}",
   "pager.go": "Go to page",
   "pager.range": "{from} to {to} of {total}",
-  "view.sort.shuffle": "Shuffle order"
+  "view.sort.shuffle": "Shuffle order",
+  "selection.this": "Select",
+  "selection.this.off": "Unselect",
+  "selection.visible": "Select everything on screen",
+  "selection.visible.off": "Unselect everything on screen",
+  "selection.page": "Select everything on this page",
+  "selection.page.off": "Unselect everything on this page",
+  "selection.folder": "Select everything in this folder",
+  "selection.folder.off": "Unselect everything in this folder"
 }

@@ -9,12 +9,19 @@
   import { contextMenu } from '../lib/state/contextmenu.svelte';
   import { menus } from '../lib/state/menus.svelte';
   import { mFade } from '../lib/motion/transitions';
+  import { tick } from 'svelte';
 
   const ITEMS = '[role^="menuitem"]';
 
   let menu = $state<HTMLUListElement>();
   let width = $state(0);
   let height = $state(0);
+  /** The entry whose submenu is open. */
+  let subOpen = $state<number | null>(null);
+  let subMenu = $state<HTMLUListElement>();
+  let subWidth = $state(0);
+  let subHeight = $state(0);
+  let subAnchor = $state<HTMLElement>();
 
   const current = $derived(contextMenu.current);
   const entries = $derived.by(() => {
@@ -34,10 +41,60 @@
   $effect(() => {
     if (current && menu) menu.querySelector<HTMLElement>(ITEMS)?.focus();
   });
+  $effect(() => {
+    if (!current) subOpen = null;
+  });
+
+  const subActions = $derived.by(() => {
+    if (subOpen === null || !current) return [];
+    const parent = entries[subOpen];
+    return (parent?.submenu?.(current.ctx) ?? []).filter((a) => a.available?.(current.ctx) ?? true);
+  });
+  // The submenu sits at the right of its entry, or at the left when the window has no room there.
+  const subPlace = $derived.by(() => {
+    if (!subAnchor || !menu) return { left: 0, top: 0 };
+    const row = subAnchor.getBoundingClientRect();
+    const box = menu.getBoundingClientRect();
+    const room = window.innerWidth - box.right - 8;
+    const x = room >= subWidth ? box.right - 2 : Math.max(8, box.left - subWidth + 2);
+    return { left: x, top: Math.max(8, Math.min(row.top - 5, window.innerHeight - subHeight - 8)) };
+  });
+
+  function openSub(index: number, anchor: HTMLElement, focusFirst = false): void {
+    subOpen = index;
+    subAnchor = anchor;
+    if (focusFirst) void tick().then(() => subMenu?.querySelector<HTMLElement>(ITEMS)?.focus());
+  }
 
   function onKeydown(event: KeyboardEvent): void {
     const items = [...(menu?.querySelectorAll<HTMLElement>(ITEMS) ?? [])];
     const index = items.indexOf(document.activeElement as HTMLElement);
+    const inSub = subMenu?.contains(document.activeElement) ?? false;
+    if (event.key === 'ArrowRight' && !inSub && subOpen === null) {
+      const at = entries[index];
+      if (at?.submenu) {
+        openSub(index, document.activeElement as HTMLElement, true);
+        event.preventDefault();
+      }
+      return;
+    }
+    if ((event.key === 'ArrowLeft' || event.key === 'Escape') && inSub) {
+      const back = subOpen;
+      subOpen = null;
+      if (back !== null) menu?.querySelectorAll<HTMLElement>(ITEMS)[back]?.focus();
+      event.preventDefault();
+      return;
+    }
+    if (inSub) {
+      const subs = [...(subMenu?.querySelectorAll<HTMLElement>(ITEMS) ?? [])];
+      const at = subs.indexOf(document.activeElement as HTMLElement);
+      if (event.key === 'ArrowDown') subs[(at + 1) % subs.length]?.focus();
+      else if (event.key === 'ArrowUp') subs[(at - 1 + subs.length) % subs.length]?.focus();
+      else if (event.key === 'Tab') contextMenu.close();
+      else return;
+      event.preventDefault();
+      return;
+    }
     if (event.key === 'ArrowDown') items[(index + 1) % items.length]?.focus();
     else if (event.key === 'ArrowUp') items[(index - 1 + items.length) % items.length]?.focus();
     else if (event.key === 'Home') items[0]?.focus();
@@ -47,9 +104,20 @@
     event.preventDefault();
   }
 
+  function runSub(action: MenuAction): void {
+    const ctx = current?.ctx;
+    contextMenu.close();
+    if (ctx) action.run(ctx);
+  }
+
   function run(index: number): void {
     const action = entries[index];
     const ctx = current?.ctx;
+    if (action?.submenu) {
+      const row = menu?.querySelectorAll<HTMLElement>(ITEMS)[index];
+      if (row) openSub(index, row, true);
+      return;
+    }
     contextMenu.close();
     if (action && ctx) action.run(ctx);
   }
@@ -85,16 +153,46 @@
           role={action.checked ? 'menuitemcheckbox' : 'menuitem'}
           aria-checked={action.checked ? action.checked(current.ctx) : undefined}
           tabindex="-1"
-          class={{ danger: action.danger }}
+          class={{ danger: action.danger, parent: action.submenu !== undefined && subOpen === i }}
+          aria-haspopup={action.submenu ? 'menu' : undefined}
+          aria-expanded={action.submenu ? subOpen === i : undefined}
           onclick={() => run(i)}
+          onpointerenter={(e) => {
+            if (action.submenu) openSub(i, e.currentTarget);
+            else subOpen = null;
+          }}
         >
           <Icon name={action.icon} size={16} />
           {action.label(current.ctx)}
           {#if action.checked?.(current.ctx)}<span class="tick"><Icon name="check" size={14} /></span>{/if}
+          {#if action.submenu}<span class="tick more"><Icon name="chevron" size={14} /></span>{/if}
         </button>
       </li>
     {/each}
   </ul>
+  {#if subOpen !== null && subActions.length > 0}
+    <ul
+      bind:this={subMenu}
+      bind:offsetWidth={subWidth}
+      bind:offsetHeight={subHeight}
+      class="menu sub"
+      role="menu"
+      aria-label={entries[subOpen]?.label(current.ctx)}
+      style:left={`${subPlace.left}px`}
+      style:top={`${subPlace.top}px`}
+      onkeydown={onKeydown}
+      transition:mFade
+    >
+      {#each subActions as action (action.id)}
+        <li role="none">
+          <button type="button" role="menuitem" tabindex="-1" onclick={() => runSub(action)}>
+            <Icon name={action.icon} size={16} />
+            {action.label(current.ctx)}
+          </button>
+        </li>
+      {/each}
+    </ul>
+  {/if}
 {/if}
 
 <style>
@@ -139,5 +237,14 @@
   }
   .danger {
     color: var(--danger);
+  }
+  .parent {
+    background: var(--surface-3);
+  }
+  .more {
+    color: var(--text-3);
+  }
+  .sub {
+    z-index: 62;
   }
 </style>

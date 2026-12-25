@@ -43,6 +43,22 @@ export interface MenuContext {
   itemFile?: string;
   /** Its id when exactly one item is meant. */
   itemId?: string;
+  /** The ways to pick items in bulk, for the selection submenu. */
+  selection?: SelectionTools;
+}
+
+/** One group of items the selection menu can pick or drop: `on` is whether they are all picked already. */
+export interface SelectionTarget {
+  on: boolean;
+  run: () => void;
+}
+
+export interface SelectionTools {
+  /** The item the menu was opened on; none from the empty background. */
+  subject?: SelectionTarget;
+  visible: SelectionTarget;
+  page: SelectionTarget;
+  folder: SelectionTarget;
 }
 
 export interface MenuAction {
@@ -53,6 +69,8 @@ export interface MenuAction {
   available?: (ctx: MenuContext) => boolean;
   /** Draws a check box, ticked or not. */
   checked?: (ctx: MenuContext) => boolean;
+  /** Opens a second list at the side instead of running. */
+  submenu?: (ctx: MenuContext) => MenuAction[];
   run: (ctx: MenuContext) => void;
 }
 
@@ -95,10 +113,31 @@ const viewToggles: MenuAction[] = [
   },
 ];
 
+/** What each way of picking is called, depending on whether it would pick or drop. */
+function pick(id: 'subject' | 'visible' | 'page' | 'folder'): MenuAction {
+  const key = id === 'subject' ? 'this' : id;
+  return {
+    id: `select-${id}`,
+    icon: 'select',
+    label: (ctx) => t(ctx.selection?.[id]?.on ? `selection.${key}.off` : `selection.${key}`),
+    available: (ctx) => ctx.selection?.[id] !== undefined,
+    run: (ctx) => ctx.selection?.[id]?.run(),
+  };
+}
+
+/** "Selection": a list of ways to pick items, each also taking them back when they are all picked already. */
+function selectionMenu(): MenuAction {
+  return {
+    ...plain('select', 'select'),
+    submenu: () => [pick('subject'), pick('visible'), pick('page'), pick('folder')],
+    run: () => undefined,
+  };
+}
+
 export const MENU_ACTIONS: Record<MenuTarget, MenuAction[]> = {
   item: [
     { ...plain('open', 'image'), run: (ctx) => ctx.open?.() },
-    { ...plain('select', 'select'), run: (ctx) => ctx.toggleSelect?.() },
+    { ...selectionMenu(), available: (ctx) => ctx.selection !== undefined },
     {
       ...plain('download', 'download'),
       // In protected zones a download is an export of a decrypted copy.
@@ -142,6 +181,7 @@ export const MENU_ACTIONS: Record<MenuTarget, MenuAction[]> = {
     { ...plain('newFolder', 'plus'), run: (ctx) => newFolder(ctx.folder ?? currentTarget()) },
     { ...plain('import', 'upload'), run: (ctx) => void importInto(ctx.folder ?? currentTarget()) },
     ...viewToggles,
+    { ...selectionMenu(), available: (ctx) => ctx.selection !== undefined },
     { ...plain('selectAll', 'select'), available: (ctx) => ctx.selectAll !== undefined, run: (ctx) => ctx.selectAll?.() },
     { ...plain('refresh', 'refresh'), run: (ctx) => ctx.refresh?.() },
   ],

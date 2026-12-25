@@ -28,6 +28,14 @@ class Selection {
     for (const id of ids) this.ids.add(id);
   }
 
+  /** Picks these ids, or drops them with `on` false; the others stay as they are. */
+  setMany(ids: Iterable<string>, on: boolean): void {
+    for (const id of ids) {
+      if (on) this.ids.add(id);
+      else this.ids.delete(id);
+    }
+  }
+
   clear(): void {
     this.ids.clear();
     this.anchor = null;

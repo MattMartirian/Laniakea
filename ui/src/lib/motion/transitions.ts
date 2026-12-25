@@ -48,11 +48,25 @@ export function mExpand(node: Element, { kind = 'view' }: { kind?: Kind } = {}):
 }
 
 /**
- * A side panel opening or closing: it grows sideways so what is beside it glides to its new size. Below the width
- * where such a panel sits under the content (760 px) there is no sideways room to take, and it only fades.
+ * A side panel at the end of a row sliding out to the right (and back in from there). It keeps its own width, so its
+ * text never reflows: the space it takes in the row is given back through a negative margin, and what is beside it
+ * glides to its new size while the row clips the panel. Below the width where such a panel sits under the content
+ * (760 px) there is no sideways room to give, and it only fades; so it does when movement is off.
  */
-export function mSidePanel(node: Element, params: { kind?: Kind } = {}): TransitionConfig {
-  return window.matchMedia('(max-width: 760px)').matches ? mFade(node, params) : mExpand(node, params);
+export function mSidePanel(node: Element, { kind = 'view' }: { kind?: Kind } = {}): TransitionConfig {
+  if (!motion.allowsMovement || window.matchMedia('(max-width: 760px)').matches) return mFade(node, { kind });
+  const el = node as HTMLElement;
+  const row = el.parentElement;
+  const width = el.getBoundingClientRect().width;
+  return {
+    duration: motion.duration(kind),
+    easing: cubicOut,
+    css: (_t, u) => `width: ${width}px; margin-right: ${-u * width}px; box-sizing: border-box`,
+    // The row clips only while the panel moves.
+    tick: (t) => {
+      if (row) row.style.overflow = t > 0 && t < 1 ? 'hidden' : '';
+    },
+  };
 }
 
 /** A chip appearing: fades in and grows slightly from 92%; a plain fade when movement is off. */

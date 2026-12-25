@@ -365,7 +365,8 @@
     gap: 10px;
     max-height: min(60vh, 480px);
     overflow-y: auto;
-    padding-right: 4px;
+    /* Room on every side, so the first section's top border and the drop outline are never cut by the scroll area. */
+    padding: 3px 4px 3px 3px;
   }
   .zone {
     padding: 8px 10px 10px;

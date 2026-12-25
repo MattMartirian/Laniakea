@@ -384,6 +384,7 @@
   "detail.removeTag": "Remove tag {tag}",
   "detail.didYouMean": "Did you mean:",
   "detail.keepMine": "No, make “{tag}”",
+  "tags.manager.showZone": "Show",
   "tags.edit.zones": "Zones",
   "tags.edit.zoneLocked": "Unlock the zone to send the tag to this zone.",
   "tags.edit.zoneHasFiles": "It still has files in {zone}. Take it off them first.",

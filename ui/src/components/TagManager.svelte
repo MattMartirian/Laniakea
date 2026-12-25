@@ -13,7 +13,8 @@
   import { library } from '../lib/state/library.svelte';
   import { tags } from '../lib/state/tags.svelte';
   import { mPop } from '../lib/motion/transitions';
-  import { TextMeter, packPages } from '../lib/tag-pages';
+  import Switch from './Switch.svelte';
+  import ZoneMark from './ZoneMark.svelte';
   import { tint } from '../lib/color';
 
   let dialog = $state<HTMLDialogElement>();
@@ -29,31 +30,35 @@
   $effect(() => {
     if (tags.managerOpen && !dialog?.open) {
       marked = [];
-      page = 0;
       void tags.refresh();
       dialog?.showModal();
     } else if (!tags.managerOpen && dialog?.open) dialog.close();
   });
 
-  const ROWS = 8;
-  const meter = new TextMeter();
-  let listWidth = $state(0);
-  let page = $state(0);
-  $effect(() => {
-    if (dialog) meter.use(`13px ${getComputedStyle(dialog).fontFamily}`);
-  });
-  const pageList = $derived.by(() => {
-    const caps = Array<number>(ROWS).fill(Math.max(0, listWidth - 6));
-    const pages = packPages(shown, (x) => meter.width(x.name) + meter.width(formatCount(x.count)) * 0.85 + 84, caps);
-    return pages.map((rows) => rows.flat());
-  });
-  const pageCount = $derived(Math.max(1, pageList.length));
-  const onPage = $derived(pageList[Math.min(page, pageCount - 1)] ?? []);
-  $effect(() => {
-    if (page > pageCount - 1) page = pageCount - 1;
-  });
+  const OFF_KEY = 'laniakea.tagSectionsOff';
+  /** The zones whose section is switched off: their tags are not listed. Kept between sessions. */
+  let off = $state<ZoneKind[]>(JSON.parse(localStorage.getItem(OFF_KEY) ?? '[]'));
+  /** The sections the user folded away; a switched-off one only shows its header. */
+  let folded = $state<ZoneKind[]>([]);
+
+  function setOn(zone: ZoneKind, on: boolean): void {
+    off = on ? off.filter((z) => z !== zone) : [...off, zone];
+    localStorage.setItem(OFF_KEY, JSON.stringify(off));
+  }
+  const fold = (zone: ZoneKind): void => {
+    folded = folded.includes(zone) ? folded.filter((z) => z !== zone) : [...folded, zone];
+  };
 
   const shown = $derived(tags.all.filter((x) => x.name.toLowerCase().includes(needle.trim().toLowerCase().replace(/\s+/g, '_'))));
+
+  /** One section per zone: the tags the zone holds, none for a locked zone. A tag in several zones is in each. */
+  const sections = $derived(
+    tags.zoneStates.map(({ zone, locked }) => ({
+      zone,
+      locked,
+      list: locked ? [] : shown.filter((x) => x.zones.includes(zone)),
+    })),
+  );
 
   async function create(force = false): Promise<void> {
     const name = fresh.trim();
@@ -143,58 +148,70 @@
     placeholder={t('tags.filter')}
     aria-label={t('tags.filter')}
     bind:value={needle}
-    oninput={() => (page = 0)}
   />
 
-  {#if shown.length === 0}
-    <p class="empty">{t('tags.none')}</p>
-  {:else}
-    <ul bind:clientWidth={listWidth}>
-      {#each onPage as tag (tag.name)}
-        {const gone = $derived(marked.includes(tag.name))}
-        <li>
-          <span
-            class={['chip', { gone }]}
-            style={gone ? undefined : tint(tag.color)}
-            transition:mPop
-          >
-            <span class="name">{tag.name}</span>
-            <span class="count">{formatCount(tag.count)}</span>
-            <button
-              class="act"
-              type="button"
-              disabled={gone}
-              aria-label={t('tags.manager.rename', { tag: tag.name })}
-              title={t('tags.manager.rename', { tag: tag.name })}
-              onclick={() => edit(tag.name, tag.color, tag.zones)}
-            >
-              <Icon name="edit" size={13} />
-            </button>
-            <button
-              class="act"
-              type="button"
-              aria-label={t(gone ? 'tags.manager.restore' : 'tags.manager.deleteTag', { tag: tag.name })}
-              title={t(gone ? 'tags.manager.restore' : 'tags.manager.deleteTag', { tag: tag.name })}
-              onclick={() => toggle(tag.name)}
-            >
-              <Icon name={gone ? 'undo' : 'trash'} size={13} />
-            </button>
-          </span>
-        </li>
-      {/each}
-    </ul>
-  {/if}
-  {#if pageCount > 1}
-    <nav class="pager" aria-label={t('tags.panel.pages')}>
-      <button class="btn icon ghost" type="button" aria-label={t('tags.panel.prev')} disabled={page === 0} onclick={() => page--}>
-        <Icon name="chevron" size={14} />
-      </button>
-      <span>{page + 1}/{pageCount}</span>
-      <button class="btn icon ghost next" type="button" aria-label={t('tags.panel.next')} disabled={page >= pageCount - 1} onclick={() => page++}>
-        <Icon name="chevron" size={14} />
-      </button>
-    </nav>
-  {/if}
+  <div class="sections">
+    {#each sections as { zone, locked, list } (zone)}
+      {const on = $derived(!locked && !off.includes(zone))}
+      {const open = $derived(on && !folded.includes(zone))}
+      <section class={['zone', { dim: !on }]}>
+        <header class="zone-head">
+          <button class="fold" type="button" aria-expanded={open} disabled={!on} onclick={() => fold(zone)}>
+            <span class={['caret', { open }]}><Icon name="chevron" size={14} /></span>
+            <ZoneMark {zone} size={14} />
+            <span class="zone-name">{t(`zone.${zone}`)}</span>
+            {#if !locked}<span class="count">{formatCount(list.length)}</span>{/if}
+          </button>
+          <Switch bare label={t('tags.manager.showZone')} checked={on} disabled={locked} onchange={(v) => setOn(zone, v)} />
+        </header>
+        {#if locked}
+          <p class="note">{t('tags.edit.zoneLocked')}</p>
+        {:else if open}
+          <div class="body" transition:mPop>
+            {#if list.length === 0}
+              <p class="empty">{t('tags.none')}</p>
+            {:else}
+              <ul>
+                {#each list as tag (tag.name)}
+                  {const gone = $derived(marked.includes(tag.name))}
+                  <li>
+                    <span class={['chip', { gone }]} style={gone ? undefined : tint(tag.color)}>
+                      <span class="name">{tag.name}</span>
+                      <span class="count">{formatCount(tag.count)}</span>
+                      {#if tag.zones.length > 1}
+                        <span class="marks">
+                          {#each tag.zones as z (z)}<ZoneMark zone={z} />{/each}
+                        </span>
+                      {/if}
+                      <button
+                        class="act"
+                        type="button"
+                        disabled={gone}
+                        aria-label={t('tags.manager.rename', { tag: tag.name })}
+                        title={t('tags.manager.rename', { tag: tag.name })}
+                        onclick={() => edit(tag.name, tag.color, tag.zones)}
+                      >
+                        <Icon name="edit" size={13} />
+                      </button>
+                      <button
+                        class="act"
+                        type="button"
+                        aria-label={t(gone ? 'tags.manager.restore' : 'tags.manager.deleteTag', { tag: tag.name })}
+                        title={t(gone ? 'tags.manager.restore' : 'tags.manager.deleteTag', { tag: tag.name })}
+                        onclick={() => toggle(tag.name)}
+                      >
+                        <Icon name={gone ? 'undo' : 'trash'} size={13} />
+                      </button>
+                    </span>
+                  </li>
+                {/each}
+              </ul>
+            {/if}
+          </div>
+        {/if}
+      </section>
+    {/each}
+  </div>
   {#if marked.length > 0}
     <p class="note" role="status">{t('tags.manager.pending', { count: marked.length })}</p>
   {/if}
@@ -269,15 +286,66 @@
     font: inherit;
     cursor: pointer;
   }
+  .sections {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    max-height: min(60vh, 480px);
+    overflow-y: auto;
+    padding-right: 4px;
+  }
+  .zone {
+    padding: 8px 10px 10px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-m);
+    background: var(--surface-2);
+  }
+  .zone.dim {
+    opacity: 0.7;
+  }
+  .zone-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .fold {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 2px 4px;
+    border: 0;
+    border-radius: var(--radius-s);
+    background: none;
+    color: var(--text);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .fold:disabled {
+    cursor: default;
+    color: var(--text-3);
+  }
+  .caret {
+    display: inline-flex;
+    transition: rotate var(--m-micro) ease-out;
+  }
+  .caret.open {
+    rotate: 90deg;
+  }
+  .body {
+    margin-top: 8px;
+  }
+  .marks {
+    display: inline-flex;
+    gap: 3px;
+  }
   ul {
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
-    min-height: 300px;
-    align-content: flex-start;
     margin: 0;
     padding: 2px;
-    overflow: hidden;
     list-style: none;
   }
   .chip {
@@ -329,22 +397,6 @@
   .act:disabled {
     opacity: 0.35;
     cursor: default;
-  }
-  .pager {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    margin-top: 10px;
-    font-size: 12px;
-    color: var(--text-2);
-    font-variant-numeric: tabular-nums;
-  }
-  .pager :global(svg) {
-    rotate: 180deg;
-  }
-  .pager .next :global(svg) {
-    rotate: 0deg;
   }
   .note {
     margin: 10px 0 0;

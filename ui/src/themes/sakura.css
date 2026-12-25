@@ -1,21 +1,21 @@
-/* Sakura: cherry-blossom pink with the dark plum wood of the trunks, and a leaf-green touch. */
+/* Sakura: cherry-blossom pink with the dark plum-violet wood of the trunks (text, borders, pressed buttons, focus and the shelf), and a leaf-green touch. */
 :root[data-theme='sakura'] {
   color-scheme: light;
   --bg: #fff3f6;
   --surface-1: #fffafb;
   --surface-2: #fbe3ea;
   --surface-3: #f5d0dc;
-  --border: #dcaab9;
-  --text: #2e1f29;
-  --text-2: #5e4251;
-  --text-3: #735563;
+  --border: #c9a0bd;
+  --text: #331d37;
+  --text-2: #5f3e64;
+  --text-3: #70507a;
   --accent: #b8366d;
-  --accent-strong: #9f2a5c;
+  --accent-strong: #7d2f66;
   --accent-text: #ffffff;
   --danger: #b3261e;
   --warning: #7d5200;
   --success: #4a6a12;
-  --focus: #9f2a5c;
+  --focus: #5e2a66;
   /* File kinds: petal pink, a coral bud, leaf green, cut wood and a plum stain. */
   --kind-image: #e07aa5;
   --kind-image-text: #a32f66;
@@ -26,10 +26,10 @@
   --kind-link: #c79a6b;
   --kind-link-text: #7a4f20;
   --kind-note: #9a6ab0;
-  --kind-note-text: #6e3f86;
-  --amber: #a8486a;
-  --amber-strong: #8f3a58;
+  --kind-note-text: #5e3678;
+  --amber: #5b3a60;
+  --amber-strong: #472c4c;
   --amber-text: #ffffff;
-  --amber-focus: #8f3a58;
+  --amber-focus: #5b3a60;
   --pole: #ffffff;
 }

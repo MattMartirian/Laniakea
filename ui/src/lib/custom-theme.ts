@@ -75,10 +75,21 @@ export function sanitize(raw: unknown, scheme: Scheme): CustomColors {
   return colors;
 }
 
-/** The theme as a style rule. Only sanitized colours go in, so nothing else can reach the style sheet. */
-export function customCss(colors: CustomColors, scheme: Scheme): string {
+/** The id of a theme the user made, or of the draft the builder shows on the whole app while it is edited. */
+export function isUserThemeId(value: unknown): value is string {
+  return typeof value === 'string' && /^(my-[a-z0-9]{3,16}|draft)$/.test(value);
+}
+
+/** A theme's name as stored: no control characters or angle brackets, trimmed and at most 40 characters. */
+export function cleanName(value: unknown): string {
+  return typeof value === 'string' ? value.replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 40) : '';
+}
+
+/** The theme as a style rule for `id`. Only a valid id and sanitized colours go in, so nothing else can reach the style sheet. */
+export function customCss(colors: CustomColors, scheme: Scheme, id: string): string {
+  if (!isUserThemeId(id)) return '';
   const lines = (Object.keys(colors) as VarName[]).map((name) => `  --${name}: ${colors[name]};`);
-  return `:root:root[data-theme='custom'] {\n  color-scheme: ${scheme};\n${lines.join('\n')}\n}\n`;
+  return `:root:root[data-theme='${id}'] {\n  color-scheme: ${scheme};\n${lines.join('\n')}\n}\n`;
 }
 
 /** WCAG 2.1 contrast ratio between two `#rrggbb` colours. */

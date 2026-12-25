@@ -7,7 +7,7 @@
  * To add a theme: see docs/themes.md.
  */
 import type { Locale } from './i18n/index.svelte';
-import { customTheme } from './state/custom-theme.svelte';
+import { userThemes } from './state/user-themes.svelte';
 
 export type Scheme = 'dark' | 'light';
 export type Theme = string;
@@ -35,36 +35,34 @@ const ORDER = [
 ];
 const rank = (id: string): number => (ORDER.includes(id) ? ORDER.indexOf(id) : ORDER.length);
 
-/** The user's own theme (see custom-theme.svelte.ts): not a file, its scheme and swatch follow the saved colours. */
-export const CUSTOM_THEME = 'custom';
-const custom: ThemeInfo = {
-  id: CUSTOM_THEME,
-  get scheme(): Scheme {
-    return customTheme.scheme;
-  },
-  get swatch(): [string, string, string] {
-    return [customTheme.colors.bg, customTheme.colors['surface-2'], customTheme.colors.accent];
-  },
-  name: { en: 'Build your own theme', es: 'Arma tu propio tema' },
-  description: { en: 'Pick every colour yourself', es: 'Elige cada color tú' },
-};
+export const THEMES: ThemeInfo[] = Object.values(found)
+  .map((m) => m.default)
+  .sort((a, b) => rank(a.id) - rank(b.id) || a.id.localeCompare(b.id));
 
-export const THEMES: ThemeInfo[] = [
-  ...Object.values(found)
-    .map((m) => m.default)
-    .sort((a, b) => rank(a.id) - rank(b.id) || a.id.localeCompare(b.id)),
-  // Always the last one.
-  custom,
-];
+/** The themes of the app, then the ones the user built (see user-themes.svelte.ts), in the order they were made. */
+export function allThemes(): ThemeInfo[] {
+  return [
+    ...THEMES,
+    ...userThemes.list.map(
+      (x): ThemeInfo => ({
+        id: x.id,
+        scheme: x.scheme,
+        swatch: [x.colors.bg, x.colors['surface-2'], x.colors.accent],
+        name: { en: x.name, es: x.name },
+        description: { en: 'Your own theme', es: 'Tu propio tema' },
+      }),
+    ),
+  ];
+}
 
 export const DEFAULT_THEME: Theme = 'dark';
 
 export function isTheme(value: unknown): value is Theme {
-  return THEMES.some((t) => t.id === value);
+  return THEMES.some((t) => t.id === value) || (typeof value === 'string' && userThemes.find(value) !== undefined);
 }
 
 export function schemeOf(theme: Theme): Scheme {
-  return THEMES.find((t) => t.id === theme)?.scheme ?? 'dark';
+  return THEMES.find((t) => t.id === theme)?.scheme ?? userThemes.find(theme)?.scheme ?? 'dark';
 }
 
 /** Puts a theme on the page. It is the only place that touches the attributes. */

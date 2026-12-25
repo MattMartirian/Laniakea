@@ -76,6 +76,31 @@
   /** What effects follow: a refresh gives the same file as a new object, and an effect on the object would start over. */
   const itemId = $derived(item?.id);
 
+  // The pictures on either side are fetched and decoded ahead, so stepping to one shows it at once instead of its
+  // thumbnail first. Only still pictures (a GIF or a video plays through its own player), and only the next two
+  // each way, held here until the viewer moves on so they are not dropped before they are needed.
+  let ahead: HTMLImageElement[] = [];
+  $effect(() => {
+    const at = index;
+    void count;
+    const next = [-1, 1, 2, -2].flatMap((step) => {
+      const other = untrack(() => source?.at(at + step));
+      if (!other || other.kind !== 'image' || other.missing || /\.gif$/i.test(other.name)) return [];
+      const url = api.fileUrl(other);
+      return url ? [url] : [];
+    });
+    ahead = next.map((url) => {
+      const image = new Image();
+      image.decoding = 'async';
+      image.src = url;
+      void image.decode().catch(() => undefined);
+      return image;
+    });
+    return () => {
+      ahead = [];
+    };
+  });
+
   // The title can be edited in the panel; the list catches up after a refresh.
   let edited = $state<{ id: string; title: string } | null>(null);
   let editing = $state(false);

@@ -1,0 +1,35 @@
+/* Citrus: lemon cream with a fresh leaf-green accent. */
+:root[data-theme='citrus'] {
+  color-scheme: light;
+  --bg: #fbf7dc;
+  --surface-1: #fffdf0;
+  --surface-2: #f4eebd;
+  --surface-3: #e9e19a;
+  --border: #c4b85f;
+  --text: #232812;
+  --text-2: #474c25;
+  --text-3: #575c2d;
+  --accent: #3a7211;
+  --accent-strong: #2f6209;
+  --accent-text: #ffffff;
+  --danger: #b3261e;
+  --warning: #7a5500;
+  --success: #1b7050;
+  --focus: #2f6209;
+  /* File kinds: sky, tomato, leaf, lemon rind and grape. */
+  --kind-image: #3b82c4;
+  --kind-image-text: #245f96;
+  --kind-video: #d9534a;
+  --kind-video-text: #a52e27;
+  --kind-audio: #3a7211;
+  --kind-audio-text: #2c5a08;
+  --kind-link: #d89a00;
+  --kind-link-text: #7a5200;
+  --kind-note: #9a56c4;
+  --kind-note-text: #6e3a94;
+  --amber: #a35e00;
+  --amber-strong: #8a5200;
+  --amber-text: #ffffff;
+  --amber-focus: #8a5200;
+  --pole: #ffffff;
+}

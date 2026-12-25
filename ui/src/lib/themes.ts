@@ -7,6 +7,7 @@
  * To add a theme: see docs/themes.md.
  */
 import type { Locale } from './i18n/index.svelte';
+import { customTheme } from './state/custom-theme.svelte';
 
 export type Scheme = 'dark' | 'light';
 export type Theme = string;
@@ -34,9 +35,27 @@ const ORDER = [
 ];
 const rank = (id: string): number => (ORDER.includes(id) ? ORDER.indexOf(id) : ORDER.length);
 
-export const THEMES: ThemeInfo[] = Object.values(found)
-  .map((m) => m.default)
-  .sort((a, b) => rank(a.id) - rank(b.id) || a.id.localeCompare(b.id));
+/** The user's own theme (see custom-theme.svelte.ts): not a file, its scheme and swatch follow the saved colours. */
+export const CUSTOM_THEME = 'custom';
+const custom: ThemeInfo = {
+  id: CUSTOM_THEME,
+  get scheme(): Scheme {
+    return customTheme.scheme;
+  },
+  get swatch(): [string, string, string] {
+    return [customTheme.colors.bg, customTheme.colors['surface-2'], customTheme.colors.accent];
+  },
+  name: { en: 'Build your own theme', es: 'Arma tu propio tema' },
+  description: { en: 'Pick every colour yourself', es: 'Elige cada color tú' },
+};
+
+export const THEMES: ThemeInfo[] = [
+  ...Object.values(found)
+    .map((m) => m.default)
+    .sort((a, b) => rank(a.id) - rank(b.id) || a.id.localeCompare(b.id)),
+  // Always the last one.
+  custom,
+];
 
 export const DEFAULT_THEME: Theme = 'dark';
 

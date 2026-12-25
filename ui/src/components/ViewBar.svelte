@@ -63,19 +63,29 @@
     choose: () => void;
   }
 
-  const sortOptions = $derived(
-    SORT_KEYS.map(
+  const sortOptions = $derived([
+    ...SORT_KEYS.map(
       (key): Option => ({
         id: key,
         role: 'menuitemradio',
         label: t(`view.sort.${key}`),
-        checked: view.sort === key,
+        checked: view.ordering === key,
         field: 'sort',
         value: key,
         choose: () => choose(() => view.setSort(key)),
       }),
     ),
-  );
+    // Not a stored order: each choice is a fresh shuffle, so there is no folder to apply it to.
+    {
+      id: 'shuffle',
+      role: 'menuitemradio',
+      label: t('view.sort.shuffle'),
+      checked: view.ordering === 'shuffle',
+      field: 'sort',
+      value: 'newest',
+      choose: () => choose(() => view.shuffle()),
+    } satisfies Option,
+  ]);
   const placements = $derived(
     (['first', 'last'] as const).map(
       (value): Option => ({
@@ -153,7 +163,7 @@
 
   function toggle(): void {
     open = !open;
-    active = Math.max(0, SORT_KEYS.indexOf(view.sort));
+    active = Math.max(0, [...SORT_KEYS, 'shuffle'].indexOf(view.ordering));
   }
 
   function choose(set: () => void): void {
@@ -170,7 +180,7 @@
     const option = options[active];
     if (menuKey(event)) {
       const element = document.getElementById(`sort-opt-${option.id}`);
-      if (element) openAt(element, option.field, option.value);
+      if (element && option.id !== 'shuffle') openAt(element, option.field, option.value);
     } else if (event.key === 'ArrowDown') active = Math.min(active + 1, options.length - 1);
     else if (event.key === 'ArrowUp') active = Math.max(active - 1, 0);
     else if (event.key === 'Home') active = 0;
@@ -194,8 +204,8 @@
       aria-haspopup="menu"
       aria-expanded={open}
       aria-controls="sort-list"
-      title={`${t('view.sort')}: ${t(`view.sort.${view.sort}`)}`}
-      aria-label={`${t('view.sort')}: ${t(`view.sort.${view.sort}`)}`}
+      title={`${t('view.sort')}: ${t(`view.sort.${view.ordering}`)}`}
+      aria-label={`${t('view.sort')}: ${t(`view.sort.${view.ordering}`)}`}
       onclick={toggle}
       oncontextmenu={(e) => onMenu(e, 'sort', view.sort)}
       onkeydown={(e) => {
@@ -234,7 +244,7 @@
             class={{ active: i === active, on: option.checked }}
             onclick={option.choose}
             onpointermove={() => (active = i)}
-            oncontextmenu={(e) => onMenu(e, option.field, option.value)}
+            oncontextmenu={(e) => (option.id === 'shuffle' ? e.preventDefault() : onMenu(e, option.field, option.value))}
           >
             <span class={['tick', { box: option.role === 'menuitemcheckbox' }]}>
               {#if option.checked}<Icon name="check" size={option.role === 'menuitemcheckbox' ? 12 : 14} />{/if}

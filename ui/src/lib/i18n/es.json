@@ -965,5 +965,6 @@
   "pager.last": "Última página",
   "pager.page": "Página {page} de {pages}",
   "pager.go": "Ir a la página",
-  "pager.range": "{from} a {to} de {total}"
+  "pager.range": "{from} a {to} de {total}",
+  "view.sort.shuffle": "Aleatorizar ordenamiento"
 }

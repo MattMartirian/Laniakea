@@ -115,7 +115,26 @@ class View {
     this.apply('mode', mode, false);
   }
 
+  /**
+   * The seed of a shuffle the user asked for, or null for the chosen order. It lives in this window only: a shuffle
+   * is something done to a list, not a way a folder is kept, and it ends when another order is picked.
+   */
+  shuffleSeed = $state<number | null>(null);
+
+  /** A new random order. Each call is a different one, which then holds still while browsing. */
+  shuffle(): void {
+    const [seed] = crypto.getRandomValues(new Uint32Array(1));
+    // Never the one it already has, and never 0 (the "no seed" of a query).
+    this.shuffleSeed = seed === 0 || seed === this.shuffleSeed ? seed + 1 : seed;
+  }
+
+  /** What the list is ordered by right now. */
+  get ordering(): SortKey | 'shuffle' {
+    return this.shuffleSeed === null ? this.sort : 'shuffle';
+  }
+
   setSort(sort: SortKey): void {
+    this.shuffleSeed = null;
     this.apply('sort', sort, false);
   }
 

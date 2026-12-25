@@ -115,7 +115,9 @@ export interface ItemQuery {
   anyTags?: string[];
   /** Kinds of file to leave out (`image`, `gif`, `video`, `audio`). */
   hiddenKinds?: string[];
-  sort: SortKey;
+  /** `shuffle` is a random order that holds still for its `seed`; it is never stored with a folder. */
+  sort: SortKey | 'shuffle';
+  seed?: number;
 }
 
 export interface ItemPage {

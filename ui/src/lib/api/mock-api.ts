@@ -58,6 +58,15 @@ const JOB_STEP_MS = 350;
 const KEEP_FINISHED_MS = 60_000;
 const LIST_DELAY_MS = 40;
 
+/** A stand-in for the service's shuffle: a mixed number from the id and the seed, the same for the same pair. */
+function shuffleKey(id: string, seed: number): number {
+  let h = (2166136261 ^ seed) >>> 0;
+  for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619) >>> 0;
+  h = Math.imul(h ^ (h >>> 16), 2246822507) >>> 0;
+  h = Math.imul(h ^ (h >>> 13), 3266489909) >>> 0;
+  return (h ^ (h >>> 16)) >>> 0;
+}
+
 const COMPARE: Record<Exclude<SortKey, 'manual'>, (a: Item, b: Item) => number> = {
   newest: (a, b) => b.modified - a.modified,
   oldest: (a, b) => a.modified - b.modified,
@@ -572,6 +581,9 @@ export class MockApi implements LibraryApi {
       // Unplaced items first (newest first), then the user's own order.
       const place = (i: Item) => this.positions.get(this.placeKey(query.folderId, i.id)) ?? -1;
       items.sort((a, b) => place(a) - place(b) || b.modified - a.modified);
+    } else if (query.sort === 'shuffle') {
+      const seed = query.seed ?? 0;
+      items.sort((a, b) => shuffleKey(a.id, seed) - shuffleKey(b.id, seed) || a.id.localeCompare(b.id));
     } else {
       items.sort(COMPARE[query.sort]);
     }

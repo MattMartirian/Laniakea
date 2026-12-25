@@ -133,7 +133,7 @@
   /** While a folder is being dragged, the folders are laid out among the items even before the view says so. */
   let forceAmong = $state(false);
   const among = $derived(
-    (inlineFolders || rowsMode) && view.sort === 'manual' && (view.folders === 'among' || forceAmong) && !!library.current,
+    (inlineFolders || rowsMode) && view.ordering === 'manual' && (view.folders === 'among' || forceAmong) && !!library.current,
   );
   /** Where each subfolder sits among the items, in sequence order; only read in `among`. */
   let slots = $state.raw<FolderSlot[]>([]);
@@ -239,7 +239,8 @@
     folderId: library.currentId,
     text: library.text,
     ...library.queryTags(),
-    sort: view.sort,
+    sort: view.ordering,
+    seed: view.shuffleSeed ?? 0,
     hiddenKinds: settings.hiddenTypes,
     deep: view.subitems === 'on',
   });
@@ -468,7 +469,7 @@
   const EDGE = 48;
   const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
   /** Dragging may reorder where the order is the user's own: every view, root and filtered ones included, keeps its own. */
-  const reorderable = $derived(view.sort === 'manual' && zone === 'public' && !locked);
+  const reorderable = $derived(view.ordering === 'manual' && zone === 'public' && !locked);
 
   /** The first item entry after `index` that is not being moved, as an id; null when none (the end). */
   function nextStayingId(index: number, moving: Set<string>): string | null | undefined {

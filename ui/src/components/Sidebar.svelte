@@ -8,7 +8,7 @@
   import { formatCount } from '../lib/format';
   import { library, ROOT_ID } from '../lib/state/library.svelte';
   import { startWindowDragOnMove } from '../lib/native';
-  import { mFade } from '../lib/motion/transitions';
+  import { mCollapse } from '../lib/motion/transitions';
   import { settings } from '../lib/state/settings.svelte';
   import { contextMenu } from '../lib/state/contextmenu.svelte';
   import type { MenuContext } from '../lib/menu-actions';
@@ -206,7 +206,7 @@
       {/if}
     </div>
     {#if expandable(node) && isOpen}
-      <ul role="group" transition:mFade>
+      <ul role="group" transition:mCollapse>
         {#each node.children as child (child.id)}
           {@render item(child, level + 1)}
         {/each}

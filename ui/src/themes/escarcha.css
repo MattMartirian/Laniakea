@@ -1,0 +1,35 @@
+/* Frost: ice-blue on pure black. Every colour is a cold tint of the accent #95b4f1 over a #000000 page. */
+:root[data-theme='escarcha'] {
+  color-scheme: dark;
+  --bg: #000000;
+  --surface-1: #070a10;
+  --surface-2: #0e131c;
+  --surface-3: #171f2c;
+  --border: #2a364a;
+  --text: #eaf1fc;
+  --text-2: #b6c5dc;
+  --text-3: #91a3bf;
+  --accent: #95b4f1;
+  --accent-strong: #7da0e8;
+  --accent-text: #040c1a;
+  --danger: #f4a0ae;
+  --warning: #e6d09c;
+  --success: #9fdfc8;
+  --focus: #c3d6fa;
+  /* File kinds and the shelf, all drawn from the same cold range. */
+  --kind-image: #7ea6f0;
+  --kind-image-text: #b3cdf7;
+  --kind-video: #ee9ec4;
+  --kind-video-text: #f6c3da;
+  --kind-audio: #7fd6d0;
+  --kind-audio-text: #a9ebe6;
+  --kind-link: #e6d09c;
+  --kind-link-text: #efdfbb;
+  --kind-note: #b5a7f2;
+  --kind-note-text: #cfc5f8;
+  --amber: #aac6f0;
+  --amber-strong: #90b0e4;
+  --amber-text: #06121f;
+  --amber-focus: #cfe0f7;
+  --pole: #000000;
+}

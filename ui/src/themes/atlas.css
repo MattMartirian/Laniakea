@@ -1,0 +1,36 @@
+/* Atlas: aged vellum, navy ink, chart-sea teal, and the vermilion, olive and ochre of a printed map. */
+:root[data-theme='atlas'] {
+  color-scheme: light;
+  --bg: #e6d9bb;
+  --surface-1: #f3ead4;
+  --surface-2: #e2d5b4;
+  --surface-3: #d3c49f;
+  --border: #ab9870;
+  --text: #1f2c38;
+  --text-2: #3d4a52;
+  --text-3: #4f5a5c;
+  --accent: #1c5a70;
+  --accent-strong: #154858;
+  --accent-text: #f8f1df;
+  --danger: #9c3519;
+  --warning: #75500a;
+  --success: #3a6228;
+  --focus: #154858;
+  /* File kinds: the sea, a boundary line, grassland, a desert and a mulberry stain. */
+  --kind-image: #2f7a93;
+  --kind-image-text: #164f65;
+  --kind-video: #b5472a;
+  --kind-video-text: #8f3219;
+  --kind-audio: #5d7f34;
+  --kind-audio-text: #3a5c1f;
+  --kind-link: #b78a1c;
+  --kind-link-text: #6c4a07;
+  --kind-note: #7d4a72;
+  --kind-note-text: #62345a;
+  /* The shelf in gilt. */
+  --amber: #9a6a14;
+  --amber-strong: #805609;
+  --amber-text: #fbf4e0;
+  --amber-focus: #805609;
+  --pole: #fff7e2;
+}

@@ -271,6 +271,11 @@
     justify-content: center;
     padding: 0 12px;
   }
+  /* The padlock keeps its room in every look. */
+  .compact .footer.zoned,
+  .flush .footer.zoned {
+    padding-right: 42px;
+  }
   .flush .title {
     -webkit-line-clamp: 1;
     line-clamp: 1;

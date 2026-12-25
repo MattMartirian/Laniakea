@@ -73,6 +73,8 @@
     framePrev: 'M19 6l-9 6 9 6zM5 6v12',
     speed: 'M4 18a8 8 0 1 1 16 0M12 18l4-6M12 8v1M6.5 11l.7.7M17.5 11l-.7.7',
     section: 'M4 12h16M4 7v10M20 7v10',
+    toStart: 'M6 5v14M19 5l-9 7 9 7z',
+    toEnd: 'M18 5v14M5 5l9 7-9 7z',
     repeat: 'M17 3l3 3-3 3M20 6H8a4 4 0 0 0-4 4v1M7 21l-3-3 3-3M4 18h12a4 4 0 0 0 4-4v-1',
     markStart: 'M7 5v14M7 5h4M7 19h4M12 12h8M17 9l3 3-3 3',
     markEnd: 'M17 5v14M17 5h-4M17 19h-4M12 12H4M7 9l-3 3 3 3',

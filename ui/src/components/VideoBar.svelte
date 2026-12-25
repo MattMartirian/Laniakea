@@ -533,6 +533,7 @@
       <button class="btn icon ghost play" type="button" aria-label={hint(t(c.paused ? 'viewer.play' : 'viewer.pause'), 'playPause')} onclick={() => c.togglePlay()}>
         <Icon name={c.paused ? 'play' : 'pause'} size={20} />
       </button>
+      <MenuButton icon="toStart" label={t('viewer.toStart')} onclick={() => c.seek(0)} />
       {#if !audio}<MenuButton icon="reverse" label={hint(t(c.reverse ? 'viewer.reverse.off' : 'viewer.reverse.on'), 'reverse')} active={c.reverse} onclick={() => c.setReverse(!c.reverse)} />{/if}
       <MenuButton
         icon="rewind"
@@ -548,6 +549,7 @@
         groups={skipGroups(1)}
         onclick={() => c.skipBy(c.skip)}
       />
+      <MenuButton icon="toEnd" label={t('viewer.toEnd')} onclick={() => c.seek(c.length)} />
       {#if !audio}
         <MenuButton icon="framePrev" label={hint(t('viewer.frame.prev'), 'framePrev')} onclick={() => c.step(-1)} />
         <MenuButton icon="frameNext" label={hint(t('viewer.frame.next'), 'frameNext')} onclick={() => c.step(1)} />
@@ -559,6 +561,13 @@
     </div>
 
     <div class="group">
+      <MenuButton
+        icon="repeat"
+        label={t(c.repeatAll ? 'viewer.repeat.off' : 'viewer.repeat.on')}
+        active={c.repeatAll}
+        pressed={c.repeatAll}
+        onclick={() => c.setRepeatAll(!c.repeatAll)}
+      />
       <MenuButton
         icon="section"
         label={hint(loopLabel, 'section')}

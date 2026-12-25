@@ -31,7 +31,7 @@
   "header.lockAll": "Lock everything",
   "header.lockAll.hint": "Lock everything (Ctrl+Shift+L)",
   "search.label": "Search by name",
-  "search.placeholder": "Search in this folder…  ( / )",
+  "search.placeholder": "Search  ( / )",
   "tags.label": "Filter by tag",
   "tags.placeholder": "Add tag filter…  (-tag excludes)",
   "tags.hint": "Type to see tags from this folder and its subfolders. Start with a minus sign to exclude a tag.",

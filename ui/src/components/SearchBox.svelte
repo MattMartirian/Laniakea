@@ -43,7 +43,7 @@
 
 <style>
   .search {
-    max-width: 420px;
+    max-width: 280px;
     display: flex;
     align-items: center;
     gap: 8px;

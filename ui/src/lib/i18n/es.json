@@ -31,7 +31,7 @@
   "header.lockAll": "Bloquear todo",
   "header.lockAll.hint": "Bloquear todo (Ctrl+Mayús+L)",
   "search.label": "Buscar por nombre",
-  "search.placeholder": "Buscar en esta carpeta…  ( / )",
+  "search.placeholder": "Buscar  ( / )",
   "tags.label": "Filtrar por etiqueta",
   "tags.placeholder": "Agregar filtro de etiqueta…  (-etiqueta excluye)",
   "tags.hint": "Al escribir se muestran las etiquetas de esta carpeta y sus subcarpetas. Un signo menos al inicio excluye la etiqueta.",

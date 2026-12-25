@@ -12,7 +12,7 @@
   import type { ZoneKind } from '../lib/api/types';
   import { library } from '../lib/state/library.svelte';
   import { tags } from '../lib/state/tags.svelte';
-  import { mPop } from '../lib/motion/transitions';
+  import { mCollapse, mFade, mPop } from '../lib/motion/transitions';
   import Switch from './Switch.svelte';
   import ZoneMark from './ZoneMark.svelte';
   import { tint } from '../lib/color';
@@ -34,6 +34,14 @@
       dialog?.showModal();
     } else if (!tags.managerOpen && dialog?.open) dialog.close();
   });
+
+  const GROUPED_KEY = 'laniakea.tagGrouped';
+  /** One switch for the whole list: off keeps the tags loose in a single list, on groups them by zone. */
+  let grouped = $state(localStorage.getItem(GROUPED_KEY) === '1');
+  function setGrouped(on: boolean): void {
+    grouped = on;
+    localStorage.setItem(GROUPED_KEY, on ? '1' : '0');
+  }
 
   const OFF_KEY = 'laniakea.tagSectionsOff';
   /** The zones whose section is switched off: their tags are not listed. Kept between sessions. */
@@ -142,15 +150,59 @@
     </p>
   {/if}
 
-  <input
-    class="find"
-    type="search"
-    placeholder={t('tags.filter')}
-    aria-label={t('tags.filter')}
-    bind:value={needle}
-  />
+  <div class="filter">
+    <input
+      class="find"
+      type="search"
+      placeholder={t('tags.filter')}
+      aria-label={t('tags.filter')}
+      bind:value={needle}
+    />
+    <Switch bare label={t('tags.manager.group')} checked={grouped} onchange={setGrouped} />
+  </div>
 
-  <div class="sections">
+  {#if !grouped}
+    <div class="sections flat" in:mFade>
+      {#if shown.length === 0}
+        <p class="empty">{t('tags.none')}</p>
+      {:else}
+        <ul>
+          {#each shown as tag (tag.name)}
+            {const gone = $derived(marked.includes(tag.name))}
+            <li>
+              <span class={['chip', { gone }]} style={gone ? undefined : tint(tag.color)}>
+                <span class="name">{tag.name}</span>
+                <span class="count">{formatCount(tag.count)}</span>
+                <span class="marks">
+                  {#each tag.zones as z (z)}<ZoneMark zone={z} />{/each}
+                </span>
+                <button
+                  class="act"
+                  type="button"
+                  disabled={gone}
+                  aria-label={t('tags.manager.rename', { tag: tag.name })}
+                  title={t('tags.manager.rename', { tag: tag.name })}
+                  onclick={() => edit(tag.name, tag.color, tag.zones)}
+                >
+                  <Icon name="edit" size={13} />
+                </button>
+                <button
+                  class="act"
+                  type="button"
+                  aria-label={t(gone ? 'tags.manager.restore' : 'tags.manager.deleteTag', { tag: tag.name })}
+                  title={t(gone ? 'tags.manager.restore' : 'tags.manager.deleteTag', { tag: tag.name })}
+                  onclick={() => toggle(tag.name)}
+                >
+                  <Icon name={gone ? 'undo' : 'trash'} size={13} />
+                </button>
+              </span>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+    </div>
+  {:else}
+  <div class="sections" in:mFade>
     {#each sections as { zone, locked, list } (zone)}
       {const on = $derived(!locked && !off.includes(zone))}
       {const open = $derived(on && !folded.includes(zone))}
@@ -167,7 +219,7 @@
         {#if locked}
           <p class="note">{t('tags.edit.zoneLocked')}</p>
         {:else if open}
-          <div class="body" transition:mPop>
+          <div class="body" transition:mCollapse>
             {#if list.length === 0}
               <p class="empty">{t('tags.none')}</p>
             {:else}
@@ -212,6 +264,7 @@
       </section>
     {/each}
   </div>
+  {/if}
   {#if marked.length > 0}
     <p class="note" role="status">{t('tags.manager.pending', { count: marked.length })}</p>
   {/if}
@@ -334,7 +387,19 @@
     rotate: 90deg;
   }
   .body {
-    margin-top: 8px;
+    padding-top: 8px;
+  }
+  .filter {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    margin: 6px 0 8px;
+  }
+  .filter .find {
+    margin: 0;
+  }
+  .sections.flat {
+    gap: 0;
   }
   .marks {
     display: inline-flex;

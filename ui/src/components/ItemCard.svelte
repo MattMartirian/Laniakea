@@ -210,7 +210,6 @@
     padding-right: 42px;
   }
   .title {
-    user-select: text;
     display: -webkit-box;
     overflow: hidden;
     -webkit-box-orient: vertical;

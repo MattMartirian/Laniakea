@@ -1435,7 +1435,13 @@
   .listbox :global([tabindex='0']:focus-visible) {
     outline: none;
   }
+  /* Nothing in the file views is selected as text or picked up as a picture: only the app's own drag moves things. */
   .listbox {
     user-select: none;
+    -webkit-user-select: none;
+  }
+  .listbox :global(input),
+  .listbox :global(textarea) {
+    user-select: text;
   }
 </style>

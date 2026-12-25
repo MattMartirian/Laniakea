@@ -806,6 +806,20 @@
     background: rgb(6 8 14 / 0.96);
     color: #eef0f6;
     outline: none;
+    /* Only the file's details can be selected; the picture, the bars and the arrows cannot. */
+    user-select: none;
+    -webkit-user-select: none;
+  }
+  .viewer :global(img),
+  .viewer :global(canvas),
+  .viewer :global(video) {
+    -webkit-user-drag: none;
+  }
+  .info,
+  .info :global(input),
+  .info :global(textarea) {
+    user-select: text;
+    -webkit-user-select: text;
   }
   .bar {
     display: flex;

@@ -1,0 +1,35 @@
+/* Prestige: charcoal, light ivory and bright gold, with jewel tones for the file kinds. */
+:root[data-theme='prestige'] {
+  color-scheme: dark;
+  --bg: #121214;
+  --surface-1: #1a1a1d;
+  --surface-2: #232327;
+  --surface-3: #2e2e33;
+  --border: #4d493d;
+  --text: #f4eee0;
+  --text-2: #cfc7b3;
+  --text-3: #a8a08c;
+  --accent: #dbb54b;
+  --accent-strong: #c39d2f;
+  --accent-text: #1a1405;
+  --danger: #e89494;
+  --warning: #efdba6;
+  --success: #a3cfac;
+  --focus: #f0d27a;
+  /* File kinds as jewels: sapphire, ruby, emerald, topaz and amethyst. */
+  --kind-image: #6f93d8;
+  --kind-image-text: #a3bdee;
+  --kind-video: #d9667a;
+  --kind-video-text: #ef9bab;
+  --kind-audio: #54b58a;
+  --kind-audio-text: #8fd6b3;
+  --kind-link: #dbb54b;
+  --kind-link-text: #ecd088;
+  --kind-note: #a98bd6;
+  --kind-note-text: #c9b4ec;
+  --amber: #e9c46a;
+  --amber-strong: #d4a93e;
+  --amber-text: #1a1405;
+  --amber-focus: #f6dc92;
+  --pole: #000000;
+}

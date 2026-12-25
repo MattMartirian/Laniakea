@@ -950,5 +950,20 @@
   "wizard.extras.title": "Language and theme",
   "wizard.extras.body": "You can change them later in Settings.",
   "wizard.extras.language": "Language",
-  "wizard.extras.theme": "Theme"
+  "wizard.extras.theme": "Theme",
+  "settings.group.paging": "List pages",
+  "settings.group.paging.hint": "Each view can keep scrolling on and on or cut the list into pages. With many files, pages keep the list light.",
+  "settings.paging.for": "Files per page in {view}",
+  "settings.paging.infinite": "No pages (endless scroll)",
+  "settings.paging.items": "{count} per page",
+  "settings.paging.custom": "Another amount",
+  "settings.paging.amount": "Files per page in {view}, from {min} to {max}",
+  "pager.label": "List pages",
+  "pager.first": "First page",
+  "pager.prev": "Previous page",
+  "pager.next": "Next page",
+  "pager.last": "Last page",
+  "pager.page": "Page {page} of {pages}",
+  "pager.go": "Go to page",
+  "pager.range": "{from} to {to} of {total}"
 }

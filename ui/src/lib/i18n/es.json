@@ -950,5 +950,20 @@
   "wizard.extras.title": "Idioma y tema",
   "wizard.extras.body": "Los puedes cambiar luego en Ajustes.",
   "wizard.extras.language": "Idioma",
-  "wizard.extras.theme": "Tema"
+  "wizard.extras.theme": "Tema",
+  "settings.group.paging": "Páginas en la lista",
+  "settings.group.paging.hint": "Cada vista puede seguir sin fin o partir la lista en páginas. Con muchos archivos, las páginas mantienen la lista ligera.",
+  "settings.paging.for": "Archivos por página en {view}",
+  "settings.paging.infinite": "Sin páginas (scroll sin fin)",
+  "settings.paging.items": "{count} por página",
+  "settings.paging.custom": "Otra cantidad",
+  "settings.paging.amount": "Archivos por página en {view}, de {min} a {max}",
+  "pager.label": "Páginas de la lista",
+  "pager.first": "Primera página",
+  "pager.prev": "Página anterior",
+  "pager.next": "Página siguiente",
+  "pager.last": "Última página",
+  "pager.page": "Página {page} de {pages}",
+  "pager.go": "Ir a la página",
+  "pager.range": "{from} a {to} de {total}"
 }

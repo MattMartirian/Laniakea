@@ -3,7 +3,18 @@
   import Select from './Select.svelte';
   import { motion, type MotionPreference } from '../lib/motion/index.svelte';
   import { COMMON_EXTENSIONS } from '../lib/extensions';
-  import { CRISP_CHOICES, IMMERSIVE_HIDE_CHOICES, MAX_AUTO_LOCK, ORPHAN_POLICIES, settings } from '../lib/state/settings.svelte';
+  import {
+    CRISP_CHOICES,
+    IMMERSIVE_HIDE_CHOICES,
+    MAX_AUTO_LOCK,
+    ORPHAN_POLICIES,
+    PAGE_MAX,
+    PAGE_MIN,
+    PAGE_PRESETS,
+    PAGED_MODES,
+    settings,
+    type PagedMode,
+  } from '../lib/state/settings.svelte';
   import { allThemes } from '../lib/themes';
   import { userThemes } from '../lib/state/user-themes.svelte';
   import type { ZoneKind } from '../lib/api/types';
@@ -25,6 +36,8 @@
 
   /** Videos and GIFs start over by themselves; the viewer's menu keeps the same choice. */
   let repeatMedia = $state(savedRepeatAll());
+  /** Views whose page size is being typed by hand, so the number box stays while it holds a preset's value. */
+  let typedBy = $state<PagedMode[]>([]);
 
   let { onUnlockAll }: { onUnlockAll: () => void } = $props();
 
@@ -242,6 +255,55 @@
                 void library.refresh();
               }}
             />
+          </div>
+          </section>
+          <section class="group">
+          <h4 class="group-title">{t('settings.group.paging')}</h4>
+          <p class="group-desc">{t('settings.group.paging.hint')}</p>
+          <div class="list">
+            {#each PAGED_MODES as mode (mode)}
+              {const size = $derived(settings.paging[mode])}
+              {const custom = $derived(typedBy.includes(mode) || (size !== 0 && !PAGE_PRESETS.includes(size)))}
+              <div class="field">
+                <span>{t(`view.mode.${mode}`)}</span>
+                <div class="paging">
+                  <Select
+                    label={t('settings.paging.for', { view: t(`view.mode.${mode}`) })}
+                    value={custom ? 'custom' : String(size)}
+                    options={[
+                      { value: '0', label: t('settings.paging.infinite') },
+                      ...PAGE_PRESETS.map((n) => ({ value: String(n), label: t('settings.paging.items', { count: n }) })),
+                      { value: 'custom', label: t('settings.paging.custom') },
+                    ]}
+                    onchange={(v) => {
+                      if (v === 'custom') {
+                        typedBy = [...typedBy, mode];
+                        if (size === 0) settings.setPageSize(mode, 200);
+                        return;
+                      }
+                      typedBy = typedBy.filter((m) => m !== mode);
+                      settings.setPageSize(mode, Number(v));
+                    }}
+                  />
+                  {#if custom}
+                    <input
+                      class="amount"
+                      type="number"
+                      min={PAGE_MIN}
+                      max={PAGE_MAX}
+                      step="1"
+                      aria-label={t('settings.paging.amount', { view: t(`view.mode.${mode}`), min: PAGE_MIN, max: PAGE_MAX })}
+                      value={size}
+                      onchange={(e) => {
+                        const n = e.currentTarget.valueAsNumber;
+                        settings.setPageSize(mode, Number.isFinite(n) ? n : 200);
+                        e.currentTarget.value = String(settings.paging[mode]);
+                      }}
+                    />
+                  {/if}
+                </div>
+              </div>
+            {/each}
           </div>
           </section>
           <section class="group">
@@ -709,6 +771,21 @@
   }
   .minutes .input {
     width: 80px;
+  }
+  .paging {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .amount {
+    width: 84px;
+    padding: 6px 8px;
+    color: var(--text);
+    background: var(--surface-1);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-m);
+    font: inherit;
+    font-variant-numeric: tabular-nums;
   }
   .choices {
     display: flex;

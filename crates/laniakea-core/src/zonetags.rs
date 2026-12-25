@@ -204,6 +204,40 @@ impl Library {
         })
     }
 
+    /// How many of `item_ids` carry each tag, for the items of Public and of the open zones: what a bulk tag
+    /// panel needs to show "in all, in some, in none". Returns the items counted and `(tag, items)` pairs, one
+    /// per name. Items of a closed zone are not counted and their tags are not read.
+    pub fn tag_counts_across(&self, item_ids: &[String], open: &[ZoneKind]) -> Result<(u64, Vec<(String, u64)>)> {
+        let mut total = 0;
+        let mut merged: HashMap<String, (String, u64)> = HashMap::new();
+        for (zone, group) in self.items_by_zone(item_ids, open) {
+            let rows = Self::not_there(self.with_index(zone, |conn| {
+                let mut stmt = conn.prepare("SELECT t.name, COUNT(*) FROM item_tags it JOIN tags t ON t.id = it.tag_id WHERE it.item_id = ?1 GROUP BY t.id")?;
+                let mut found = Vec::new();
+                let mut present = conn.prepare("SELECT 1 FROM items WHERE id = ?1")?;
+                for id in &group {
+                    if !present.exists([id])? {
+                        continue;
+                    }
+                    found.push((None, 1u64));
+                    for row in stmt.query_map([id], |r| r.get::<_, String>(0))? {
+                        found.push((Some(row?), 1));
+                    }
+                }
+                Ok(found)
+            }))?;
+            for (name, n) in rows {
+                match name {
+                    None => total += n,
+                    Some(name) => merged.entry(name.to_lowercase()).or_insert((name, 0)).1 += n,
+                }
+            }
+        }
+        let mut counts: Vec<(String, u64)> = merged.into_values().collect();
+        counts.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.to_lowercase().cmp(&b.0.to_lowercase())));
+        Ok((total, counts))
+    }
+
     /// Every tag of Public and of the open zones, one entry per name, most used first. A tag that exists in
     /// several keeps Public's colour (else the first zone's) and the sum of its files.
     pub fn list_all_tags_across(&self, open: &[ZoneKind]) -> Result<Vec<TagInfo>> {
@@ -280,11 +314,22 @@ mod tests {
         assert_eq!(shared.count, 2);
         assert_eq!(merged.iter().find(|t| t.name == "secret-tag").unwrap().count, 1);
 
+        // The bulk panel counts, per tag, how many of the chosen items carry it.
+        library.tag_items_across(std::slice::from_ref(&public_id), &["only-public".into()], &open).unwrap();
+        let (total, counts) = library.tag_counts_across(&both, &open).unwrap();
+        assert_eq!(total, 2);
+        assert_eq!(counts.iter().find(|c| c.0 == "shared").unwrap().1, 2);
+        assert_eq!(counts.iter().find(|c| c.0 == "only-public").unwrap().1, 1);
+        // With the zone locked its item is not counted and its tags are not read.
+        let (total, counts) = library.tag_counts_across(&both, &[]).unwrap();
+        assert_eq!(total, 1);
+        assert!(counts.iter().all(|c| c.1 == 1), "only the Public item is read");
+
         // A session without the zone cannot tag its item, and does not see its tags either.
         assert_eq!(library.tag_items_across(&[zone_id], &["nope".into()], &[]).unwrap(), 0);
         assert!(library.list_all_tags_across(&[]).unwrap().iter().all(|t| t.count <= 1));
         library.close_zone(ZoneKind::Private);
-        assert_eq!(library.list_all_tags_across(&open).unwrap().len(), 2, "a closed zone adds nothing");
+        assert_eq!(library.list_all_tags_across(&open).unwrap().len(), 3, "a closed zone adds nothing");
     }
 }
 

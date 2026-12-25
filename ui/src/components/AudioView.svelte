@@ -21,6 +21,7 @@
     controls,
     video = $bindable(),
     failed = $bindable(false),
+    ontap,
   }: {
     item: Item;
     /** What the worker read from the song; null until it has, or when it could not. */
@@ -31,6 +32,8 @@
     video?: Playable;
     /** The file could not be played (its format or codec is not supported). */
     failed?: boolean;
+    /** A click on the empty space around or behind the controls: play or pause. */
+    ontap?: () => void;
   } = $props();
 
   const src = $derived(api.fileUrl(item) ?? undefined);
@@ -52,8 +55,10 @@
   }
 </script>
 
-<div class="audio">
-  <div class="panel">
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions (Space does the same from the keyboard) -->
+<div class="audio" onclick={(e) => e.target === e.currentTarget && ontap?.()}>
+  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+  <div class="panel" onclick={(e) => e.target === e.currentTarget && ontap?.()}>
     {#if cover && settings.audioCover && !coverFailed}
       <div class="cover" style:--ratio={coverRatio} transition:mExpand>
         <img

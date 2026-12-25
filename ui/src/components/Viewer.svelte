@@ -480,7 +480,7 @@
     if (event.key === 'Tab') return trapTab(event);
     // Space alone plays or pauses a video or an audio, unless the focus is on something Space already works on
     // (a button, a menu entry, a switch...): that one gets it, so nothing is toggled twice.
-    if (event.key === ' ' && !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey && isTimed) {
+    if (event.key === ' ' && !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey && isMedia) {
       const own = target instanceof HTMLElement && target.closest('button, a[href], summary, select, [role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="option"], [role="radio"], [role="tab"], [role="switch"], [role="combobox"], input:not([type="range"])');
       if (!own) {
         controls.togglePlay();
@@ -658,7 +658,7 @@
             {#key item.id}
               <div class="frame" in:mFade={{ kind: 'micro' }}>
                 {#if isAudio}
-                <AudioView {item} info={audioInfo} view={settings.audioView} {controls} bind:video bind:failed={mediaFailed} />
+                <AudioView {item} info={audioInfo} view={settings.audioView} {controls} bind:video bind:failed={mediaFailed} ontap={() => controls.togglePlay()} />
                 {:else}
                 <ImageView
                   bind:this={imageView}

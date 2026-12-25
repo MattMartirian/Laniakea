@@ -4,6 +4,7 @@
  */
 import { cubicOut } from 'svelte/easing';
 import type { TransitionConfig } from 'svelte/transition';
+import { FLIP_EVENT } from './flip';
 import { motion } from './index.svelte';
 
 type Kind = 'micro' | 'view';
@@ -76,6 +77,35 @@ export function mPop(_node: Element, { kind = 'micro' }: { kind?: Kind } = {}): 
     duration: motion.duration(kind),
     easing: cubicOut,
     css: (t, u) => `opacity: ${t}; transform: scale(${1 - u * grow})`,
+  };
+}
+
+/**
+ * A chip leaving a list that rearranges itself (`flipList`): it is lifted out of the flow at once, so the list already
+ * has its final layout, and fades where it stood while the chips around it wait and then move.
+ */
+export function mLeave(node: Element, { kind = 'micro' }: { kind?: Kind } = {}): TransitionConfig {
+  const el = node as HTMLElement;
+  const box = { left: el.offsetLeft, top: el.offsetTop, width: el.offsetWidth };
+  el.dataset.leaving = '1';
+  el.style.cssText += `;position: absolute; left: ${box.left}px; top: ${box.top}px; width: ${box.width}px; margin: 0; box-sizing: border-box; pointer-events: none`;
+  const list = el.parentElement;
+  queueMicrotask(() => list?.dispatchEvent(new Event(FLIP_EVENT)));
+  return { duration: motion.duration(kind), easing: cubicOut, css: (t) => `opacity: ${t}` };
+}
+
+/**
+ * A chip arriving in a list that rearranges itself (`flipList`): the chips around it move to their final places first,
+ * and it fades in once they are there, so nothing passes through it.
+ */
+export function mArrive(_node: Element, { kind = 'micro' }: { kind?: Kind } = {}): TransitionConfig {
+  const wait = motion.allowsMovement ? motion.duration('micro') + motion.duration('view') : 0;
+  const total = wait + motion.duration(kind);
+  const from = total > 0 ? wait / total : 0;
+  return {
+    duration: total,
+    easing: cubicOut,
+    css: (t) => `opacity: ${Math.max(0, (t - from) / (1 - from || 1))}`,
   };
 }
 

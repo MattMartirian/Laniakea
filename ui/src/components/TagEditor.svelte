@@ -11,7 +11,8 @@
   import { t } from '../lib/i18n/index.svelte';
   import { library } from '../lib/state/library.svelte';
   import { tags } from '../lib/state/tags.svelte';
-  import { mExpand } from '../lib/motion/transitions';
+  import { flipList } from '../lib/motion/flip';
+  import { mArrive, mLeave } from '../lib/motion/transitions';
 
   let { id, zone, current }: { id: string; zone: ZoneKind; current: string[] } = $props();
 
@@ -77,9 +78,9 @@
 {#if shown.length === 0}
   <p class="empty">{t('detail.noTags')}</p>
 {:else}
-  <ul class="tags">
+  <ul class="tags" {@attach flipList}>
     {#each shown as tag (tag)}
-      <li class="chip" style={tint(tags.colorOf(tag))} transition:mExpand>
+      <li class="chip" style={tint(tags.colorOf(tag))} in:mArrive out:mLeave>
         <button type="button" class="tag" title={t('detail.filterBy', { tag })} onclick={() => library.addTag(tag)}>
           {tag}
         </button>
@@ -119,10 +120,10 @@
 {:else}
   <h4 class="sub">{t('detail.availableTags')}</h4>
   {#if matches.length > 0}
-    <ul class="matches">
+    <ul class="matches" {@attach flipList}>
       {#each matches as match (match.name)}
         {const from = $derived(fromZone(match))}
-        <li transition:mExpand>
+        <li in:mArrive out:mLeave>
           <button
             type="button"
             class="suggest"
@@ -156,6 +157,7 @@
   }
   .tags,
   .matches {
+    position: relative;
     display: flex;
     flex-wrap: wrap;
     gap: 6px;

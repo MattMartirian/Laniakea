@@ -14,5 +14,5 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 laniakea-service = { path = "../laniakea-service" }
-tauri = { version = "2", features = [] }
+tauri = { version = "2", features = ["image-png"] }
 tauri-plugin-dialog = "2"

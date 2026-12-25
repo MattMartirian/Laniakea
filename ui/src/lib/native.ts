@@ -105,3 +105,46 @@ export async function onMaximizedChange(callback: (maximized: boolean) => void):
   callback(await win.isMaximized());
   return win.onResized(async () => callback(await win.isMaximized()));
 }
+
+/** The Laniakea mark drawn in a theme's colours (the same drawing as `icons/make_icons.py` and the logo), as PNG bytes. */
+async function markIcon(background: string, accent: string): Promise<Uint8Array> {
+  const size = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  const g = canvas.getContext('2d');
+  if (!g) throw new Error('no_canvas');
+  g.scale(size / 32, size / 32);
+  g.fillStyle = background;
+  g.beginPath();
+  g.roundRect(0, 0, 32, 32, 7);
+  g.fill();
+  // The mark sits a little inside the tile so it breathes.
+  g.translate(16, 16);
+  g.scale(0.8, 0.8);
+  g.translate(-16, -16);
+  g.strokeStyle = accent;
+  g.fillStyle = accent;
+  g.lineWidth = 2.4;
+  g.lineCap = 'round';
+  g.stroke(new Path2D('M16 4c7 0 12 5 12 12M16 28C9 28 4 23 4 16M8 9c3-3 9-3 12 1M24 23c-3 3-9 3-12-1'));
+  g.beginPath();
+  g.arc(16, 16, 3.4, 0, Math.PI * 2);
+  g.fill();
+  const blob = await new Promise<Blob | null>((done) => canvas.toBlob(done, 'image/png'));
+  if (!blob) throw new Error('no_png');
+  return new Uint8Array(await blob.arrayBuffer());
+}
+
+/**
+ * Gives the window (title bar and taskbar) the app's icon in the colours of the theme on screen. The file's own icon
+ * in Explorer stays the default one: Windows reads that from the program. Does nothing outside the desktop window.
+ */
+export async function setWindowIcon(background: string, accent: string): Promise<void> {
+  if (!hasNativeDialogs()) return;
+  try {
+    const { getCurrentWindow } = await import('@tauri-apps/api/window');
+    await getCurrentWindow().setIcon(await markIcon(background, accent));
+  } catch {
+    // The icon is a nicety: a window that cannot change it keeps the one it has.
+  }
+}

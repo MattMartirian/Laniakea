@@ -238,6 +238,29 @@ impl Library {
         Ok((total, counts))
     }
 
+    /// The ones of `item_ids` that carry `tag` (`has`) or lack it (`!has`), among the items of Public and of the
+    /// open zones. A bulk change asks this first, so that undoing it touches exactly the items it changed.
+    pub fn items_with_tag_across(&self, item_ids: &[String], tag: &str, has: bool, open: &[ZoneKind]) -> Result<Vec<String>> {
+        let name = check_tag_name(tag)?;
+        let mut out = Vec::new();
+        for (zone, group) in self.items_by_zone(item_ids, open) {
+            let found = Self::not_there(self.with_index(zone, |conn| {
+                let mut present = conn.prepare("SELECT 1 FROM items WHERE id = ?1")?;
+                let mut carries =
+                    conn.prepare("SELECT 1 FROM item_tags it JOIN tags t ON t.id = it.tag_id WHERE it.item_id = ?1 AND t.name = ?2 COLLATE NOCASE")?;
+                let mut hit = Vec::new();
+                for id in &group {
+                    if present.exists([id])? && carries.exists(rusqlite::params![id, name])? == has {
+                        hit.push(id.clone());
+                    }
+                }
+                Ok(hit)
+            }))?;
+            out.extend(found);
+        }
+        Ok(out)
+    }
+
     /// Every tag of Public and of the open zones, one entry per name, most used first. A tag that exists in
     /// several keeps Public's colour (else the first zone's) and the sum of its files.
     pub fn list_all_tags_across(&self, open: &[ZoneKind]) -> Result<Vec<TagInfo>> {
@@ -320,6 +343,9 @@ mod tests {
         assert_eq!(total, 2);
         assert_eq!(counts.iter().find(|c| c.0 == "shared").unwrap().1, 2);
         assert_eq!(counts.iter().find(|c| c.0 == "only-public").unwrap().1, 1);
+        let lacking = library.items_with_tag_across(&both, "only-public", false, &open).unwrap();
+        assert_eq!(lacking, vec![zone_id.clone()]);
+        assert_eq!(library.items_with_tag_across(&both, "only-public", true, &open).unwrap(), vec![public_id.clone()]);
         // With the zone locked its item is not counted and its tags are not read.
         let (total, counts) = library.tag_counts_across(&both, &[]).unwrap();
         assert_eq!(total, 1);

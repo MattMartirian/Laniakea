@@ -41,6 +41,7 @@ pub fn routes() -> Router<Shared> {
         .route("/tags/assign", post(assign_tags))
         .route("/tags/remove", post(remove_tag))
         .route("/tags/of", post(tags_of))
+        .route("/tags/holders", post(tag_holders))
         .route("/tags/rename", post(rename_tag))
         .route("/tags/delete", post(delete_tag))
         .route("/tags/keep", post(keep_tag))
@@ -370,6 +371,20 @@ async fn tags_of(State(state): State<Shared>, headers: HeaderMap, Json(body): Js
     let (total, counts) = blocking(&state, move |l| l.tag_counts_across(&body.ids, &zones)).await?;
     let tags: Vec<Value> = counts.into_iter().map(|(name, count)| json!({ "name": name, "count": count })).collect();
     Ok(Json(json!({ "total": total, "tags": tags })))
+}
+
+#[derive(Deserialize)]
+struct HoldersBody {
+    ids: Vec<String>,
+    tag: String,
+    has: bool,
+}
+
+/// Which of the chosen items carry a tag (or lack it), so a bulk change can be undone exactly.
+async fn tag_holders(State(state): State<Shared>, headers: HeaderMap, Json(body): Json<HoldersBody>) -> ApiResult<Json<Value>> {
+    let zones = open_zones_of(&state, &headers);
+    let ids = blocking(&state, move |l| l.items_with_tag_across(&body.ids, &body.tag, body.has, &zones)).await?;
+    Ok(Json(json!({ "ids": ids })))
 }
 
 #[derive(Deserialize)]

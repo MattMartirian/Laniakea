@@ -19,12 +19,11 @@
   let { foldable = true }: { foldable?: boolean } = $props();
 
   const ROWS = 3;
-  /** The search box and its buttons, left of the first row; the page buttons, right of the last. */
+  /** The search box and its buttons, left of the first row. */
   const TOOLS_W = 290;
-  const PAGER_W = 120;
-  /** "Quitar filtros" sits at the end of the first row while a filter is on. */
-  const CLEAR_W = 130;
-  const FOLD_W = 40;
+  /** A box at the right end of every row that the chips never enter: "Quitar filtros" and the fold button on top, the page buttons below. */
+  const SIDE_W = 150;
+  const ROW_GAP = 8;
   const PILL_EXTRA = 50;
   const FOLDED_KEY = 'laniakea.tagPanelFolded';
 
@@ -72,11 +71,7 @@
     if (panel) meter.use(`13px ${getComputedStyle(panel).fontFamily}`);
   });
   const inner = $derived(Math.max(0, width - 22));
-  const caps = $derived([
-    inner - TOOLS_W - (foldable ? FOLD_W : 0) - CLEAR_W,
-    inner,
-    inner - PAGER_W,
-  ]);
+  const caps = $derived([inner - TOOLS_W - SIDE_W - 2 * ROW_GAP, inner - SIDE_W - ROW_GAP, inner - SIDE_W - ROW_GAP]);
   const paged = $derived(
     packPages(shown, (x) => meter.width(x.tag) + meter.width(formatCount(x.count)) * 0.85 + PILL_EXTRA, caps),
   );
@@ -121,29 +116,31 @@
         <Icon name="edit" size={16} />
       </button>
     </div>
-    {#if !folded}{@render pills(rows[0])}{/if}
-    <!-- Always there, so nothing moves when a filter is turned on or off. -->
-    <button
-      class="btn ghost clear"
-      type="button"
-      disabled={library.tags.length === 0}
-      onclick={() => (library.tags = [])}
-    >
-      {t('tags.clear')}
-    </button>
-    {#if foldable}
+    {#if !folded}{@render pills(rows[0], rows[1].length > 0)}{/if}
+    <div class="side">
+      <!-- Always there, so nothing moves when a filter is turned on or off. -->
       <button
-        class={['btn icon ghost fold', { folded }]}
+        class="btn ghost clear"
         type="button"
-        aria-expanded={!folded}
-        aria-controls="tag-chips"
-        aria-label={t(folded ? 'tags.panel.expand' : 'tags.panel.collapse')}
-        title={t(folded ? 'tags.panel.expand' : 'tags.panel.collapse')}
-        onclick={() => setFolded(!folded)}
+        disabled={library.tags.length === 0}
+        onclick={() => (library.tags = [])}
       >
-        <Icon name="chevron" size={16} />
+        {t('tags.clear')}
       </button>
-    {/if}
+      {#if foldable}
+        <button
+          class={['btn icon ghost fold', { folded }]}
+          type="button"
+          aria-expanded={!folded}
+          aria-controls="tag-chips"
+          aria-label={t(folded ? 'tags.panel.expand' : 'tags.panel.collapse')}
+          title={t(folded ? 'tags.panel.expand' : 'tags.panel.collapse')}
+          onclick={() => setFolded(!folded)}
+        >
+          <Icon name="chevron" size={16} />
+        </button>
+      {/if}
+    </div>
   </div>
 
   {#if !folded}
@@ -152,12 +149,15 @@
         <p class="empty">{t('tags.none')}</p>
       {/if}
       {#if rows[1].length > 0}
-        <div class="row">{@render pills(rows[1])}</div>
+        <div class="row">
+          {@render pills(rows[1], rows[2].length > 0)}
+          <div class="side"></div>
+        </div>
       {/if}
       {#if rows[2].length > 0 || pages > 1}
         <div class="row last">
-          {@render pills(rows[2])}
-          <div class="end">
+          {@render pills(rows[2], page < pages - 1)}
+          <div class="side">
             {#if pages > 1}
               <nav class="pager" aria-label={t('tags.panel.pages')}>
                 <button
@@ -188,8 +188,8 @@
   {/if}
 </section>
 
-{#snippet pills(list: TagCount[])}
-  <ul class="pills" title={t('tags.help')}>
+{#snippet pills(list: TagCount[], spread: boolean)}
+  <ul class={['pills', { spread }]} title={t('tags.help')}>
     {#each list as { tag, count } (tag)}
       {const state = $derived(stateOf(tag))}
       <li>
@@ -262,13 +262,14 @@
     gap: 8px;
     width: 290px;
   }
-  .end {
+  /* The reserved box at the end of every row: the chips never reach into it. */
+  .side {
     display: flex;
     flex: none;
     align-items: center;
     justify-content: flex-end;
     gap: 4px;
-    width: 120px;
+    width: 150px;
   }
   .search {
     display: flex;
@@ -298,7 +299,6 @@
   }
   .clear {
     flex: none;
-    margin-left: auto;
     font-size: 13px;
     transition: opacity var(--m-micro) ease-out;
   }
@@ -321,6 +321,10 @@
   }
   .pills li {
     flex: none;
+  }
+  /* A full row stretches to both edges, so the rows end in a line instead of ragged. */
+  .pills.spread {
+    justify-content: space-between;
   }
   .pills {
     display: flex;

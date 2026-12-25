@@ -2,6 +2,7 @@
   import Icon from './Icon.svelte';
   import AppActions from './AppActions.svelte';
   import ViewBar from './ViewBar.svelte';
+  import BackButton from './BackButton.svelte';
   import type { FolderNode } from '../lib/api/types';
   import { t } from '../lib/i18n/index.svelte';
   import { library, ROOT_ID } from '../lib/state/library.svelte';
@@ -41,6 +42,8 @@
   >
     <Icon name="menu" />
   </button>
+
+  <BackButton />
 
   <div class="titles">
     <nav aria-label={t('header.breadcrumb')} hidden={library.path.length === 0}>

@@ -115,6 +115,8 @@ fn filter(lib: &Library, conn: &Connection, query: &ItemQuery) -> Result<(String
             join = format!("JOIN view_order vo ON vo.view_id = ?{n} AND vo.item_id = i.id");
             "vo.position, i.id".to_owned()
         }
+        // The seed is a number of ours, never text, so it goes into the statement as it is.
+        SortKey::Shuffle => format!("shuffle_key(i.id, {}), i.id", query.seed as i64),
         sort => order_by(sort).to_owned(),
     };
     Ok((with, join, clauses.join(" AND "), order, params))
@@ -126,8 +128,27 @@ fn order_by(sort: SortKey) -> &'static str {
         SortKey::Oldest => "i.modified ASC, i.id",
         SortKey::Name => "i.title COLLATE NOCASE, i.id",
         SortKey::Size => "i.size DESC, i.id",
-        SortKey::Manual => unreachable!("the manual order depends on the view; see filter"),
+        SortKey::Manual | SortKey::Shuffle => unreachable!("this order depends on the query; see filter"),
     }
+}
+
+/// Where an item lands in a shuffle: a well mixed number from its id and the seed. Ordering by it is a uniform random
+/// permutation for each seed (equal keys are 2^-63 events, and the id breaks them), and it needs no list in memory,
+/// so every page of a huge folder agrees with the others.
+pub(crate) fn shuffle_key(id: &str, seed: u64) -> i64 {
+    // FNV-1a over the id, then two rounds of the splitmix64 finalizer with the seed folded in.
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in id.bytes() {
+        h = (h ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    let mut z = h ^ seed.wrapping_mul(0x9e37_79b9_7f4a_7c15);
+    for _ in 0..2 {
+        z = z.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        z ^= z >> 31;
+    }
+    (z >> 1) as i64
 }
 
 fn item_from_row(row: &Row<'_>) -> rusqlite::Result<Item> {

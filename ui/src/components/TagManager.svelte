@@ -9,13 +9,15 @@
   import { t } from '../lib/i18n/index.svelte';
   import { formatCount } from '../lib/format';
   import { api } from '../lib/api';
-  import type { ZoneKind } from '../lib/api/types';
+  import type { TagInfo, ZoneKind } from '../lib/api/types';
   import { library } from '../lib/state/library.svelte';
   import { tags } from '../lib/state/tags.svelte';
   import { mCollapse, mFade, mPop } from '../lib/motion/transitions';
   import Switch from './Switch.svelte';
   import ZoneMark from './ZoneMark.svelte';
   import { tint } from '../lib/color';
+  import { dragChip } from '../lib/chip-drag';
+  import { toasts } from '../lib/state/toasts.svelte';
 
   let dialog = $state<HTMLDialogElement>();
   let editor = $state<TagColorEditor>();
@@ -67,10 +69,30 @@
       similar = await tags.similar(name);
       if (similar.length > 0) return;
     }
-    await api.createTag(name);
+    // A new tag starts in the zone the user is in: Public at the root and in Public, Private inside Private, and so on.
+    const zone = library.current?.zone ?? 'public';
+    if (zone === 'public') await api.createTag(name);
+    else await api.setTagZone(name, zone, true);
     fresh = '';
     similar = [];
     await tags.refresh();
+  }
+
+  /** Dragging a chip onto a zone adds the tag to that zone, the same as switching the zone on in its edit dialog. */
+  function pickUp(event: PointerEvent, tag: TagInfo): void {
+    if ((event.target as Element).closest('button')) return;
+    dragChip(event, event.currentTarget as HTMLElement, {
+      decide: (zone) => {
+        const state = tags.zoneStates.find((z) => z.zone === zone);
+        if (!state || state.locked) return 'locked';
+        return tag.zones.includes(zone as ZoneKind) ? 'already' : 'ok';
+      },
+      drop: async (zone) => {
+        await api.setTagZone(tag.name, zone as ZoneKind, true);
+        await tags.refresh();
+      },
+      refuse: (kind) => toasts.show(kind === 'locked' ? t('tags.edit.zoneLocked') : t('tags.drag.already', { tag: tag.name })),
+    });
   }
 
   function toggle(name: string): void {
@@ -197,7 +219,7 @@
   <div class="sections" in:mFade>
     {#each sections as { zone, locked, list } (zone)}
       {const open = $derived(!locked && !folded.includes(zone))}
-      <section class={['zone', { dim: locked }]}>
+      <section class={['zone', { dim: locked }]} data-drop-zone={zone}>
         <header class="zone-head">
           <button class="fold" type="button" aria-expanded={open} disabled={locked} onclick={() => fold(zone)}>
             <span class={['caret', { open }]}><Icon name="chevron" size={14} /></span>
@@ -217,7 +239,7 @@
                 {#each list as tag (tag.name)}
                   {const gone = $derived(marked.includes(tag.name))}
                   <li>
-                    <span class={['chip', { gone }]} style={gone ? undefined : tint(tag.color)}>
+                    <span class={['chip', 'drag', { gone }]} style={gone ? undefined : tint(tag.color)} onpointerdown={(e) => pickUp(e, tag)} role="group" aria-label={tag.name}>
                       <span class="name">{tag.name}</span>
                       <span class="count">{formatCount(tag.count)}</span>
                       {#if tag.zones.length > 1}
@@ -329,13 +351,22 @@
     font: inherit;
     cursor: pointer;
   }
+  /* A chip in a zone section can be picked up: the hand shows it, and its text is not for selecting. */
+  .chip.drag {
+    cursor: grab;
+    user-select: none;
+  }
+  .chip.drag .act {
+    cursor: pointer;
+  }
   .sections {
     display: flex;
     flex-direction: column;
     gap: 10px;
     max-height: min(60vh, 480px);
     overflow-y: auto;
-    padding-right: 4px;
+    /* Room on every side, so the first section's top border and the drop outline are never cut by the scroll area. */
+    padding: 3px 4px 3px 3px;
   }
   .zone {
     padding: 8px 10px 10px;
@@ -379,6 +410,9 @@
   }
   .body {
     padding-top: 8px;
+    /* The margin of its last line stays inside, as it does while the height animates (overflow hidden): otherwise it
+       would pop out when the animation ends and the section would jump by that much. */
+    display: flow-root;
   }
   .filter {
     display: flex;
@@ -435,6 +469,9 @@
     font-size: 11px;
     color: var(--text-3);
     font-variant-numeric: tabular-nums;
+  }
+  .act + .act {
+    margin-left: -5px;
   }
   .act {
     display: grid;

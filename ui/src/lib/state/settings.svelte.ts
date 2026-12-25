@@ -11,6 +11,10 @@ const ASK_DELETE_KEY = 'laniakea.askBeforeDelete';
 const JOBS_POPUP_KEY = 'laniakea.showJobsPopup';
 const HIDDEN_ZONE_KEY = 'laniakea.showHiddenZone';
 const OPEN_ON_CLICK_KEY = 'laniakea.openOnClick';
+const BACK_MODE_KEY = 'laniakea.backMode';
+
+/** What the Back button does: the folder visited before, or the folder above. */
+export type BackMode = 'history' | 'parent';
 const ORPHAN_TAGS_KEY = 'laniakea.orphanTags';
 const SUGGEST_TYPOS_KEY = 'laniakea.suggestTagTypos';
 const SHOW_ZONE_KEY = 'laniakea.showZoneBadge';
@@ -35,6 +39,34 @@ const ROOT_ORBIT_KEY = 'laniakea.rootOrbit';
 const AUDIO_COVER_KEY = 'laniakea.audioCover';
 const AUDIO_META_KEY = 'laniakea.audioMeta';
 const HIDDEN_TYPES_KEY = 'laniakea.hiddenTypes';
+const PAGING_KEY = 'laniakea.paging';
+
+/** The views whose list can be cut into pages. */
+export const PAGED_MODES = ['masonry', 'cards', 'list', 'headlines'] as const;
+export type PagedMode = (typeof PAGED_MODES)[number];
+
+/** Items per page offered in the list; 0 is no pages at all (scrolling on and on, the way it always worked). */
+export const PAGE_PRESETS = [50, 100, 200, 500, 1000];
+/** A page size typed by hand stays between these, so a page is never a handful of items nor too much to draw. */
+export const PAGE_MIN = 20;
+export const PAGE_MAX = 5000;
+
+/** The saved page sizes. Anything that is not 0 or a whole number in range is dropped, so a stale or edited value cannot break the list. */
+function storedPaging(): Record<PagedMode, number> {
+  const sizes = Object.fromEntries(PAGED_MODES.map((m) => [m, 0])) as Record<PagedMode, number>;
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(PAGING_KEY) ?? 'null');
+    if (saved && typeof saved === 'object') {
+      for (const mode of PAGED_MODES) {
+        const n = (saved as Record<string, unknown>)[mode];
+        if (typeof n === 'number' && Number.isInteger(n) && n >= PAGE_MIN && n <= PAGE_MAX) sizes[mode] = n;
+      }
+    }
+  } catch {
+    // Unreadable: every view scrolls on and on.
+  }
+  return sizes;
+}
 
 /** The ways a song is drawn in the viewer, in the order the button cycles through them. */
 export const AUDIO_VIEWS = ['wave', 'spectrum', 'live', 'liveWave', 'bands', 'realWave'] as const;
@@ -114,6 +146,8 @@ class Settings {
 
   /** A plain click on a file opens its detail view; off, it only highlights it and a double click opens. */
   openOnClick = $state(readOn(OPEN_ON_CLICK_KEY));
+
+  backMode = $state<BackMode>(localStorage.getItem(BACK_MODE_KEY) === 'parent' ? 'parent' : 'history');
 
   orphanPolicy = $state<OrphanPolicy>(
     ORPHAN_POLICIES.find((p) => p === localStorage.getItem(ORPHAN_TAGS_KEY)) ?? 'ask',
@@ -239,6 +273,21 @@ class Settings {
     localStorage.setItem(AUDIO_VIEW_KEY, view);
   }
 
+  /** Items per page in each view; 0 scrolls on and on. */
+  paging = $state<Record<PagedMode, number>>(storedPaging());
+
+  /** The page size of a view, or 0 for one that is not paged (the galaxy). */
+  pageSizeFor(mode: string): number {
+    return (PAGED_MODES as readonly string[]).includes(mode) ? this.paging[mode as PagedMode] : 0;
+  }
+
+  setPageSize(mode: PagedMode, size: number): void {
+    const n = size === 0 ? 0 : Math.min(PAGE_MAX, Math.max(PAGE_MIN, Math.round(size)));
+    if (!Number.isFinite(n)) return;
+    this.paging = { ...this.paging, [mode]: n };
+    localStorage.setItem(PAGING_KEY, JSON.stringify(this.paging));
+  }
+
   /** Pictures whose longest side is at most this are drawn with hard pixels (pixel art mode) without being asked. */
   crispBelow = $state(
     ((n) => (localStorage.getItem(CRISP_BELOW_KEY) !== null && CRISP_CHOICES.includes(n) ? n : DEFAULT_CRISP_BELOW))(Number(localStorage.getItem(CRISP_BELOW_KEY))),
@@ -306,6 +355,11 @@ class Settings {
   setShowZoneBadge(on: boolean): void {
     this.showZoneBadge = on;
     writeOn(SHOW_ZONE_KEY, on);
+  }
+
+  setBackMode(mode: BackMode): void {
+    this.backMode = mode;
+    localStorage.setItem(BACK_MODE_KEY, mode);
   }
 
   setOpenOnClick(on: boolean): void {

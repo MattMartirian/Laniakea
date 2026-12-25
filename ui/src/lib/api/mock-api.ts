@@ -26,6 +26,7 @@ import {
   type SetupRequest,
   type SortKey,
   type TagCount,
+  type TagCounts,
   type TagInfo,
   type TrashEntry,
   type ViewChange,
@@ -56,6 +57,15 @@ const UNLOCK_DELAY_MS = 700;
 const JOB_STEP_MS = 350;
 const KEEP_FINISHED_MS = 60_000;
 const LIST_DELAY_MS = 40;
+
+/** A stand-in for the service's shuffle: a mixed number from the id and the seed, the same for the same pair. */
+function shuffleKey(id: string, seed: number): number {
+  let h = (2166136261 ^ seed) >>> 0;
+  for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 16777619) >>> 0;
+  h = Math.imul(h ^ (h >>> 16), 2246822507) >>> 0;
+  h = Math.imul(h ^ (h >>> 13), 3266489909) >>> 0;
+  return (h ^ (h >>> 16)) >>> 0;
+}
 
 const COMPARE: Record<Exclude<SortKey, 'manual'>, (a: Item, b: Item) => number> = {
   newest: (a, b) => b.modified - a.modified,
@@ -571,6 +581,9 @@ export class MockApi implements LibraryApi {
       // Unplaced items first (newest first), then the user's own order.
       const place = (i: Item) => this.positions.get(this.placeKey(query.folderId, i.id)) ?? -1;
       items.sort((a, b) => place(a) - place(b) || b.modified - a.modified);
+    } else if (query.sort === 'shuffle') {
+      const seed = query.seed ?? 0;
+      items.sort((a, b) => shuffleKey(a.id, seed) - shuffleKey(b.id, seed) || a.id.localeCompare(b.id));
     } else {
       items.sort(COMPARE[query.sort]);
     }
@@ -682,6 +695,22 @@ export class MockApi implements LibraryApi {
     return this.listOrphanTags();
   }
 
+  async tagCounts(ids: string[]): Promise<TagCounts> {
+    const wanted = new Set(ids);
+    const items = this.allItems().filter((i) => wanted.has(i.id));
+    const counts = new Map<string, number>();
+    for (const item of items) for (const tag of item.tags) counts.set(tag, (counts.get(tag) ?? 0) + 1);
+    return { total: items.length, tags: [...counts].map(([name, count]) => ({ name, count })) };
+  }
+
+  async tagHolders(ids: string[], tag: string, has: boolean): Promise<string[]> {
+    const name = this.checkTag(tag);
+    const wanted = new Set(ids);
+    return this.allItems()
+      .filter((i) => wanted.has(i.id) && i.tags.includes(name) === has)
+      .map((i) => i.id);
+  }
+
   async renameTag(oldName: string, newName: string): Promise<TagInfo> {
     const from = this.checkTag(oldName);
     const into = this.checkTag(newName);
@@ -721,7 +750,8 @@ export class MockApi implements LibraryApi {
   async setTagZone(name: string, zone: ZoneKind, present: boolean): Promise<void> {
     const tag = this.checkTag(name);
     const meta = this.tagMeta.get(tag) ?? { color: null, kept: true };
-    const zones = new Set<ZoneKind>(meta.zones ?? ['public']);
+    const unused = !this.tagMeta.has(tag) && !this.allItems().some((i) => i.tags.includes(tag));
+    const zones = new Set<ZoneKind>(meta.zones ?? (unused ? [] : ['public']));
     if (present) zones.add(zone);
     else if (this.allItems().some((i) => i.tags.includes(tag) && i.zone === zone)) throw new ApiError('invalid_request');
     else zones.delete(zone);

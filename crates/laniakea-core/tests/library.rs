@@ -13,7 +13,7 @@ fn png(path: &Path, w: u32, h: u32) -> PathBuf {
 }
 
 fn query(folder: &str, text: &str) -> ItemQuery {
-    ItemQuery { folder_id: folder.into(), text: text.into(), tags: vec![], any_tags: vec![], hidden_kinds: vec![], sort: SortKey::Name, deep: false }
+    ItemQuery { folder_id: folder.into(), text: text.into(), tags: vec![], any_tags: vec![], hidden_kinds: vec![], sort: SortKey::Name, seed: 0, deep: false }
 }
 
 fn setup() -> (tempfile::TempDir, Library, PathBuf) {
@@ -934,4 +934,30 @@ fn kinds_can_be_left_out_of_a_listing_and_a_gif_is_not_a_plain_image() {
     let mut bad = query(PUBLIC_ROOT, "");
     bad.hidden_kinds = vec!["x'; DROP TABLE items; --".into()];
     assert!(matches!(library.list_items(&bad, 0, 10), Err(Error::InvalidRequest)));
+}
+
+#[test]
+fn a_shuffle_holds_still_for_its_seed_and_changes_with_another() {
+    let (_tmp, library, outside) = setup();
+    let files: Vec<PathBuf> = (0..40).map(|i| png(&outside.join(format!("p{i:02}.png")), 8 + i, 8)).collect();
+    library.import(PUBLIC_ROOT, &files, ImportMode::Copy).unwrap();
+    let shuffled = |seed: u64| {
+        let mut q = query(PUBLIC_ROOT, "");
+        q.sort = SortKey::Shuffle;
+        q.seed = seed;
+        q
+    };
+    let by_name = library.list_item_ids(&query(PUBLIC_ROOT, "")).unwrap();
+    let one = library.list_item_ids(&shuffled(7)).unwrap();
+    assert_eq!(one, library.list_item_ids(&shuffled(7)).unwrap(), "the same seed gives the same order");
+    assert_ne!(one, library.list_item_ids(&shuffled(8)).unwrap(), "another seed gives another order");
+    assert_ne!(one, by_name, "a shuffle is not the sorted order");
+    let mut sorted = one.clone();
+    sorted.sort();
+    let mut all = by_name.clone();
+    all.sort();
+    assert_eq!(sorted, all, "it is a permutation: nothing lost, nothing twice");
+    // Pages of a shuffle are slices of the same order.
+    let paged: Vec<String> = (0..4).flat_map(|p| library.list_items(&shuffled(7), p * 10, 10).unwrap().items.into_iter().map(|i| i.id)).collect();
+    assert_eq!(paged, one);
 }

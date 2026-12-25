@@ -88,7 +88,8 @@
       folderId: library.currentId,
       text: library.text,
       ...library.queryTags(),
-      sort: view.sort,
+      sort: view.ordering,
+      seed: view.shuffleSeed ?? 0,
       hiddenKinds: settings.hiddenTypes,
       deep: view.subitems === 'on',
     };
@@ -361,7 +362,7 @@
 
   // The folder's galaxy follows the folder, the search and the sort.
   $effect(() => {
-    void [library.currentId, library.text, library.tags, view.sort, view.subitems, library.version];
+    void [library.currentId, library.text, library.tags, view.ordering, view.shuffleSeed, view.subitems, library.version];
     const isDemo = demo;
     let cancelled = false;
     void (async () => {

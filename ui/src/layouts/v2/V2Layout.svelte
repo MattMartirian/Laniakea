@@ -11,6 +11,7 @@
   import Icon from '../../components/Icon.svelte';
   import ItemList from '../../components/ItemList.svelte';
   import SearchBox from '../../components/SearchBox.svelte';
+  import BackButton from '../../components/BackButton.svelte';
   import Sidebar from '../../components/Sidebar.svelte';
   import SidebarRail from '../../components/SidebarRail.svelte';
   import TagPanel from '../../components/TagPanel.svelte';
@@ -373,6 +374,7 @@
       </button>
 
       {#if !library.home}
+        <BackButton />
         <h1 class="where" data-tauri-drag-region>
           {library.current ? label(library.current) : t('zone.root')}
         </h1>
@@ -592,7 +594,7 @@
   }
   .search {
     /* Gives way before the folder's name does. */
-    flex: 0 20 360px;
+    flex: 0 20 260px;
     min-width: 110px;
   }
   .tags-toggle {

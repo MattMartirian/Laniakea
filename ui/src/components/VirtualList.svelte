@@ -34,13 +34,16 @@
     onRange?.(start, end);
   });
 
-  /** Scrolls the minimum needed to make a row fully visible. */
+  /** What stays showing past a row's edge, so the outline of the focused card is not cut by the scroll area. */
+  const EDGE = 4;
+
+  /** Scrolls the minimum needed to make a row fully visible, with its outline. */
   export function ensureVisible(index: number): void {
     if (!scroller) return;
     const top = index * rowHeight;
-    if (top < scroller.scrollTop) scroller.scrollTop = top;
-    else if (top + rowHeight > scroller.scrollTop + viewport) {
-      scroller.scrollTop = top + rowHeight - viewport;
+    if (top - EDGE < scroller.scrollTop) scroller.scrollTop = Math.max(0, top - EDGE);
+    else if (top + rowHeight + EDGE > scroller.scrollTop + viewport) {
+      scroller.scrollTop = top + rowHeight + EDGE - viewport;
     }
   }
 

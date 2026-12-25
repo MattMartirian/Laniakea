@@ -12,20 +12,26 @@ export function mFade(_node: Element, { kind = 'micro' }: { kind?: Kind } = {}):
   return { duration: motion.duration(kind), easing: cubicOut, css: (t) => `opacity: ${t}` };
 }
 
-/** A block growing from nothing to its height, so what is below it moves with it; a fade when movement is off. */
-export function mCollapse(node: Element, { kind = 'view' }: { kind?: Kind } = {}): TransitionConfig {
+/**
+ * A block growing from nothing to its height, so what is below it moves with it; a fade when movement is off.
+ * `gap` is for a block in a column with a gap between its children: the gap is taken back too, so nothing jumps.
+ */
+export function mCollapse(node: Element, { kind = 'view', gap = false }: { kind?: Kind; gap?: boolean } = {}): TransitionConfig {
   const el = node as HTMLElement;
   const style = getComputedStyle(el);
   const height = el.getBoundingClientRect().height;
   const top = parseFloat(style.paddingTop);
   const bottom = parseFloat(style.paddingBottom);
+  const borderTop = parseFloat(style.borderTopWidth);
+  const borderBottom = parseFloat(style.borderBottomWidth);
+  const between = gap ? parseFloat(getComputedStyle(el.parentElement ?? el).rowGap) || 0 : 0;
   const move = motion.allowsMovement;
   return {
     duration: motion.duration(kind),
     easing: cubicOut,
     css: (t) =>
       move
-        ? `overflow: hidden; box-sizing: border-box; opacity: ${t}; height: ${t * height}px; padding-top: ${t * top}px; padding-bottom: ${t * bottom}px`
+        ? `overflow: hidden; box-sizing: border-box; opacity: ${t}; height: ${t * height}px; padding-top: ${t * top}px; padding-bottom: ${t * bottom}px; border-top-width: ${t * borderTop}px; border-bottom-width: ${t * borderBottom}px; margin-bottom: ${-(1 - t) * between}px`
         : `opacity: ${t}`,
   };
 }

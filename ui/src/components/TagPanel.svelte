@@ -37,8 +37,11 @@
   $effect(() => {
     void library.version;
     void tagState.refresh().then(() => {
+      // A tag with no files left matches nothing: an "all of" filter on it would hide every file, so it drops too.
+      const used = new Set(tagState.all.filter((x) => x.count > 0).map((x) => x.name));
       const known = new Set(tagState.all.map((x) => x.name));
-      if (library.tags.some((f) => !known.has(f.tag))) library.tags = library.tags.filter((f) => known.has(f.tag));
+      const stale = (f: (typeof library.tags)[number]) => !known.has(f.tag) || (!f.exclude && !used.has(f.tag));
+      if (library.tags.some(stale)) library.tags = library.tags.filter((f) => !stale(f));
     });
   });
 
@@ -59,7 +62,9 @@
 
   const shown = $derived.by(() => {
     const q = needle.trim().toLowerCase().replace(/\s+/g, '_');
-    const list = tags.filter((x) => q === '' || x.tag.includes(q));
+    // A filter that is on always has its chip, even when this folder holds no file with it, so it can be turned off.
+    const absent = library.tags.filter((f) => !tags.some((x) => x.tag === f.tag)).map((f) => ({ tag: f.tag, count: 0 }));
+    const list = [...tags, ...absent].filter((x) => q === '' || x.tag.includes(q));
     // Tags in use first, so they never hide on a later page.
     const used = (x: TagCount) => (library.tags.some((f) => f.tag === x.tag) ? 0 : 1);
     return [...list].sort((a, b) => used(a) - used(b));

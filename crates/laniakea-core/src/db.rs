@@ -178,6 +178,17 @@ pub fn open_zone(path: &Path, key: &[u8], root_id: &str) -> Result<Connection> {
 }
 
 fn finish_open(conn: Connection, root_id: &str) -> Result<Connection> {
+    // The shuffled order sorts by this (see `query::shuffle_key`).
+    conn.create_scalar_function(
+        "shuffle_key",
+        2,
+        rusqlite::functions::FunctionFlags::SQLITE_UTF8 | rusqlite::functions::FunctionFlags::SQLITE_DETERMINISTIC,
+        |ctx| {
+            let id: String = ctx.get(0)?;
+            let seed: i64 = ctx.get(1)?;
+            Ok(crate::query::shuffle_key(&id, seed as u64))
+        },
+    )?;
     conn.execute_batch(
         "PRAGMA journal_mode = WAL;
          PRAGMA synchronous = NORMAL;

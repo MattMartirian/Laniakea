@@ -10,9 +10,9 @@ export type MotionLevel = Exclude<MotionPreference, 'system'>;
 const STORAGE_KEY = 'laniakea.motion';
 
 /** Durations in ms for the "full" level (V-02). */
-const FULL = { micro: 160, view: 260 } as const;
+const FULL = { micro: 160, view: 260, unlock: 350 } as const;
 /** "Reduced" keeps short fades and drops movement. */
-const REDUCED = { micro: 90, view: 120 } as const;
+const REDUCED = { micro: 90, view: 120, unlock: 120 } as const;
 
 const reduceQuery =
   typeof window !== 'undefined' ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
@@ -42,7 +42,7 @@ class Motion {
   }
 
   /** Duration in ms for a kind of animation at the current level. */
-  duration(kind: 'micro' | 'view'): number {
+  duration(kind: 'micro' | 'view' | 'unlock'): number {
     if (this.level === 'none') return 0;
     return this.level === 'reduced' ? REDUCED[kind] : FULL[kind];
   }
@@ -64,4 +64,5 @@ export function applyMotionToDocument(): void {
   root.dataset.motion = motion.level;
   root.style.setProperty('--m-micro', `${motion.duration('micro')}ms`);
   root.style.setProperty('--m-view', `${motion.duration('view')}ms`);
+  root.style.setProperty('--m-unlock', `${motion.duration('unlock')}ms`);
 }

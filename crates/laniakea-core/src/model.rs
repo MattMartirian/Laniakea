@@ -114,6 +114,8 @@ pub enum SortKey {
     Size,
     /// The order the user gave the items inside the folder.
     Manual,
+    /// A random order that holds still: the same `seed` gives the same order, so pages and a refresh agree.
+    Shuffle,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -133,6 +135,9 @@ pub struct ItemQuery {
     pub hidden_kinds: Vec<String>,
     #[serde(default)]
     pub sort: SortKey,
+    /// Which shuffle `SortKey::Shuffle` means; another number is another order.
+    #[serde(default)]
+    pub seed: u64,
     /// Also list the items of every folder under `folder_id`, like a flat
     /// file explorer. Filters already do, and the root always does.
     #[serde(default)]

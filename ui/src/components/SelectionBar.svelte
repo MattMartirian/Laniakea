@@ -4,7 +4,8 @@
   import { actionLabel, runAction, type ItemAction } from '../lib/actions';
   import { t } from '../lib/i18n/index.svelte';
   import { selection } from '../lib/state/selection.svelte';
-  import { mRise } from '../lib/motion/transitions';
+  import { tags } from '../lib/state/tags.svelte';
+  import { mCollapse } from '../lib/motion/transitions';
 
   let { zone }: { zone: ZoneKind } = $props();
 
@@ -17,13 +18,13 @@
 </script>
 
 {#if selection.size > 0}
-  <div class="bar" role="toolbar" aria-label={t('selection.toolbar')} transition:mRise>
+  <div class="bar" role="toolbar" aria-label={t('selection.toolbar')} transition:mCollapse={{ gap: true }}>
     <span class="count" role="status">{t('selection.count', { count: selection.size })}</span>
     {#each ACTIONS as { action, icon } (action)}
       <button
         class={['btn', { danger: action === 'delete' }]}
         type="button"
-        onclick={() => runAction(action, selection.size, zone)}
+        onclick={() => (action === 'tag' ? (tags.bulkOpen = true) : runAction(action, selection.size, zone))}
       >
         <Icon name={icon} size={16} />
         {actionLabel(action, zone)}

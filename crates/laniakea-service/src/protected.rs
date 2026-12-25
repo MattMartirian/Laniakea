@@ -504,8 +504,16 @@ mod tests {
         fs::write(&doomed, PNG).unwrap();
         let report = library.import_to_zone(ZoneKind::Private, &folder, &[&kept, &doomed], ImportMode::Copy, &sealer).unwrap();
         assert_eq!(report.imported, 2);
-        let query =
-            ItemQuery { folder_id: folder.clone(), text: String::new(), tags: vec![], any_tags: vec![], hidden_kinds: vec![], sort: SortKey::Name, deep: true };
+        let query = ItemQuery {
+            folder_id: folder.clone(),
+            text: String::new(),
+            tags: vec![],
+            any_tags: vec![],
+            hidden_kinds: vec![],
+            sort: SortKey::Name,
+            seed: 0,
+            deep: true,
+        };
         let items = library.list_items_across(&query, &[ZoneKind::Private], 0, 10).unwrap().items;
         assert_eq!(items.len(), 2);
         let (keep_id, doom_id) = (items[1].id.clone(), items[0].id.clone());

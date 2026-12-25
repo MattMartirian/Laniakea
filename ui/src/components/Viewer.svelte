@@ -62,13 +62,44 @@
   const source = $derived(listing.source);
   const count = $derived(source?.count ?? 0);
   const fresh = $derived(source?.at(index));
-  // A refresh (a tag was added, say) empties the list for a moment. Keep showing the same file
-  // meanwhile, or the image is torn down and rebuilt, and visibly zooms and snaps back.
-  let held = $state<{ index: number; item: Item } | null>(null);
+  // The file the user chose by looking at it stays on screen until they move to another one. A refresh (a tag
+  // was added, say) empties the list for a moment, and one that drops the file from the list (the tag it was
+  // filtered by was just taken off) puts another file at this place. Neither may tear the image down, swap it or
+  // make it zoom and snap back.
+  let chosen = $state<{ index: number; item: Item } | null>(null);
   $effect(() => {
-    if (fresh) held = { index, item: fresh };
+    if (fresh && chosen?.index !== index) chosen = { index, item: fresh };
   });
-  const item = $derived(fresh ?? (held?.index === index ? held.item : undefined));
+  /** The list now has another file where the open one was: it no longer matches, but it stays open. */
+  const pinned = $derived(!!fresh && chosen?.index === index && chosen.item.id !== fresh.id);
+  const item = $derived(pinned ? chosen?.item : (fresh ?? (chosen?.index === index ? chosen.item : undefined)));
+  /** What effects follow: a refresh gives the same file as a new object, and an effect on the object would start over. */
+  const itemId = $derived(item?.id);
+
+  // The pictures on either side are fetched and decoded ahead, so stepping to one shows it at once instead of its
+  // thumbnail first. Only still pictures (a GIF or a video plays through its own player), and only the next two
+  // each way, held here until the viewer moves on so they are not dropped before they are needed.
+  let ahead: HTMLImageElement[] = [];
+  $effect(() => {
+    const at = index;
+    void count;
+    const next = [-1, 1, 2, -2].flatMap((step) => {
+      const other = untrack(() => source?.at(at + step));
+      if (!other || other.kind !== 'image' || other.missing || /\.gif$/i.test(other.name)) return [];
+      const url = api.fileUrl(other);
+      return url ? [url] : [];
+    });
+    ahead = next.map((url) => {
+      const image = new Image();
+      image.decoding = 'async';
+      image.src = url;
+      void image.decode().catch(() => undefined);
+      return image;
+    });
+    return () => {
+      ahead = [];
+    };
+  });
 
   // The title can be edited in the panel; the list catches up after a refresh.
   let edited = $state<{ id: string; title: string } | null>(null);
@@ -108,7 +139,7 @@
 
   // Leaving the item drops an unfinished edit.
   $effect(() => {
-    void item?.id;
+    void itemId;
     editing = false;
   });
 
@@ -146,12 +177,17 @@
   });
 
   function go(delta: number): void {
-    index = Math.max(0, Math.min(count - 1, index + delta));
+    // The next file slid into the open one's place when it dropped out of the list, so forward is where it is.
+    const from = pinned && delta > 0 ? delta - 1 : delta;
+    const next = Math.max(0, Math.min(count - 1, index + from));
+    // Same place, other file: the one that slid in becomes the open one.
+    if (next === index && fresh) chosen = { index, item: fresh };
+    index = next;
   }
 
   // Every item starts fitted and upright.
   $effect(() => {
-    void item?.id;
+    void itemId;
     zoom = 1;
     rotation = 0;
   });
@@ -162,12 +198,14 @@
   const isTimed = $derived(isVideo || isAudio);
   /** What the media worker read from the song on screen; null while it is read, and for anything but a song. */
   let audioInfo = $state<AudioInfo | null>(null);
+  // Followed by the song's id, so a tag edit (a new item object for the same file) does not read it again.
+  const songId = $derived(isAudio ? itemId : undefined);
   $effect(() => {
-    const song = isAudio ? item : undefined;
+    const id = songId;
     audioInfo = null;
-    if (!song) return;
+    if (!id) return;
     let alive = true;
-    api.audioInfo(song.id).then(
+    api.audioInfo(id).then(
       (info) => alive && (audioInfo = info),
       () => undefined,
     );
@@ -177,7 +215,7 @@
   });
   // Turning hard pixels off is for the picture at hand; the next one is decided by its size again.
   $effect(() => {
-    void item?.id;
+    void itemId;
     untrack(() => {
       if (pixelArt === false) pixelArt = null;
     });
@@ -190,7 +228,7 @@
   const isMedia = $derived(isTimed || (video != null && !(video instanceof HTMLVideoElement || video instanceof HTMLAudioElement)));
   // A GIF's player goes away with its item: do not keep it as the player of the next one.
   $effect(() => {
-    void item?.id;
+    void itemId;
     const timed = isTimed;
     untrack(() => {
       if (video == null) {
@@ -289,20 +327,20 @@
   // Following a file: the user marked this video or song to open where it stopped.
   const resume = new Resume();
   $effect(() => {
-    void resume.load(isTimed && item ? item.id : null);
+    void resume.load(isTimed && itemId ? itemId : null);
   });
   /** The item the saved point was already applied to, so it is applied once per opening. */
   let resumed = '';
   // Leaving the item forgets it, so coming back to it (another file in between, then this one again) resumes it again.
   $effect(() => {
-    const id = item?.id;
+    const id = itemId;
     return () => {
       if (resumed === id) resumed = '';
     };
   });
   $effect(() => {
     const player = video;
-    const id = item?.id;
+    const id = itemId;
     if (!isTimed || !id || !resume.ready || !resume.following || !(player instanceof HTMLMediaElement) || resumed === id) return;
     resumed = id;
     const apply = () => {
@@ -331,7 +369,7 @@
   const equalizer = new Equalizer();
   const eqAvailable = $derived(isAudio || (isVideo && settings.advancedAvailable && settings.advancedOn));
   $effect(() => {
-    void equalizer.load(isTimed && item ? item.id : null);
+    void equalizer.load(isTimed && itemId ? itemId : null);
     return () => equalizer.flush();
   });
   // The audio graph belongs to the element on screen: when it goes, so does the context behind it.
@@ -377,7 +415,7 @@
   // Marks: moments flagged in the video, kept with it.
   const marks = new VideoMarks();
   $effect(() => {
-    void marks.load(isTimed && item ? item.id : null);
+    void marks.load(isTimed && itemId ? itemId : null);
   });
 
   async function addMark(): Promise<void> {

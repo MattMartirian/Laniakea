@@ -54,9 +54,10 @@ export function newFolder(parent: FolderNode | null = currentTarget()): void {
     submitLabel: t('folder.new.submit'),
     initial: '',
     submit: async (name) => {
-      const id = await api.createFolder(parent.id, name);
+      await api.createFolder(parent.id, name);
       await library.refresh();
-      library.navigate(id);
+      // The user stays where they are; the new folder shows in the list and under its parent in the tree.
+      library.toggleExpanded(parent.id, true);
     },
   };
 }

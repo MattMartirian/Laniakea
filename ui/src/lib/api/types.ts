@@ -115,7 +115,9 @@ export interface ItemQuery {
   anyTags?: string[];
   /** Kinds of file to leave out (`image`, `gif`, `video`, `audio`). */
   hiddenKinds?: string[];
-  sort: SortKey;
+  /** `shuffle` is a random order that holds still for its `seed`; it is never stored with a folder. */
+  sort: SortKey | 'shuffle';
+  seed?: number;
 }
 
 export interface ItemPage {
@@ -124,6 +126,12 @@ export interface ItemPage {
 }
 
 /** A tag as the user manages it. */
+/** What a set of items has, tag by tag: `count` of the `total` items carry it. */
+export interface TagCounts {
+  total: number;
+  tags: { name: string; count: number }[];
+}
+
 export interface TagInfo {
   name: string;
   color: string | null;
@@ -385,6 +393,10 @@ export interface LibraryApi {
   tagItems(ids: string[], tags: string[]): Promise<number>;
   /** Takes a tag off the items. Returns the tags left without files because of it. */
   untagItems(ids: string[], tag: string): Promise<string[]>;
+  /** How many of the items carry each tag, for a bulk tag panel. Only items of zones this session can read are counted. */
+  tagCounts(ids: string[]): Promise<TagCounts>;
+  /** The items among `ids` that carry the tag (`has`) or lack it, so a bulk change can be undone exactly. */
+  tagHolders(ids: string[], tag: string, has: boolean): Promise<string[]>;
   /** Renames a tag; onto an existing name the two become one. */
   renameTag(oldName: string, newName: string): Promise<TagInfo>;
   deleteTag(name: string): Promise<void>;

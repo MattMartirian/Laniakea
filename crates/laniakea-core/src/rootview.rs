@@ -10,8 +10,9 @@ use std::collections::HashMap;
 use crate::error::Result;
 use crate::library::{Library, ROOT};
 use crate::model::{Item, ItemPage, ItemQuery, SortKey, TagCount, ZoneKind};
+use crate::query::shuffle_key;
 
-fn order(sort: SortKey, a: &Item, b: &Item) -> Ordering {
+fn order(sort: SortKey, seed: u64, a: &Item, b: &Item) -> Ordering {
     let by = match sort {
         SortKey::Newest => b.modified.cmp(&a.modified),
         SortKey::Oldest => a.modified.cmp(&b.modified),
@@ -19,6 +20,8 @@ fn order(sort: SortKey, a: &Item, b: &Item) -> Ordering {
         SortKey::Size => b.size.cmp(&a.size),
         // Each zone has its own manual order: Public's comes first, then each zone's, in the order given.
         SortKey::Manual => Ordering::Equal,
+        // Same key as the SQL ordering, so each zone's page and the merge of them agree.
+        SortKey::Shuffle => shuffle_key(&a.id, seed).cmp(&shuffle_key(&b.id, seed)),
     };
     by.then_with(|| a.id.cmp(&b.id))
 }
@@ -53,7 +56,7 @@ impl Library {
             }));
         }
         if query.sort != SortKey::Manual {
-            merged.sort_by(|a, b| order(query.sort, a, b));
+            merged.sort_by(|a, b| order(query.sort, query.seed, a, b));
         }
         Ok((merged, total, zone_total))
     }

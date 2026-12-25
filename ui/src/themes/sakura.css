@@ -1,0 +1,35 @@
+/* Sakura: cherry-blossom pink with the dark plum wood of the trunks, and a leaf-green touch. */
+:root[data-theme='sakura'] {
+  color-scheme: light;
+  --bg: #fff3f6;
+  --surface-1: #fffafb;
+  --surface-2: #fbe3ea;
+  --surface-3: #f5d0dc;
+  --border: #dcaab9;
+  --text: #2e1f29;
+  --text-2: #5e4251;
+  --text-3: #735563;
+  --accent: #b8366d;
+  --accent-strong: #9f2a5c;
+  --accent-text: #ffffff;
+  --danger: #b3261e;
+  --warning: #7d5200;
+  --success: #4a6a12;
+  --focus: #9f2a5c;
+  /* File kinds: petal pink, a coral bud, leaf green, cut wood and a plum stain. */
+  --kind-image: #e07aa5;
+  --kind-image-text: #a32f66;
+  --kind-video: #e0735a;
+  --kind-video-text: #a8391f;
+  --kind-audio: #7c8f2a;
+  --kind-audio-text: #4d5e12;
+  --kind-link: #c79a6b;
+  --kind-link-text: #7a4f20;
+  --kind-note: #9a6ab0;
+  --kind-note-text: #6e3f86;
+  --amber: #a8486a;
+  --amber-strong: #8f3a58;
+  --amber-text: #ffffff;
+  --amber-focus: #8f3a58;
+  --pole: #ffffff;
+}

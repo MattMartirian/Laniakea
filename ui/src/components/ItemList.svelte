@@ -21,7 +21,7 @@
   import type { NavKey, ViewProps } from './views/types';
   import { api } from '../lib/api';
   import type { FolderNode, FolderSlot, Item, ItemQuery } from '../lib/api/types';
-  import type { MenuContext } from '../lib/menu-actions';
+  import type { MenuContext, SelectionTarget, SelectionTools } from '../lib/menu-actions';
   import { deleteFolder, deleteItems, editItemTitle, errorText, moveInto } from '../lib/library-actions';
   import { motion } from '../lib/motion/index.svelte';
   import { toasts } from '../lib/state/toasts.svelte';
@@ -436,6 +436,68 @@
     if (id) selection.toggle(id, index);
   }
 
+  /**
+   * The ways to pick items in bulk, for the selection menu. They work on ids from the service, so the folder
+   * and the page count in full without every item having to be loaded or drawn.
+   */
+  async function selectionTools(subject?: number): Promise<SelectionTools> {
+    const all = await api.listItemIds(query);
+    const group = (ids: string[]): SelectionTarget => {
+      const on = ids.length > 0 && ids.every((id) => selection.ids.has(id));
+      return { on, run: () => selection.setMany(ids, !on) };
+    };
+    const slice = (from: number, to: number): string[] => all.slice(Math.max(0, from), Math.max(0, to));
+    const id = subject === undefined ? undefined : idAt(subject);
+    return {
+      subject: id === undefined || subject === undefined ? undefined : { on: selection.ids.has(id), run: () => toggle(subject) },
+      visible: group(slice(itemIndex(seen.start), itemIndex(seen.end))),
+      page: group(slice(itemIndex(0), itemIndex(count))),
+      folder: group(all),
+    };
+  }
+
+  // A drag with Ctrl held picks (or, from a picked item, drops) every item the pointer passes over.
+  /** The click that follows a swipe must not toggle the item the swipe ended on. */
+  let swiped = false;
+
+  function startSwipe(event: PointerEvent, source: HTMLElement): void {
+    const first = idAt(Number(source.id.slice(4)));
+    if (!first) return;
+    const on = !selection.ids.has(first);
+    const seenIds = new Set<string>();
+    const apply = (element: Element | null): void => {
+      const row = element?.closest<HTMLElement>('[id^="row-"]');
+      if (!row || !scroller?.contains(row)) return;
+      const index = Number(row.id.slice(4));
+      const id = idAt(index);
+      if (!id || seenIds.has(id)) return;
+      seenIds.add(id);
+      selection.setMany([id], on);
+      selection.anchor = index;
+      active = index;
+    };
+    apply(source);
+    const move = (e: PointerEvent): void => {
+      if (e.pointerId !== event.pointerId) return;
+      if (Math.hypot(e.clientX - event.clientX, e.clientY - event.clientY) > 3) swiped = true;
+      apply(document.elementFromPoint(e.clientX, e.clientY));
+    };
+    const noText = (e: Event): void => e.preventDefault();
+    const end = (): void => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', end);
+      window.removeEventListener('pointercancel', end);
+      document.removeEventListener('selectstart', noText);
+      // A click arrives right after the release; a plain Ctrl+click without a swipe is left to it.
+      setTimeout(() => (swiped = false), 0);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', end);
+    window.addEventListener('pointercancel', end);
+    document.addEventListener('selectstart', noText);
+    event.preventDefault();
+  }
+
   // --- shared listing state for layouts -----------------------------------
 
   $effect(() => {
@@ -804,6 +866,10 @@
     if (!source || !scroller?.contains(source) || target.closest('button, input, a')) return;
     const sourceId = anyIdAt(Number(source.id.slice(4)));
     if (!sourceId) return;
+    if (event.ctrlKey || event.metaKey) {
+      if (entry(Number(source.id.slice(4))).type === 'item') startSwipe(event, source);
+      return;
+    }
     // A folder can be dragged to another place among the items, not into another folder.
     const sourceIsFolder = entry(Number(source.id.slice(4))).type === 'folder';
     if (sourceIsFolder && (!reorderable || !library.current)) return;
@@ -1134,7 +1200,7 @@
     };
   }
 
-  function itemContext(index: number): MenuContext {
+  function itemContext(index: number, tools: SelectionTools): MenuContext {
     const id = idAt(index);
     const inSelection = id !== undefined && selection.ids.has(id);
     return {
@@ -1146,6 +1212,7 @@
       itemId: !inSelection || selection.size === 1 ? id : undefined,
       open: () => open(index),
       toggleSelect: () => toggle(index),
+      selection: tools,
     };
   }
 
@@ -1174,8 +1241,9 @@
     else if (data.type === 'folder') deleteFolder(data.folder);
   }
 
-  function backgroundContext(): MenuContext {
+  function backgroundContext(tools: SelectionTools): MenuContext {
     return {
+      selection: tools,
       zone,
       folder: library.current,
       viewId: library.currentId,
@@ -1187,7 +1255,9 @@
   function openEntryMenu(index: number, x: number, y: number): void {
     const data = entry(index);
     if (data.type === 'folder') contextMenu.open(x, y, 'folder', folderContext(data.folder));
-    else if (data.type === 'item') contextMenu.open(x, y, 'item', itemContext(index));
+    else if (data.type === 'item') {
+      void selectionTools(index).then((tools) => contextMenu.open(x, y, 'item', itemContext(index, tools)));
+    }
   }
 
   function onEntryContext(event: MouseEvent, index: number): void {
@@ -1212,7 +1282,8 @@
   function onBackgroundContext(event: MouseEvent): void {
     if (event.defaultPrevented || wantsNativeMenu(event.target)) return;
     event.preventDefault();
-    contextMenu.open(event.clientX, event.clientY, 'background', backgroundContext());
+    const [x, y] = [event.clientX, event.clientY];
+    void selectionTools().then((tools) => contextMenu.open(x, y, 'background', backgroundContext(tools)));
   }
 
   // --- keyboard and mouse --------------------------------------------------
@@ -1269,6 +1340,7 @@
   }
 
   function onEntryClick(event: MouseEvent, index: number): void {
+    if (swiped) return;
     const id = idAt(index);
     const plain = !event.shiftKey && !event.ctrlKey && !event.metaKey;
     // A folder opens with one click, like in the sidebar.

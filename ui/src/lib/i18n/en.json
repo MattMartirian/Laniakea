@@ -531,6 +531,8 @@
   "viewer.follow.on": "Open this file where it stopped, next time",
   "viewer.follow.off": "Stop resuming this file",
   "settings.videoAutoplay": "Start videos playing when opened",
+  "settings.audioAutoplay": "Start songs playing when opened",
+  "settings.audioAutoplay.hint": "Off (the default), a song opens paused and you start it. On, it starts by itself.",
   "settings.videoAutoplay.hint": "Off (the default), a video opens paused and you start it. On, it starts by itself, with the sound level you left.",
   "settings.gifAutoplay": "Start GIFs playing when opened",
   "settings.gifAutoplay.hint": "On (the default), an animated GIF opens moving. Off, it opens paused. With motion reduced in Settings it always opens paused.",

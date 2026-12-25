@@ -531,6 +531,8 @@
   "viewer.follow.on": "Retomar este archivo donde quedó la próxima vez que lo abras",
   "viewer.follow.off": "Dejar de retomar este archivo",
   "settings.videoAutoplay": "Empezar a reproducir los videos al abrirlos",
+  "settings.audioAutoplay": "Empezar a reproducir las canciones al abrirlas",
+  "settings.audioAutoplay.hint": "Apagado (lo normal), una canción se abre en pausa y la inicias tú. Encendido, empieza sola.",
   "settings.videoAutoplay.hint": "Apagado (lo normal), un video se abre en pausa y lo inicias tú. Encendido, empieza solo, con el sonido que dejaste.",
   "settings.gifAutoplay": "Empezar a reproducir los GIF al abrirlos",
   "settings.gifAutoplay.hint": "Encendido (lo normal), un GIF animado se abre moviéndose. Apagado se abre en pausa. Con el movimiento reducido en Ajustes siempre se abre en pausa.",

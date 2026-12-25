@@ -25,6 +25,7 @@ const EXT_ON_KEY = 'laniakea.extensionsOn';
 const EXT_ALL_KEY = 'laniakea.extensionsAll';
 const EXT_RARE_KEY = 'laniakea.extensionsRare';
 const VIDEO_AUTOPLAY_KEY = 'laniakea.videoAutoplay';
+const AUDIO_AUTOPLAY_KEY = 'laniakea.audioAutoplay';
 const GIF_AUTOPLAY_KEY = 'laniakea.gifAutoplay';
 const CRISP_BELOW_KEY = 'laniakea.crispBelow';
 const AUDIO_VIEW_KEY = 'laniakea.audioView';
@@ -203,6 +204,14 @@ class Settings {
 
   /** An animated GIF starts playing when opened (never with motion reduced). Off: it opens paused. */
   gifAutoplay = $state(readFlag(GIF_AUTOPLAY_KEY, true));
+
+  /** Songs and other audio start playing when opened in the viewer; off, they open paused. */
+  audioAutoplay = $state(readFlag(AUDIO_AUTOPLAY_KEY, false));
+
+  setAudioAutoplay(on: boolean): void {
+    this.audioAutoplay = on;
+    localStorage.setItem(AUDIO_AUTOPLAY_KEY, on ? 'on' : 'off');
+  }
 
   setVideoAutoplay(on: boolean): void {
     this.videoAutoplay = on;

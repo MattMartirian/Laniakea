@@ -384,7 +384,6 @@
   "detail.removeTag": "Quitar la etiqueta {tag}",
   "detail.didYouMean": "¿Querías decir:",
   "detail.keepMine": "No, crear \"{tag}\"",
-  "tags.manager.showZone": "Mostrar",
   "tags.manager.group": "Agrupar por zona",
   "tags.edit.zones": "Zonas",
   "tags.edit.zoneLocked": "Debes descifrar la zona para enviar la etiqueta a esta zona.",

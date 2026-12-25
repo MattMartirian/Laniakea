@@ -43,16 +43,8 @@
     localStorage.setItem(GROUPED_KEY, on ? '1' : '0');
   }
 
-  const OFF_KEY = 'laniakea.tagSectionsOff';
-  /** The zones whose section is switched off: their tags are not listed. Kept between sessions. */
-  let off = $state<ZoneKind[]>(JSON.parse(localStorage.getItem(OFF_KEY) ?? '[]'));
-  /** The sections the user folded away; a switched-off one only shows its header. */
+  /** The sections the user folded away. */
   let folded = $state<ZoneKind[]>([]);
-
-  function setOn(zone: ZoneKind, on: boolean): void {
-    off = on ? off.filter((z) => z !== zone) : [...off, zone];
-    localStorage.setItem(OFF_KEY, JSON.stringify(off));
-  }
   const fold = (zone: ZoneKind): void => {
     folded = folded.includes(zone) ? folded.filter((z) => z !== zone) : [...folded, zone];
   };
@@ -204,17 +196,15 @@
   {:else}
   <div class="sections" in:mFade>
     {#each sections as { zone, locked, list } (zone)}
-      {const on = $derived(!locked && !off.includes(zone))}
-      {const open = $derived(on && !folded.includes(zone))}
-      <section class={['zone', { dim: !on }]}>
+      {const open = $derived(!locked && !folded.includes(zone))}
+      <section class={['zone', { dim: locked }]}>
         <header class="zone-head">
-          <button class="fold" type="button" aria-expanded={open} disabled={!on} onclick={() => fold(zone)}>
+          <button class="fold" type="button" aria-expanded={open} disabled={locked} onclick={() => fold(zone)}>
             <span class={['caret', { open }]}><Icon name="chevron" size={14} /></span>
             <ZoneMark {zone} size={14} />
             <span class="zone-name">{t(`zone.${zone}`)}</span>
             {#if !locked}<span class="count">{formatCount(list.length)}</span>{/if}
           </button>
-          <Switch bare label={t('tags.manager.showZone')} checked={on} disabled={locked} onchange={(v) => setOn(zone, v)} />
         </header>
         {#if locked}
           <p class="note">{t('tags.edit.zoneLocked')}</p>
@@ -363,10 +353,11 @@
     gap: 12px;
   }
   .fold {
-    display: inline-flex;
+    display: flex;
+    flex: 1;
     align-items: center;
     gap: 8px;
-    padding: 2px 4px;
+    padding: 4px;
     border: 0;
     border-radius: var(--radius-s);
     background: none;

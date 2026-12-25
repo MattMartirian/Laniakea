@@ -384,7 +384,6 @@
   "detail.removeTag": "Remove tag {tag}",
   "detail.didYouMean": "Did you mean:",
   "detail.keepMine": "No, make “{tag}”",
-  "tags.manager.showZone": "Show",
   "tags.manager.group": "Group by zone",
   "tags.edit.zones": "Zones",
   "tags.edit.zoneLocked": "Unlock the zone to send the tag to this zone.",

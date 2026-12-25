@@ -24,7 +24,7 @@
   import { deleteFolder, deleteItems, editItemTitle, errorText, moveInto } from '../lib/library-actions';
   import { motion } from '../lib/motion/index.svelte';
   import { toasts } from '../lib/state/toasts.svelte';
-  import { auditCards, thumbLog } from '../lib/state/thumblog.svelte';
+  import { thumbLog } from '../lib/state/thumblog.svelte';
   import { clearMarks, dragDebug, drawMarks, listenForDragDebug, type Mark } from '../lib/devtools/drag-debug';
   import { DEVTOOLS } from '../lib/devtools';
   import { t } from '../lib/i18n/index.svelte';
@@ -240,7 +240,6 @@
           reloading = false;
           // The window kept moving while the list was on its way: ask for the pages it shows now.
           onRange(seen.start, seen.end);
-          auditCards('arrived');
           if (mode !== 'masonry' || newShapes) void playArrival();
         },
         () => {
@@ -606,7 +605,6 @@
   /** Puts the moving items right before `before` in the loaded list and shapes. Returns false when some are not loaded. */
   function placeLocally(moving: Set<string>, before: string | null): boolean {
     thumbLog.add('REORDER', { moving: [...moving].map((id) => id.slice(0, 6)), before: before?.slice(0, 6) ?? 'end', first: loaded.slice(0, 4).map((i) => i?.id.slice(0, 6)) });
-    auditCards('reorder');
     const slots = loaded.map((_, i) => i);
     const isMoving = (i: number) => !!loaded[i] && moving.has(loaded[i]!.id);
     const taken = slots.filter(isMoving);

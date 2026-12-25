@@ -67,8 +67,8 @@
   } = $props();
 
   const PAGE = 100;
-  /** Height / width of a folder card in masonry: low, so items keep the room. */
-  const FOLDER_SHAPE = 0.4;
+  /** Height / width of a folder card in masonry: the preview of a card in the cards view, so a folder is as big as a file. */
+  const FOLDER_SHAPE = 10 / 16;
   /** Narrowest card Ctrl + wheel can reach. */
   const MIN_CARD = 110;
   /** Wheel travel that counts as one step (a notch is 100). */

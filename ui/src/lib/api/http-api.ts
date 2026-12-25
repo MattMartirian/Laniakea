@@ -80,8 +80,10 @@ export class HttpApi implements LibraryApi {
 
   thumbUrl(item: Item): string | null {
     if ((item.kind !== 'image' && item.kind !== 'video' && item.kind !== 'audio') || item.missing) return null;
-    const version = thumbVersions[item.id];
-    return `/api/items/${encodeURIComponent(item.id)}/thumb${version ? `?v=${version}` : ''}`;
+    // The address changes with the file (its time and size) and with a thumbnail replaced by hand, so a kept copy
+    // can never be older than the file: the browser holds thumbnails for a week.
+    const replaced = thumbVersions[item.id] ?? 0;
+    return `/api/items/${encodeURIComponent(item.id)}/thumb?v=${item.modified.toString(36)}-${item.size.toString(36)}-${replaced}`;
   }
 
   /** The file, or for a TIFF (which a browser cannot draw) the picture the media worker makes of it. */

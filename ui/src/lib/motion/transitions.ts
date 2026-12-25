@@ -81,11 +81,14 @@ export function mPop(_node: Element, { kind = 'micro' }: { kind?: Kind } = {}): 
 }
 
 /**
- * The siblings of a chip that came or went glide to their new place (FLIP) instead of appearing there. Use with
- * `animate:` on the keyed child of an each block; with movement off it jumps.
+ * The siblings of a chip that came or went glide to their new place (FLIP: their final places are measured first, then
+ * each one is moved from where it was). They hold their old places while the chip that leaves fades out, and only then
+ * slide, so nothing is ever drawn on top of anything else. Use with `animate:` on the keyed child of an each block;
+ * with movement off it jumps.
  */
 export function mFlip(node: Element, rects: { from: DOMRect; to: DOMRect }, { kind = 'view' }: { kind?: Kind } = {}) {
-  return flip(node, rects, { duration: motion.allowsMovement ? motion.duration(kind) : 0, easing: cubicOut });
+  const move = motion.allowsMovement;
+  return flip(node, rects, { delay: move ? motion.duration('micro') : 0, duration: move ? motion.duration(kind) : 0, easing: cubicOut });
 }
 
 /**

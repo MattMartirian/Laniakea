@@ -21,7 +21,9 @@
   const ROWS = 3;
   /** The search box and its buttons, left of the first row; the page buttons, right of the last. */
   const TOOLS_W = 290;
-  const PAGER_W = 210;
+  const PAGER_W = 120;
+  /** "Quitar filtros" sits at the end of the first row while a filter is on. */
+  const CLEAR_W = 130;
   const FOLD_W = 40;
   const PILL_EXTRA = 50;
   const FOLDED_KEY = 'laniakea.tagPanelFolded';
@@ -71,7 +73,7 @@
   });
   const inner = $derived(Math.max(0, width - 22));
   const caps = $derived([
-    inner - TOOLS_W - (foldable ? FOLD_W : 0),
+    inner - TOOLS_W - (foldable ? FOLD_W : 0) - (library.tags.length > 0 ? CLEAR_W : 0),
     inner,
     inner - PAGER_W,
   ]);
@@ -120,6 +122,11 @@
       </button>
     </div>
     {#if !folded}{@render pills(rows[0])}{/if}
+    {#if library.tags.length > 0}
+      <button class="btn ghost clear" type="button" onclick={() => (library.tags = [])}>
+        {t('tags.clear')}
+      </button>
+    {/if}
     {#if foldable}
       <button
         class={['btn icon ghost fold', { folded }]}
@@ -143,15 +150,10 @@
       {#if rows[1].length > 0}
         <div class="row">{@render pills(rows[1])}</div>
       {/if}
-      {#if rows[2].length > 0 || pages > 1 || library.tags.length > 0}
+      {#if rows[2].length > 0 || pages > 1}
         <div class="row last">
           {@render pills(rows[2])}
           <div class="end">
-            {#if library.tags.length > 0}
-              <button class="btn ghost clear" type="button" onclick={() => (library.tags = [])}>
-                {t('tags.clear')}
-              </button>
-            {/if}
             {#if pages > 1}
               <nav class="pager" aria-label={t('tags.panel.pages')}>
                 <button
@@ -262,7 +264,7 @@
     align-items: center;
     justify-content: flex-end;
     gap: 4px;
-    width: 210px;
+    width: 120px;
   }
   .search {
     display: flex;
@@ -291,9 +293,12 @@
     outline: none;
   }
   .clear {
+    flex: none;
+    margin-left: auto;
     font-size: 13px;
   }
-  .fold {
+  /* With the chips folded away, the first button of the end takes the far side. */
+  .tools + .fold {
     margin-left: auto;
   }
   /* The chevron points down when open, sideways when folded. */

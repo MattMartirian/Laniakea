@@ -21,8 +21,8 @@
   const ROWS = 3;
   /** The search box and its buttons, left of the first row. */
   const TOOLS_W = 290;
-  /** A box at the right end of every row that the chips never enter: "Quitar filtros" and the fold button on top, the page buttons below. */
-  const SIDE_W = 150;
+  /** The box at the end of every row that the chips never enter ("Quitar filtros" and the fold button on top, the page buttons below) is as wide as the first one's controls. */
+  const SIDE_FALLBACK = 134;
   const ROW_GAP = 8;
   const PILL_EXTRA = 50;
   const FOLDED_KEY = 'laniakea.tagPanelFolded';
@@ -71,7 +71,9 @@
     if (panel) meter.use(`13px ${getComputedStyle(panel).fontFamily}`);
   });
   const inner = $derived(Math.max(0, width - 22));
-  const caps = $derived([inner - TOOLS_W - SIDE_W - 2 * ROW_GAP, inner - SIDE_W - ROW_GAP, inner - SIDE_W - ROW_GAP]);
+  let sideW = $state(0);
+  const side = $derived(sideW || SIDE_FALLBACK);
+  const caps = $derived([inner - TOOLS_W - side - 2 * ROW_GAP, inner - side - ROW_GAP, inner - side - ROW_GAP]);
   const paged = $derived(
     packPages(shown, (x) => meter.width(x.tag) + meter.width(formatCount(x.count)) * 0.85 + PILL_EXTRA, caps),
   );
@@ -88,7 +90,13 @@
   }
 </script>
 
-<section class="panel" aria-label={t('tags.label')} bind:this={panel} bind:clientWidth={width}>
+<section
+  class="panel"
+  aria-label={t('tags.label')}
+  bind:this={panel}
+  bind:clientWidth={width}
+  style:--side-w="{side}px"
+>
   <div class="row first">
     <div class="tools">
       <label class="search">
@@ -117,7 +125,7 @@
       </button>
     </div>
     {#if !folded}{@render pills(rows[0], rows[1].length > 0)}{/if}
-    <div class="side">
+    <div class="side first" bind:clientWidth={sideW}>
       <!-- Always there, so nothing moves when a filter is turned on or off. -->
       <button
         class="btn ghost clear"
@@ -269,7 +277,10 @@
     align-items: center;
     justify-content: flex-end;
     gap: 4px;
-    width: 150px;
+    width: var(--side-w);
+  }
+  .side.first {
+    width: max-content;
   }
   .search {
     display: flex;

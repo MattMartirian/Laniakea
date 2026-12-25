@@ -42,7 +42,6 @@
   let { index = $bindable(), onClose }: { index: number; onClose: () => void } = $props();
 
   let dialog = $state<HTMLDivElement>();
-  let closeButton = $state<HTMLButtonElement>();
   let showInfo = $state(true);
   let returnTo: Element | null = null;
   let imageView = $state<ImageView>();
@@ -123,7 +122,8 @@
 
   onMount(() => {
     returnTo = document.activeElement;
-    closeButton?.focus();
+    // The dialog itself holds the focus, not a button: Space must play or pause, not press "close".
+    dialog?.focus();
     // The wheel belongs to the viewer: only the details panel scrolls (the image uses it to zoom), so nothing
     // reaches the list behind. A listener set here, because Svelte's own wheel handlers are passive.
     const keepWheel = (event: WheelEvent) => {
@@ -212,10 +212,10 @@
     if (!player) return undefined;
     return untrack(() => {
       const detach = controls.attach(player);
-      // Opens playing or paused as Settings say, one choice for videos and one for GIFs (which also wait with motion reduced).
+      // Opens playing or paused as Settings say, one choice each for videos, songs and GIFs (which also wait with motion reduced).
       const handedOver = playNext && isAudio;
       playNext = false;
-      const start = handedOver || (player instanceof HTMLMediaElement ? settings.videoAutoplay : settings.gifAutoplay && motion.level === 'full');
+      const start = handedOver || (player instanceof HTMLMediaElement ? (isAudio ? settings.audioAutoplay : settings.videoAutoplay) : settings.gifAutoplay && motion.level === 'full');
       if (start) controls.togglePlay();
       return detach;
     });
@@ -631,7 +631,6 @@
       <Icon name="note" />
     </button>
     <button
-      bind:this={closeButton}
       class="btn icon ghost"
       type="button"
       aria-label={t('viewer.close')}

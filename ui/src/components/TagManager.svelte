@@ -69,7 +69,10 @@
       similar = await tags.similar(name);
       if (similar.length > 0) return;
     }
-    await api.createTag(name);
+    // A new tag starts in the zone the user is in: Public at the root and in Public, Private inside Private, and so on.
+    const zone = library.current?.zone ?? 'public';
+    if (zone === 'public') await api.createTag(name);
+    else await api.setTagZone(name, zone, true);
     fresh = '';
     similar = [];
     await tags.refresh();
@@ -462,6 +465,9 @@
     font-size: 11px;
     color: var(--text-3);
     font-variant-numeric: tabular-nums;
+  }
+  .act + .act {
+    margin-left: -5px;
   }
   .act {
     display: grid;

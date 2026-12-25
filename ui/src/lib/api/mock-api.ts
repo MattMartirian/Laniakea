@@ -738,7 +738,8 @@ export class MockApi implements LibraryApi {
   async setTagZone(name: string, zone: ZoneKind, present: boolean): Promise<void> {
     const tag = this.checkTag(name);
     const meta = this.tagMeta.get(tag) ?? { color: null, kept: true };
-    const zones = new Set<ZoneKind>(meta.zones ?? ['public']);
+    const unused = !this.tagMeta.has(tag) && !this.allItems().some((i) => i.tags.includes(tag));
+    const zones = new Set<ZoneKind>(meta.zones ?? (unused ? [] : ['public']));
     if (present) zones.add(zone);
     else if (this.allItems().some((i) => i.tags.includes(tag) && i.zone === zone)) throw new ApiError('invalid_request');
     else zones.delete(zone);

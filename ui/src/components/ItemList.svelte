@@ -572,6 +572,7 @@
    * it now is (FLIP, transform only). Safe to call again mid-slide: cards
    * start from where they are drawn, not from where they were going.
    */
+  let slideCount = 0;
   async function slide(change: () => void): Promise<void> {
     const before = new Map<string, DOMRect>();
     for (const el of cards()) {
@@ -584,6 +585,7 @@
     change();
     await tick();
     const duration = motion.duration('view');
+    const sliding: Animation[] = [];
     if (duration > 0) {
       for (const el of cards()) {
         const id = anyIdAt(Number(el.id.slice(4)));
@@ -593,13 +595,15 @@
         const dx = old.left - now.left;
         const dy = old.top - now.top;
         if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) continue;
-        el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], {
-          duration,
-          easing: EASE,
-        });
+        sliding.push(el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { duration, easing: EASE }));
       }
     }
-    setTimeout(() => scroller && !dragging && delete scroller.dataset.reordering, duration + 60);
+    // The masonry may glide its slots again once the cards have stopped, not after a guessed time. Only the latest
+    // slide clears the mark: an earlier one is cancelled by it and settles at once.
+    const mine = ++slideCount;
+    void Promise.allSettled(sliding.map((a) => a.finished)).then(() => {
+      if (mine === slideCount && scroller && !dragging) delete scroller.dataset.reordering;
+    });
   }
 
   /** Puts the moving items right before `before` in the loaded list and shapes. Returns false when some are not loaded. */

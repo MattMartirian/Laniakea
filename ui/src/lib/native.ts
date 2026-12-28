@@ -65,6 +65,13 @@ export async function onFileDrop(handlers: FileDropHandlers): Promise<() => void
   });
 }
 
+/** Calls back when the zones were locked because the computer was left. Returns a function that stops listening. */
+export async function onZonesLocked(callback: () => void): Promise<() => void> {
+  if (!hasNativeDialogs()) return () => {};
+  const { listen } = await import('@tauri-apps/api/event');
+  return listen('zones-locked', callback);
+}
+
 export type WindowCommand = 'minimize' | 'toggleMaximize' | 'close' | 'startDragging';
 
 /** Minimizes, maximizes or restores, closes, or starts moving the window. */

@@ -16,6 +16,7 @@ import {
   type CutTransfer,
   type ImportCheck,
   type ImportMode,
+  type ProtectedSettings,
   type Item,
   type ItemPage,
   type ItemQuery,
@@ -852,18 +853,18 @@ export class MockApi implements LibraryApi {
     });
   }
 
-  /** The setting "master password also opens single zones" (on by default), and whether `password` is the master. */
-  private masterSingle = true;
+  private protection: ProtectedSettings = { masterUnlocksSingle: true, lockOnSleep: true, lockOnScreenLock: true };
+  /** Whether `password` is the master one, and may open a single zone. */
   private masterOpensSingle(password: string): boolean {
-    return this.masterSingle && this.masterPassword !== null && password === this.masterPassword;
+    return this.protection.masterUnlocksSingle && this.masterPassword !== null && password === this.masterPassword;
   }
 
-  async masterUnlocksSingle(): Promise<boolean> {
-    return this.masterSingle;
+  async protectedSettings(): Promise<ProtectedSettings> {
+    return { ...this.protection };
   }
 
-  async setMasterUnlocksSingle(on: boolean): Promise<void> {
-    this.masterSingle = on;
+  async setProtectedSettings(change: Partial<ProtectedSettings>): Promise<void> {
+    Object.assign(this.protection, change);
   }
 
   unlockWithMaster(password: string): Promise<boolean> {

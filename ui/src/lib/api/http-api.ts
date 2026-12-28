@@ -15,6 +15,7 @@ import {
   type CutTransfer,
   type ImportCheck,
   type ImportMode,
+  type ProtectedSettings,
   type Item,
   type ItemPage,
   type ItemQuery,
@@ -452,12 +453,12 @@ export class HttpApi implements LibraryApi {
     return post<{ ok: boolean }>('/unlock-all', { password }).then((r) => r.ok);
   }
 
-  async masterUnlocksSingle(): Promise<boolean> {
-    return (await get<{ masterUnlocksSingle?: boolean }>('/status')).masterUnlocksSingle ?? true;
+  protectedSettings(): Promise<ProtectedSettings> {
+    return get('/protected/settings');
   }
 
-  async setMasterUnlocksSingle(on: boolean): Promise<void> {
-    await post('/protected/settings', { masterUnlocksSingle: on });
+  async setProtectedSettings(change: Partial<ProtectedSettings>): Promise<void> {
+    await post('/protected/settings', change);
   }
 
   async lockAll(): Promise<void> {

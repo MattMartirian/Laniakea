@@ -56,14 +56,13 @@ The formats it can show, and why some are missing, are in [docs/formats.md](docs
 ### Not there yet
 
 - Videos and music can only live in Public. Private and Hidden take images and other files, up to 512 MB each.
-- Protected zones don't lock by themselves when Windows sleeps or its screen locks, only after inactivity if you turn that on.
 - It is developed and tested for Windows. The core also builds on Linux, but the app is not supported there or on macOS.
 
 ## Security
 
 - **Encryption.** Files are sealed with XChaCha20-Poly1305, each with its own random key. The index of each protected zone is a separate SQLCipher database. Passwords go through Argon2id (256 MiB) and are never stored. All of it comes from known libraries; there is no homemade cryptography.
 - **Separate processes.** The *guardian* is the only process that holds the keys of your files. The *worker* makes the thumbnails and reads music without ever seeing a key, so a malicious file that breaks it finds none. The service in between listens on this computer only.
-- **Nothing readable left behind.** Starting the app unlocks nothing, and locking a zone wipes its keys and drops its names and thumbnails from the app. Tests look for traces of protected data on disk.
+- **Nothing readable left behind.** Starting the app unlocks nothing, protected zones lock when the computer sleeps or its screen locks, and locking a zone wipes its keys and drops its names and thumbnails from the app. Tests look for traces of protected data on disk.
 
 > [!IMPORTANT]
 > **There is no recovery.** If you forget the master password, nobody can open your protected zones again, not even with the source code.

@@ -74,6 +74,11 @@ impl Jobs {
         self.entries().retain(|e| e.zone != zone);
     }
 
+    /// Whether files are going to, or coming from, a protected zone right now.
+    pub fn protected_running(&self) -> bool {
+        self.entries().iter().any(|e| e.zone != ZoneKind::Public && !e.view.finished)
+    }
+
     /// Records one more unit of work on a job.
     pub fn step(&self, id: &str, done: u64, skipped: u64, failed: u64) {
         if let Some(entry) = self.entries().iter_mut().find(|e| e.view.id == id) {

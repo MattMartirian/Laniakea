@@ -5,7 +5,7 @@
   import MainLayout from './components/MainLayout.svelte';
   import { fadeToTheme } from './lib/theme-fade';
   import { allThemes } from './lib/themes';
-  import { setWindowIcon } from './lib/native';
+  import { onZonesLocked, setWindowIcon } from './lib/native';
   import SettingsDialog from './components/SettingsDialog.svelte';
   import TagManager from './components/TagManager.svelte';
   import BulkTagPanel from './components/BulkTagPanel.svelte';
@@ -61,6 +61,12 @@
     if (phase !== 'ready') return;
     void settings.autoLockMinutes;
     return watchIdle();
+  });
+
+  // They also lock when the computer sleeps or its screen locks: what was on screen goes with them.
+  $effect(() => {
+    const listening = onZonesLocked(() => void library.lockAll());
+    return () => void listening.then((stop) => stop());
   });
 
   async function start(): Promise<void> {

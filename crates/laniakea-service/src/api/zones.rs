@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
-use axum::routing::post;
+use axum::routing::{get, post};
 use axum::{Json, Router};
 use laniakea_core::ZoneKind;
 use serde::Deserialize;
@@ -20,7 +20,7 @@ pub fn routes() -> Router<Shared> {
     Router::new()
         .route("/unlock", post(unlock))
         .route("/unlock-all", post(unlock_all))
-        .route("/protected/settings", post(set_protected_settings))
+        .route("/protected/settings", get(protected_settings).post(set_protected_settings))
         .route("/protected/master-password", post(change_master_password))
         .route("/protected/zone-password", post(change_zone_password))
         .route("/lock", post(lock))
@@ -193,16 +193,29 @@ async fn change_zone_password(State(state): State<Shared>, Json(body): Json<Zone
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct ProtectedSettings {
-    master_unlocks_single: bool,
+    master_unlocks_single: Option<bool>,
+    lock_on_sleep: Option<bool>,
+    lock_on_screen_lock: Option<bool>,
 }
 
-/// Saves whether the master password may also open a single zone.
+async fn protected_settings(State(state): State<Shared>) -> Json<Value> {
+    let config = crate::config::Config::load(&state.config_path);
+    Json(json!({
+        "masterUnlocksSingle": config.master_unlocks_single,
+        "lockOnSleep": config.lock_on_sleep,
+        "lockOnScreenLock": config.lock_on_screen_lock,
+    }))
+}
+
+/// Saves how protected zones open and lock. What is not sent stays as it was.
 async fn set_protected_settings(State(state): State<Shared>, Json(body): Json<ProtectedSettings>) -> ApiResult<Json<Value>> {
     let path = state.config_path.clone();
     let mut config = crate::config::Config::load(&path);
-    config.master_unlocks_single = body.master_unlocks_single;
+    config.master_unlocks_single = body.master_unlocks_single.unwrap_or(config.master_unlocks_single);
+    config.lock_on_sleep = body.lock_on_sleep.unwrap_or(config.lock_on_sleep);
+    config.lock_on_screen_lock = body.lock_on_screen_lock.unwrap_or(config.lock_on_screen_lock);
     config.save(&path).map_err(|_| ApiError(StatusCode::INTERNAL_SERVER_ERROR, "config"))?;
-    state.master_unlocks_single.store(body.master_unlocks_single, std::sync::atomic::Ordering::Relaxed);
+    state.master_unlocks_single.store(config.master_unlocks_single, std::sync::atomic::Ordering::Relaxed);
     Ok(Json(json!({})))
 }
 

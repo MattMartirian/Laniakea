@@ -5,6 +5,7 @@
 
 mod api;
 mod assets;
+mod auto_lock;
 mod backup;
 mod config;
 mod guard;
@@ -25,6 +26,7 @@ use axum::middleware::from_fn_with_state;
 use axum::routing::get;
 use tokio::net::TcpListener;
 
+pub use auto_lock::{AutoLock, Leaving};
 pub use config::Config;
 use state::{State, secret};
 
@@ -63,6 +65,8 @@ pub struct Running {
     pub addr: SocketAddr,
     /// Open `launch_url` once in the desktop window to start its session.
     pub launch_url: String,
+    /// To be told when the computer is left, so the protected zones lock.
+    pub auto_lock: AutoLock,
 }
 
 async fn bind() -> io::Result<TcpListener> {
@@ -95,6 +99,7 @@ pub async fn start(options: Options) -> io::Result<Running> {
         opening.set_ready();
     });
 
+    let auto_lock = AutoLock::new(state.clone());
     let api = api::routes().route_layer(from_fn_with_state(state.clone(), guard::api));
     let app = Router::new()
         .route("/launch", get(guard::launch))
@@ -106,5 +111,5 @@ pub async fn start(options: Options) -> io::Result<Running> {
     tokio::spawn(async move {
         let _ = axum::serve(listener, app).await;
     });
-    Ok(Running { addr, launch_url: format!("http://{addr}/launch?token={token}") })
+    Ok(Running { addr, launch_url: format!("http://{addr}/launch?token={token}"), auto_lock })
 }

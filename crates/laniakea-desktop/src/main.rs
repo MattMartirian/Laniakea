@@ -9,6 +9,9 @@
 // No console window behind the app in release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+#[cfg(windows)]
+mod leaving;
+
 use std::time::Duration;
 
 use tauri::ipc::CapabilityBuilder;
@@ -40,6 +43,30 @@ fn launch_url(service_launch: &str) -> Result<Url, Box<dyn std::error::Error>> {
         launch.set_port(dev.port()).map_err(|()| "dev URL port")?;
     }
     Ok(launch)
+}
+
+/// Locks the protected zones when the computer sleeps, its screen locks or the session ends, and tells the page so it
+/// clears what it was showing.
+#[cfg(windows)]
+fn lock_when_left(app: tauri::AppHandle, auto_lock: laniakea_service::AutoLock) {
+    use laniakea_service::Leaving;
+    use tauri::Emitter;
+
+    let auto_lock = std::sync::Arc::new(auto_lock);
+    leaving::listen(move |what| {
+        let (app, auto_lock) = (app.clone(), auto_lock.clone());
+        let act = move || {
+            if auto_lock.on(what) {
+                let _ = app.emit("zones-locked", ());
+            }
+        };
+        // It may wait for a transfer, and meanwhile the computer can still go to sleep or its user come back.
+        if what == Leaving::ScreenLocked {
+            std::thread::spawn(act);
+        } else {
+            act();
+        }
+    });
 }
 
 fn main() {
@@ -96,6 +123,8 @@ fn main() {
                 // Links elsewhere never open inside the app window.
                 .on_navigation(move |url| url.origin() == allowed)
                 .build()?;
+            #[cfg(windows)]
+            lock_when_left(app.handle().clone(), running.auto_lock);
             // A page that never gets that far must not leave the app running unseen.
             std::thread::spawn(move || {
                 std::thread::sleep(SHOW_ANYWAY);

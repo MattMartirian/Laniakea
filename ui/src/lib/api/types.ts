@@ -288,6 +288,16 @@ export type ImportMode = 'copy' | 'move';
 
 export type JobKind = 'import' | 'delete' | 'export';
 
+/** How protected zones open and lock. All on by default. */
+export interface ProtectedSettings {
+  /** The master password may also open a single zone from its own prompt. */
+  masterUnlocksSingle: boolean;
+  /** They lock when the computer sleeps. */
+  lockOnSleep: boolean;
+  /** They lock when its screen does. */
+  lockOnScreenLock: boolean;
+}
+
 /** What an import would take, asked before starting it. */
 export interface ImportCheck {
   /** Bytes it takes on the library's disk while it runs. */
@@ -521,8 +531,8 @@ export interface LibraryApi {
   changeZonePassword(zone: 'private' | 'hidden', current: string, next: string | null): Promise<boolean>;
   /** Opens every protected zone and folder at once. Fixed duration. */
   unlockWithMaster(password: string): Promise<boolean>;
-  /** Whether the master password may also open a single zone from its own prompt (default on). */
-  masterUnlocksSingle(): Promise<boolean>;
-  setMasterUnlocksSingle(on: boolean): Promise<void>;
+  protectedSettings(): Promise<ProtectedSettings>;
+  /** Saves the ones given and leaves the rest as they were. */
+  setProtectedSettings(change: Partial<ProtectedSettings>): Promise<void>;
   lockAll(): Promise<void>;
 }

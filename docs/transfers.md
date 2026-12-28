@@ -26,7 +26,8 @@ or nothing does. The code is in `crates/laniakea-core/src/transfer.rs`.
 | A file cannot be read or sealed | It is called off and undone; the app names the file and offers to repeat without what cannot go |
 | The disk fills up | It is called off and undone |
 
-Locking for inactivity waits while files go to or from a protected zone. Locking by hand does not.
+Locking for inactivity, or because the screen locked, waits while files go to or from a protected zone. Locking by hand,
+or because the computer sleeps, does not.
 
 ## Space
 

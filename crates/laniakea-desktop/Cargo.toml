@@ -16,3 +16,13 @@ tauri-build = { version = "2", features = [] }
 laniakea-service = { path = "../laniakea-service" }
 tauri = { version = "2", features = ["image-png"] }
 tauri-plugin-dialog = "2"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Power",
+    "Win32_System_RemoteDesktop",
+    "Win32_UI_WindowsAndMessaging",
+] }

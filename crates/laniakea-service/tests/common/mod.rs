@@ -7,7 +7,7 @@ use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::path::Path;
 
-use laniakea_service::{Options, start};
+use laniakea_service::{AutoLock, Options, start};
 use serde_json::Value;
 
 pub struct Reply {
@@ -43,11 +43,17 @@ pub fn call(addr: SocketAddr, method: &str, path: &str, cookie: Option<&str>, bo
 
 /// Starts a service on its own runtime and opens a session the way the desktop window does.
 pub fn open(config_dir: &Path, default_library: &Path) -> (tokio::runtime::Runtime, SocketAddr, String) {
+    let (runtime, addr, cookie, _) = open_with_lock(config_dir, default_library);
+    (runtime, addr, cookie)
+}
+
+/// The same, with what the desktop app tells when the computer is left.
+pub fn open_with_lock(config_dir: &Path, default_library: &Path) -> (tokio::runtime::Runtime, SocketAddr, String, AutoLock) {
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let running = runtime.block_on(start(Options { config_dir: config_dir.to_owned(), default_library: default_library.to_owned() })).unwrap();
     let token = running.launch_url.split("token=").nth(1).unwrap().to_owned();
     let reply = call(running.addr, "GET", &format!("/launch?token={token}"), None, None);
-    (runtime, running.addr, reply.cookie.expect("a session cookie"))
+    (runtime, running.addr, reply.cookie.expect("a session cookie"), running.auto_lock)
 }
 
 pub fn files_under(path: &Path, out: &mut Vec<std::path::PathBuf>) {

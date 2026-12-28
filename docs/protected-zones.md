@@ -58,7 +58,10 @@ and locking when the screen locks or the computer sleeps.
 11. **Recovery and password change.** Unlock with the recovery key, set a new password (rewrap only),
     regenerate the recovery key, a "test my recovery key" check. Keeps: INV-S9.
 12. **Auto-lock and system events.** Lock on inactivity, on screen lock, sleep and Windows sign-out, and a
-    panic action. Keeps: INV-S10.
+    panic action (built). Sleep and screen lock are two settings, both on by default; the end of the session always
+    locks. With the screen locked, a transfer to or from a protected zone ends before its zone locks, unless the user
+    comes back first; until then its key stays in memory. Sleep does not wait: the transfer is called off and undone
+    (docs/transfers.md). Keeps: INV-S10.
 13. **Remove the prototype.** Delete `prototype_zones.rs` and the public test passwords. Do this last.
 14. **Tests that prove it.** A canary string in a file and a tag, then a scan of the whole library folder
     (and the OS temp folder) with the service stopped and with the zone locked; a wrong-password timing

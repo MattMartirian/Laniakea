@@ -56,6 +56,12 @@ pub struct Config {
     /// always takes the master password. On by default.
     #[serde(default = "yes")]
     pub master_unlocks_single: bool,
+    /// Whether the protected zones lock when the computer sleeps.
+    #[serde(default = "yes")]
+    pub lock_on_sleep: bool,
+    /// Whether they lock when its screen does.
+    #[serde(default = "yes")]
+    pub lock_on_screen_lock: bool,
     /// Which zones delete for good instead of using the trash.
     #[serde(default)]
     pub permanent_delete: PermanentDelete,
@@ -70,7 +76,14 @@ fn yes() -> bool {
 
 impl Default for Config {
     fn default() -> Self {
-        Config { library: None, master_unlocks_single: true, permanent_delete: PermanentDelete::default(), tag_sync: TagSync::default() }
+        Config {
+            library: None,
+            master_unlocks_single: true,
+            lock_on_sleep: true,
+            lock_on_screen_lock: true,
+            permanent_delete: PermanentDelete::default(),
+            tag_sync: TagSync::default(),
+        }
     }
 }
 
@@ -137,7 +150,8 @@ mod tests {
         assert!(Config::load(&path).master_unlocks_single);
         // A config written before the setting existed keeps the default.
         fs::write(&path, br#"{"library":null}"#).unwrap();
-        assert!(Config::load(&path).master_unlocks_single);
+        let old = Config::load(&path);
+        assert!(old.master_unlocks_single && old.lock_on_sleep && old.lock_on_screen_lock);
         Config { master_unlocks_single: false, ..Config::default() }.save(&path).unwrap();
         assert!(!Config::load(&path).master_unlocks_single);
     }

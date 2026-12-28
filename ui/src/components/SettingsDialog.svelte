@@ -17,7 +17,7 @@
   } from '../lib/state/settings.svelte';
   import { allThemes } from '../lib/themes';
   import { userThemes } from '../lib/state/user-themes.svelte';
-  import type { ZoneKind } from '../lib/api/types';
+  import type { ProtectedSettings, ZoneKind } from '../lib/api/types';
   import { library } from '../lib/state/library.svelte';
   import { deletePolicy } from '../lib/state/deletepolicy.svelte';
   import { tagSync } from '../lib/state/tagsync.svelte';
@@ -68,15 +68,15 @@
     dialog?.showModal();
   }
 
-  /** Whether the master password may open a single zone. `null` until the service has answered. */
-  let masterSingle = $state<boolean | null>(null);
+  /** How protected zones open and lock. `null` until the service has answered. */
+  let protection = $state<ProtectedSettings | null>(null);
   $effect(() => {
-    if (category === 'security' && masterSingle === null) void api.masterUnlocksSingle().then((on) => (masterSingle = on));
+    if (category === 'security' && protection === null) void api.protectedSettings().then((now) => (protection = now));
   });
 
-  async function setMasterSingle(on: boolean): Promise<void> {
-    masterSingle = on;
-    await api.setMasterUnlocksSingle(on);
+  async function protect(change: Partial<ProtectedSettings>): Promise<void> {
+    if (protection) Object.assign(protection, change);
+    await api.setProtectedSettings(change);
   }
 
   const MOTION: MotionPreference[] = ['system', 'full', 'reduced', 'none'];
@@ -517,9 +517,25 @@
               flat
               label={t('settings.masterSingle')}
               hint={t('settings.masterSingle.hint')}
-              checked={masterSingle === true}
-              disabled={masterSingle === null}
-              onchange={(on) => void setMasterSingle(on)}
+              checked={protection?.masterUnlocksSingle === true}
+              disabled={protection === null}
+              onchange={(on) => void protect({ masterUnlocksSingle: on })}
+            />
+            <Switch
+              flat
+              label={t('settings.lockOnSleep')}
+              hint={t('settings.lockOnSleep.hint')}
+              checked={protection?.lockOnSleep === true}
+              disabled={protection === null}
+              onchange={(on) => void protect({ lockOnSleep: on })}
+            />
+            <Switch
+              flat
+              label={t('settings.lockOnScreenLock')}
+              hint={t('settings.lockOnScreenLock.hint')}
+              checked={protection?.lockOnScreenLock === true}
+              disabled={protection === null}
+              onchange={(on) => void protect({ lockOnScreenLock: on })}
             />
             <Switch
               flat

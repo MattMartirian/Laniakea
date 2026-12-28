@@ -130,6 +130,19 @@
         opacity: 0;
       }
 
+      /* It comes out of the plain background instead of being there all of a sudden. */
+      [data-motion='full'] #start,
+      [data-motion='reduced'] #start {
+        animation: start-appear 0.35s ease-out backwards;
+      }
+      /* Nothing begins before the window can be seen (start.js), or part of it would be missed. */
+      #start:not(.seen),
+      #start:not(.seen) * {
+        animation-play-state: paused !important;
+      }
+      #start:not(.seen) {
+        opacity: 0;
+      }
       [data-motion='full'] #start .turn {
         animation: start-turn 14s linear infinite;
       }
@@ -169,6 +182,11 @@
         opacity: 0;
         pointer-events: none;
         transition: opacity var(--m-view, 0s) ease-out;
+      }
+      @keyframes start-appear {
+        from {
+          opacity: 0;
+        }
       }
       @keyframes start-turn {
         to {

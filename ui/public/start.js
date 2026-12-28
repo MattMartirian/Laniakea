@@ -48,8 +48,11 @@
     button.setAttribute('aria-label', texts[action]);
     button.addEventListener('click', () => ask(`plugin:window|${action}`));
   }
-  // How long it has been seen counts from here (lib/start-screen.ts).
-  const seen = () => performance.mark('start-seen');
+  // The animation begins here, and so does the time it has been seen for (lib/start-screen.ts).
+  const seen = () => {
+    document.getElementById('start').classList.add('seen');
+    performance.mark('start-seen');
+  };
   if (!native) {
     seen();
     return;

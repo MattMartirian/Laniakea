@@ -1,0 +1,179 @@
+//! The library itself: which one is open, making the first one, scanning it, and its settings.
+
+use std::path::PathBuf;
+
+use axum::extract::State;
+use axum::http::StatusCode;
+use axum::routing::{get, post};
+use axum::{Json, Router};
+use laniakea_core::{Library, ZoneKind};
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+use super::{ApiError, ApiResult, blocking};
+use crate::config::library_location;
+use crate::state::Shared;
+
+pub fn routes() -> Router<Shared> {
+    Router::new()
+        .route("/status", get(status))
+        .route("/library", post(choose_library))
+        .route("/setup/check", post(setup_check))
+        .route("/setup", post(setup_library))
+        .route("/scan", post(scan))
+        .route("/delete-policy", post(set_delete_policy))
+}
+
+async fn status(State(state): State<Shared>) -> Json<Value> {
+    let current = state.library().map(|l| l.root().to_owned());
+    Json(json!({
+        "library": current,
+        "setUp": state.is_set_up(),
+        "defaultLibrary": state.default_library,
+        "format": laniakea_core::FORMAT,
+        "masterUnlocksSingle": state.master_unlocks_single.load(std::sync::atomic::Ordering::Relaxed),
+        "permanentDelete": crate::config::Config::load(&state.config_path).permanent_delete,
+        "tagSync": crate::config::Config::load(&state.config_path).tag_sync,
+    }))
+}
+
+#[derive(Deserialize)]
+struct ChooseLibrary {
+    path: PathBuf,
+}
+
+/// Switches to a library that already exists in the chosen folder (or its `Laniakea` subfolder) and
+/// remembers it. A new library is made by the first-run setup, with its master password; this never
+/// makes one, so a folder cannot end up as a library nobody can unlock.
+async fn choose_library(State(state): State<Shared>, Json(body): Json<ChooseLibrary>) -> ApiResult<Json<Value>> {
+    require_set_up(&state)?;
+    let config_path = state.config_path.clone();
+    let opened = tokio::task::spawn_blocking(move || {
+        let root = library_location(&body.path).map_err(|err| match err.kind() {
+            std::io::ErrorKind::InvalidInput => ApiError(StatusCode::BAD_REQUEST, "invalid_path"),
+            _ => ApiError(StatusCode::CONFLICT, "not_a_library"),
+        })?;
+        if !crate::protected::is_set_up(&laniakea_core::Layout::new(&root)) {
+            return Err(ApiError(StatusCode::CONFLICT, "not_a_library"));
+        }
+        let library = Library::open(&root)?;
+        let mut config = crate::config::Config::load(&config_path);
+        config.library = Some(root);
+        config.save(&config_path).map_err(|_| ApiError(StatusCode::INTERNAL_SERVER_ERROR, "config"))?;
+        Ok::<_, ApiError>(library)
+    })
+    .await
+    .map_err(|_| ApiError(StatusCode::INTERNAL_SERVER_ERROR, "panic"))??;
+    let root = opened.root().to_owned();
+    // Only now, with the new library open: a wrong folder leaves the current one, and its open zones, as they were.
+    let _gate = state.zone_gate.lock().await;
+    let old = state.library();
+    let closing = state.clone();
+    tokio::task::spawn_blocking(move || crate::protected::close_every_zone(&closing, old.as_deref()))
+        .await
+        .map_err(|_| ApiError(StatusCode::INTERNAL_SERVER_ERROR, "panic"))?;
+    state.set_library(opened);
+    Ok(Json(json!({ "library": root })))
+}
+
+#[derive(Deserialize)]
+struct SetupCheckBody {
+    path: PathBuf,
+}
+
+/// The answer to a failed setup call: one short code, no path content, no secret.
+fn setup_error(failure: crate::setup::Failure) -> ApiError {
+    use crate::setup::Failure::*;
+    match failure {
+        InvalidPath => ApiError(StatusCode::BAD_REQUEST, "invalid_path"),
+        InvalidPassword => ApiError(StatusCode::BAD_REQUEST, "invalid_password"),
+        NotEmpty => ApiError(StatusCode::CONFLICT, "folder_not_empty"),
+        NotWritable => ApiError(StatusCode::CONFLICT, "folder_not_writable"),
+        NoSpace => ApiError(StatusCode::CONFLICT, "folder_no_space"),
+        AlreadySetUp => ApiError(StatusCode::CONFLICT, "already_set_up"),
+        Failed => ApiError(StatusCode::INTERNAL_SERVER_ERROR, "setup_failed"),
+    }
+}
+
+/// Setup only exists until it is done: once the library has its master password, these calls are refused.
+fn require_first_run(state: &Shared) -> ApiResult<()> {
+    if state.is_set_up() {
+        return Err(ApiError(StatusCode::CONFLICT, "already_set_up"));
+    }
+    Ok(())
+}
+
+/// Switching libraries needs a library that is already set up: before that, the wizard is the way in.
+fn require_set_up(state: &Shared) -> ApiResult<()> {
+    if !state.is_set_up() {
+        return Err(ApiError(StatusCode::CONFLICT, "setup_required"));
+    }
+    Ok(())
+}
+
+/// Looks at a folder the wizard may use (empty, writable, enough space). Changes nothing.
+async fn setup_check(State(state): State<Shared>, Json(body): Json<SetupCheckBody>) -> ApiResult<Json<Value>> {
+    require_first_run(&state)?;
+    let check = tokio::task::spawn_blocking(move || crate::setup::check_folder(&body.path))
+        .await
+        .map_err(|_| ApiError(StatusCode::INTERNAL_SERVER_ERROR, "panic"))?
+        .map_err(setup_error)?;
+    Ok(Json(json!(check)))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SetupBody {
+    path: PathBuf,
+    master_password: String,
+    #[serde(default)]
+    private_password: Option<String>,
+    #[serde(default)]
+    hidden_password: Option<String>,
+    master_unlocks_single: bool,
+}
+
+/// Creates the library in the chosen folder with its master password and both protected zones.
+async fn setup_library(State(state): State<Shared>, Json(body): Json<SetupBody>) -> ApiResult<Json<Value>> {
+    require_first_run(&state)?;
+    // One setup at a time: a second call while one runs would race it for the same folder.
+    if state.setup_busy.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return Err(ApiError(StatusCode::CONFLICT, "setup_busy"));
+    }
+    let request = crate::setup::Request {
+        path: body.path,
+        master_password: zeroize::Zeroizing::new(body.master_password.into_bytes()),
+        private_password: body.private_password.map(|p| zeroize::Zeroizing::new(p.into_bytes())),
+        hidden_password: body.hidden_password.map(|p| zeroize::Zeroizing::new(p.into_bytes())),
+        master_unlocks_single: body.master_unlocks_single,
+    };
+    let worker = state.clone();
+    let made =
+        tokio::task::spawn_blocking(move || crate::setup::create_library(&worker.guardian, &request, &worker.config_path, crate::protected::DEFAULT_KDF)).await;
+    state.setup_busy.store(false, std::sync::atomic::Ordering::SeqCst);
+    let library = made.map_err(|_| ApiError(StatusCode::INTERNAL_SERVER_ERROR, "panic"))?.map_err(setup_error)?;
+    let root = library.root().to_owned();
+    state.master_unlocks_single.store(body.master_unlocks_single, std::sync::atomic::Ordering::Relaxed);
+    state.set_library(library);
+    Ok(Json(json!({ "library": root })))
+}
+
+async fn scan(State(state): State<Shared>) -> ApiResult<Json<Value>> {
+    let report = blocking(&state, |l| l.scan()).await?;
+    Ok(Json(json!(report)))
+}
+
+#[derive(Deserialize)]
+struct DeletePolicyBody {
+    zone: ZoneKind,
+    on: bool,
+}
+
+/// Sets whether what is deleted in a zone skips the trash. Saved in the service's settings.
+async fn set_delete_policy(State(state): State<Shared>, Json(body): Json<DeletePolicyBody>) -> ApiResult<Json<Value>> {
+    let path = state.config_path.clone();
+    let mut config = crate::config::Config::load(&path);
+    config.permanent_delete.set(body.zone, body.on);
+    config.save(&path).map_err(|_| ApiError(StatusCode::INTERNAL_SERVER_ERROR, "config"))?;
+    Ok(Json(json!(config.permanent_delete)))
+}

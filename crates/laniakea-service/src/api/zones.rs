@@ -1,0 +1,239 @@
+//! Opening and closing the protected zones, and their passwords.
+
+use std::time::Duration;
+
+use axum::extract::State;
+use axum::http::{HeaderMap, StatusCode};
+use axum::routing::post;
+use axum::{Json, Router};
+use laniakea_core::ZoneKind;
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+use super::{ApiError, ApiResult, blocking, open_zones_of, session};
+use crate::state::Shared;
+
+/// Every unlock attempt takes this long, right or wrong (OD-16, INV-S6).
+const UNLOCK_TIME: Duration = Duration::from_millis(700);
+
+pub fn routes() -> Router<Shared> {
+    Router::new()
+        .route("/unlock", post(unlock))
+        .route("/unlock-all", post(unlock_all))
+        .route("/protected/settings", post(set_protected_settings))
+        .route("/protected/master-password", post(change_master_password))
+        .route("/protected/zone-password", post(change_zone_password))
+        .route("/lock", post(lock))
+}
+
+#[derive(Deserialize)]
+struct UnlockBody {
+    zone: ZoneKind,
+    password: String,
+}
+
+/// After a zone opens, a tag that was recoloured while it was locked takes the colour of its latest change.
+async fn catch_up_tags(state: &Shared, headers: &HeaderMap) {
+    let zones = open_zones_of(state, headers);
+    let auto = crate::config::Config::load(&state.config_path).tag_sync == crate::config::TagSync::Auto;
+    let _ = blocking(state, move |l| {
+        l.unify_tag_colors(&zones)?;
+        // A tag renamed while this zone was locked follows the rename, unless the user wants to be asked.
+        if auto {
+            l.follow_tag_renames(&zones);
+        }
+        Ok(())
+    })
+    .await;
+}
+
+/// Opens a protected zone for this session: the key guardian checks the password against the zone's own
+/// password or the master. Every attempt takes at least the same time, right or wrong, and every failure
+/// answers the same (OD-16, INV-S6).
+async fn unlock(State(state): State<Shared>, headers: HeaderMap, Json(body): Json<UnlockBody>) -> Json<Value> {
+    let started = std::time::Instant::now();
+    let session = session(&headers);
+    let gate = state.zone_gate.lock().await;
+    let root = state.library().map(|l| l.root().to_owned());
+    let password = zeroize::Zeroizing::new(body.password.into_bytes());
+    let zone = body.zone;
+    let worker = state.clone();
+    let library = state.library();
+    let opened = tokio::task::spawn_blocking(move || {
+        let layout = laniakea_core::Layout::new(root?);
+        let allowed = worker.master_unlocks_single.load(std::sync::atomic::Ordering::Relaxed);
+        let id = crate::protected::unlock_zone(&worker.guardian, &layout, zone, &password, allowed).ok()?;
+        let library = library?;
+        if !crate::protected::open_index(&worker.guardian, &library, zone, &id) {
+            crate::protected::abandon_unlock(&worker, &library, &[(zone, id)]);
+            return None;
+        }
+        Some(id)
+    })
+    .await
+    .ok()
+    .flatten();
+    let ok = match opened {
+        Some(id) => {
+            state.zone_ids.lock().unwrap_or_else(|p| p.into_inner()).insert(zone, id);
+            state.open_zones.mark_open(&session, zone);
+            catch_up_tags(&state, &headers).await;
+            true
+        }
+        None => false,
+    };
+    drop(gate);
+    tokio::time::sleep(UNLOCK_TIME.saturating_sub(started.elapsed())).await;
+    Json(json!({ "ok": ok }))
+}
+
+#[derive(Deserialize)]
+struct UnlockAllBody {
+    password: String,
+}
+
+/// "Unlock all": the master password opens every protected zone for this session, same timing and same
+/// answer shape as a single unlock.
+async fn unlock_all(State(state): State<Shared>, headers: HeaderMap, Json(body): Json<UnlockAllBody>) -> Json<Value> {
+    let started = std::time::Instant::now();
+    let session = session(&headers);
+    let gate = state.zone_gate.lock().await;
+    let root = state.library().map(|l| l.root().to_owned());
+    let password = zeroize::Zeroizing::new(body.password.into_bytes());
+    let worker = state.clone();
+    let library = state.library();
+    let opened = tokio::task::spawn_blocking(move || {
+        let layout = laniakea_core::Layout::new(root?);
+        let zones = crate::protected::unlock_all(&worker.guardian, &layout, &password).ok()?;
+        let library = library?;
+        if !zones.iter().all(|(zone, id)| crate::protected::open_index(&worker.guardian, &library, *zone, id)) {
+            crate::protected::abandon_unlock(&worker, &library, &zones);
+            return None;
+        }
+        Some(zones)
+    })
+    .await
+    .ok()
+    .flatten();
+    let ok = match opened {
+        Some(zones) => {
+            {
+                let mut ids = state.zone_ids.lock().unwrap_or_else(|p| p.into_inner());
+                for (zone, id) in zones {
+                    ids.insert(zone, id);
+                    state.open_zones.mark_open(&session, zone);
+                }
+            }
+            catch_up_tags(&state, &headers).await;
+            true
+        }
+        None => false,
+    };
+    drop(gate);
+    tokio::time::sleep(UNLOCK_TIME.saturating_sub(started.elapsed())).await;
+    Json(json!({ "ok": ok }))
+}
+
+#[derive(Deserialize)]
+struct MasterPasswordBody {
+    old: String,
+    new: String,
+}
+
+/// Changes the master password. A wrong old password and any other failure answer alike, after the same wait.
+async fn change_master_password(State(state): State<Shared>, Json(body): Json<MasterPasswordBody>) -> Json<Value> {
+    let started = std::time::Instant::now();
+    let root = state.library().map(|l| l.root().to_owned());
+    let (old, new) = (zeroize::Zeroizing::new(body.old.into_bytes()), zeroize::Zeroizing::new(body.new.into_bytes()));
+    let worker = state.clone();
+    let ok = tokio::task::spawn_blocking(move || {
+        let layout = laniakea_core::Layout::new(root?);
+        crate::protected::change_master_password(&worker.guardian, &layout, &old, &new, crate::protected::DEFAULT_KDF).ok()
+    })
+    .await
+    .ok()
+    .flatten()
+    .is_some();
+    tokio::time::sleep(UNLOCK_TIME.saturating_sub(started.elapsed())).await;
+    Json(json!({ "ok": ok }))
+}
+
+#[derive(Deserialize)]
+struct ZonePasswordBody {
+    zone: ZoneKind,
+    current: String,
+    /// The zone's new own password; null takes its own password away.
+    new: Option<String>,
+}
+
+/// Gives a protected zone its own password, changes it, or takes it away. `current` is the zone's own
+/// password or the master password.
+async fn change_zone_password(State(state): State<Shared>, Json(body): Json<ZonePasswordBody>) -> ApiResult<Json<Value>> {
+    if body.zone == ZoneKind::Public {
+        return Err(ApiError(StatusCode::BAD_REQUEST, "invalid_request"));
+    }
+    let started = std::time::Instant::now();
+    let root = state.library().map(|l| l.root().to_owned());
+    let current = zeroize::Zeroizing::new(body.current.into_bytes());
+    let new = body.new.map(|n| zeroize::Zeroizing::new(n.into_bytes()));
+    let (zone, worker) = (body.zone, state.clone());
+    let ok = tokio::task::spawn_blocking(move || {
+        let layout = laniakea_core::Layout::new(root?);
+        crate::protected::change_zone_password(&worker.guardian, &layout, zone, &current, new.as_deref().map(|n| n.as_slice()), crate::protected::DEFAULT_KDF)
+            .ok()
+    })
+    .await
+    .ok()
+    .flatten()
+    .is_some();
+    tokio::time::sleep(UNLOCK_TIME.saturating_sub(started.elapsed())).await;
+    Ok(Json(json!({ "ok": ok })))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ProtectedSettings {
+    master_unlocks_single: bool,
+}
+
+/// Saves whether the master password may also open a single zone.
+async fn set_protected_settings(State(state): State<Shared>, Json(body): Json<ProtectedSettings>) -> ApiResult<Json<Value>> {
+    let path = state.config_path.clone();
+    let mut config = crate::config::Config::load(&path);
+    config.master_unlocks_single = body.master_unlocks_single;
+    config.save(&path).map_err(|_| ApiError(StatusCode::INTERNAL_SERVER_ERROR, "config"))?;
+    state.master_unlocks_single.store(body.master_unlocks_single, std::sync::atomic::Ordering::Relaxed);
+    Ok(Json(json!({})))
+}
+
+#[derive(Deserialize)]
+struct LockBody {
+    #[serde(default)]
+    zone: Option<ZoneKind>,
+}
+
+/// Locks one zone, or all of them when no zone is given.
+async fn lock(State(state): State<Shared>, headers: HeaderMap, Json(body): Json<LockBody>) -> Json<Value> {
+    let _gate = state.zone_gate.lock().await;
+    state.open_zones.lock(&session(&headers), body.zone);
+    // A key leaves the guardian as soon as no session has its zone open (INV-S10).
+    let idle: Vec<(ZoneKind, String)> = {
+        let mut ids = state.zone_ids.lock().unwrap_or_else(|p| p.into_inner());
+        let gone: Vec<ZoneKind> = ids.keys().copied().filter(|k| !state.open_zones.any_open(*k)).collect();
+        gone.into_iter().filter_map(|k| ids.remove(&k).map(|id| (k, id))).collect()
+    };
+    let worker = state.clone();
+    let library = state.library();
+    let _ = tokio::task::spawn_blocking(move || {
+        for (zone, id) in idle {
+            // The index first, then the key: nothing is left to read once the key is gone.
+            worker.jobs.forget_zone(zone);
+            if let Some(library) = &library {
+                library.close_zone(zone);
+            }
+            let _ = worker.guardian.lock(&id);
+        }
+    })
+    .await;
+    Json(json!({}))
+}

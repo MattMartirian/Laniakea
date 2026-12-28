@@ -9,7 +9,7 @@ use rusqlite::Connection;
 use crate::error::{Error, Result};
 use crate::ids::PUBLIC_ROOT;
 
-const SCHEMA_VERSION: i32 = 22;
+const SCHEMA_VERSION: i32 = 23;
 
 const SCHEMA_V1: &str = "
 CREATE TABLE folders (
@@ -193,7 +193,8 @@ fn finish_open(conn: Connection, root_id: &str) -> Result<Connection> {
         "PRAGMA journal_mode = WAL;
          PRAGMA synchronous = NORMAL;
          PRAGMA foreign_keys = ON;
-         PRAGMA temp_store = MEMORY;",
+         PRAGMA temp_store = MEMORY;
+         PRAGMA secure_delete = ON;",
     )?;
     migrate(&conn, root_id)?;
     Ok(conn)
@@ -367,6 +368,20 @@ fn migrate_to(conn: &Connection, root_id: &str, target: i32) -> Result<()> {
              PRAGMA user_version = 22; COMMIT;",
         )?;
     }
+    if version < 23 && 23 <= target {
+        // Until this version a deleted row stayed readable in the free pages of the Public index, so the name of a
+        // file moved to a protected zone could still be found there. Rewriting the file once drops what is left.
+        // VACUUM is itself all or nothing, and it cannot run inside a transaction.
+        conn.execute_batch("VACUUM; PRAGMA user_version = 23;")?;
+        flush(conn)?;
+    }
+    Ok(())
+}
+
+/// Writes everything committed so far into the database file and empties the journal beside it. After it, what was
+/// committed survives a power cut, and rows that were deleted are not left readable in the journal.
+pub fn flush(conn: &Connection) -> Result<()> {
+    conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))?;
     Ok(())
 }
 
@@ -485,6 +500,23 @@ mod tests {
             drop(conn);
             assert_nothing_was_lost(&open(&path).unwrap(), PUBLIC_ROOT, version);
         }
+    }
+
+    #[test]
+    fn opening_an_older_public_index_clears_names_that_deleted_rows_left_behind() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("index.db");
+        index_of_version(&path, None, PUBLIC_ROOT, 22);
+        {
+            let conn = Connection::open(&path).unwrap();
+            conn.execute("INSERT INTO tags (name) VALUES ('canary-deleted-name')", []).unwrap();
+            conn.execute("DELETE FROM tags WHERE name = 'canary-deleted-name'", []).unwrap();
+        }
+        let found = |dir: &Path| bytes_of_all_files(dir).windows(19).any(|w| w == b"canary-deleted-name");
+        assert!(found(dir.path()), "without the clean-up the name is still there, or this test proves nothing");
+        let conn = open(&path).unwrap();
+        assert!(!found(dir.path()), "the name is gone while the index is still open");
+        assert_nothing_was_lost(&conn, PUBLIC_ROOT, 22);
     }
 
     #[test]

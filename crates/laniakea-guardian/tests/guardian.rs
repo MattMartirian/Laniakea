@@ -307,3 +307,15 @@ fn a_file_changes_zone_by_wrapping_its_key_again_and_only_with_both_open() {
     assert!(guardian.open(&from, &file, Stream::Content, &moved, &sealed).is_err());
     assert!(guardian.open(&to_id, &file, Stream::Content, &key, &sealed).is_err());
 }
+
+/// That its memory is locked is tested where it is made (`memory.rs`); this is that the program uses it.
+#[cfg(target_os = "linux")]
+#[test]
+fn the_process_keeps_its_memory_locked() {
+    let guardian = client();
+    guardian.unlock(&zone(b"pw").header.encode(), b"pw").unwrap();
+    let ours = format!("PPid:\t{}\n", std::process::id());
+    let locked = |status: &String| status.lines().any(|line| line.starts_with("VmLck:") && !line.ends_with(" 0 kB"));
+    let mut processes = std::fs::read_dir("/proc").unwrap().filter_map(|entry| std::fs::read_to_string(entry.ok()?.path().join("status")).ok());
+    assert!(processes.any(|status| status.contains(&ours) && locked(&status)));
+}

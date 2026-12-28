@@ -69,6 +69,13 @@ pub struct Running {
     pub auto_lock: AutoLock,
 }
 
+/// For the start of a program that runs the service, which has the keys of the open indexes and what it shows of the
+/// protected zones: no crash dump of it is written, and SQLCipher can keep those keys out of the paging file.
+pub fn keep_memory_off_disk() {
+    laniakea_guardian::memory::no_dumps();
+    laniakea_guardian::memory::allow_locks();
+}
+
 async fn bind() -> io::Result<TcpListener> {
     match TcpListener::bind((Ipv4Addr::LOCALHOST, PREFERRED_PORT)).await {
         Ok(listener) => Ok(listener),

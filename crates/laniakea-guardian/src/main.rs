@@ -1,15 +1,28 @@
 //! The key guardian process: reads requests from stdin, answers on stdout, one at a
 //! time, until stdin closes. It opens no files and no network. Its keys live only in
-//! this process and are wiped when it ends. Nothing it prints names a file or a key.
+//! this process, in memory that does not reach the disk, and are wiped when it ends. Nothing it prints names a file or a key.
 
 use std::io::{self, BufReader, BufWriter};
 use std::process::ExitCode;
 
+use laniakea_guardian::memory::{self, LockedMemory};
 use laniakea_guardian::service::Guardian;
 use laniakea_guardian::{Failure, MAX_PAYLOAD, Reply, Request, read_frame, write_frame};
 use zeroize::Zeroizing;
 
+#[global_allocator]
+static MEMORY: LockedMemory = LockedMemory::new();
+
 fn main() -> ExitCode {
+    memory::no_dumps();
+    memory::lock_stack();
+    // Passwords and files are worked on by several threads. Should it fail, they are the ones there would be by default.
+    let _ = rayon::ThreadPoolBuilder::new().start_handler(|_| memory::lock_stack()).build_global();
+    serve()
+}
+
+#[inline(never)]
+fn serve() -> ExitCode {
     let mut input = BufReader::new(io::stdin().lock());
     let mut output = BufWriter::new(io::stdout().lock());
     let mut guardian = Guardian::new();

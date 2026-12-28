@@ -56,7 +56,7 @@ media worker. Narrow operations only: `unlock(zone, password)`, `lock(zone)`,
 `lock_all`, `open(file id)` and `read_block`, `write_block`. Passwords reach the guardian once and
 are wiped from the service's memory right after.
 
-**Hygiene.** Keys are zeroized on lock and on exit. Keeping them out of swap and out of crash dumps is still to do.
+**Hygiene.** Keys are zeroized on lock and on exit, and stay out of the paging file and of crash dumps (below).
 
 **Trade-off of this version.** The index is a SQLCipher database. If the
 service opens it, the service holds that key, and a compromised service reads the index (names,
@@ -89,5 +89,31 @@ No network service, no remote key storage, no custom cryptography (only the audi
   the service lets go). A guardian that times out, crashes or sends garbage is killed, which locks every
   zone, since the keys die with it.
 
-Not done: keeping keys out of swap (`VirtualLock`), no core dumps, and moving the index connection into the
-guardian.
+Not done: moving the index connection into the guardian.
+
+## Keys and the disk
+
+Windows writes memory to the disk by itself: to the paging file when it needs RAM, and to a dump when a program crashes.
+
+**The guardian.** `memory.rs` is its allocator, so nothing depends on treating each key, password or cipher apart. Everything
+it allocates is locked in RAM (`VirtualLock`), the memory that Argon2id fills and the content of the files that pass through
+included, and is wiped when it is freed. So are the stacks of its threads, as deep as its calls go. Windows only lets a
+process lock what it has reserved as its minimum in RAM, so it asks for what is locked and 16 MiB more, and gives it back.
+If Windows still refuses, it goes on without the lock: the alternative is a library that does not open. Sealing and opening
+files are about 10% slower for it.
+
+**The service.** It has the index keys of the open zones, and SQLCipher keeps those masked in memory that it locks too. At the
+start it asks for enough room for that never to fail. What the service only has for a moment is wiped but not locked: a
+password on its way to the guardian, an index key on its way to SQLCipher, and the key of a backup while it is made or
+restored.
+
+**Dumps.** The app and its two processes turn Windows Error Reporting off for themselves, so a crash leaves no dump. A process
+that ends itself on an internal error can still be reported; for that case the heap, and in the guardian its locked memory,
+are marked to be left out. On Linux the guardian and the service are not dumpable.
+
+**What this does not cover.**
+
+- What an open zone shows (names, tags, pictures) is in the memory of the service and of the window, and can reach the paging
+  file. Windows can encrypt that file: `fsutil behavior set encryptpagingfile 1` as administrator, and restart. BitLocker covers it too.
+- Hibernation writes all the memory, locked or not. The zones lock before the computer sleeps, unless that is turned off.
+- A program that runs as the same user, or as administrator, can read the memory of the app or ask for a dump of it.

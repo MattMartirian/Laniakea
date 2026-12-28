@@ -70,6 +70,7 @@ fn lock_when_left(app: tauri::AppHandle, auto_lock: laniakea_service::AutoLock) 
 }
 
 fn main() {
+    laniakea_service::keep_memory_off_disk();
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {

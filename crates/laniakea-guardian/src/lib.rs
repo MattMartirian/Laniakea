@@ -11,6 +11,7 @@
 //! zone's index database. Closing that gap is a follow-up.
 
 pub mod client;
+pub mod memory;
 pub mod service;
 
 use serde::{Deserialize, Serialize};

@@ -13,6 +13,7 @@
   import Toasts from './components/Toasts.svelte';
   import ContextMenu from './components/ContextMenu.svelte';
   import DeleteDialog from './components/DeleteDialog.svelte';
+  import DragOutDialog from './components/DragOutDialog.svelte';
   import TrashDialog from './components/TrashDialog.svelte';
   import TagSyncDialog from './components/TagSyncDialog.svelte';
   import { tagSync } from './lib/state/tagsync.svelte';
@@ -126,10 +127,19 @@
   function onContextMenu(event: MouseEvent): void {
     if (event.defaultPrevented || wantsNativeMenu(event.target)) return;
     event.preventDefault();
+    if (event.target instanceof Element && event.target.closest('dialog')) return;
     contextMenu.open(event.clientX, event.clientY, 'background', {
       zone: library.current?.zone ?? 'public',
       refresh: () => void library.refresh(),
     });
+  }
+
+  /**
+   * The browser never drags anything out by itself: a picture of a protected zone would land readable on the disk
+   * with no warning. The app has its own way (`dragOut`).
+   */
+  function onDragStart(event: DragEvent): void {
+    if (!(event.target instanceof Element && event.target.closest('input, textarea'))) event.preventDefault();
   }
 
   /**
@@ -157,7 +167,7 @@
   }
 </script>
 
-<svelte:window onkeydown={onKeydown} oncontextmenu={onContextMenu} onkeydowncapture={escapeBack} />
+<svelte:window onkeydown={onKeydown} oncontextmenu={onContextMenu} ondragstart={onDragStart} onkeydowncapture={escapeBack} />
 
 <a class="skip" href="#main">{t('app.skip')}</a>
 
@@ -194,6 +204,7 @@
 <ImportDialog />
 <MoveDialog />
 <DeleteDialog />
+<DragOutDialog />
 <TrashDialog />
 {#if phase === 'ready'}<TagSyncDialog />{/if}
 <ContextMenu />

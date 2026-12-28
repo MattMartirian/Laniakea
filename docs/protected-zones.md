@@ -124,6 +124,12 @@ policy saved in the service config, not a change to the headers: the master slot
 password can still press "Unlock all" and open everything. A real wall for one zone would be a zone marked
 "independent" (own password required, no master slot); that is not built.
 
+### Taking files out (the owner, 2026-12-28)
+
+Dragging files of a protected zone past the edge of the window, like "Export decrypted copy", writes readable copies to a
+folder the user picks. The drag warns about it first; the warning can be turned off in it or in Settings, Security. The
+webview's own ways out are closed: it drags no picture, and its menu, with "Save image as", never opens on one.
+
 ### No recovery (the owner, 2026-12-22)
 
 There is no recovery key and no recovery mechanism of any kind. The first-run wizard's master

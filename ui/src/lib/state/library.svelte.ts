@@ -3,6 +3,7 @@ import { SvelteSet } from 'svelte/reactivity';
 import { api } from '../api';
 import type { FolderNode, TagFilter, ZoneKind } from '../api/types';
 import { tellCutTransfers } from './cut-transfers';
+import { dialogs } from './dialogs.svelte';
 import { jobs } from './jobs.svelte';
 import { notices } from './notices.svelte';
 import { selection } from './selection.svelte';
@@ -218,6 +219,7 @@ class Library {
     selection.clear();
     // A message may name a file of the zone, or offer to undo a move out of it.
     toasts.clear();
+    dialogs.draggingOut = null;
     this.version++;
   }
 

@@ -2,7 +2,7 @@
 import { DEVTOOLS } from '../devtools';
 import { clearMarks, dragDebug, drawMarks, listenForDragDebug } from '../devtools/drag-debug';
 import { t } from '../i18n/index.svelte';
-import { moveInto } from '../library-actions';
+import { dragOut, moveInto } from '../library-actions';
 import { motion } from '../motion/index.svelte';
 import { library } from '../state/library.svelte';
 import { selection } from '../state/selection.svelte';
@@ -16,6 +16,9 @@ import type { ListReorder } from './reorder';
 const DRAG_START = 6;
 /** How close to the edge of the list a drag scrolls it. */
 const EDGE = 48;
+
+/** Whether a point is past the window's own edge: a card let go there was meant for somewhere else. */
+const outside = (p: { x: number; y: number }): boolean => p.x < 0 || p.y < 0 || p.x >= window.innerWidth || p.y >= window.innerHeight;
 
 /** `startSwipe` takes over a drag that starts with Ctrl held. */
 export function listDrag(list: ListModel, moves: ListMotion, order: ListReorder, startSwipe: (event: PointerEvent, source: HTMLElement) => void) {
@@ -300,6 +303,15 @@ export function listDrag(list: ListModel, moves: ListMotion, order: ListReorder,
       const swallow = (c: Event) => c.stopPropagation();
       window.addEventListener('click', swallow, { capture: true, once: true });
       setTimeout(() => window.removeEventListener('click', swallow, true), 0);
+      if (outside(point)) {
+        giveBack();
+        if (sourceIsFolder) return;
+        const items = ids.map((id) => list.loaded.find((item) => item?.id === id));
+        // The least visible zone among them. One that is not loaded may be protected, so at the root it counts as if it was.
+        const zones = items.map((item) => item?.zone ?? (library.current ? list.zone : 'private'));
+        dragOut(ids, zones.find((z) => z === 'hidden') ?? zones.find((z) => z !== 'public') ?? 'public', items.length === 1 ? items[0]?.title : undefined);
+        return;
+      }
       const folder = folderEl?.getAttribute('data-drop-folder');
       // Dropped on the folder they already sit in: say so and send the copy back to where it was picked up.
       if (folder && ids.every((id) => list.loaded.find((item) => item?.id === id)?.folderId === folder)) {
@@ -330,15 +342,8 @@ export function listDrag(list: ListModel, moves: ListMotion, order: ListReorder,
       settle('drop', { x: rect.left, y: rect.top });
     };
 
-    const key = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      e.stopPropagation();
-      stop();
-      if (!ghost) return;
-      const swallow = (c: Event) => c.stopPropagation();
-      window.addEventListener('click', swallow, { capture: true, once: true });
-      setTimeout(() => window.removeEventListener('click', swallow, true), 0);
-      // Everything goes back where it was, the copy included.
+    /** Everything goes back where it was, the copy included. */
+    const giveBack = () => {
       if (original && original.loaded.some((item, i) => item?.id !== list.loaded[i]?.id)) {
         const back = original;
         void moves.slide(() => {
@@ -349,6 +354,17 @@ export function listDrag(list: ListModel, moves: ListMotion, order: ListReorder,
       }
       list.forceAmong = false;
       settle('cancel', { x: box.left, y: box.top });
+    };
+
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopPropagation();
+      stop();
+      if (!ghost) return;
+      const swallow = (c: Event) => c.stopPropagation();
+      window.addEventListener('click', swallow, { capture: true, once: true });
+      setTimeout(() => window.removeEventListener('click', swallow, true), 0);
+      giveBack();
     };
 
     window.addEventListener('pointermove', move);

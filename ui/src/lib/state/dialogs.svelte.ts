@@ -38,11 +38,17 @@ export interface DeleteRequest {
   confirm: () => void;
 }
 
+export interface DragOutRequest {
+  count: number;
+  confirm: () => void;
+}
+
 class Dialogs {
   name = $state.raw<NameRequest | null>(null);
   importing = $state.raw<ImportRequest | null>(null);
   moving = $state.raw<MoveRequest | null>(null);
   deleting = $state.raw<DeleteRequest | null>(null);
+  draggingOut = $state.raw<DragOutRequest | null>(null);
   /** The trash screen is open. */
   trashOpen = $state(false);
 }

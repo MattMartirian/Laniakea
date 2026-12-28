@@ -48,10 +48,11 @@ class ContextMenuState {
 
 export const contextMenu = new ContextMenuState();
 
-/** True where the browser's own menu must stay (copy, paste, spelling). */
+/** True where the browser's own menu must stay (copy, paste, spelling). Never on a picture, which it would save unprotected. */
 export function wantsNativeMenu(target: EventTarget | null): boolean {
   return (
     target instanceof Element &&
+    target.closest('img, video, audio, canvas') === null &&
     target.closest('input, textarea, select, [contenteditable="true"], dialog') !== null
   );
 }

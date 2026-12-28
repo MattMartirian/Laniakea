@@ -17,6 +17,7 @@ const BACK_MODE_KEY = 'laniakea.backMode';
 export type BackMode = 'history' | 'parent';
 const ORPHAN_TAGS_KEY = 'laniakea.orphanTags';
 const SUGGEST_TYPOS_KEY = 'laniakea.suggestTagTypos';
+const WARN_DRAG_OUT_KEY = 'laniakea.warnOnDragOut';
 const SHOW_ZONE_KEY = 'laniakea.showZoneBadge';
 const AUTO_LOCK_KEY = 'laniakea.autoLockMinutes';
 const FAVORITE_THEMES_KEY = 'laniakea.favoriteThemes';
@@ -378,6 +379,14 @@ class Settings {
       ? this.favoriteThemes.filter((id) => id !== theme)
       : [...this.favoriteThemes, theme];
     localStorage.setItem(FAVORITE_THEMES_KEY, JSON.stringify(this.favoriteThemes));
+  }
+
+  /** Whether dragging protected files out of the app warns that they will be readable there. */
+  warnOnDragOut = $state(readOn(WARN_DRAG_OUT_KEY));
+
+  setWarnOnDragOut(on: boolean): void {
+    this.warnOnDragOut = on;
+    writeOn(WARN_DRAG_OUT_KEY, on);
   }
 
   setAskBeforeDelete(on: boolean): void {

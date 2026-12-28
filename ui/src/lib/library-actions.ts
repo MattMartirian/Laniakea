@@ -206,6 +206,13 @@ export async function exportItems(ids: string[], zone: ZoneKind, name?: string):
   }
 }
 
+/** Files dragged out of the window: copies go to a folder the user picks, after a warning when they were protected. */
+export function dragOut(ids: string[], zone: ZoneKind, name?: string): void {
+  const go = (): void => void exportItems(ids, zone, name);
+  if (zone !== 'public' && settings.warnOnDragOut && hasNativeDialogs()) dialogs.draggingOut = { count: ids.length, confirm: go };
+  else go();
+}
+
 /** Files dropped on the window are copied into the open folder (or Public). */
 export function importDropped(paths: string[]): void {
   const folder = currentTarget();

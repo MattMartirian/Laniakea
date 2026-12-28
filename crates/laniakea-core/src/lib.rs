@@ -41,6 +41,7 @@ mod titles;
 mod transfer;
 mod trash;
 mod trashbin;
+mod unindexed;
 mod vault;
 mod views;
 mod watch;

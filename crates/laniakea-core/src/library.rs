@@ -54,6 +54,9 @@ impl Library {
         if library.discard_unmade_vaults().unwrap_or(false) {
             library.transfer_was_cancelled();
         }
+        if let Ok(zones) = crate::zones::ZoneRegistry::load(&library.layout) {
+            zones.mark_unindexed(&library.layout);
+        }
         // One that cannot be finished now does not keep the library closed: it is tried again next time.
         let _ = library.recover_transfers(crate::model::ZoneKind::Public);
         Ok(library)

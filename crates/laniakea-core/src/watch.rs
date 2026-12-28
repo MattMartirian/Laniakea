@@ -66,7 +66,6 @@ pub(crate) fn copy_file(from: &Path, to: &Path, check: Check) -> Result<()> {
 pub(crate) fn copy_file(from: &Path, to: &Path, check: Check) -> Result<()> {
     #![allow(unsafe_code)]
     use std::ffi::c_void;
-    use std::os::windows::ffi::OsStrExt;
 
     use windows_sys::Win32::Foundation::HANDLE;
     use windows_sys::Win32::Storage::FileSystem::CopyFileExW;
@@ -94,21 +93,6 @@ pub(crate) fn copy_file(from: &Path, to: &Path, check: Check) -> Result<()> {
         }
     }
 
-    /// The form that has no limit of 260 characters, which `fs::copy` uses too.
-    fn wide(path: &Path) -> std::io::Result<Vec<u16>> {
-        let path = std::path::absolute(path)?;
-        let plain: Vec<u16> = path.as_os_str().encode_wide().collect();
-        let starts = |with: &str| plain.starts_with(&with.encode_utf16().collect::<Vec<_>>());
-        let (prefix, rest) = if starts(r"\\?\") || starts(r"\\.\") {
-            ("", &plain[..])
-        } else if starts(r"\\") {
-            (r"\\?\UNC\", &plain[2..])
-        } else {
-            (r"\\?\", &plain[..])
-        };
-        Ok(prefix.encode_utf16().chain(rest.iter().copied()).chain([0]).collect())
-    }
-
     let (from, to) = (wide(from)?, wide(to)?);
     let mut asking = Asking { check, stopped: None };
     // SAFETY: both paths end in a zero and, like `asking`, live until the call returns.
@@ -118,6 +102,24 @@ pub(crate) fn copy_file(from: &Path, to: &Path, check: Check) -> Result<()> {
     }
     let error = std::io::Error::last_os_error();
     Err(asking.stopped.unwrap_or_else(|| error.into()))
+}
+
+/// The form that has no limit of 260 characters, which the functions of `std::fs` use too.
+#[cfg(windows)]
+pub(crate) fn wide(path: &Path) -> std::io::Result<Vec<u16>> {
+    use std::os::windows::ffi::OsStrExt;
+
+    let path = std::path::absolute(path)?;
+    let plain: Vec<u16> = path.as_os_str().encode_wide().collect();
+    let starts = |with: &str| plain.starts_with(&with.encode_utf16().collect::<Vec<_>>());
+    let (prefix, rest) = if starts(r"\\?\") || starts(r"\\.\") {
+        ("", &plain[..])
+    } else if starts(r"\\") {
+        (r"\\?\UNC\", &plain[2..])
+    } else {
+        (r"\\?\", &plain[..])
+    };
+    Ok(prefix.encode_utf16().chain(rest.iter().copied()).chain([0]).collect())
 }
 
 /// Copies what is left of `from`, asking as it goes.

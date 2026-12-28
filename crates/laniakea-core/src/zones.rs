@@ -14,6 +14,7 @@ use crate::error::{Error, Result};
 use crate::ids::new_id;
 use crate::layout::Layout;
 use crate::model::{VaultId, ZoneKind};
+use crate::unindexed;
 
 /// Version of this file. A newer one is refused (INV-D3).
 const VERSION: u32 = 2;
@@ -92,6 +93,12 @@ impl ZoneRegistry {
         &self.entries
     }
 
+    /// Keeps the directories of what was made before this was done out of the search index of the system.
+    pub(crate) fn mark_unindexed(&self, layout: &Layout) {
+        self.entries.iter().for_each(|entry| unindexed::mark(&layout.zone_dir(&entry.dir)));
+        self.vaults().for_each(|id| unindexed::mark(&layout.zone_dir(&id.to_string())));
+    }
+
     /// The folders with a password of their own.
     pub fn vaults(&self) -> impl Iterator<Item = VaultId> {
         self.vaults.iter().map(|(id, _)| *id)
@@ -110,6 +117,7 @@ impl ZoneRegistry {
     /// Makes the directory of a new vault and records it.
     pub(crate) fn add_vault(&mut self, layout: &Layout, id: VaultId, within: Option<VaultId>) -> Result<()> {
         fs::create_dir(layout.zone_dir(&id.to_string()))?;
+        unindexed::mark(&layout.zone_dir(&id.to_string()));
         self.vaults.push((id, within));
         self.save(layout).inspect_err(|_| drop(fs::remove_dir(layout.zone_dir(&id.to_string()))))
     }
@@ -167,6 +175,7 @@ impl ZoneRegistry {
         }
         let dir = new_id();
         fs::create_dir(layout.zone_dir(&dir))?;
+        unindexed::mark(&layout.zone_dir(&dir));
         self.entries.push(ZoneEntry { kind, dir });
         if let Err(err) = self.save(layout) {
             // Not recorded, so not wanted: leave nothing behind.

@@ -20,7 +20,8 @@ and the service that ties them together (`protected.rs`, `open_zones.rs`).
 - A zone is `public`, `private` or `hidden`. Public stays as it is. Private and Hidden are the same
   mechanism with a different visibility rule, so one implementation serves both.
 - On disk, each protected zone is one folder with a random name, with `zone.hdr`, `index.db` (SQLCipher),
-  `data/xx/<random>` and `thumbs/...`. Private and Hidden folders look the same (INV-S6).
+  `data/xx/<random>` and `thumbs/...`. Private and Hidden folders look the same (INV-S6). They are marked so that the
+  search index of Windows does not read them.
 - The guardian holds the zone key. The service holds, for an unlocked zone, its index key (the first-version
   trade-off in `process-isolation.md`) and never a content key. Content goes through `seal` and `open`.
 - Unlock is per session (INV-S3). Starting the service unlocks nothing (INV-S2).

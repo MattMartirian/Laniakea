@@ -32,6 +32,7 @@
   import { i18n, t } from './lib/i18n/index.svelte';
   import { applyMotionToDocument, motion } from './lib/motion/index.svelte';
   import { mFade } from './lib/motion/transitions';
+  import { leaveStartScreen, rememberStartColors, startScreenSeen } from './lib/start-screen';
   import { library } from './lib/state/library.svelte';
   import { selection } from './lib/state/selection.svelte';
   import { settings } from './lib/state/settings.svelte';
@@ -58,7 +59,7 @@
   });
 
   async function start(): Promise<void> {
-    await Promise.all([library.refresh(), view.load()]);
+    await Promise.all([library.refresh(), view.load(), startScreenSeen()]);
     phase = 'ready';
     void deletePolicy.load().catch(() => undefined);
     void tagSync.load().catch(() => undefined);
@@ -68,13 +69,21 @@
   }
 
   api.status().then(
-    (status) => {
+    async (status) => {
       suggested = status.defaultLibrary;
       if (status.library && status.setUp) void start();
-      else phase = 'setup';
+      else {
+        await startScreenSeen();
+        phase = 'setup';
+      }
     },
     () => (phase = 'setup'),
   );
+
+  // The start screen stays until there is something to show in its place.
+  $effect(() => {
+    if (phase !== 'loading') leaveStartScreen();
+  });
 
   $effect(() => {
     void motion.level;
@@ -86,10 +95,12 @@
     document.documentElement.lang = i18n.locale;
   });
 
-  // The window's icon wears the theme's colours.
+  // The window's icon wears the theme's colours, and so will the next start screen.
   $effect(() => {
     const info = allThemes().find((x) => x.id === settings.theme);
-    if (info) void setWindowIcon(info.swatch[0], info.swatch[2]);
+    if (!info) return;
+    void setWindowIcon(info.swatch[0], info.swatch[2]);
+    rememberStartColors(info.swatch[0], info.swatch[2], info.scheme);
   });
 
   function isTyping(target: EventTarget | null): boolean {

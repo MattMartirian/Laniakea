@@ -8,6 +8,7 @@
   import Icon, { type IconName } from '../Icon.svelte';
   import Logo from '../Logo.svelte';
   import StrengthMeter from '../StrengthMeter.svelte';
+  import WindowControls from '../WindowControls.svelte';
   import HelpDialog from './HelpDialog.svelte';
   import Reveal from '../Reveal.svelte';
   import WizardGalaxy from './WizardGalaxy.svelte';
@@ -255,6 +256,11 @@
 
 <div class="wizard" role="dialog" aria-modal="true" aria-labelledby="wizard-title" transition:mFade={{ kind: 'view' }}>
   <WizardGalaxy intensity={step === 'welcome' || step === 'creating' ? 1 : step === 'done' ? 0.7 : 0.3} speed={step === 'creating' ? 5 : 1} />
+
+  {#if !preview}
+    <!-- The window has no other title bar while this is on screen. -->
+    <div class="titlebar" data-tauri-drag-region><WindowControls /></div>
+  {/if}
 
   {#if preview}
     <button class="btn ghost preview" type="button" onclick={onClose} title={t('wizard.preview.close')}>
@@ -517,6 +523,15 @@
       radial-gradient(circle at 30% 20%, color-mix(in srgb, var(--accent) 14%, transparent), transparent 55%),
       var(--bg);
     color: var(--text);
+  }
+  /* Over the card when a small window makes it scroll, so the window can always be moved and closed. */
+  .titlebar {
+    position: fixed;
+    inset: 0 0 auto;
+    z-index: 6;
+    display: flex;
+    justify-content: flex-end;
+    height: 52px;
   }
   .preview {
     position: absolute;

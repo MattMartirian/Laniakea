@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use std::sync::MutexGuard;
 
 pub use format::{BackupInfo, BackupParts, ZoneParts};
-pub use restore::{Settings, can_restore_into, check_backup, restore_backup};
+pub use restore::{Settings, can_restore_into, check_backup, read_backup_info, restore_backup};
 
 use crate::error::{Error, Result};
 use crate::import::{millis, now_millis};

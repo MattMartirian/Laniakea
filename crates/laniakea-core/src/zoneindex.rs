@@ -25,7 +25,10 @@ impl Library {
         let conn = db::open_zone(&self.layout.zone_index(&entry.dir), index_key, root_of(kind))?;
         self.zones.write().unwrap_or_else(|p| p.into_inner()).entry(kind).or_insert(std::sync::Mutex::new(conn));
         // Whatever has waited out its 30 days in this zone's trash goes now that it can be reached.
-        let _ = self.purge_zone_trash(kind);
+        // Not while a backup holds the files still: opening would wait for all of it, and the next opening does it.
+        if self.files_are_free() {
+            let _ = self.purge_zone_trash(kind);
+        }
         Ok(())
     }
 

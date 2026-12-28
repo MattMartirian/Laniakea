@@ -37,6 +37,11 @@ impl Sink for Check {
     }
 }
 
+/// Reads what a backup says about itself, and nothing else of it.
+pub fn read_backup_info(input: &mut dyn Read) -> Result<BackupInfo> {
+    read_info(input)
+}
+
 /// Reads a backup to its end and checks every file in it. Writes nothing.
 pub fn check_backup(input: &mut dyn Read, watch: &mut Watch) -> Result<(BackupInfo, Settings)> {
     let info = read_info(input)?;

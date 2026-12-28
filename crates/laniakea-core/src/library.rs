@@ -77,6 +77,11 @@ impl Library {
         self.files.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
+    /// Whether nothing is moving, adding or deleting files right now, a backup included.
+    pub(crate) fn files_are_free(&self) -> bool {
+        !matches!(self.files.try_lock(), Err(std::sync::TryLockError::WouldBlock))
+    }
+
     /// Checks the id's shape and that the folder exists.
     pub(crate) fn require_folder(conn: &Connection, id: &str) -> Result<()> {
         // A zone root is a legal folder id here; in the Public index it simply is not found.

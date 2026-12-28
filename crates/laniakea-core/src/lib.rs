@@ -44,7 +44,7 @@ mod zones;
 mod zonetags;
 mod zonetrash;
 
-pub use backup::{Backup, BackupInfo, BackupParts, Settings, ZoneParts, can_restore_into, check_backup, restore_backup};
+pub use backup::{Backup, BackupInfo, BackupParts, Settings, ZoneParts, can_restore_into, check_backup, read_backup_info, restore_backup};
 pub use decoder::Decoder;
 #[cfg(feature = "test-decoder")]
 pub use decoder::InProcessDecoder;

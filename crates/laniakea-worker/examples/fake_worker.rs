@@ -1,11 +1,14 @@
 //! A stand-in worker that misbehaves on purpose, for the client's tests:
-//! `fake_worker hang | crash | garbage`.
+//! `fake_worker hang | crash | garbage`, or started through a link named `fake-<mode>`.
 
 use std::io::{Read, Write};
 use std::time::Duration;
 
 fn main() {
-    match std::env::args().nth(1).as_deref() {
+    let mut args = std::env::args();
+    let started_as = args.next().unwrap_or_default();
+    let mode = args.next().or_else(|| started_as.rsplit_once("fake-").map(|(_, mode)| mode.to_owned()));
+    match mode.as_deref() {
         // Reads its input and never answers.
         Some("hang") => {
             let mut head = [0u8; 4];

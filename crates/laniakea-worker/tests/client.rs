@@ -1,7 +1,7 @@
 //! The pool against the real worker, and against workers that misbehave.
 
 use std::io::Cursor;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use image::{ImageBuffer, ImageFormat, Rgb};
@@ -54,6 +54,25 @@ fn a_missing_worker_is_unavailable_not_a_panic() {
     assert_eq!(pool.probe(png(4, 4)), Err(ClientError::Unavailable));
 }
 
+/// The pool starts a program with no arguments, so a one-line script passes the mode.
+#[cfg(windows)]
+fn launcher(program: &Path, mode: &str) -> PathBuf {
+    let script = std::env::temp_dir().join(format!("laniakea-fake-{mode}-{}.cmd", std::process::id()));
+    std::fs::write(&script, format!("@echo off\r\n\"{}\" {mode}\r\n", program.display())).unwrap();
+    script
+}
+
+/// The pool starts a program with no arguments, so the name of a link tells the mode. It is not a
+/// script because Linux refuses to run a file that is open for writing ("text file busy"), and a
+/// process started by another test at that moment holds a copy of the open file.
+#[cfg(unix)]
+fn launcher(program: &Path, mode: &str) -> PathBuf {
+    let link = std::env::temp_dir().join(format!("laniakea-{}-fake-{mode}", std::process::id()));
+    let _ = std::fs::remove_file(&link);
+    std::os::unix::fs::symlink(program, &link).unwrap();
+    link
+}
+
 /// A pool whose "worker" is the misbehaving example program in the given mode.
 /// Examples are built by `cargo test` into `target/<profile>/examples`.
 fn fake(mode: &str, deadline: Duration) -> WorkerPool {
@@ -66,20 +85,8 @@ fn fake(mode: &str, deadline: Duration) -> WorkerPool {
         .find(|p| p.is_file())
         .unwrap_or_else(|| profile.join("examples").join(name));
     assert!(program.is_file(), "build the example first: {}", program.display());
-    // The pool starts a program with no arguments, so a one-line launcher passes the mode.
-    let launcher = std::env::temp_dir().join(format!("laniakea-fake-{mode}-{}{}", std::process::id(), if cfg!(windows) { ".cmd" } else { "" }));
-    let script = if cfg!(windows) {
-        format!("@echo off\r\n\"{}\" {mode}\r\n", program.display())
-    } else {
-        format!("#!/bin/sh\nexec \"{}\" {mode}\n", program.display())
-    };
-    std::fs::write(&launcher, script).unwrap();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&launcher, std::fs::Permissions::from_mode(0o755)).unwrap();
-    }
-    // The launcher is a script that starts the example, which a confined worker may not do.
+    let launcher = launcher(&program, mode);
+    // On Windows the launcher is a script that starts the example, which a confined worker may not do.
     WorkerPool::new(&launcher, 1, deadline).unconfined()
 }
 

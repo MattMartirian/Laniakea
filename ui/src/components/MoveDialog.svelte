@@ -1,5 +1,6 @@
 <script lang="ts">
   /** Picks the destination folder for moving items. Public folders only. */
+  import ErrorText from './ErrorText.svelte';
   import { api } from '../lib/api';
   import type { FolderNode } from '../lib/api/types';
   import { t } from '../lib/i18n/index.svelte';
@@ -78,7 +79,7 @@
           </label>
         {/each}
       </fieldset>
-      <p class="error" role="alert">{error}</p>
+      <ErrorText text={error} reserve />
       <div class="footer">
         <button class="btn" type="button" disabled={busy} onclick={close}>{t('common.cancel')}</button>
         <button class="btn primary" type="submit" disabled={busy || target === ''}>

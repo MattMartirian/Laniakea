@@ -2,6 +2,7 @@
   /** How far the backup or restore is, with a way to stop it, and what went wrong with the last one. */
   import { t } from '../lib/i18n/index.svelte';
   import { formatCount } from '../lib/format';
+  import { mError } from '../lib/motion/transitions';
   import { backup } from '../lib/state/backup.svelte';
 
   let { restore }: { restore: boolean } = $props();
@@ -25,7 +26,7 @@
     </div>
   </div>
 {:else if failure}
-  <div class="failure" role="alert">
+  <div class="failure" role="alert" in:mError={{ gap: true }}>
     <p>{failure.text}</p>
     {#if failure.unread.length > 0}
       <p>{t('backup.unread')}</p>

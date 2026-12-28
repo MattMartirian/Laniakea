@@ -3,6 +3,7 @@
    * Where the library lives, and switching to another folder. Switching opens
    * (or creates) a library there; the current one stays as it is on disk.
    */
+  import ErrorText from './ErrorText.svelte';
   import { api, isLive } from '../lib/api';
   import { t } from '../lib/i18n/index.svelte';
   import { errorText } from '../lib/library-actions';
@@ -47,7 +48,7 @@
       {busy ? t('setup.busy') : t('settings.library.change')}
     </button>
   {/if}
-  <p class="error" role="alert">{error}</p>
+  <ErrorText text={error} reserve />
 </section>
 
 <style>
@@ -70,10 +71,5 @@
     margin: 8px 0;
     color: var(--text-2);
     font-size: 13px;
-  }
-  .error {
-    min-height: 1.2em;
-    margin: 6px 0 0;
-    color: var(--danger);
   }
 </style>

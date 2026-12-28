@@ -3,6 +3,7 @@
    * Picks the image to compare with: the folders on the left (Public and the zones that are open; a locked one is
    * not offered), the images of the chosen folder on the right. Nothing here changes anything in the library.
    */
+  import ErrorText from './ErrorText.svelte';
   import Preview from './Preview.svelte';
   import { api } from '../lib/api';
   import type { FolderNode, Item } from '../lib/api/types';
@@ -101,9 +102,8 @@
       {/each}
     </nav>
     <div class="items" aria-busy={loading}>
-      {#if error}
-        <p class="error" role="alert">{error}</p>
-      {:else if !loading && items.length === 0}
+      <ErrorText text={error} />
+      {#if !error && !loading && items.length === 0}
         <p class="empty">{t('compare.empty')}</p>
       {/if}
       <ul>

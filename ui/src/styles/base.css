@@ -182,9 +182,7 @@ dialog[open]::backdrop {
   margin-top: 16px;
 }
 .panel-dialog .error {
-  min-height: 1.4em;
-  margin: 6px 0 0;
-  color: var(--danger);
+  margin-top: 6px;
 }
 
 /* Dragging items onto a folder: the folder under the pointer lights up. */

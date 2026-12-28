@@ -7,6 +7,7 @@
   import { pickBackupTarget } from '../lib/native';
   import { backup } from '../lib/state/backup.svelte';
   import BackupProgress from './BackupProgress.svelte';
+  import ErrorText from './ErrorText.svelte';
   import PathField from './PathField.svelte';
   import RestoreBackup from './RestoreBackup.svelte';
   import Reveal from './Reveal.svelte';
@@ -97,7 +98,7 @@
       <span>{t('backup.password')}</span>
       <input class="input" type="password" autocomplete="off" spellcheck="false" disabled={locked} bind:value={password} />
     </label>
-    {#if error}<p class="error" role="alert">{error}</p>{/if}
+    <ErrorText text={error} />
     {#if !backup.progress || backup.progress.restore}
       <button class="btn primary" type="submit" disabled={locked || nothing || path === '' || password === ''}>
         {busy ? t('unlock.busy') : t('backup.create')}
@@ -143,10 +144,6 @@
     flex-direction: column;
     gap: 6px;
     font-weight: 600;
-  }
-  .error {
-    margin: 0;
-    color: var(--danger);
   }
   .btn.primary {
     align-self: flex-start;

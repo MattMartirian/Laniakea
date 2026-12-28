@@ -5,6 +5,7 @@
    * `onClose` exists for the devtool preview and for the final "go to the app".
    */
   import { onDestroy, tick, untrack } from 'svelte';
+  import ErrorText from '../ErrorText.svelte';
   import Icon, { type IconName } from '../Icon.svelte';
   import Logo from '../Logo.svelte';
   import StrengthMeter from '../StrengthMeter.svelte';
@@ -309,7 +310,7 @@
                 </li>
               {/each}
             </ul>
-            {#if check === 'invalid'}<p class="problem" role="alert">{t('wizard.location.invalid')}</p>{/if}
+            <ErrorText text={check === 'invalid' ? t('wizard.location.invalid') : ''} small />
           {:else if step === 'zones'}
             <h2 id="wizard-title">{t('wizard.zones.title')}</h2>
             <p class="lead">{t('wizard.zones.body')}</p>
@@ -413,7 +414,7 @@
           {:else if step === 'summary'}
             <h2 id="wizard-title">{t('wizard.summary.title')}</h2>
             <p class="lead">{t('wizard.summary.body')}</p>
-            {#if failure}<p class="problem" role="alert">{failure}</p>{/if}
+            <ErrorText text={failure} small />
             <dl class="summary">
               <dt>{t('wizard.summary.folder')}</dt><dd class="mono">{folder}</dd>
               <dt>{t('wizard.summary.zones')}</dt><dd>{t('wizard.summary.zones.value')}</dd>
@@ -809,11 +810,6 @@
     align-items: center;
     gap: 8px;
     width: 100%;
-  }
-  .problem {
-    margin: 0;
-    color: var(--danger);
-    font-size: 13px;
   }
 
   /* Zones */

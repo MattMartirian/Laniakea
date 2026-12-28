@@ -21,6 +21,7 @@
   import MarkList from './MarkList.svelte';
   import AdvancedInfo from './AdvancedInfo.svelte';
   import ComparePicker from './ComparePicker.svelte';
+  import ErrorText from './ErrorText.svelte';
   import type { Playable } from '../lib/playable';
   import MenuButton, { type MenuGroup } from './MenuButton.svelte';
   import { t } from '../lib/i18n/index.svelte';
@@ -36,7 +37,7 @@
   import { captureFrame } from '../lib/player';
   import { VideoControls } from '../lib/video-controls.svelte';
   import { VideoMarks } from '../lib/state/video-marks.svelte';
-  import { mCollapse, mFade, mSidePanel } from '../lib/motion/transitions';
+  import { mCollapse, mError, mFade, mSidePanel } from '../lib/motion/transitions';
   import { motion } from '../lib/motion/index.svelte';
   import type { AudioInfo, Item, VideoMark } from '../lib/api/types';
 
@@ -731,7 +732,7 @@
         </div>
         {#if isMedia}
           {#if mediaFailed}
-            <p class="unplayable" role="alert">{t('viewer.videoFailed')}</p>
+            <p class="unplayable" role="alert" in:mError>{t('viewer.videoFailed')}</p>
           {:else}
             <div class="dock">
               {#if equalizer.open && eqAvailable}
@@ -792,7 +793,7 @@
             onblur={() => (editing = false)}
           />
           <p class="hint">{t('item.title.hint', { file: item.name })}</p>
-          {#if titleError}<p class="error" role="alert">{titleError}</p>{/if}
+          <ErrorText text={titleError} small />
           </div>
         {:else}
           <div class="title-row">
@@ -1091,10 +1092,6 @@
     line-height: 1.5;
     color: var(--text-3);
     overflow-wrap: anywhere;
-  }
-  .title-edit .error {
-    margin: 0;
-    font-size: 12px;
   }
   .info h2 {
     margin: 4px 0 16px;

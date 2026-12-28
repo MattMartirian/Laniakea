@@ -4,6 +4,7 @@
    * original" is always asked, never assumed (GDD 5.6). The import itself
    * runs in the background, so the dialog closes as soon as it starts.
    */
+  import ErrorText from './ErrorText.svelte';
   import { ApiError, type ImportMode } from '../lib/api/types';
   import { t } from '../lib/i18n/index.svelte';
   import { errorText, startImport } from '../lib/library-actions';
@@ -76,7 +77,7 @@
           </span>
         </label>
       </fieldset>
-      <p class="error" role="alert">{error}</p>
+      <ErrorText text={error} reserve />
       <div class="footer">
         <button class="btn" type="button" disabled={busy} onclick={close}>{t('common.cancel')}</button>
         <button class="btn primary" type="submit" disabled={busy}>

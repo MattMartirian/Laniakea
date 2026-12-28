@@ -1,5 +1,6 @@
 <script lang="ts">
   /** Change the keyboard shortcuts of the viewers: a modifier and a key each, with conflicts refused. */
+  import ErrorText from './ErrorText.svelte';
   import { t } from '../lib/i18n/index.svelte';
   import { SHORTCUTS, comboFromEvent, type ShortcutScope } from '../lib/shortcuts';
   import { shortcuts } from '../lib/state/shortcuts.svelte';
@@ -70,9 +71,7 @@
             >
               {t('settings.shortcuts.default')}
             </button>
-            {#if error?.id === def.id}
-              <p class="error" role="alert">{error.text}</p>
-            {/if}
+            <ErrorText text={error?.id === def.id ? error.text : ''} small />
           </li>
         {/each}
       </ul>
@@ -146,12 +145,6 @@
   .small {
     height: 28px;
     color: var(--text-2);
-  }
-  .error {
-    grid-column: 1 / -1;
-    margin: 0;
-    font-size: 12.5px;
-    color: var(--danger);
   }
   .reset {
     height: 28px;

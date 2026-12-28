@@ -37,6 +37,23 @@ export function mCollapse(node: Element, { kind = 'view', gap = false }: { kind?
 }
 
 /**
+ * An error arriving: it opens its place like `mCollapse`, fades in, and shakes a little sideways, dying out, so it is
+ * noticed even when it says the same as before. A plain fade when movement is off.
+ */
+export function mError(node: Element, { gap = false }: { gap?: boolean } = {}): TransitionConfig {
+  const open = mCollapse(node, { gap }).css;
+  const reach = motion.allowsMovement ? 5 : 0;
+  return {
+    duration: motion.duration('unlock'),
+    css: (t, u) => {
+      // Open and readable by two thirds of the way; the shake goes on to the end.
+      const shown = cubicOut(Math.min(1, t * 1.5));
+      return `${open?.(shown, 1 - shown)}; transform: translateX(${Math.sin(t * Math.PI * 5) * u * reach}px)`;
+    },
+  };
+}
+
+/**
  * A block growing sideways from nothing to its width, so what sits beside it moves with it (the gap of the flex row it
  * is in is taken back too); a fade when movement is off.
  */

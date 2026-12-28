@@ -1,10 +1,12 @@
 <script lang="ts">
   /** Change the master password, and give a protected zone its own password or take it away. */
+  import { tick } from 'svelte';
   import { api } from '../lib/api';
   import { t } from '../lib/i18n/index.svelte';
   import { passwordStrength } from '../lib/password-strength';
   import { library } from '../lib/state/library.svelte';
   import { toasts } from '../lib/state/toasts.svelte';
+  import ErrorText from './ErrorText.svelte';
   import Select from './Select.svelte';
   import type { ZoneKind } from '../lib/api/types';
 
@@ -35,6 +37,8 @@
   async function save(event: SubmitEvent): Promise<void> {
     event.preventDefault();
     error = '';
+    // The same mistake twice in a row shows as a new one.
+    await tick();
     if (next !== confirm) {
       error = t('master.mismatch');
       return;
@@ -99,7 +103,7 @@
       <span>{t('master.confirm')}</span>
       <input class="input" type="password" autocomplete="new-password" spellcheck="false" disabled={busy} bind:value={confirm} />
     </label>
-    <p class="error" role="alert">{error}</p>
+    <ErrorText text={error} reserve />
     <button class="btn primary" type="submit" disabled={busy || current === '' || (isMaster && next === '')}>
       {t('password.save')}
     </button>
@@ -168,10 +172,5 @@
   .strong .bar span {
     width: 100%;
     background: var(--accent);
-  }
-  .error {
-    min-height: 1.4em;
-    margin: 0;
-    color: var(--danger);
   }
 </style>

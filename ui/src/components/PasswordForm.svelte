@@ -4,6 +4,7 @@
    * unlock looks and behaves the same (V-07). The field is cleared after each
    * attempt so the password does not linger in the DOM.
    */
+  import ErrorText from './ErrorText.svelte';
   import { t } from '../lib/i18n/index.svelte';
 
   let {
@@ -64,7 +65,7 @@
       {busy ? t('unlock.busy') : t('unlock.submit')}
     </button>
   </div>
-  <p id={`${id}-error`} class="error" role="alert">{failed ? errorText : ''}</p>
+  <ErrorText id={`${id}-error`} text={failed ? errorText : ''} reserve />
 </form>
 
 <style>
@@ -80,10 +81,5 @@
   .line {
     display: flex;
     gap: 8px;
-  }
-  .error {
-    min-height: 1.4em;
-    margin: 0;
-    color: var(--danger);
   }
 </style>

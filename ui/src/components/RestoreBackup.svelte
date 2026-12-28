@@ -13,6 +13,7 @@
   import { pickBackup, pickFolder } from '../lib/native';
   import { backup } from '../lib/state/backup.svelte';
   import BackupProgress from './BackupProgress.svelte';
+  import ErrorText from './ErrorText.svelte';
   import PathField from './PathField.svelte';
 
   const ZONES: ZoneKind[] = ['public', 'private', 'hidden'];
@@ -165,7 +166,7 @@
       <small>{t('backup.restore.password.hint')}</small>
     </label>
   {/if}
-  {#if error}<p class="error" role="alert">{error}</p>{/if}
+  <ErrorText text={error} />
   {#if !backup.progress?.restore}
     <button class={['btn', replacing ? 'danger' : 'primary']} type="submit" disabled={locked || !ready}>
       {busy ? t('unlock.busy') : !info ? t('backup.open') : atHome ? t(`backup.into.${into}.submit`) : t('backup.restore')}
@@ -204,10 +205,6 @@
     margin: 4px 0 0;
     padding-left: 18px;
     color: var(--text-2);
-  }
-  .error {
-    margin: 0;
-    color: var(--danger);
   }
   .note {
     margin: -6px 0 0;

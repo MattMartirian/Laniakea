@@ -1,5 +1,6 @@
 <script lang="ts">
   /** Asks for a folder name (new folder, rename) and shows why one is refused. */
+  import ErrorText from './ErrorText.svelte';
   import { t } from '../lib/i18n/index.svelte';
   import { errorText } from '../lib/library-actions';
   import { dialogs } from '../lib/state/dialogs.svelte';
@@ -66,7 +67,7 @@
         bind:value={name}
       />
       {#if request.hint}<small class="hint">{request.hint}</small>{/if}
-      <p id="name-dialog-error" class="error" role="alert">{error}</p>
+      <ErrorText id="name-dialog-error" text={error} reserve />
       <div class="footer">
         <button class="btn" type="button" onclick={close}>{t('common.cancel')}</button>
         <button class="btn primary" type="submit" disabled={busy || (name.trim() === '' && !request.allowEmpty)}>

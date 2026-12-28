@@ -1,34 +1,34 @@
 <script lang="ts">
   /**
-   * The tree layout with the items in charge. One bar at the top holds the
+   * The app's screen: the tree at the side and the items in charge. One bar at the top holds the
    * path, search, tag filter, sort and view, the app buttons and the window
    * controls; it replaces the native title bar. Tags open on demand under
    * it, and the items sit straight on the page, without a box or counter.
    */
   import { onMount, untrack } from 'svelte';
   import { MediaQuery } from 'svelte/reactivity';
-  import AppActions from '../../components/AppActions.svelte';
-  import Icon from '../../components/Icon.svelte';
-  import ItemList from '../../components/ItemList.svelte';
-  import SearchBox from '../../components/SearchBox.svelte';
-  import BackButton from '../../components/BackButton.svelte';
-  import Sidebar from '../../components/Sidebar.svelte';
-  import SidebarRail from '../../components/SidebarRail.svelte';
-  import TagPanel from '../../components/TagPanel.svelte';
-  import ViewBar from '../../components/ViewBar.svelte';
-  import Welcome from '../../components/Welcome.svelte';
-  import WindowControls from '../../components/WindowControls.svelte';
-  import { LOOKS } from '../../components/views/look';
-  import type { FolderNode } from '../../lib/api/types';
-  import { t } from '../../lib/i18n/index.svelte';
-  import { setNativeFrame } from '../../lib/native';
-  import { motion } from '../../lib/motion/index.svelte';
-  import { mRise } from '../../lib/motion/transitions';
-  import { library, ROOT_ID } from '../../lib/state/library.svelte';
-  import type { LayoutProps } from '../types';
+  import AppActions from './AppActions.svelte';
+  import Icon from './Icon.svelte';
+  import ItemList from './ItemList.svelte';
+  import SearchBox from './SearchBox.svelte';
+  import BackButton from './BackButton.svelte';
+  import Sidebar from './Sidebar.svelte';
+  import SidebarRail from './SidebarRail.svelte';
+  import TagPanel from './TagPanel.svelte';
+  import ViewBar from './ViewBar.svelte';
+  import Welcome from './Welcome.svelte';
+  import WindowControls from './WindowControls.svelte';
+  import { LOOKS } from './views/look';
+  import type { FolderNode } from '../lib/api/types';
+  import { t } from '../lib/i18n/index.svelte';
+  import { setNativeFrame } from '../lib/native';
+  import { motion } from '../lib/motion/index.svelte';
+  import { mRise } from '../lib/motion/transitions';
+  import { library, ROOT_ID } from '../lib/state/library.svelte';
 
-  let { onOpenSettings, onRevealHidden, onUnlockAll }: LayoutProps = $props();
+  let { onOpenSettings, onRevealHidden }: { onOpenSettings: () => void; onRevealHidden: () => void } = $props();
 
+  // The keys keep their old names, so nobody loses the size they chose.
   const WIDTH_KEY = 'laniakea.v2.sidebarWidth';
   const FOLDED_KEY = 'laniakea.v2.sidebarFolded';
   const RAIL_KEY = 'laniakea.v2.sidebarRail';
@@ -138,7 +138,7 @@
     };
   });
 
-  // This layout draws its own title bar; the native one comes back on leaving.
+  // The app draws its own title bar; the native one comes back on leaving.
   onMount(() => {
     void setNativeFrame(false);
     return () => void setNativeFrame(true);
@@ -330,7 +330,7 @@
   }}
 />
 
-<div class={['v2', { dragging }]}>
+<div class={['layout', { dragging }]}>
   <div
     bind:this={slot}
     class={['sidebar-slot', { open: drawerOpen, folded, folding, welcome: library.home }]}
@@ -399,7 +399,7 @@
               class={['btn icon ghost', { on: searchOpen || library.text !== '' }]}
               type="button"
               aria-expanded={searchOpen}
-              aria-controls="v2-search-pop"
+              aria-controls="main-search-pop"
               title={t('search.label')}
               aria-label={t('search.label')}
               onclick={() => (searchOpen = !searchOpen)}
@@ -413,7 +413,7 @@
             class={['btn ghost tags-toggle', { on: tagsOpen || library.tags.length > 0 }]}
             type="button"
             aria-expanded={tagsOpen}
-            aria-controls="v2-tags"
+            aria-controls="main-tags"
             title={t('tags.all')}
             onclick={() => (tagsOpen = !tagsOpen)}
           >
@@ -439,7 +439,7 @@
 
       {#if compactSearch && searchOpen && !locked && !library.home}
         <!-- svelte-ignore a11y_no_noninteractive_element_interactions (Escape closes the panel) -->
-        <div id="v2-search-pop" class="search-pop" role="search" onkeydown={closeSearch} {@attach focusSearch} transition:mRise={{ kind: 'micro', distance: -8 }}>
+        <div id="main-search-pop" class="search-pop" role="search" onkeydown={closeSearch} {@attach focusSearch} transition:mRise={{ kind: 'micro', distance: -8 }}>
           <SearchBox />
         </div>
       {/if}
@@ -451,7 +451,7 @@
       {#if reveal > 0 || wantTags}
         <div class="tags-reveal" style:height="{reveal * natural}px">
           <div
-            id="v2-tags"
+            id="main-tags"
             class="tags"
             style:opacity={reveal}
             inert={reveal < 1 || undefined}
@@ -469,7 +469,7 @@
 </div>
 
 <style>
-  .v2 {
+  .layout {
     --rail-width: 56px;
     position: relative;
     display: flex;

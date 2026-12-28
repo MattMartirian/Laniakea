@@ -2,7 +2,7 @@
   import './styles/tokens.css';
   import './styles/base.css';
   import HiddenDialog from './components/HiddenDialog.svelte';
-  import LayoutSwitcher from './components/LayoutSwitcher.svelte';
+  import MainLayout from './components/MainLayout.svelte';
   import { fadeToTheme } from './lib/theme-fade';
   import { allThemes } from './lib/themes';
   import { setWindowIcon } from './lib/native';
@@ -35,20 +35,15 @@
   import { library } from './lib/state/library.svelte';
   import { selection } from './lib/state/selection.svelte';
   import { settings } from './lib/state/settings.svelte';
-  import { layout, type LayoutId } from './lib/state/layout.svelte';
   import { watchIdle } from './lib/state/autolock.svelte';
   import { view } from './lib/state/view.svelte';
   import { viewer } from './lib/state/viewer.svelte';
-  import { LAYOUTS } from './layouts/registry';
 
   if (DEVTOOLS) listenForWizardPreview();
 
   let hiddenDialog = $state<HiddenDialog>();
   let settingsDialog = $state<SettingsDialog>();
   let masterDialog = $state<MasterDialog>();
-
-  const available = Object.keys(LAYOUTS) as LayoutId[];
-  const Layout = $derived(LAYOUTS[layout.id]);
 
   /** Loading the status, asking where the library goes, or showing it. */
   let phase = $state<'loading' | 'setup' | 'ready'>('loading');
@@ -146,10 +141,9 @@
 {:else if phase === 'ready'}
   <!-- The whole app fades in once the library is ready, instead of appearing in one frame. -->
   <div class="app-root" in:mFade={{ kind: 'view' }}>
-    <Layout
+    <MainLayout
       onOpenSettings={() => settingsDialog?.open()}
       onRevealHidden={() => hiddenDialog?.open()}
-      onUnlockAll={() => masterDialog?.open()}
     />
   </div>
 {/if}
@@ -181,7 +175,6 @@
 <JobsWidget />
 <Toasts />
 {#if phase === 'ready'}
-  <LayoutSwitcher {available} />
   <DropOverlay />
 {/if}
 

@@ -6,9 +6,11 @@
 
 use std::fs;
 
-use laniakea_core::{Error as CoreError, Layout, ZoneKind, ZoneRegistry, load_header, store_header};
+use laniakea_core::{Error as CoreError, Layout, Library, ZoneKind, ZoneRegistry, load_header, store_header};
 use laniakea_guardian::client::{ClientError, GuardianClient};
 use laniakea_guardian::{Failure, Kdf, is_master_header, is_zone_header};
+
+use crate::state::State;
 
 /// Why a setup did not finish.
 #[derive(Debug, PartialEq, Eq)]
@@ -189,6 +191,29 @@ pub fn change_zone_password(
     store_header(&path, &changed).map_err(|e| UnlockError::Core(e.to_string()))
 }
 
+/// Closes the protected zones of the library being left, for every session, and wipes every key from the
+/// guardian (INV-S10). The ids of its zones mean nothing to the next library, so none is kept.
+pub fn close_every_zone(state: &State, old: Option<&Library>) {
+    state.open_zones.close_all();
+    state.zone_ids.lock().unwrap_or_else(|p| p.into_inner()).clear();
+    for zone in [ZoneKind::Private, ZoneKind::Hidden] {
+        state.jobs.forget_zone(zone);
+        if let Some(library) = old {
+            library.close_zone(zone);
+        }
+    }
+    let _ = state.guardian.lock_all();
+}
+
+/// Undoes an unlock whose index did not open: its keys leave the guardian, unless another session has the zone
+/// open and is using them.
+pub fn abandon_unlock(state: &State, library: &Library, zones: &[(ZoneKind, String)]) {
+    for (zone, id) in zones.iter().filter(|(zone, _)| !state.open_zones.any_open(*zone)) {
+        library.close_zone(*zone);
+        let _ = state.guardian.lock(id);
+    }
+}
+
 /// Argon2id cost for new password slots until calibration on the user's machine exists: 256 MiB, 4 lanes.
 pub const DEFAULT_KDF: Kdf = Kdf { m_kib: 256 * 1024, t: 3, p: 4 };
 
@@ -359,6 +384,49 @@ mod tests {
             assert!(guardian.index_key(id).is_ok());
         }
         assert_eq!(guardian.create_zone(None), Err(ClientError::Refused(Failure::Locked)), "the master key is gone again");
+    }
+
+    /// A service state around the library in `dir`, with its zones made and Private open for session "a".
+    fn state_with_private_open(dir: &std::path::Path) -> (State, String) {
+        let state = State::new(([127, 0, 0, 1], 1).into(), dir.join("config.json"), dir.join("default"), String::new());
+        let library = Library::open(&dir.join("library")).unwrap();
+        let layout = Layout::new(library.root());
+        setup(&state.guardian, &layout, b"master", None, Some(b"own"), FLOOR).unwrap();
+        let id = unlock_zone(&state.guardian, &layout, ZoneKind::Private, b"master", true).unwrap();
+        assert!(open_index(&state.guardian, &library, ZoneKind::Private, &id));
+        state.zone_ids.lock().unwrap().insert(ZoneKind::Private, id.clone());
+        state.open_zones.mark_open("a", ZoneKind::Private);
+        state.set_library(library);
+        (state, id)
+    }
+
+    #[test]
+    fn leaving_a_library_closes_its_zones_for_every_session_and_wipes_every_key() {
+        let dir = tempfile::tempdir().unwrap();
+        let (state, private) = state_with_private_open(dir.path());
+        let library = state.library().unwrap();
+        // A key nobody recorded goes as well.
+        let hidden = unlock_zone(&state.guardian, &Layout::new(library.root()), ZoneKind::Hidden, b"own", true).unwrap();
+        state.open_zones.mark_open("b", ZoneKind::Hidden);
+
+        close_every_zone(&state, Some(&library));
+        for id in [&private, &hidden] {
+            assert_eq!(state.guardian.index_key(id), Err(ClientError::Refused(Failure::Locked)));
+        }
+        assert!(!library.is_zone_open(ZoneKind::Private));
+        assert!(!state.open_zones.any_open(ZoneKind::Private) && !state.open_zones.any_open(ZoneKind::Hidden));
+        assert!(state.zone_ids.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn an_unlock_that_fails_midway_leaves_no_key_unless_another_session_uses_the_zone() {
+        let dir = tempfile::tempdir().unwrap();
+        let (state, private) = state_with_private_open(dir.path());
+        let library = state.library().unwrap();
+        let hidden = unlock_zone(&state.guardian, &Layout::new(library.root()), ZoneKind::Hidden, b"own", true).unwrap();
+        abandon_unlock(&state, &library, &[(ZoneKind::Private, private.clone()), (ZoneKind::Hidden, hidden.clone())]);
+        assert!(state.guardian.index_key(&private).is_ok(), "session a still has Private open");
+        assert_eq!(state.guardian.index_key(&hidden), Err(ClientError::Refused(Failure::Locked)));
     }
 
     #[test]

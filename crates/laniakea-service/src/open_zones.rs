@@ -42,6 +42,11 @@ impl OpenZones {
         }
     }
 
+    /// Closes every zone of every session: the library they belong to is being left.
+    pub fn close_all(&self) {
+        self.map().clear();
+    }
+
     pub fn is_open(&self, session: &str, zone: ZoneKind) -> bool {
         self.map().get(session).is_some_and(|open| open.contains(&zone))
     }
@@ -63,5 +68,14 @@ mod tests {
         assert!(!zones.is_open("a", ZoneKind::Private) && zones.is_open("a", ZoneKind::Hidden));
         zones.lock("a", None);
         assert!(!zones.any_open(ZoneKind::Hidden));
+    }
+
+    #[test]
+    fn closing_all_reaches_every_session() {
+        let zones = OpenZones::default();
+        zones.mark_open("a", ZoneKind::Private);
+        zones.mark_open("b", ZoneKind::Hidden);
+        zones.close_all();
+        assert!(!zones.any_open(ZoneKind::Private) && !zones.any_open(ZoneKind::Hidden));
     }
 }

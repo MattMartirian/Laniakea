@@ -1,6 +1,7 @@
 //! Shared service state: the open library and the client sessions.
 
 use std::collections::{HashMap, HashSet};
+use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, RwLock};
@@ -9,6 +10,7 @@ use laniakea_core::{Layout, Library, ZoneKind};
 use laniakea_guardian::client::GuardianClient;
 use tokio::sync::Semaphore;
 
+use crate::config::Config;
 use crate::jobs::Jobs;
 use crate::open_zones::OpenZones;
 
@@ -34,6 +36,9 @@ pub struct State {
     pub guardian: GuardianClient,
     /// The guardian's id of each zone while it is open, so it can be locked there.
     pub zone_ids: Mutex<HashMap<ZoneKind, String>>,
+    /// Held while zones open or close and while the library changes, so an unlock that is still running cannot
+    /// leave a zone of the old library open, or its key in the guardian, after the switch.
+    pub zone_gate: tokio::sync::Mutex<()>,
     /// Whether the master password may open a single zone (settings; "Unlock all" ignores it).
     pub master_unlocks_single: AtomicBool,
     /// A first-run setup is running, so a second call is refused.
@@ -43,6 +48,28 @@ pub struct State {
 pub type Shared = Arc<State>;
 
 impl State {
+    /// A service that answers at `addr`, with no library open yet.
+    pub fn new(addr: SocketAddr, config_path: PathBuf, default_library: PathBuf, launch_token: String) -> State {
+        let thumb_jobs = std::thread::available_parallelism().map_or(2, |n| n.get().saturating_sub(1).clamp(1, 4));
+        State {
+            origin: format!("http://{addr}"),
+            host: addr.to_string(),
+            master_unlocks_single: AtomicBool::new(Config::load(&config_path).master_unlocks_single),
+            config_path,
+            default_library,
+            library: RwLock::new(None),
+            launch_token: Mutex::new(Some(launch_token)),
+            sessions: Default::default(),
+            thumb_jobs: Semaphore::new(thumb_jobs),
+            jobs: Default::default(),
+            open_zones: Default::default(),
+            guardian: GuardianClient::discover(),
+            zone_ids: Default::default(),
+            zone_gate: Default::default(),
+            setup_busy: AtomicBool::new(false),
+        }
+    }
+
     pub fn library(&self) -> Option<Arc<Library>> {
         self.library.read().unwrap_or_else(|p| p.into_inner()).clone()
     }

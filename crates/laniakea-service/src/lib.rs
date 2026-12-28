@@ -14,17 +14,15 @@ mod range;
 mod setup;
 mod state;
 
-use std::collections::HashSet;
 use std::io;
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex, RwLock};
+use std::sync::Arc;
 
 use axum::Router;
 use axum::middleware::from_fn_with_state;
 use axum::routing::get;
 use tokio::net::TcpListener;
-use tokio::sync::Semaphore;
 
 pub use config::Config;
 use state::{State, secret};
@@ -79,24 +77,8 @@ pub async fn start(options: Options) -> io::Result<Running> {
     let addr = listener.local_addr()?;
     let config_path = options.config_dir.join("config.json");
     let token = secret();
-    let jobs = std::thread::available_parallelism().map_or(2, |n| n.get().saturating_sub(1).clamp(1, 4));
 
-    let state = Arc::new(State {
-        origin: format!("http://{addr}"),
-        host: addr.to_string(),
-        config_path: config_path.clone(),
-        default_library: options.default_library,
-        library: RwLock::new(None),
-        launch_token: Mutex::new(Some(token.clone())),
-        sessions: Mutex::new(HashSet::new()),
-        thumb_jobs: Semaphore::new(jobs),
-        jobs: Default::default(),
-        open_zones: Default::default(),
-        guardian: laniakea_guardian::client::GuardianClient::discover(),
-        zone_ids: Default::default(),
-        master_unlocks_single: std::sync::atomic::AtomicBool::new(Config::load(&config_path).master_unlocks_single),
-        setup_busy: std::sync::atomic::AtomicBool::new(false),
-    });
+    let state = Arc::new(State::new(addr, config_path.clone(), options.default_library, token.clone()));
 
     // A library that fails to open (moved drive, newer format) leaves the
     // service running without one; the UI then asks where it is.

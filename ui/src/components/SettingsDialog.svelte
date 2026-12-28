@@ -22,6 +22,7 @@
   import { deletePolicy } from '../lib/state/deletepolicy.svelte';
   import { tagSync } from '../lib/state/tagsync.svelte';
   import { api, isLive } from '../lib/api';
+  import BackupSettings from './BackupSettings.svelte';
   import LibrarySettings from './LibrarySettings.svelte';
   import PasswordSettings from './PasswordSettings.svelte';
   import MenuSettings from './MenuSettings.svelte';
@@ -43,10 +44,10 @@
 
   let dialog = $state<HTMLDialogElement>();
 
-  type Category = 'general' | 'themes' | 'behavior' | 'shortcuts' | 'library' | 'security' | 'menus';
+  type Category = 'general' | 'themes' | 'behavior' | 'shortcuts' | 'library' | 'backup' | 'security' | 'menus';
   const CATEGORIES = $derived<Category[]>(
     isLive
-      ? ['general', 'themes', 'behavior', 'shortcuts', 'library', 'security', 'menus']
+      ? ['general', 'themes', 'behavior', 'shortcuts', 'library', 'backup', 'security', 'menus']
       : ['general', 'themes', 'behavior', 'shortcuts', 'security', 'menus'],
   );
   let category = $state<Category>('general');
@@ -489,6 +490,8 @@
           <ShortcutSettings />
         {:else if category === 'library'}
           <LibrarySettings />
+        {:else if category === 'backup'}
+          <BackupSettings />
         {:else if category === 'security'}
           <section class="group first">
           <h4 class="group-title">{t('settings.zones')}</h4>

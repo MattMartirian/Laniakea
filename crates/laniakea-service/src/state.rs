@@ -81,6 +81,11 @@ impl State {
         self.ready.send_replace(true);
     }
 
+    /// Makes the API wait again, while one library takes the place of another in the same folder.
+    pub fn set_waiting(&self) {
+        self.ready.send_replace(false);
+    }
+
     /// Waits for the start to be over.
     pub async fn wait_ready(&self) {
         // It cannot fail: the sender lives in this same state.
@@ -92,7 +97,16 @@ impl State {
     }
 
     pub fn set_library(&self, library: Library) {
-        *self.library.write().unwrap_or_else(|p| p.into_inner()) = Some(Arc::new(library));
+        self.put_library(Arc::new(library));
+    }
+
+    pub fn put_library(&self, library: Arc<Library>) {
+        *self.library.write().unwrap_or_else(|p| p.into_inner()) = Some(library);
+    }
+
+    /// Leaves the service without a library, and gives it to the caller.
+    pub fn take_library(&self) -> Option<Arc<Library>> {
+        self.library.write().unwrap_or_else(|p| p.into_inner()).take()
     }
 }
 

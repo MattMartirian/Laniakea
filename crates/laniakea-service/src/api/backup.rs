@@ -68,14 +68,21 @@ async fn inspect(State(state): State<Shared>, Json(body): Json<InspectBody>) -> 
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct RestoreBody {
     path: PathBuf,
     password: String,
+    #[serde(default)]
+    into: backup::Into,
     folder: Option<PathBuf>,
+    /// The master password of the current library, when it is not the one of the backup.
+    current_password: Option<String>,
 }
 
 async fn restore(State(state): State<Shared>, Json(body): Json<RestoreBody>) -> ApiResult<Json<Value>> {
-    let request = backup::Restore { path: body.path, password: Zeroizing::new(body.password.into_bytes()), folder: body.folder };
+    let secret = |text: String| Zeroizing::new(text.into_bytes());
+    let request =
+        backup::Restore { path: body.path, password: secret(body.password), into: body.into, folder: body.folder, current: body.current_password.map(secret) };
     let started = asking(move || backup::restore(&state, request)).await?;
     Ok(Json(json!({ "ok": started.is_some() })))
 }

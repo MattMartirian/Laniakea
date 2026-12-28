@@ -84,6 +84,33 @@ pub fn unlock_zone(guardian: &GuardianClient, layout: &Layout, kind: ZoneKind, p
 /// made it available; a zone that is not unlocked has none, which reads as locked.
 pub struct GuardianSealer(pub std::sync::Arc<crate::state::State>);
 
+/// The same, for zones opened for one job only, which no session knows about: while a backup joins the library, those of
+/// both.
+pub struct JobSealer<'a> {
+    pub guardian: &'a GuardianClient,
+    pub zones: Vec<(ZoneKind, String)>,
+}
+
+impl JobSealer<'_> {
+    fn zone(&self, kind: ZoneKind) -> laniakea_core::Result<&str> {
+        self.zones.iter().find(|(zone, _)| *zone == kind).map(|(_, id)| id.as_str()).ok_or(laniakea_core::Error::Locked)
+    }
+}
+
+impl laniakea_core::Sealer for JobSealer<'_> {
+    fn new_file_key(&self, zone: ZoneKind, file: &str) -> laniakea_core::Result<Vec<u8>> {
+        self.guardian.new_file_key(self.zone(zone)?, file).map_err(sealed_error)
+    }
+
+    fn seal(&self, zone: ZoneKind, file: &str, s: laniakea_core::SealStream, key: &[u8], plain: &[u8]) -> laniakea_core::Result<Vec<u8>> {
+        self.guardian.seal(self.zone(zone)?, file, stream(s), key, plain).map_err(sealed_error)
+    }
+
+    fn open(&self, zone: ZoneKind, file: &str, s: laniakea_core::SealStream, key: &[u8], container: &[u8]) -> laniakea_core::Result<Vec<u8>> {
+        self.guardian.open(self.zone(zone)?, file, stream(s), key, container).map_err(sealed_error)
+    }
+}
+
 impl GuardianSealer {
     fn zone(&self, kind: ZoneKind) -> laniakea_core::Result<String> {
         self.0.zone_ids.lock().unwrap_or_else(|p| p.into_inner()).get(&kind).cloned().ok_or(laniakea_core::Error::Locked)
@@ -228,6 +255,12 @@ pub fn add_missing_zones(guardian: &GuardianClient, layout: &Layout, master_pass
     });
     let _ = guardian.lock_master();
     made
+}
+
+/// Whether `password` is the master password of the library there.
+pub fn is_master_password(guardian: &GuardianClient, layout: &Layout, password: &[u8]) -> Result<(), SetupError> {
+    guardian.unlock_master(&load_header(&layout.master_header(), is_master_header)?, password)?;
+    Ok(guardian.lock_master()?)
 }
 
 /// Undoes an unlock whose index did not open: its keys leave the guardian, unless another session has the zone

@@ -6,17 +6,23 @@ use std::io::{BufReader, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
-use laniakea_core::{BackupInfo, BackupParts, Error as CoreError, Layout, Library, Settings, check_backup, load_header, restore_backup};
+use laniakea_core::{
+    BackupInfo, BackupParts, Error as CoreError, Layout, Library, Merged, Settings, check_backup, discard_incoming, incoming_dir, load_header, replace_library,
+    restore_backup,
+};
 use laniakea_crypto::backup::{self as sealed, BackupHeader};
 use laniakea_crypto::keys::SecretKey;
 use laniakea_guardian::client::ClientError;
 use laniakea_guardian::{Failure, is_master_header};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
 use crate::config::Config;
-use crate::protected::{DEFAULT_KDF, add_missing_zones, switch_library};
+use crate::protected::{
+    DEFAULT_KDF, JobSealer, SetupError, UnlockError, add_missing_zones, close_every_zone, is_master_password, open_index, switch_library, unlock_all,
+};
 use crate::state::{Shared, State};
 
 /// The two settings files a backup carries: the service's, and the window's own (view, theme, shortcuts).
@@ -24,6 +30,8 @@ const SERVICE_SETTINGS: &str = "service.json";
 const WINDOW_SETTINGS: &str = "window.json";
 /// Free space left untouched on the drive a backup is written to or restored on.
 const RESERVE: u64 = 256 * 1024 * 1024;
+/// How long the requests that still use a library have to end before it is replaced.
+const LAST_REQUESTS: Duration = Duration::from_secs(20);
 
 /// Why one did not happen or did not finish. Codes only (INV-S15).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -34,9 +42,13 @@ pub enum Problem {
     InvalidPath,
     /// The destination is inside the library it would copy.
     InsideLibrary,
+    /// The backup is inside the library it would replace.
+    WouldBeDeleted,
     /// The folder to restore into has something in it.
     NotEmpty,
     NoSpace,
+    /// Another program has a file of the library open, so it could not be replaced.
+    InUse,
     NothingPicked,
     /// It is not a backup, or it is damaged.
     Damaged,
@@ -55,8 +67,10 @@ impl Problem {
             Problem::Busy => "backup_running",
             Problem::InvalidPath => "invalid_path",
             Problem::InsideLibrary => "backup_inside_library",
+            Problem::WouldBeDeleted => "backup_would_be_deleted",
             Problem::NotEmpty => "folder_not_empty",
             Problem::NoSpace => "folder_no_space",
+            Problem::InUse => "library_in_use",
             Problem::NothingPicked => "backup_nothing_picked",
             Problem::Damaged => "backup_damaged",
             Problem::TooNew => "backup_too_new",
@@ -75,7 +89,7 @@ impl From<CoreError> for Problem {
             CoreError::VerifyFailed => Problem::Damaged,
             CoreError::FormatTooNew => Problem::TooNew,
             CoreError::NameTaken => Problem::NotEmpty,
-            CoreError::Io(std::io::ErrorKind::StorageFull) => Problem::NoSpace,
+            CoreError::NoSpace | CoreError::Io(std::io::ErrorKind::StorageFull) => Problem::NoSpace,
             CoreError::Io(_) => Problem::Io,
             _ => Problem::Failed,
         }
@@ -104,6 +118,12 @@ impl From<ClientError> for Problem {
     }
 }
 
+impl From<SetupError> for Problem {
+    fn from(err: SetupError) -> Self {
+        if let SetupError::Guardian(err) = err { err.into() } else { Problem::Failed }
+    }
+}
+
 /// What is being done right now. Reading back what was written is a step of its own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -111,6 +131,8 @@ pub enum Step {
     Copying,
     Checking,
     Restoring,
+    /// Adding what was restored to the library that is there.
+    Merging,
 }
 
 /// What the window is told.
@@ -128,6 +150,8 @@ pub struct Progress {
     pub unread: Vec<String>,
     /// The window's settings a restore brought back.
     pub window: Option<String>,
+    /// What was added to the library, when it was not replaced.
+    pub merged: Option<Merged>,
 }
 
 #[derive(Default)]
@@ -136,6 +160,7 @@ pub struct Desk {
     done: AtomicU64,
     stop: AtomicBool,
     holding: AtomicBool,
+    holding_zones: AtomicBool,
 }
 
 impl Desk {
@@ -152,7 +177,7 @@ impl Desk {
         self.done.store(0, Ordering::SeqCst);
         self.stop.store(false, Ordering::SeqCst);
         let step = if restore { Step::Checking } else { Step::Copying };
-        *slot = Some(Progress { restore, step, total: 0, done: 0, finished: false, error: None, unread: Vec::new(), window: None });
+        *slot = Some(Progress { restore, step, total: 0, done: 0, finished: false, error: None, unread: Vec::new(), window: None, merged: None });
         Ok(())
     }
 
@@ -205,6 +230,11 @@ impl Desk {
         self.holding.load(Ordering::SeqCst)
     }
 
+    /// Whether the protected zones have to stay closed for now: a restore is using them.
+    pub fn holds_zones(&self) -> bool {
+        self.holding_zones.load(Ordering::SeqCst)
+    }
+
     fn watch(&self) -> impl FnMut(u64) -> laniakea_core::Result<()> {
         |n| {
             self.done.fetch_add(n, Ordering::Relaxed);
@@ -217,6 +247,11 @@ impl Desk {
 pub fn needs_files(path: &str) -> bool {
     let changes = ["/items/move", "/items/undo-move", "/jobs/", "/scan", "/library", "/trash/restore", "/trash/purge", "/trash/empty"];
     changes.iter().any(|p| path.starts_with(p)) || path == "/folders" || (path.starts_with("/folders/") && path.ends_with("/rename"))
+}
+
+/// Which calls open a protected zone or change its password.
+pub fn needs_zones(path: &str) -> bool {
+    path.starts_with("/unlock") || (path.starts_with("/protected/") && path.ends_with("-password"))
 }
 
 /// Whether the drive that holds `path` has `bytes` to spare. One that does not say counts as having them.
@@ -276,8 +311,15 @@ fn make(state: &State, library: &Library, request: &Create, header: &BackupHeade
     made
 }
 
-/// Lets the library's files move again, however the copy ends.
+/// Lets the library's files move again, or its zones open, however the work ends.
 struct Hold<'a>(&'a AtomicBool);
+
+impl<'a> Hold<'a> {
+    fn on(flag: &'a AtomicBool) -> Self {
+        flag.store(true, Ordering::SeqCst);
+        Hold(flag)
+    }
+}
 
 impl Drop for Hold<'_> {
     fn drop(&mut self) {
@@ -286,8 +328,7 @@ impl Drop for Hold<'_> {
 }
 
 fn copy(state: &State, library: &Library, request: &Create, header: &BackupHeader, key: &SecretKey, partial: &Path) -> Result<(), Problem> {
-    state.backup.holding.store(true, Ordering::SeqCst);
-    let _hold = Hold(&state.backup.holding);
+    let _hold = Hold::on(&state.backup.holding);
     let backup = {
         // No zone opens or closes while the indexes are copied.
         let _gate = state.zone_gate.blocking_lock();
@@ -333,25 +374,57 @@ pub fn inspect(state: &State, path: &Path, password: &[u8]) -> Result<BackupInfo
     Ok(laniakea_core::read_backup_info(&mut content(path, &header, &key)?)?)
 }
 
+/// Where a restored library goes.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Into {
+    /// An empty folder, which the app then uses.
+    #[default]
+    Folder,
+    /// The place of the current library, which is deleted.
+    Replace,
+    /// The current library, which keeps all it has.
+    Merge,
+}
+
 pub struct Restore {
     pub path: PathBuf,
     pub password: Zeroizing<Vec<u8>>,
-    /// The empty folder for the library. Not needed when the backup only has settings.
+    pub into: Into,
+    /// The empty folder, for [`Into::Folder`]. Not needed when the backup only has settings.
     pub folder: Option<PathBuf>,
+    /// The master password of the current library, for the other two. Without it, the one of the backup is tried.
+    pub current: Option<Zeroizing<Vec<u8>>>,
 }
 
-/// Checks the password and the folder, then restores in the background. Blocking until it starts.
+impl Restore {
+    fn current(&self) -> &[u8] {
+        self.current.as_ref().unwrap_or(&self.password)
+    }
+}
+
+/// Checks the passwords and the folder, then restores in the background. Blocking until it starts.
 pub fn restore(state: &Shared, request: Restore) -> Result<(), Problem> {
     let (header, key) = open(state, &request.path, &request.password)?;
     let info = laniakea_core::read_backup_info(&mut content(&request.path, &header, &key)?)?;
     if info.parts.has_library() {
-        let folder = request.folder.as_deref().filter(|f| f.is_absolute()).ok_or(Problem::InvalidPath)?;
-        if folder.is_file() {
-            return Err(Problem::InvalidPath);
-        }
-        if !laniakea_core::can_restore_into(folder) {
-            return Err(Problem::NotEmpty);
-        }
+        let current;
+        let folder = if request.into == Into::Folder {
+            let folder = request.folder.as_deref().filter(|f| f.is_absolute() && !f.is_file()).ok_or(Problem::InvalidPath)?;
+            if !laniakea_core::can_restore_into(folder) {
+                return Err(Problem::NotEmpty);
+            }
+            folder
+        } else {
+            current = state.library().ok_or(Problem::Failed)?;
+            is_master_password(&state.guardian, &Layout::new(current.root()), request.current())?;
+            // The old library goes with everything in it, and the backup would go too.
+            if request.into == Into::Replace && fs::canonicalize(&request.path)?.starts_with(fs::canonicalize(current.root())?) {
+                return Err(Problem::WouldBeDeleted);
+            }
+            current.root()
+        };
+        // Both are there at once until the end, whatever is done with them.
         if !has_room(folder, info.bytes) {
             return Err(Problem::NoSpace);
         }
@@ -365,24 +438,133 @@ pub fn restore(state: &Shared, request: Restore) -> Result<(), Problem> {
     Ok(())
 }
 
-/// Answers with the window's settings, if the backup had them.
+/// Answers with the window's settings, if the backup had them and they are to be used.
 fn bring_back(state: &Arc<State>, request: &Restore, info: &BackupInfo, header: &BackupHeader, key: &SecretKey) -> Result<Option<String>, Problem> {
     state.backup.step(Step::Checking, info.bytes);
     let (_, settings) = check_backup(&mut content(&request.path, header, key)?, &mut state.backup.watch())?;
-    let mut config = restored_config(&settings, Config::load(&state.config_path));
-    if let Some(folder) = request.folder.as_deref().filter(|_| info.parts.has_library()) {
-        state.backup.step(Step::Restoring, info.bytes);
-        restore_backup(&mut content(&request.path, header, key)?, folder, &mut state.backup.watch())?;
-        // Opened first of all: an older backup is brought up to date here.
-        let library = Library::open(folder)?;
-        // The backup opened with the master password of its day, which is the one its own headers know.
-        add_missing_zones(&state.guardian, &Layout::new(folder), &request.password).map_err(|_| Problem::Failed)?;
-        config.library = Some(library.root().to_owned());
-        switch_library(state, library);
+    let mut library = Config::load(&state.config_path).library;
+    if info.parts.has_library() {
+        match request.into {
+            Into::Folder => {
+                let folder = request.folder.as_deref().ok_or(Problem::InvalidPath)?;
+                let restored = unpack(state, request, info, header, key, folder)?;
+                library = Some(restored.root().to_owned());
+                switch_library(state, restored);
+            }
+            Into::Replace | Into::Merge => {
+                let _files = Hold::on(&state.backup.holding);
+                let current = state.library().ok_or(Problem::Failed)?;
+                let root = current.root().to_owned();
+                let incoming = incoming_dir(&root);
+                discard_incoming(&root)?;
+                let done = unpack(state, request, info, header, key, &incoming).and_then(|restored| {
+                    if request.into == Into::Merge {
+                        return merge(state, request, &current, &restored).map(|merged| state.backup.update(|p| p.merged = Some(merged)));
+                    }
+                    drop((restored, current));
+                    replace(state, &root)
+                });
+                let _ = discard_incoming(&root);
+                done?;
+            }
+        }
+        if request.into == Into::Merge {
+            // What is here stays as it is, and that goes for the settings too.
+            return Ok(None);
+        }
     }
+    let config = Config { library, ..restored_config(&settings, Config::load(&state.config_path)) };
     config.save(&state.config_path)?;
     state.master_unlocks_single.store(config.master_unlocks_single, Ordering::Relaxed);
     Ok(settings.into_iter().find(|(name, _)| name == WINDOW_SETTINGS).and_then(|(_, bytes)| String::from_utf8(bytes).ok()))
+}
+
+/// Restores the library of a backup into an empty folder and opens it, so whatever is wrong with it shows here.
+fn unpack(state: &State, request: &Restore, info: &BackupInfo, header: &BackupHeader, key: &SecretKey, folder: &Path) -> Result<Library, Problem> {
+    state.backup.step(Step::Restoring, info.bytes);
+    restore_backup(&mut content(&request.path, header, key)?, folder, &mut state.backup.watch())?;
+    // Opened first of all: an older backup is brought up to date here.
+    let library = Library::open(folder)?;
+    // The backup opened with the master password of its day, which is the one its own headers know.
+    add_missing_zones(&state.guardian, &Layout::new(folder), &request.password).map_err(|_| Problem::Failed)?;
+    Ok(library)
+}
+
+/// Lets the API answer again, however the swap ends.
+struct Pause<'a>(&'a State);
+
+impl Drop for Pause<'_> {
+    fn drop(&mut self) {
+        self.0.set_ready();
+    }
+}
+
+/// Puts the library that was just unpacked in the place of the current one. Whatever fails, the app ends with the one
+/// that is in place open.
+fn replace(state: &State, root: &Path) -> Result<(), Problem> {
+    // From here on it is not stopped halfway: requests wait for the moment it takes.
+    state.set_waiting();
+    let _pause = Pause(state);
+    let _gate = state.zone_gate.blocking_lock();
+    let old = state.take_library().ok_or(Problem::Failed)?;
+    close_every_zone(state, Some(&old));
+    let started = Instant::now();
+    let mut old = Some(old);
+    while let Some(library) = old.take() {
+        match Arc::try_unwrap(library) {
+            // Closed, and its files with it.
+            Ok(library) => drop(library),
+            Err(library) if started.elapsed() > LAST_REQUESTS => {
+                state.put_library(library);
+                return Err(Problem::InUse);
+            }
+            Err(library) => {
+                old = Some(library);
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        }
+    }
+    match replace_library(root) {
+        Ok(library) => {
+            state.set_library(library);
+            Ok(())
+        }
+        Err(err) => {
+            state.set_library(Library::open(root)?);
+            Err(if matches!(err, CoreError::Io(std::io::ErrorKind::PermissionDenied)) { Problem::InUse } else { err.into() })
+        }
+    }
+}
+
+/// Opens every protected zone of a library for the length of a job.
+fn open_zones<'a>(state: &'a State, library: &Library, password: &[u8]) -> Result<JobSealer<'a>, Problem> {
+    let zones = match unlock_all(&state.guardian, &Layout::new(library.root()), password) {
+        Err(UnlockError::WrongPassword) => return Err(Problem::WrongPassword),
+        opened => opened.map_err(|_| Problem::Failed)?,
+    };
+    if !zones.iter().all(|(zone, id)| open_index(&state.guardian, library, *zone, id)) {
+        return Err(Problem::Failed);
+    }
+    Ok(JobSealer { guardian: &state.guardian, zones })
+}
+
+/// Adds what is in `other` to the current library. Its zones close for the user first and stay closed until it ends: it
+/// needs all of them open, and what one of them has must not be reached through a window that did not open it.
+fn merge(state: &State, request: &Restore, current: &Library, other: &Library) -> Result<Merged, Problem> {
+    let _zones = Hold::on(&state.backup.holding_zones);
+    {
+        let _gate = state.zone_gate.blocking_lock();
+        close_every_zone(state, Some(current));
+    }
+    let done = (|| {
+        let to = open_zones(state, current, request.current())?;
+        let from = open_zones(state, other, &request.password)?;
+        let plan = current.plan_merge(other)?;
+        state.backup.step(Step::Merging, plan.bytes);
+        Ok(current.merge(other, plan, &from, &to, &mut state.backup.watch())?)
+    })();
+    close_every_zone(state, Some(current));
+    done
 }
 
 /// The settings to go on with: the backup's if it has them, but always the library this computer has now.

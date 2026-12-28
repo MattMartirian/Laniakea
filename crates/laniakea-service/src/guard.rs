@@ -74,7 +74,8 @@ pub async fn api(State(state): State<Shared>, request: Request, next: Next) -> R
         }
     }
     state.wait_ready().await;
-    if state.backup.holds_files() && crate::backup::needs_files(request.uri().path()) {
+    let path = request.uri().path();
+    if (state.backup.holds_files() && crate::backup::needs_files(path)) || (state.backup.holds_zones() && crate::backup::needs_zones(path)) {
         return (StatusCode::CONFLICT, axum::Json(serde_json::json!({ "error": "backup_running" }))).into_response();
     }
     let mut response = next.run(request).await;

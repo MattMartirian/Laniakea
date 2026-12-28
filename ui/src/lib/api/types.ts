@@ -188,10 +188,26 @@ export interface BackupInfo {
   bytes: number;
 }
 
+/** What joining a backup to the current library did, in files. */
+export interface BackupMerged {
+  added: number;
+  /** Of the added ones, those that got a number because another file had their name. */
+  renamed: number;
+  /** Already there, so left alone. */
+  same: number;
+  failed: number;
+}
+
+/**
+ * Where a restored library goes: an empty folder, or the current library, which it joins or takes the place of. Those two
+ * need the master password of the current library; without it, the one of the backup is tried.
+ */
+export type RestoreTarget = { into: 'folder'; folder: string | null } | { into: 'merge' | 'replace'; currentPassword: string | null };
+
 /** A backup or a restore under way, or how the last one ended. */
 export interface BackupProgress {
   restore: boolean;
-  step: 'copying' | 'checking' | 'restoring';
+  step: 'copying' | 'checking' | 'restoring' | 'merging';
   total: number;
   done: number;
   finished: boolean;
@@ -201,6 +217,8 @@ export interface BackupProgress {
   unread: string[];
   /** The window's settings a restore brought back, as they were saved. */
   window: string | null;
+  /** Set when a backup joined the current library. */
+  merged: BackupMerged | null;
 }
 
 export interface LibraryStatus {
@@ -344,8 +362,8 @@ export interface LibraryApi {
   createBackup(path: string, password: string, parts: BackupParts, window: string): Promise<boolean>;
   /** What a backup holds, or null when the password does not open it. */
   inspectBackup(path: string, password: string): Promise<BackupInfo | null>;
-  /** Starts a restore into an empty folder (null when the backup has no library in it). False on a wrong password. */
-  restoreBackup(path: string, password: string, folder: string | null): Promise<boolean>;
+  /** Starts a restore. The folder is null when the backup has no library in it. False on a wrong password. */
+  restoreBackup(path: string, password: string, target: RestoreTarget): Promise<boolean>;
   backupProgress(): Promise<BackupProgress | null>;
   cancelBackup(): Promise<void>;
   /** Forgets how the last one ended. */

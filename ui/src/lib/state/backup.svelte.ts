@@ -3,16 +3,25 @@
  * it ended.
  */
 import { api } from '../api';
-import type { BackupParts, BackupProgress } from '../api/types';
+import type { BackupMerged, BackupParts, BackupProgress, RestoreTarget } from '../api/types';
+import { formatCount } from '../format';
 import { t } from '../i18n/index.svelte';
 import { errorText } from '../library-actions';
 import { restoreWindowSettings, saveWindowSettings } from '../window-settings';
 import { ApiError } from '../api/types';
+import { library } from './library.svelte';
 import { toasts } from './toasts.svelte';
 
 const POLL_MS = 400;
-/** Survives the page load that ends a restore, to say so afterwards. */
+/** What to say after the page load that ends a restore. */
 const RESTORED_KEY = 'restored';
+
+function mergedText({ added, renamed, same, failed }: BackupMerged): string {
+  const lines = [t('backup.merged', { added: formatCount(added), same: formatCount(same) })];
+  if (renamed > 0) lines.push(t('backup.merged.renamed', { count: formatCount(renamed) }));
+  if (failed > 0) lines.push(t('backup.merged.failed', { count: formatCount(failed) }));
+  return lines.join(' ');
+}
 
 class Backup {
   progress = $state<BackupProgress | null>(null);
@@ -26,9 +35,10 @@ class Backup {
 
   /** At start: picks up one that was already going. */
   async load(): Promise<void> {
-    if (sessionStorage.getItem(RESTORED_KEY)) {
+    const said = sessionStorage.getItem(RESTORED_KEY);
+    if (said) {
       sessionStorage.removeItem(RESTORED_KEY);
-      toasts.show(t('backup.restored'));
+      toasts.show(said);
     }
     await this.follow();
   }
@@ -42,9 +52,9 @@ class Backup {
   }
 
   /** Resolves to false when the password is wrong. */
-  async restore(path: string, password: string, folder: string | null): Promise<boolean> {
+  async restore(path: string, password: string, target: RestoreTarget): Promise<boolean> {
     this.failure = null;
-    const ok = await api.restoreBackup(path, password, folder);
+    const ok = await api.restoreBackup(path, password, target);
     if (ok) void this.follow();
     return ok;
   }
@@ -80,10 +90,12 @@ class Backup {
     if (last.error) {
       this.failure = { restore: last.restore, text: errorText(new ApiError(last.error)), unread: last.unread };
       toasts.show(this.failure.text);
+      // It had closed the protected zones, and some files may have been added already.
+      if (last.step === 'merging') void library.switched();
     } else if (last.restore) {
       // Another library, and maybe another theme and view: everything starts over.
       if (last.window) restoreWindowSettings(last.window);
-      sessionStorage.setItem(RESTORED_KEY, '1');
+      sessionStorage.setItem(RESTORED_KEY, last.merged ? mergedText(last.merged) : t('backup.restored'));
       location.reload();
     } else {
       toasts.show(t('backup.done'));

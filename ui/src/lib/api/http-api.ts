@@ -34,6 +34,7 @@ import {
   type BackupInfo,
   type BackupParts,
   type BackupProgress,
+  type RestoreTarget,
   type VideoMark,
 } from './types';
 
@@ -86,8 +87,8 @@ export class HttpApi implements LibraryApi {
     return post<{ info: BackupInfo | null }>('/backup/inspect', { path, password }).then((r) => r.info);
   }
 
-  restoreBackup(path: string, password: string, folder: string | null): Promise<boolean> {
-    return post<{ ok: boolean }>('/backup/restore', { path, password, folder }).then((r) => r.ok);
+  restoreBackup(path: string, password: string, target: RestoreTarget): Promise<boolean> {
+    return post<{ ok: boolean }>('/backup/restore', { path, password, ...target }).then((r) => r.ok);
   }
 
   backupProgress(): Promise<BackupProgress | null> {

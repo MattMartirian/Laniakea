@@ -221,6 +221,10 @@ impl Library {
             }
             _ => self.open_zone_item(zone, id, sealer)?,
         };
+        // One found by a scan has no hash yet, and the copy is compared with it.
+        if carried.hash.is_empty() {
+            carried.hash = blake3::hash(&carried.plain).to_hex().to_string();
+        }
         Ok(carried)
     }
 
@@ -388,6 +392,17 @@ mod tests {
         assert_eq!(library.move_items_across(&[id], root_of(ZoneKind::Private), &sealer, &BOTH).unwrap(), 0);
         assert!(dir.path().join("Public/clip.mp4").is_file());
         assert!(names(&library, ZoneKind::Private).is_empty());
+    }
+
+    #[test]
+    fn a_file_added_from_the_explorer_can_go_to_a_zone_too() {
+        let (dir, library, _) = setup();
+        let sealer = FakeSealer(Mutex::new(0));
+        fs::write(dir.path().join("Public/dropped.png"), png()).unwrap();
+        library.scan().unwrap();
+        let id: String = library.db().query_row("SELECT id FROM items WHERE file_name = 'dropped.png'", [], |r| r.get(0)).unwrap();
+        assert_eq!(library.move_items_across(&[id], root_of(ZoneKind::Private), &sealer, &BOTH).unwrap(), 1);
+        assert_eq!(names(&library, ZoneKind::Private), ["dropped.png"]);
     }
 
     #[test]

@@ -1,80 +1,132 @@
 # Laniakea
 
-Laniakea is a private, encrypted personal library for your files, links and notes. You organize everything with folders and booru-style tags, so finding something can be as quick as combining a few tags, and the app is meant to feel like something you open every day rather than an archive you visit once a year. It runs on your own machine, with no third-party account and no cloud sync, and its protected zones are encrypted so that nothing in them is readable on disk without your password.
+A private library for your files, on your own computer. Images, GIFs, videos, music and any other file, organized with folders and booru-style tags, with encrypted zones for what nobody else should see.
 
-## Status
+> [!WARNING]
+> **Early development, not audited.** The storage format may still change and there is no installer yet. Don't trust it with the only copy of anything you can't afford to lose.
 
-Laniakea is in early development. It has not been audited, its storage format may still change, and it is **not ready for use**. Please don't trust it with data you can't afford to lose.
+## The idea
 
-## How it's built
+A folder of files is easy to fill and hard to enjoy. Laniakea gives those files a place that is quick to search, pleasant to look at and meant to be opened every day, without handing them to anyone. There is no account, no cloud, no sync and no telemetry. The library is a folder you choose, on a drive you own.
 
-Laniakea is heavily vibe-coded: most of the code is written with AI assistance. That doesn't mean it's taken on faith. Every change goes through manual code review, the security-critical parts (encryption, key handling, sessions) get the most skeptical review of all, and security and performance are revisited and tested continuously rather than checked once.
+Three priorities decide every change, in this order: **security, then speed, then vitality** (an interface that feels alive but never makes you wait).
 
-## Zones
+### Three zones
 
-Everything in the library lives in one of three zones:
+| Zone | On disk | In the app |
+| --- | --- | --- |
+| **Public** | Ordinary files in ordinary folders, which you can also open from the Explorer | Always open |
+| **Private** | Encrypted: contents, names, folders, tags and thumbnails | Listed with a padlock until you unlock it |
+| **Hidden** | Encrypted in the same way | The same, and you can take it off the folder list |
 
-- **Public** holds ordinary, unencrypted files.
-- **Private** is fully encrypted and shown with a lock.
-- **Hidden** is encrypted the same way, and the app never reveals whether it exists.
+Every library has all three, so finding a Hidden zone says nothing about whether it is used.
 
-## Stack
+## What it does today
 
-- **Core:** Rust, with an Axum service layer
-- **Storage:** SQLite for the Public zone, and a separate SQLCipher database for each encrypted zone
-- **Interface:** Svelte
-- **Desktop shell:** Tauri
+**Organize**
 
-## Run it on Windows
+- Import files or whole folders, by copying or moving them. An original is only deleted once its copy has been verified.
+- Tags with colours, suggestions, typo detection and bulk editing. Filter by tags to include, tags to exclude or "any of these".
+- Search by name, filter by type of file, and sort by date, title, size, at random or by hand.
+- Five views (masonry, cards, list, headlines and a galaxy), remembered per folder, that stay fluid in folders with a hundred thousand files.
+- Move files between zones. They are encrypted or decrypted on the way, and nothing readable is left behind in Public's index or thumbnails.
+- A trash per zone, kept for 30 days.
 
-Laniakea is not packaged yet, so you build it from source. You need:
+**View**
+
+- Images: zoom, pan, rotation, pixel art mode, side-by-side comparison, histogram and camera data.
+- Videos: frame-by-frame steps, speed, playing backwards, repeating a section, named marks, resuming where you left off, and any frame as the thumbnail. Animated GIFs get most of the same controls.
+- Music: tags, cover, waveform, spectrogram, live spectrum and an equalizer.
+- Any other kind of file can be kept and organized, but not viewed.
+
+**Protect**
+
+- One master password, and optionally separate ones for Private and Hidden.
+- Lock everything with a shortcut (`Ctrl + Shift + L`) or after a time without activity.
+- Back up everything, or only some zones or the settings, into one encrypted file. Restore it into an empty folder, add it to your current library or replace the library with it.
+
+**Make it yours**
+
+- More than 40 themes and a builder for your own, configurable viewer shortcuts and right-click menus, and animations you can reduce or turn off.
+- English and Spanish.
+
+The formats it can show, and why some are missing, are in [docs/formats.md](docs/formats.md).
+
+### Not there yet
+
+- Videos and music can only live in Public. Private and Hidden take images and other files, up to 512 MB each.
+- Decrypted copies can't be exported from the app. To take a file out of a protected zone, move it to Public.
+- Protected zones don't lock by themselves when Windows sleeps or its screen locks, only after inactivity if you turn that on.
+- It is developed and tested for Windows. The core also builds on Linux, but the app is not supported there or on macOS.
+
+## Security
+
+- **Encryption.** Files are sealed with XChaCha20-Poly1305, each with its own random key. The index of each protected zone is a separate SQLCipher database. Passwords go through Argon2id (256 MiB) and are never stored. All of it comes from known libraries; there is no homemade cryptography.
+- **Separate processes.** The *guardian* is the only process that holds the keys of your files. The *worker* makes the thumbnails and reads music without ever seeing a key, so a malicious file that breaks it finds none. The service in between listens on this computer only.
+- **Nothing readable left behind.** Starting the app unlocks nothing, and locking a zone wipes its keys and drops its names and thumbnails from the app. Tests look for traces of protected data on disk.
+
+> [!IMPORTANT]
+> **There is no recovery.** If you forget the master password, nobody can open your protected zones again, not even with the source code.
+
+It does not protect you from malware running while a zone is unlocked, from someone looking at your screen, or from old blocks an SSD may keep after a file is deleted. While a zone is unlocked, the service also holds the key of that zone's index (names and tags, not contents).
+
+The details are in [docs/crypto-format.md](docs/crypto-format.md), [docs/protected-zones.md](docs/protected-zones.md), [docs/process-isolation.md](docs/process-isolation.md) and [docs/backup.md](docs/backup.md).
+
+## Build it on Windows
+
+You need:
 
 - [Rust](https://rustup.rs) (stable) and the Visual Studio C++ build tools
-- [Node.js](https://nodejs.org) 20 or newer
-- [Strawberry Perl](https://strawberryperl.com) and [NASM](https://nasm.us), for the SQLite build
-  (SQLCipher). Strawberry Perl must come before Git's perl on `PATH`, so build
-  from PowerShell, not Git Bash.
+- [Node.js](https://nodejs.org) 22 or newer
+- [Strawberry Perl](https://strawberryperl.com), to build SQLCipher. It must come before Git's perl on `PATH`, so use PowerShell and not Git Bash. [NASM](https://nasm.us) is recommended too.
 - WebView2, which Windows 11 already has
 
-From the repository folder, in PowerShell:
+In PowerShell:
 
-```
-cd ui
+```powershell
+git clone https://github.com/MattMartirian/Laniakea.git
+cd Laniakea\ui
 npm install
+$env:LANIAKEA_DEVTOOLS = 'off'
 npm run build
 cd ..
-cargo run -p laniakea-desktop
+cargo build --release
+.\target\release\laniakea.exe
 ```
 
-The first build takes several minutes. On first run, Laniakea asks where to
-keep the library; any folder on any drive works. The choice is saved in
-`%LOCALAPPDATA%\Laniakea\service\config.json`.
+The first build takes several minutes. Build the whole workspace, as above: the app needs `laniakea-worker.exe` and `laniakea-guardian.exe` next to `laniakea.exe`. Without them there are no thumbnails and no protected zones.
 
-For a faster, optimized build use `cargo build --release -p laniakea-desktop`
-and run `target\release\laniakea.exe`. Release builds carry the UI inside the
-executable, so run `npm run build` first.
+On the first run a wizard asks where to keep the library and for your master password. The app's own settings are in `%LOCALAPPDATA%\Laniakea`.
 
-### While developing
+## Develop
 
-One command runs the app with fast reloads:
-
-```
+```powershell
 cd ui
+npm install
 npm run desktop
 ```
 
-It starts the Vite dev server and the desktop app in debug. Changes under
-`ui/` show up in the window at once (hot reload). Changes to the Rust crates
-rebuild only what changed and restart the app on their own, in a few
-seconds. Stop it with Ctrl+C. It needs port 47820 free, so close any other
-Laniakea first.
+This builds the worker and the guardian and opens the app in debug. Changes in `ui/` show at once, and changes in the Rust code rebuild and restart the app. It needs port 47820 free, so close any other Laniakea first. To try things without touching your own library, set `$env:LANIAKEA_HOME` to an empty folder first (debug builds only).
 
-### How the pieces fit
+| Part | What it is |
+| --- | --- |
+| `crates/laniakea-core` | The library on disk: folders, indexes, import, tags, trash, backups |
+| `crates/laniakea-crypto` | Encrypted formats and key handling |
+| `crates/laniakea-guardian` | The process that holds the keys |
+| `crates/laniakea-worker` | The process that decodes untrusted files |
+| `crates/laniakea-service` | The local HTTP API (Axum) that ties them together and serves the interface |
+| `crates/laniakea-desktop` | The window (Tauri and WebView2) |
+| `ui` | The interface (Svelte), see [ui/README.md](ui/README.md) |
 
-- `crates/laniakea-core`: the library on disk (folders, index, import, thumbnails). No HTTP.
-- `crates/laniakea-service`: the Axum API over the core, plus the web UI it serves. Loopback only.
-- `crates/laniakea-desktop`: the Tauri window. It starts the service and opens its single-use launch address, which turns into a session cookie.
-- `ui`: the Svelte interface. `npm run dev` still runs it in a browser against an in-memory mock; `npm run desktop` runs it in the app against the real service.
+Conventions and checks are in [CONTRIBUTING.md](CONTRIBUTING.md).
+
+### Written with AI
+
+Most of the code is written with AI assistance, and that is worth knowing before you trust it. Changes are kept small so they can be reviewed, the security-critical parts get the most scrutiny, and tests run on every change. None of that replaces an external audit, which has not happened.
+
+## Where it is going
+
+Work is now on closing 0.1, the base library. Planned after that, with no dates: video and music in protected zones, saving links and notes, use from a phone on your own network, and an installer.
 
 ## License
 

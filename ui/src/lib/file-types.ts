@@ -16,6 +16,7 @@ export const FILE_TYPES: readonly FileTypeDef[] = [
   { id: 'gif', icon: 'gif' },
   { id: 'video', icon: 'video' },
   { id: 'audio', icon: 'audio' },
+  { id: 'file', icon: 'file' },
 ];
 
 const KNOWN = new Set(FILE_TYPES.map((d) => d.id));

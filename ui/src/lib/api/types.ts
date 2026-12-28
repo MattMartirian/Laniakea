@@ -1,7 +1,7 @@
 /** Shapes the UI expects from the service. The mock implements the same contract. */
 
 export type ZoneKind = 'public' | 'private' | 'hidden';
-export type ItemKind = 'image' | 'video' | 'audio' | 'link' | 'note' | 'pdf';
+export type ItemKind = 'image' | 'video' | 'audio' | 'link' | 'note' | 'pdf' | 'file';
 
 export interface FolderNode {
   id: string;

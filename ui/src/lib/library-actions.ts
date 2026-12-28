@@ -6,7 +6,7 @@
 import { api } from './api';
 import { ApiError, type FolderNode, type ImportMode, type MoveResult, type ZoneKind } from './api/types';
 import { t } from './i18n/index.svelte';
-import { hasNativeDialogs, pickImages } from './native';
+import { hasNativeDialogs, pickFiles, pickFolders } from './native';
 import { deletePolicy } from './state/deletepolicy.svelte';
 import { dialogs } from './state/dialogs.svelte';
 import { jobs } from './state/jobs.svelte';
@@ -94,8 +94,8 @@ export function editItemTitle(id: string, title: string, fileName: string): void
   };
 }
 
-/** Picks image files with the native dialog, then asks copy or move. */
-export async function importInto(folder: FolderNode | null = currentTarget()): Promise<void> {
+/** Picks files, or whole folders, with the native dialog, then asks copy or move. */
+export async function importInto(folder: FolderNode | null = currentTarget(), what: 'files' | 'folders' = 'files'): Promise<void> {
   if (!folder || !canAdd(folder)) {
     toasts.show(t('folder.publicOnly'));
     return;
@@ -104,7 +104,7 @@ export async function importInto(folder: FolderNode | null = currentTarget()): P
     toasts.show(t('import.needsDesktop'));
     return;
   }
-  const paths = await pickImages(t('import.pick'), t('import.filter'));
+  const paths = what === 'files' ? await pickFiles(t('import.pick')) : await pickFolders(t('import.pickFolder'));
   if (paths.length === 0) return;
   dialogs.importing = { folderId: folder.id, folderLabel: folderLabel(folder), paths };
 }

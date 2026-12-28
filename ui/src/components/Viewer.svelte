@@ -6,6 +6,7 @@
    */
   import { onDestroy, onMount, untrack } from 'svelte';
   import Icon from './Icon.svelte';
+  import FileView from './FileView.svelte';
   import ImageView, { stepZoom } from './ImageView.svelte';
   import AudioView from './AudioView.svelte';
   import ItemDetails from './ItemDetails.svelte';
@@ -194,6 +195,8 @@
 
   const isVideo = $derived(item?.kind === 'video');
   const isAudio = $derived(item?.kind === 'audio');
+  /** A kind the app does not open: nothing to zoom, turn or compare. */
+  const isFile = $derived(item?.kind === 'file');
   /** Has a timeline the bar drives, marks and a section: a video or a song. */
   const isTimed = $derived(isVideo || isAudio);
   /** What the media worker read from the song on screen; null while it is read, and for anything but a song. */
@@ -549,7 +552,7 @@
       case 'nextFile': go(1); return true;
       case 'info': showInfo = !showInfo; return true;
       case 'compare':
-        if (isTimed) return false;
+        if (isTimed || isFile) return false;
         toggleCompare();
         return true;
       case 'advanced':
@@ -602,7 +605,7 @@
   <header class="bar">
     <span class="position">{t('viewer.position', { index: index + 1, count })}</span>
     <span class="title">{shownTitle}</span>
-    {#if !isAudio}
+    {#if !isAudio && !isFile}
     <div class="tools" role="toolbar" aria-label={t('viewer.tools')}>
       <button class="btn icon ghost" type="button" aria-label={hint(t('viewer.zoomOut'), 'zoomOut')} onclick={() => zoomBy(false)}>
         <Icon name="minus" />
@@ -634,7 +637,7 @@
       {/if}
     </div>
     {/if}
-    {#if !isTimed}
+    {#if !isTimed && !isFile}
       <button
         class="btn icon ghost"
         type="button"
@@ -645,7 +648,7 @@
         <Icon name="compare" />
       </button>
     {/if}
-    {#if settings.advancedAvailable && !isAudio}
+    {#if settings.advancedAvailable && !isAudio && !isFile}
       <button
         class="btn icon ghost"
         type="button"
@@ -703,6 +706,8 @@
               <div class="frame" in:mFade={{ kind: 'micro' }}>
                 {#if isAudio}
                 <AudioView {item} info={audioInfo} view={settings.audioView} {controls} bind:video bind:failed={mediaFailed} ontap={() => controls.togglePlay()} />
+                {:else if isFile}
+                <FileView {item} />
                 {:else}
                 <ImageView
                   bind:this={imageView}

@@ -180,6 +180,7 @@ export const MENU_ACTIONS: Record<MenuTarget, MenuAction[]> = {
   background: [
     { ...plain('newFolder', 'plus'), run: (ctx) => newFolder(ctx.folder ?? currentTarget()) },
     { ...plain('import', 'upload'), run: (ctx) => void importInto(ctx.folder ?? currentTarget()) },
+    { ...plain('importFolder', 'folder'), run: (ctx) => void importInto(ctx.folder ?? currentTarget(), 'folders') },
     ...viewToggles,
     { ...selectionMenu(), available: (ctx) => ctx.selection !== undefined },
     { ...plain('selectAll', 'select'), available: (ctx) => ctx.selectAll !== undefined, run: (ctx) => ctx.selectAll?.() },

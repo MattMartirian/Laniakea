@@ -44,6 +44,8 @@ struct Source {
 pub struct Backup<'a> {
     library: &'a Library,
     _files: MutexGuard<'a, ()>,
+    /// A transfer would be copied half done, with the note that says how to finish it.
+    _turn: MutexGuard<'a, ()>,
     parts: BackupParts,
     zones: Vec<ZoneEntry>,
     /// Copies of the indexes as they were at the start. Wiped when this is dropped: the Public one has readable names.
@@ -79,6 +81,7 @@ impl Library {
     /// then on they may.
     pub fn begin_backup(&self, parts: BackupParts) -> Result<Backup<'_>> {
         let parts = parts.normalized();
+        let turn = self.transfer_turn();
         let files = self.files_lock();
         let registry = ZoneRegistry::load(&self.layout)?;
         let picked = |kind| match kind {
@@ -87,7 +90,7 @@ impl Library {
             ZoneKind::Hidden => parts.hidden.structure,
         };
         let zones: Vec<ZoneEntry> = registry.entries().iter().filter(|z| picked(z.kind)).cloned().collect();
-        let mut backup = Backup { library: self, _files: files, parts, zones: zones.clone(), snapshots: Vec::new() };
+        let mut backup = Backup { library: self, _turn: turn, _files: files, parts, zones: zones.clone(), snapshots: Vec::new() };
         if parts.public.structure {
             backup.snapshot(ZoneKind::Public, &self.layout.public_db(), "index/public.db")?;
         }

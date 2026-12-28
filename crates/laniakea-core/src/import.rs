@@ -1,8 +1,7 @@
 //! Bringing files into the library and moving them between folders.
 //!
-//! Moves follow INV-D4: a moved file is copied, verified by hash and only
-//! then is the original removed. A rename on the same volume is atomic, so it
-//! needs no copy.
+//! What comes from outside goes through `transfer.rs`. A move between folders of
+//! Public is a rename, which is atomic, so it needs no copy.
 
 use std::fs::{self, File};
 use std::io::{self, Read};
@@ -14,8 +13,9 @@ use rusqlite::params;
 use crate::error::{Error, Result};
 use crate::ids::{self, PUBLIC_ROOT};
 use crate::library::Library;
-use crate::media;
 use crate::model::{ImportMode, ImportReport};
+use crate::sealer::NoSealer;
+use crate::transfer::copy_durably;
 
 pub(crate) fn hash_file(path: &Path) -> Result<String> {
     let mut hasher = blake3::Hasher::new();
@@ -48,27 +48,11 @@ pub(crate) fn title_of(file_name: &str) -> String {
 }
 
 /// Gives the copy the date of its original. Windows does it on its own when it copies; other systems do not.
-fn keep_modified(from: &Path, copy: &Path) -> std::io::Result<()> {
+pub(crate) fn keep_modified(from: &Path, copy: &Path) -> std::io::Result<()> {
     if cfg!(windows) {
         return Ok(());
     }
     fs::File::options().write(true).open(copy)?.set_modified(fs::metadata(from)?.modified()?)
-}
-
-/// Copies `from` to `to` through a temporary name in the same folder, so a
-/// half-written file never looks like a real one.
-fn copy_file(from: &Path, to: &Path) -> Result<()> {
-    let name = to.file_name().ok_or(Error::InvalidName)?.to_string_lossy();
-    let partial = to.with_file_name(format!(".{name}.part"));
-    if let Err(err) = fs::copy(from, &partial).and_then(|_| keep_modified(from, &partial)) {
-        let _ = fs::remove_file(&partial);
-        return Err(err.into());
-    }
-    if let Err(err) = fs::rename(&partial, to) {
-        let _ = fs::remove_file(&partial);
-        return Err(err.into());
-    }
-    Ok(())
 }
 
 /// Moves a file: rename when possible, else copy, verify and delete.
@@ -77,92 +61,27 @@ pub(crate) fn move_file(from: &Path, to: &Path) -> Result<String> {
     if fs::rename(from, to).is_ok() {
         return hash_file(to);
     }
+    // A half-written file never has the name of a real one.
+    let name = to.file_name().ok_or(Error::InvalidName)?.to_string_lossy();
+    let partial = to.with_file_name(format!(".{name}.part"));
     let original = hash_file(from)?;
-    copy_file(from, to)?;
-    let copied = hash_file(to)?;
-    if copied != original {
+    if let Err(err) = copy_durably(from, &partial).and_then(|()| Ok(fs::rename(&partial, to)?)) {
+        let _ = fs::remove_file(&partial);
+        return Err(err);
+    }
+    if hash_file(to)? != original {
         let _ = fs::remove_file(to);
         return Err(Error::VerifyFailed);
     }
     fs::remove_file(from)?;
-    Ok(copied)
+    Ok(original)
 }
 
 impl Library {
     /// Imports files of any kind into a Public folder. What cannot be taken is
     /// skipped and left untouched. Folders go through [`Library::import_plan`].
     pub fn import(&self, folder_id: &str, paths: &[impl AsRef<Path>], mode: ImportMode) -> Result<ImportReport> {
-        let dir = {
-            let conn = self.db();
-            Self::require_folder(&conn, folder_id)?;
-            self.folder_dir(&conn, folder_id)?
-        };
-        fs::create_dir_all(&dir)?;
-        let mut report = ImportReport::default();
-        for path in paths {
-            match self.import_one(folder_id, &dir, path.as_ref(), mode) {
-                Ok(()) => report.imported += 1,
-                Err(Error::Unsupported | Error::InvalidName | Error::NotProcessable) => report.skipped += 1,
-                Err(_) => report.failed += 1,
-            }
-        }
-        Ok(report)
-    }
-
-    fn import_one(&self, folder_id: &str, dir: &Path, source: &Path, mode: ImportMode) -> Result<()> {
-        let meta = fs::metadata(source)?;
-        if !meta.is_file() {
-            return Err(Error::Unsupported);
-        }
-        let (kind, (width, height)) = media::classify(source, self.decoder.as_ref())?;
-        let wanted = source.file_name().ok_or(Error::InvalidName)?.to_string_lossy().into_owned();
-        let wanted = crate::names::check_name(&wanted)?;
-
-        // File changes are serialized; the database lock is not held while
-        // copying, so browsing stays responsive during an import.
-        let _files = self.files_lock();
-        let file_name = {
-            let conn = self.db();
-            Self::free_file_name(&conn, folder_id, dir, &wanted)?
-        };
-        let dest = dir.join(&file_name);
-        let hash = match mode {
-            ImportMode::Copy => {
-                copy_file(source, &dest)?;
-                hash_file(&dest)?
-            }
-            ImportMode::Move => move_file(source, &dest)?,
-        };
-
-        let conn = self.db();
-        let inserted = conn.execute(
-            "INSERT INTO items (id, folder_id, file_name, title, kind, size, modified, added, width, height, hash)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
-            params![
-                ids::new_id(),
-                folder_id,
-                file_name,
-                title_of(&file_name),
-                kind.as_str(),
-                meta.len() as i64,
-                millis(meta.modified()),
-                now_millis(),
-                width,
-                height,
-                hash,
-            ],
-        );
-        // Still holding the database: no read can settle a view between the insert and this.
-        self.unsettle();
-        if let Err(err) = inserted {
-            // Never lose the user's file: a moved original now lives at
-            // `dest`, so only a plain copy is cleaned up.
-            if mode == ImportMode::Copy {
-                let _ = fs::remove_file(&dest);
-            }
-            return Err(err.into());
-        }
-        Ok(())
+        self.import_files(folder_id, paths, mode, &NoSealer)
     }
 
     /// Moves items to another Public folder, keeping their tags. Returns how

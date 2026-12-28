@@ -10,7 +10,7 @@ use crate::error::{Error, Result};
 use crate::ids::PUBLIC_ROOT;
 use crate::migration;
 
-const SCHEMA_VERSION: i32 = 23;
+const SCHEMA_VERSION: i32 = 24;
 
 const SCHEMA_V1: &str = "
 CREATE TABLE folders (
@@ -383,7 +383,40 @@ fn migrate_to(conn: &Connection, root_id: &str, target: i32) -> Result<()> {
         conn.execute_batch("VACUUM; PRAGMA user_version = 23;")?;
         flush(conn)?;
     }
+    if version < 24 && 24 <= target {
+        // What a transfer to this zone is about to do, written down before it starts so that one that is cut can be
+        // taken back or finished (`transfer.rs`). Empty while nothing is being transferred.
+        conn.execute_batch(
+            "BEGIN;
+             CREATE TABLE transfers (id TEXT PRIMARY KEY, state TEXT NOT NULL, moves INTEGER NOT NULL);
+             CREATE TABLE transfer_folders (transfer_id TEXT NOT NULL, folder_id TEXT NOT NULL, source TEXT NOT NULL);
+             CREATE TABLE transfer_files (
+                 item_id     TEXT PRIMARY KEY,
+                 transfer_id TEXT NOT NULL,
+                 source      TEXT,
+                 from_zone   TEXT,
+                 from_item   TEXT,
+                 staged      INTEGER NOT NULL DEFAULT 0,
+                 size        INTEGER NOT NULL DEFAULT 0,
+                 modified    INTEGER NOT NULL DEFAULT 0
+             );
+             PRAGMA user_version = 24; COMMIT;",
+        )?;
+    }
     Ok(())
+}
+
+/// Runs `work` as one transaction that is on the disk when this returns, and not only in a cache.
+pub(crate) fn durably<T>(conn: &Connection, work: impl FnOnce() -> Result<T>) -> Result<T> {
+    conn.execute_batch("PRAGMA synchronous = FULL")?;
+    let done = (|| {
+        let transaction = conn.unchecked_transaction()?;
+        let value = work()?;
+        transaction.commit()?;
+        Ok(value)
+    })();
+    let _ = conn.execute_batch("PRAGMA synchronous = NORMAL");
+    done
 }
 
 /// Writes everything committed so far into the database file and empties the journal beside it. After it, what was

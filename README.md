@@ -25,7 +25,7 @@ Every library has all three, so finding a Hidden zone says nothing about whether
 
 **Organize**
 
-- Import files or whole folders, by copying or moving them. An original is only deleted once its copy has been verified.
+- Import files or whole folders, by copying or moving them, all or nothing: if it is cut halfway it is undone, and an original is only deleted once every copy has been verified.
 - Tags with colours, suggestions, typo detection and bulk editing. Filter by tags to include, tags to exclude or "any of these".
 - Search by name, filter by type of file, and sort by date, title, size, at random or by hand.
 - Five views (masonry, cards, list, headlines and a galaxy), remembered per folder, that stay fluid in folders with a hundred thousand files.
@@ -70,7 +70,7 @@ The formats it can show, and why some are missing, are in [docs/formats.md](docs
 
 It does not protect you from malware running while a zone is unlocked, from someone looking at your screen, or from old blocks an SSD may keep after a file is deleted. While a zone is unlocked, the service also holds the key of that zone's index (names and tags, not contents).
 
-The details are in [docs/crypto-format.md](docs/crypto-format.md), [docs/protected-zones.md](docs/protected-zones.md), [docs/process-isolation.md](docs/process-isolation.md) and [docs/backup.md](docs/backup.md).
+The details are in [docs/crypto-format.md](docs/crypto-format.md), [docs/protected-zones.md](docs/protected-zones.md), [docs/process-isolation.md](docs/process-isolation.md), [docs/backup.md](docs/backup.md) and [docs/transfers.md](docs/transfers.md).
 
 ## Build it on Windows
 

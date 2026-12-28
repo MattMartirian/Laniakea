@@ -1,7 +1,8 @@
 //! Long tasks the user starts on purpose (import, delete, export) run as background
 //! jobs, so the UI never waits on them. The UI polls `GET /api/jobs` for
 //! their progress. Jobs report counts and opaque ids only: the UI already
-//! knows the names it asked about.
+//! knows the names it asked about. The one exception is the file that made an
+//! import be called off, which goes away with the job.
 
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -34,6 +35,12 @@ pub struct JobView {
     /// Not supported (an import of a file that is not an image).
     pub skipped: u64,
     pub failed: u64,
+    /// Originals of a move that could not be deleted, though their copies arrived.
+    pub kept: u64,
+    /// Why it was called off, as an error code. Nothing was changed.
+    pub problem: Option<&'static str>,
+    /// The name of the file it was called off for.
+    pub blocked: Option<String>,
     pub finished: bool,
 }
 
@@ -57,7 +64,7 @@ impl Jobs {
     /// Registers a job and returns its id.
     pub fn add(&self, kind: JobKind, folder_id: Option<String>, zone: ZoneKind, total: u64) -> String {
         let id = secret()[..32].to_owned();
-        let view = JobView { id: id.clone(), kind, folder_id, total, done: 0, skipped: 0, failed: 0, finished: false };
+        let view = JobView { id: id.clone(), kind, folder_id, total, done: 0, skipped: 0, failed: 0, kept: 0, problem: None, blocked: None, finished: false };
         self.entries().push(Entry { view, zone, finished_at: None });
         id
     }
@@ -74,6 +81,22 @@ impl Jobs {
             entry.view.skipped += skipped;
             entry.view.failed += failed;
         }
+    }
+
+    /// Notes how many originals stayed because they could not be deleted.
+    pub fn keep(&self, id: &str, kept: u64) {
+        if let Some(entry) = self.entries().iter_mut().find(|e| e.view.id == id) {
+            entry.view.kept = kept;
+        }
+    }
+
+    /// Ends a job that was called off: what it had counted was taken back.
+    pub fn call_off(&self, id: &str, problem: &'static str, blocked: Option<String>) {
+        if let Some(entry) = self.entries().iter_mut().find(|e| e.view.id == id) {
+            (entry.view.done, entry.view.skipped, entry.view.failed) = (0, 0, 0);
+            (entry.view.problem, entry.view.blocked) = (Some(problem), blocked);
+        }
+        self.finish(id);
     }
 
     pub fn finish(&self, id: &str) {

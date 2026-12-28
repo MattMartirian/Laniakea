@@ -1,5 +1,5 @@
 //! Importing whole folders: what is in them is listed first, so the total is known and the space can be checked
-//! before anything is touched, and then brought in one file at a time under the same folders.
+//! before anything is touched, and then brought in as one transfer (`transfer.rs`) under the same folders.
 //!
 //! Links and junctions inside a folder are not followed: they could lead anywhere, or back to where they are.
 
@@ -8,20 +8,15 @@ use std::path::{Path, PathBuf};
 
 use crate::error::{Error, Result};
 use crate::library::Library;
+use crate::media;
 use crate::model::{ImportMode, ImportReport, ZoneKind};
 use crate::names::{check_name, is_system_file};
 use crate::sealer::Sealer;
+use crate::transfer::{Incoming, NewFolder, Order, Origin, Step, Stopped, check_access};
 
 const MAX_DEPTH: usize = 64;
 /// Left free on the library's drive after an import: the index, thumbnails and Windows need room too.
 const RESERVE: u64 = 256 * 1024 * 1024;
-
-struct PlannedFolder {
-    /// Position in the plan of the folder it goes in; `None` is the folder imported into.
-    parent: Option<usize>,
-    name: String,
-    source: PathBuf,
-}
 
 struct PlannedFile {
     folder: Option<usize>,
@@ -32,32 +27,30 @@ struct PlannedFile {
 /// What an import will bring in. Parents come before their children.
 #[derive(Default)]
 pub struct ImportPlan {
-    folders: Vec<PlannedFolder>,
+    folders: Vec<NewFolder>,
     files: Vec<PlannedFile>,
     /// Links, and names no folder here can have. Left where they are.
     skipped: u64,
-    /// What could not be read.
-    failed: u64,
+    /// What could not be read, by name.
+    unreadable: Vec<String>,
 }
 
 impl ImportPlan {
     /// Files the import goes through, those left out included.
     pub fn total(&self) -> u64 {
-        self.files.len() as u64 + self.skipped + self.failed
+        self.files.len() as u64 + self.skipped + self.unreadable.len() as u64
     }
 
-    /// Bytes the library's drive must have free. A move inside one drive takes no more than it already does, except
-    /// into a protected zone, where each file is there twice until its sealed copy has been checked.
-    fn space_needed(&self, zone: ZoneKind, mode: ImportMode, library: &Path) -> u64 {
-        let stays = |file: &&PlannedFile| mode == ImportMode::Copy || !same_volume(&file.source, library);
-        let added: u64 = self.files.iter().filter(stays).map(|f| f.size).sum();
-        let twice = if zone == ZoneKind::Public { 0 } else { self.files.iter().map(|f| f.size).max().unwrap_or(0) };
-        added.saturating_add(twice)
+    /// Bytes the import takes on the library's drive while it runs. Only a move to Public inside one drive takes none:
+    /// everywhere else the originals stay until all the copies are there.
+    pub fn space_needed(&self, zone: ZoneKind, mode: ImportMode, library: &Path) -> u64 {
+        let copied = |file: &&PlannedFile| zone != ZoneKind::Public || mode == ImportMode::Copy || !same_volume(&file.source, library);
+        self.files.iter().filter(copied).map(|f| f.size).sum()
     }
 
     fn add(&mut self, path: &Path, folder: Option<usize>, depth: usize) {
         let Ok(meta) = fs::metadata(path) else {
-            self.failed += 1;
+            self.unreadable.push(shown_name(path));
             return;
         };
         if meta.is_file() {
@@ -70,10 +63,10 @@ impl ImportPlan {
             return;
         };
         let Ok(entries) = fs::read_dir(path) else {
-            self.failed += 1;
+            self.unreadable.push(shown_name(path));
             return;
         };
-        self.folders.push(PlannedFolder { parent: folder, name, source: path.to_owned() });
+        self.folders.push(NewFolder { parent: folder, name, source: path.to_owned() });
         let here = Some(self.folders.len() - 1);
         for entry in entries {
             match entry.and_then(|e| Ok((e.file_type()?, e))) {
@@ -81,14 +74,18 @@ impl ImportPlan {
                 // What Windows and macOS leave in a folder to draw it is not the user's.
                 Ok((_, entry)) if is_system_file(&entry.file_name().to_string_lossy()) => {}
                 Ok((_, entry)) => self.add(&entry.path(), here, depth + 1),
-                Err(_) => self.failed += 1,
+                Err(_) => self.unreadable.push(shown_name(path)),
             }
         }
     }
 }
 
+fn shown_name(path: &Path) -> String {
+    path.file_name().unwrap_or(path.as_os_str()).to_string_lossy().into_owned()
+}
+
 /// Whether both paths are on the same drive. When that cannot be told, they are taken to be on different ones.
-fn same_volume(a: &Path, b: &Path) -> bool {
+pub(crate) fn same_volume(a: &Path, b: &Path) -> bool {
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
@@ -114,7 +111,7 @@ impl Library {
                     _ => true,
                 };
                 if overlaps {
-                    plan.failed += 1;
+                    plan.unreadable.push(shown_name(path));
                     continue;
                 }
             }
@@ -126,60 +123,83 @@ impl Library {
     /// Fails as [`Error::NoSpace`] when the library's drive has no room for the plan. A drive that does not say how
     /// much it has free is given the benefit of the doubt.
     pub fn check_space(&self, plan: &ImportPlan, zone: ZoneKind, mode: ImportMode) -> Result<()> {
-        let needed = plan.space_needed(zone, mode, self.root());
+        if self.space_missing(plan.space_needed(zone, mode, self.root())) > 0 { Err(Error::NoSpace) } else { Ok(()) }
+    }
+
+    /// How many bytes the library's drive lacks to take `needed` more and still have some to spare.
+    pub fn space_missing(&self, needed: u64) -> u64 {
         match fs4::available_space(self.root()) {
-            Ok(free) if needed > 0 && free < needed.saturating_add(RESERVE) => Err(Error::NoSpace),
-            _ => Ok(()),
+            Ok(free) if needed > 0 => needed.saturating_add(RESERVE).saturating_sub(free),
+            _ => 0,
         }
     }
 
-    /// Brings a plan into `folder_id` of `zone`, telling `step` what became of each file. An imported folder never
-    /// joins one that is already there: it gets a number, as a file with a taken name does.
-    pub fn import_plan(&self, zone: ZoneKind, folder_id: &str, plan: &ImportPlan, mode: ImportMode, sealer: &dyn Sealer, step: &mut dyn FnMut(ImportReport)) {
-        step(ImportReport { imported: 0, skipped: plan.skipped, failed: plan.failed });
-        let mut made: Vec<Option<String>> = Vec::with_capacity(plan.folders.len());
-        for folder in &plan.folders {
-            let parent = folder.parent.map_or(Some(folder_id), |at| made[at].as_deref());
-            made.push(parent.and_then(|parent| self.new_folder(zone, parent, &folder.name).ok()));
+    /// The names of the files that cannot come, as far as can be told without copying them.
+    pub fn blocked_files(&self, plan: &ImportPlan, zone: ZoneKind, mode: ImportMode) -> Vec<String> {
+        let refused = |file: &&PlannedFile| {
+            let path = &file.source;
+            check_name(&shown_name(path)).is_err()
+                || check_access(path, mode == ImportMode::Move).is_err()
+                // Until the block format, a protected zone takes no audio or video, nor what does not fit in memory.
+                || (zone != ZoneKind::Public && (file.size > media::MAX_FILE || !matches!(media::sniff_timed(path), Ok(None))))
+        };
+        plan.unreadable.iter().cloned().chain(plan.files.iter().filter(refused).map(|file| shown_name(&file.source))).collect()
+    }
+
+    /// Brings a plan into a folder: all of it, or nothing when a file cannot come and `leave_out` does not
+    /// allow going on without it. `step` is told as each file is dealt with. Returns how many originals of a move could
+    /// not be deleted.
+    ///
+    /// An imported folder never joins one that is already there: it gets a number, as a file with a taken name does.
+    pub fn import_plan(
+        &self,
+        folder_id: &str,
+        plan: ImportPlan,
+        mode: ImportMode,
+        leave_out: bool,
+        sealer: &dyn Sealer,
+        step: &mut dyn FnMut(ImportReport),
+    ) -> std::result::Result<u64, Stopped> {
+        if let (Some(name), false) = (plan.unreadable.first(), leave_out) {
+            return Err(Stopped { error: Error::Unsupported, file: Some(name.clone()) });
         }
-        for file in &plan.files {
-            let target = file.folder.map_or(Some(folder_id), |at| made[at].as_deref());
-            let source = std::slice::from_ref(&file.source);
-            let report = match (target, zone) {
-                (None, _) => Err(Error::NotFound),
-                (Some(target), ZoneKind::Public) => self.import(target, source, mode),
-                (Some(target), zone) => self.import_to_zone(zone, target, source, mode, sealer),
-            };
-            step(report.unwrap_or(ImportReport { imported: 0, skipped: 0, failed: 1 }));
-        }
-        if mode == ImportMode::Move {
-            // Children come after their parents, so backwards each folder is seen once its own are gone. One that
-            // still holds something is not removed.
-            for folder in plan.folders.iter().rev() {
-                let _ = fs::remove_dir(&folder.source);
+        step(ImportReport { imported: 0, skipped: plan.skipped, failed: plan.unreadable.len() as u64 });
+        let order = Order {
+            zone: self.zone_of_folder(folder_id),
+            folder_id: folder_id.to_owned(),
+            folders: plan.folders,
+            files: plan.files.into_iter().map(|file| Incoming { folder: file.folder, origin: Origin::Outside(file.source) }).collect(),
+            moves: mode == ImportMode::Move,
+            leave_out,
+        };
+        let done = self.transfer_all(&order, sealer, &mut |what| {
+            step(match what {
+                Step::Ready => ImportReport { imported: 1, ..Default::default() },
+                Step::LeftOut(Error::Unsupported | Error::InvalidName | Error::NotProcessable) => ImportReport { skipped: 1, ..Default::default() },
+                Step::LeftOut(_) => ImportReport { failed: 1, ..Default::default() },
+            });
+        })?;
+        Ok(done.kept)
+    }
+
+    /// Imports loose files, leaving out the ones that cannot come.
+    pub(crate) fn import_files(&self, folder_id: &str, paths: &[impl AsRef<Path>], mode: ImportMode, sealer: &dyn Sealer) -> Result<ImportReport> {
+        let mut plan = ImportPlan::default();
+        for path in paths.iter().map(AsRef::as_ref) {
+            match fs::metadata(path) {
+                Ok(meta) if meta.is_file() => plan.files.push(PlannedFile { folder: None, source: path.to_owned(), size: meta.len() }),
+                Ok(_) => plan.skipped += 1,
+                Err(_) => plan.unreadable.push(shown_name(path)),
             }
         }
-    }
-
-    fn new_folder(&self, zone: ZoneKind, parent: &str, name: &str) -> Result<String> {
-        let mut wanted = name.to_owned();
-        for n in 2..10_000 {
-            let made = match zone {
-                ZoneKind::Public if self.folder_on_disk(parent, &wanted)? => Err(Error::NameTaken),
-                ZoneKind::Public => self.create_folder(parent, &wanted),
-                zone => self.create_zone_folder(zone, parent, &wanted),
-            };
-            match made {
-                Err(Error::NameTaken) => wanted = format!("{name} ({n})"),
-                done => return done,
-            }
-        }
-        Err(Error::NameTaken)
-    }
-
-    /// Whether Public has a directory of that name the index may not know about yet.
-    fn folder_on_disk(&self, parent: &str, name: &str) -> Result<bool> {
-        Ok(self.folder_dir(&self.db(), parent)?.join(name).exists())
+        let mut sum = ImportReport::default();
+        self.import_plan(folder_id, plan, mode, true, sealer, &mut |r| {
+            sum.imported += r.imported;
+            sum.skipped += r.skipped;
+            sum.failed += r.failed;
+        })
+        .map_err(|stopped| stopped.error)?;
+        Ok(sum)
     }
 }
 
@@ -215,10 +235,13 @@ mod tests {
     fn run(library: &Library, zone: ZoneKind, paths: &[PathBuf], mode: ImportMode) -> (u64, u64, u64) {
         let plan = library.plan_import(paths);
         let mut sum = (0, 0, 0);
-        library.import_plan(zone, root_of(zone), &plan, mode, &FakeSealer(Mutex::new(0)), &mut |r| {
-            sum = (sum.0 + r.imported, sum.1 + r.skipped, sum.2 + r.failed);
-        });
-        assert_eq!(plan.total(), sum.0 + sum.1 + sum.2, "every file is accounted for");
+        let total = plan.total();
+        library
+            .import_plan(root_of(zone), plan, mode, true, &FakeSealer(Mutex::new(0)), &mut |r| {
+                sum = (sum.0 + r.imported, sum.1 + r.skipped, sum.2 + r.failed);
+            })
+            .unwrap();
+        assert_eq!(total, sum.0 + sum.1 + sum.2, "every file is accounted for");
         sum
     }
 

@@ -19,6 +19,8 @@ pub fn routes() -> Router<Shared> {
     Router::new()
         .route("/jobs", get(jobs))
         .route("/jobs/import", post(import_job))
+        .route("/jobs/import/check", post(check_import))
+        .route("/jobs/cut", post(cut_transfers))
         .route("/jobs/delete", post(delete_job))
         .route("/jobs/export", post(export_job))
 }
@@ -29,6 +31,15 @@ struct ImportBody {
     folder_id: String,
     paths: Vec<PathBuf>,
     mode: ImportMode,
+    /// Files that cannot come are left out, instead of calling everything off.
+    #[serde(default)]
+    leave_out: bool,
+}
+
+impl ImportBody {
+    fn sources(&self) -> Vec<PathBuf> {
+        self.paths.iter().filter(|p| p.is_absolute()).cloned().collect()
+    }
 }
 
 /// Running and recently finished jobs.
@@ -36,13 +47,34 @@ async fn jobs(State(state): State<Shared>) -> Json<Value> {
     Json(json!(state.jobs.list()))
 }
 
+/// How transfers that were cut (the app closed, the power went) ended, each told once.
+async fn cut_transfers(State(state): State<Shared>, headers: HeaderMap) -> ApiResult<Json<Value>> {
+    Ok(Json(json!(library(&state)?.take_cut_transfers(&open_zones_of(&state, &headers)))))
+}
+
+/// What an import would take before starting it: how much room it needs, how much is missing, and the files that cannot
+/// come. Only the first few are named.
+async fn check_import(State(state): State<Shared>, headers: HeaderMap, Json(body): Json<ImportBody>) -> ApiResult<Json<Value>> {
+    const NAMED: usize = 20;
+    let zone = allowed(&state, &headers, library(&state)?.zone_of_folder(&body.folder_id))?;
+    let checked = blocking(&state, move |l| {
+        let plan = l.plan_import(&body.sources());
+        let needed = plan.space_needed(zone, body.mode, l.root());
+        let blocked = l.blocked_files(&plan, zone, body.mode);
+        Ok(
+            json!({ "needed": needed, "missing": l.space_missing(needed), "blockedCount": blocked.len(), "blocked": blocked.iter().take(NAMED).collect::<Vec<_>>() }),
+        )
+    });
+    Ok(Json(checked.await?))
+}
+
 /// Starts importing files and whole folders picked in a dialog or dropped on the window. What they hold is listed
-/// first, and nothing starts when the drive has no room for it.
+/// first, and nothing starts when the drive has no room for it. All of it arrives or, when something goes wrong, none.
 /// Paths are local, which is fine: only the local desktop window holds a
 /// session today. Returns the job id once the import is under way.
 async fn import_job(State(state): State<Shared>, headers: HeaderMap, Json(body): Json<ImportBody>) -> ApiResult<Json<Value>> {
     let zone = allowed(&state, &headers, library(&state)?.zone_of_folder(&body.folder_id))?;
-    let paths: Vec<PathBuf> = body.paths.into_iter().filter(|p| p.is_absolute()).collect();
+    let paths = body.sources();
     let library = library(&state)?;
     let plan = blocking(&state, move |l| {
         let plan = l.plan_import(&paths);
@@ -51,11 +83,18 @@ async fn import_job(State(state): State<Shared>, headers: HeaderMap, Json(body):
     })
     .await?;
     let id = state.jobs.add(JobKind::Import, Some(body.folder_id.clone()), zone, plan.total());
-    let (job, jobs) = (id.clone(), state.clone());
+    let (job, state) = (id.clone(), state.clone());
     tokio::task::spawn_blocking(move || {
-        let sealer = crate::protected::GuardianSealer(jobs.clone());
-        library.import_plan(zone, &body.folder_id, &plan, body.mode, &sealer, &mut |r| jobs.jobs.step(&job, r.imported, r.skipped, r.failed));
-        jobs.jobs.finish(&job);
+        let sealer = crate::protected::GuardianSealer(state.clone());
+        let jobs = &state.jobs;
+        let ended = library.import_plan(&body.folder_id, plan, body.mode, body.leave_out, &sealer, &mut |r| jobs.step(&job, r.imported, r.skipped, r.failed));
+        match ended {
+            Ok(kept) => {
+                jobs.keep(&job, kept);
+                jobs.finish(&job);
+            }
+            Err(stopped) => jobs.call_off(&job, super::code_of(&stopped.error), stopped.file),
+        }
     });
     Ok(Json(json!({ "id": id })))
 }

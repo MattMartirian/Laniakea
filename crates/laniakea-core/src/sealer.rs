@@ -20,6 +20,21 @@ pub trait Sealer: Send + Sync {
     fn open(&self, zone: ZoneKind, file: &str, stream: SealStream, wrapped_key: &[u8], container: &[u8]) -> Result<Vec<u8>>;
 }
 
+/// For work that only touches Public, where nothing is sealed.
+pub(crate) struct NoSealer;
+
+impl Sealer for NoSealer {
+    fn new_file_key(&self, _: ZoneKind, _: &str) -> Result<Vec<u8>> {
+        Err(crate::error::Error::Locked)
+    }
+    fn seal(&self, _: ZoneKind, _: &str, _: SealStream, _: &[u8], _: &[u8]) -> Result<Vec<u8>> {
+        Err(crate::error::Error::Locked)
+    }
+    fn open(&self, _: ZoneKind, _: &str, _: SealStream, _: &[u8], _: &[u8]) -> Result<Vec<u8>> {
+        Err(crate::error::Error::Locked)
+    }
+}
+
 #[cfg(test)]
 pub(crate) mod testing {
     use std::sync::Mutex;

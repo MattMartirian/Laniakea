@@ -18,7 +18,8 @@ use crate::ids;
 use crate::import::hash_file;
 use crate::library::Library;
 use crate::model::{ItemKind, ZoneKind};
-use crate::sealer::{SealStream, Sealer};
+use crate::sealer::Sealer;
+use crate::transfer::{Incoming, Order, Origin};
 use crate::wipe::wipe_file;
 use crate::zones::ZoneRegistry;
 
@@ -59,18 +60,19 @@ pub struct MoveReport {
 }
 
 /// An item with its bytes in the clear, in memory only, on its way from one zone to another.
+#[derive(Default)]
 pub(crate) struct Carried {
-    file_name: String,
-    title: String,
-    kind: String,
+    pub(crate) file_name: String,
+    pub(crate) title: String,
+    pub(crate) kind: String,
     pub(crate) size: i64,
     pub(crate) modified: i64,
-    added: i64,
-    width: i64,
-    height: i64,
+    pub(crate) added: i64,
+    pub(crate) width: i64,
+    pub(crate) height: i64,
     pub(crate) hash: String,
     /// In the order they were given.
-    tags: Vec<String>,
+    pub(crate) tags: Vec<String>,
     pub(crate) plain: Zeroizing<Vec<u8>>,
 }
 
@@ -111,7 +113,7 @@ pub(crate) fn insert(conn: &Connection, id: &str, folder: &str, name: &str, c: &
     Ok(())
 }
 
-fn free_zone_name(conn: &Connection, folder: &str, wanted: &str) -> Result<String> {
+pub(crate) fn free_zone_name(conn: &Connection, folder: &str, wanted: &str) -> Result<String> {
     let taken = |name: &str| -> Result<bool> {
         let found: Option<i32> =
             conn.query_row("SELECT 1 FROM items WHERE folder_id = ?1 AND file_name = ?2 COLLATE NOCASE", params![folder, name], |r| r.get(0)).optional()?;
@@ -144,37 +146,82 @@ impl Library {
         }
         self.with_index(target, |conn| Self::require_folder(conn, folder_id))?;
         let mut report = MoveReport::default();
+        // What changes zone goes together, as one transaction (`transfer.rs`).
+        let mut across: Vec<MovedItem> = Vec::new();
+        let mut known: std::collections::HashSet<String> = self.with_index(target, |conn| {
+            let mut stmt = conn.prepare("SELECT name FROM tags")?;
+            Ok(stmt.query_map([], |r| r.get::<_, String>(0).map(|name| name.to_lowercase()))?.collect::<rusqlite::Result<_>>()?)
+        })?;
         for id in item_ids.iter().filter(|id| ids::is_valid_id(id)) {
             let source = self.zone_of_item(id);
             if source != ZoneKind::Public && !open.contains(&source) {
                 continue;
             }
-            let from_folder = self
-                .with_index(source, |conn| Ok(conn.query_row("SELECT folder_id FROM items WHERE id = ?1", [id], |r| r.get::<_, String>(0)).optional()?))
-                .ok()
-                .flatten();
-            let Some(from_folder) = from_folder else { continue };
-            let tags = self.with_index(source, |conn| Ok(meta(conn, id)?.tags)).unwrap_or_default();
-            let (done, to, new_tags) = match (source, target) {
-                (ZoneKind::Public, ZoneKind::Public) => (self.move_items(std::slice::from_ref(id), folder_id).map(|n| n > 0), id.clone(), Vec::new()),
-                (s, t) if s == t => (self.move_within_zone(s, id, folder_id), id.clone(), Vec::new()),
-                (s, t) => match self.transfer(s, t, id, folder_id, sealer) {
-                    Ok((new_id, new_tags)) => (Ok(true), new_id, new_tags),
-                    Err(err) => (Err(err), String::new(), Vec::new()),
-                },
+            let found = self.with_index(source, |conn| {
+                let folder: String = conn.query_row("SELECT folder_id FROM items WHERE id = ?1", [id], |r| r.get(0))?;
+                Ok((folder, meta(conn, id)?.tags))
+            });
+            let Ok((from_folder, tags)) = found else { continue };
+            let item = MovedItem { from: id.clone(), to: id.clone(), from_zone: source, to_zone: target, from_folder, tags, new_tags: Vec::new() };
+            if source != target {
+                if !across.iter().any(|other| other.from == *id) {
+                    across.push(item);
+                }
+                continue;
+            }
+            let done = match target {
+                ZoneKind::Public => self.move_items(std::slice::from_ref(id), folder_id).map(|n| n > 0),
+                zone => self.move_within_zone(zone, id, folder_id),
             };
             match done {
-                Ok(true) => report.moved.push(MovedItem { from: id.clone(), to, from_zone: source, to_zone: target, from_folder, tags, new_tags }),
+                Ok(true) => report.moved.push(item),
                 Ok(false) => {}
                 Err(_) => report.refused += 1,
             }
         }
-        self.unsettle();
-        // The journal of the Public index still holds the rows that left it; it is emptied at once.
-        if report.moved.iter().any(|m| m.from_zone == ZoneKind::Public && m.to_zone != ZoneKind::Public) {
-            self.with_index(ZoneKind::Public, crate::db::flush)?;
+        if !across.is_empty() {
+            let order = Order {
+                zone: target,
+                folder_id: folder_id.to_owned(),
+                folders: Vec::new(),
+                files: across.iter().map(|m| Incoming { folder: None, origin: Origin::Item(m.from_zone, m.from.clone()) }).collect(),
+                moves: true,
+                leave_out: true,
+            };
+            let colors = self.tag_colors(&across);
+            let done = self.transfer_all(&order, sealer, &mut |_| {}).map_err(|stopped| stopped.error)?;
+            report.refused += done.kept;
+            for (mut item, to) in across.into_iter().zip(done.items) {
+                let Some(to) = to else {
+                    report.refused += 1;
+                    continue;
+                };
+                item.to = to;
+                item.new_tags = item.tags.iter().filter(|tag| known.insert(tag.to_lowercase())).cloned().collect();
+                for tag in &item.new_tags {
+                    if let Some(color) = colors.get(&(item.from_zone, tag.clone())) {
+                        let _ = self.with_index(target, |conn| Self::set_tag_color_in(conn, tag, color.as_deref()));
+                    }
+                }
+                report.moved.push(item);
+            }
         }
+        self.unsettle();
         Ok(report)
+    }
+
+    /// The colours of the tags of some items, by the zone each item is in.
+    fn tag_colors(&self, items: &[MovedItem]) -> std::collections::HashMap<(ZoneKind, String), Option<String>> {
+        let mut colors = std::collections::HashMap::new();
+        for item in items {
+            for tag in &item.tags {
+                let read = || {
+                    self.with_index(item.from_zone, |conn| Ok(conn.query_row("SELECT color FROM tags WHERE name = ?1 COLLATE NOCASE", [tag], |r| r.get(0))?))
+                };
+                colors.entry((item.from_zone, tag.clone())).or_insert_with(|| read().ok().flatten());
+            }
+        }
+        colors
     }
 
     /// Removes tags a move made in `zone` and that no file there uses, so taking a move back leaves no trace of
@@ -192,7 +239,7 @@ impl Library {
     }
 
     /// Drops the tags no file uses any more, except those the user made or kept on purpose.
-    fn forget_unused_tags(conn: &Connection, names: &[String]) -> Result<()> {
+    pub(crate) fn forget_unused_tags(conn: &Connection, names: &[String]) -> Result<()> {
         for name in names {
             conn.execute(
                 "DELETE FROM tags WHERE name = ?1 COLLATE NOCASE AND kept = 0 AND NOT EXISTS (SELECT 1 FROM item_tags WHERE tag_id = tags.id)",
@@ -217,7 +264,7 @@ impl Library {
         })
     }
 
-    fn read_carried(&self, zone: ZoneKind, id: &str, sealer: &dyn Sealer) -> Result<Carried> {
+    pub(crate) fn read_carried(&self, zone: ZoneKind, id: &str, sealer: &dyn Sealer) -> Result<Carried> {
         let mut carried = self.with_index(zone, |conn| meta(conn, id))?;
         // A protected zone seals a file whole, in memory: a video would not fit, and audio waits for the
         // block format that lets it be played without opening the whole file (0.2), so both stay where they are.
@@ -263,21 +310,8 @@ impl Library {
             return Ok((id, dest));
         }
         let id = ids::new_id();
-        let wrapped = sealer.new_file_key(zone, &id)?;
-        let sealed = sealer.seal(zone, &id, SealStream::Content, &wrapped, &c.plain)?;
-        let dir = ZoneRegistry::load(&self.layout)?.find(zone).ok_or(Error::NotFound)?.dir.clone();
-        let dest = self.layout.zone_data(&dir, &id);
-        fs::create_dir_all(dest.parent().ok_or(Error::Database)?)?;
-        let partial = dest.with_extension("part");
-        write_durably(&partial, &dest, &sealed)?;
-        let matches = fs::read(&dest)
-            .map_err(Error::from)
-            .and_then(|bytes| sealer.open(zone, &id, SealStream::Content, &wrapped, &bytes))
-            .is_ok_and(|opened| blake3::hash(&opened).to_hex().to_string() == c.hash);
-        if !matches {
-            let _ = fs::remove_file(&dest);
-            return Err(Error::VerifyFailed);
-        }
+        let wrapped = self.seal_verified(zone, &id, c, sealer)?;
+        let dest = self.layout.zone_data(&self.zone_dir_name(zone)?, &id);
         let inserted = self.with_zone(zone, |conn| {
             let name = free_zone_name(conn, folder_id, &wanted)?;
             insert(conn, &id, folder_id, &name, c, Some(&wrapped))
@@ -291,53 +325,28 @@ impl Library {
 
     /// Takes an item out of its zone for good (its row, tags, order, sealed file and thumbnail). Only used
     /// after the copy elsewhere has been verified.
-    fn remove_carried(&self, zone: ZoneKind, id: &str) -> Result<()> {
+    pub(crate) fn remove_carried(&self, zone: ZoneKind, id: &str) -> Result<()> {
         let _files = self.files_lock();
         if zone == ZoneKind::Public {
             let conn = self.db();
             let path = self.item_path(&conn, id)?;
+            // The file before its row: were it cut in between, the row still says there is something to delete.
+            match wipe_file(&path) {
+                Err(err) if err.kind() != std::io::ErrorKind::NotFound => return Err(err.into()),
+                _ => {}
+            }
             conn.execute("DELETE FROM items WHERE id = ?1", [id])?;
-            let _ = wipe_file(&path);
             for leftover in self.layout.thumb_leftovers(id) {
                 let _ = wipe_file(&leftover);
             }
             return Ok(());
         }
         let dir = ZoneRegistry::load(&self.layout)?.find(zone).ok_or(Error::NotFound)?.dir.clone();
-        self.with_zone(zone, |conn| Ok(conn.execute("DELETE FROM items WHERE id = ?1", [id]).map(|_| ())?))?;
-        let _ = fs::remove_file(self.layout.zone_data(&dir, id));
-        let _ = fs::remove_file(self.layout.zone_thumb(&dir, id));
-        Ok(())
-    }
-
-    /// Returns the new id and the tags the target did not have.
-    fn transfer(&self, from: ZoneKind, to: ZoneKind, id: &str, folder_id: &str, sealer: &dyn Sealer) -> Result<(String, Vec<String>)> {
-        let carried = self.read_carried(from, id, sealer)?;
-        let known: Vec<String> = self.with_index(to, |conn| {
-            let mut stmt = conn.prepare("SELECT name FROM tags")?;
-            Ok(stmt.query_map([], |r| r.get::<_, String>(0))?.collect::<rusqlite::Result<_>>()?)
-        })?;
-        let new_tags: Vec<String> = carried.tags.iter().filter(|tag| !known.iter().any(|k| k.to_lowercase() == tag.to_lowercase())).cloned().collect();
-        let (new_id, written) = self.write_carried(to, folder_id, &carried, sealer)?;
-        // The new row has to survive a power cut before the original is destroyed.
-        self.with_index(to, crate::db::flush)?;
-        for tag in &new_tags {
-            let color: Result<Option<String>> =
-                self.with_index(from, |conn| Ok(conn.query_row("SELECT color FROM tags WHERE name = ?1 COLLATE NOCASE", [tag], |r| r.get(0))?));
-            if let Ok(color) = color {
-                let _ = self.with_index(to, |conn| Self::set_tag_color_in(conn, tag, color.as_deref()));
-            }
-        }
-        if let Err(err) = self.remove_carried(from, id) {
-            // Two copies are better than none, but the user asked for one: take the new one back out.
-            let _ = fs::remove_file(written);
-            return Err(err);
-        }
-        // A tag the moved file was the last to use would still tell what it was about.
-        if from.is_more_visible_than(to) {
-            self.with_index(from, |conn| Self::forget_unused_tags(conn, &carried.tags))?;
-        }
-        Ok((new_id, new_tags))
+        self.with_zone(zone, |conn| {
+            let _ = fs::remove_file(self.layout.zone_data(&dir, id));
+            let _ = fs::remove_file(self.layout.zone_thumb(&dir, id));
+            Ok(conn.execute("DELETE FROM items WHERE id = ?1", [id]).map(|_| ())?)
+        })
     }
 }
 
@@ -578,10 +587,10 @@ mod tests {
             fn new_file_key(&self, _: ZoneKind, _: &str) -> Result<Vec<u8>> {
                 Ok(vec![1])
             }
-            fn seal(&self, _: ZoneKind, _: &str, _: SealStream, _: &[u8], _: &[u8]) -> Result<Vec<u8>> {
+            fn seal(&self, _: ZoneKind, _: &str, _: crate::sealer::SealStream, _: &[u8], _: &[u8]) -> Result<Vec<u8>> {
                 Ok(vec![0; 4])
             }
-            fn open(&self, _: ZoneKind, _: &str, _: SealStream, _: &[u8], _: &[u8]) -> Result<Vec<u8>> {
+            fn open(&self, _: ZoneKind, _: &str, _: crate::sealer::SealStream, _: &[u8], _: &[u8]) -> Result<Vec<u8>> {
                 Ok(vec![9])
             }
         }

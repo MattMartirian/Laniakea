@@ -11,14 +11,11 @@ use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::error::{Error, Result};
 use crate::ids::{self, root_of};
-use crate::import::{millis, now_millis, title_of};
 use crate::library::Library;
 use crate::media;
 use crate::model::{ImportMode, ImportReport, ZoneKind};
 use crate::names::check_name;
 use crate::sealer::{SealStream, Sealer};
-use crate::wipe::wipe_file;
-use crate::zonemove::write_durably;
 use crate::zones::ZoneRegistry;
 
 impl Library {
@@ -147,95 +144,7 @@ impl Library {
         if kind == ZoneKind::Public {
             return Err(Error::InvalidRequest);
         }
-        self.with_zone(kind, |conn| if Self::zone_folder_exists(conn, folder_id)? { Ok(()) } else { Err(Error::NotFound) })?;
-        let mut report = ImportReport::default();
-        for path in paths {
-            match self.import_one_to_zone(kind, folder_id, path.as_ref(), mode, sealer) {
-                Ok(()) => report.imported += 1,
-                Err(Error::Unsupported | Error::InvalidName | Error::NotProcessable) => report.skipped += 1,
-                // A locked zone stops the whole import: nothing more can be written.
-                Err(Error::Locked) => return Err(Error::Locked),
-                Err(_) => report.failed += 1,
-            }
-        }
-        Ok(report)
-    }
-
-    fn import_one_to_zone(&self, kind: ZoneKind, folder_id: &str, source: &Path, mode: ImportMode, sealer: &dyn Sealer) -> Result<()> {
-        let meta = fs::metadata(source)?;
-        // Audio and video wait for the block format, which plays them without opening the whole file (0.2).
-        if !meta.is_file() || media::sniff_timed(source)?.is_some() {
-            return Err(Error::Unsupported);
-        }
-        let plain = zeroize::Zeroizing::new(media::read_file(source)?);
-        let (item_kind, (width, height)) = media::classify_picture(source, plain.to_vec(), self.decoder.as_ref())?;
-        let wanted = check_name(&source.file_name().ok_or(Error::InvalidName)?.to_string_lossy())?;
-        let hash = blake3::hash(&plain).to_hex().to_string();
-
-        let id = ids::new_id();
-        let wrapped = sealer.new_file_key(kind, &id)?;
-        let sealed = sealer.seal(kind, &id, SealStream::Content, &wrapped, &plain)?;
-
-        let registry = ZoneRegistry::load(&self.layout)?;
-        let zone_dir = registry.find(kind).ok_or(Error::NotFound)?.dir.clone();
-        let dest = self.layout.zone_data(&zone_dir, &id);
-        fs::create_dir_all(dest.parent().ok_or(Error::Database)?)?;
-        let partial = dest.with_extension("part");
-        write_durably(&partial, &dest, &sealed)?;
-
-        // The sealed copy must open again and match before anything is promised (and before a move deletes).
-        let verified = fs::read(&dest)
-            .map_err(Error::from)
-            .and_then(|bytes| sealer.open(kind, &id, SealStream::Content, &wrapped, &bytes))
-            .is_ok_and(|opened| blake3::hash(&opened).to_hex().to_string() == hash);
-        if !verified {
-            let _ = fs::remove_file(&dest);
-            return Err(Error::VerifyFailed);
-        }
-
-        let inserted = self.with_zone(kind, |conn| {
-            let _files = self.files_lock();
-            let mut name = wanted.clone();
-            for n in 2..10_000 {
-                let taken: Option<i32> = conn
-                    .query_row("SELECT 1 FROM items WHERE folder_id = ?1 AND file_name = ?2 COLLATE NOCASE", params![folder_id, name], |r| r.get(0))
-                    .optional()?;
-                if taken.is_none() {
-                    break;
-                }
-                name = crate::names::numbered(&wanted, n);
-            }
-            conn.execute(
-                "INSERT INTO items (id, folder_id, file_name, title, kind, size, modified, added, width, height, hash, wrapped_key)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
-                params![
-                    id,
-                    folder_id,
-                    name,
-                    title_of(&name),
-                    item_kind.as_str(),
-                    meta.len() as i64,
-                    millis(meta.modified()),
-                    now_millis(),
-                    width,
-                    height,
-                    hash,
-                    wrapped
-                ],
-            )?;
-            Ok(())
-        });
-        self.unsettle();
-        if let Err(err) = inserted {
-            let _ = fs::remove_file(&dest);
-            return Err(err);
-        }
-        if mode == ImportMode::Move {
-            // The new row has to survive a power cut before the original is destroyed.
-            self.with_zone(kind, crate::db::flush)?;
-            wipe_file(source)?;
-        }
-        Ok(())
+        self.import_files(folder_id, paths, mode, sealer)
     }
 }
 

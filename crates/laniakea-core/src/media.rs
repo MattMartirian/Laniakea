@@ -16,7 +16,7 @@ pub const PREVIEW_EDGE: u32 = 4096;
 pub const THUMB_EDGE: u32 = 640;
 
 /// The most a file may weigh for the worker to look at it (its own cap, as a limit before reading).
-const MAX_FILE: u64 = laniakea_worker::MAX_REQUEST_PAYLOAD;
+pub(crate) const MAX_FILE: u64 = laniakea_worker::MAX_REQUEST_PAYLOAD;
 
 /// Extensions of the image formats the worker decodes.
 const EXTENSIONS: &[&str] = &["jpg", "jpeg", "jpe", "jfif", "png", "gif", "webp", "bmp", "tif", "tiff", "ico"];

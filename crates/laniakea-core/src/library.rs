@@ -24,6 +24,12 @@ pub struct Library {
     /// Serializes changes to files on disk (imports, moves), so two of them
     /// never pick the same free name.
     files: Mutex<()>,
+    /// Held by the one transfer under way (`transfer.rs`).
+    pub(crate) transfers: Mutex<()>,
+    /// Transfers called off because their zone was locked, whose note is still in its index.
+    pub(crate) locked_transfers: Mutex<Vec<String>>,
+    /// How transfers that were cut ended, until the user is told, and the zone they went to.
+    pub(crate) cut_transfers: Mutex<Vec<(crate::model::ZoneKind, crate::transfer::CutTransfer)>>,
     /// Decodes untrusted images: the media worker, or a stand-in in tests.
     pub(crate) decoder: Box<dyn Decoder>,
     /// Views whose every entry already has a stored place in the manual order
@@ -44,7 +50,10 @@ impl Library {
     /// Like [`Library::open`], with the given decoder instead of the media worker.
     pub fn open_with(root: &Path, decoder: Box<dyn Decoder>) -> Result<Self> {
         crate::backup::recover(root)?;
-        Self::open_as_is(root, decoder)
+        let library = Self::open_as_is(root, decoder)?;
+        // One that cannot be finished now does not keep the library closed: it is tried again next time.
+        let _ = library.recover_transfers(crate::model::ZoneKind::Public);
+        Ok(library)
     }
 
     /// Opens what is there, without finishing a swap: for the swap itself.
@@ -56,7 +65,17 @@ impl Library {
         let layout = Layout::new(root);
         layout.prepare()?;
         let conn = db::open(&layout.public_db())?;
-        Ok(Self { layout, conn: Mutex::new(conn), files: Mutex::new(()), decoder, settled: Mutex::new(Default::default()), zones: Default::default() })
+        Ok(Self {
+            layout,
+            conn: Mutex::new(conn),
+            files: Mutex::new(()),
+            transfers: Mutex::new(()),
+            locked_transfers: Default::default(),
+            cut_transfers: Default::default(),
+            decoder,
+            settled: Mutex::new(Default::default()),
+            zones: Default::default(),
+        })
     }
 
     /// Something was added that no view has placed yet.

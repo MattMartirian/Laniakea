@@ -54,25 +54,29 @@ impl From<Error> for ApiError {
             Error::NameTaken | Error::FormatTooNew | Error::NoSpace => StatusCode::CONFLICT,
             _ => StatusCode::INTERNAL_SERVER_ERROR,
         };
-        let code = match err {
-            Error::NotFound => "not_found",
-            Error::InvalidName => "invalid_name",
-            Error::NameTaken => "name_taken",
-            Error::Unsupported => "unsupported",
-            Error::InvalidRequest => "invalid_request",
-            Error::FormatTooNew => "format_too_new",
-            Error::VerifyFailed => "verify_failed",
-            Error::Io(_) => "io",
-            Error::Database => "database",
-            Error::Image => "image",
-            Error::WorkerUnavailable => "worker_unavailable",
-            Error::NotProcessable => "not_processable",
-            Error::HeaderDamaged => "header_damaged",
-            Error::Locked => "locked",
-            Error::NoSpace => "no_space",
-            Error::Cancelled => "cancelled",
-        };
-        ApiError(status, code)
+        ApiError(status, code_of(&err))
+    }
+}
+
+/// The word the app knows an error by.
+fn code_of(err: &Error) -> &'static str {
+    match err {
+        Error::NotFound => "not_found",
+        Error::InvalidName => "invalid_name",
+        Error::NameTaken => "name_taken",
+        Error::Unsupported => "unsupported",
+        Error::InvalidRequest => "invalid_request",
+        Error::FormatTooNew => "format_too_new",
+        Error::VerifyFailed => "verify_failed",
+        Error::Io(_) => "io",
+        Error::Database => "database",
+        Error::Image => "image",
+        Error::WorkerUnavailable => "worker_unavailable",
+        Error::NotProcessable => "not_processable",
+        Error::HeaderDamaged => "header_damaged",
+        Error::Locked => "locked",
+        Error::NoSpace => "no_space",
+        Error::Cancelled => "cancelled",
     }
 }
 

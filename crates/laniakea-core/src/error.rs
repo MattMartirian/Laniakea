@@ -53,8 +53,11 @@ pub enum Error {
 
 impl From<std::io::Error> for Error {
     fn from(err: std::io::Error) -> Self {
-        // Keep only the kind: the full error may include a path.
-        Error::Io(err.kind())
+        match err.kind() {
+            std::io::ErrorKind::StorageFull | std::io::ErrorKind::QuotaExceeded => Error::NoSpace,
+            // Only the kind: the full error may include a path.
+            kind => Error::Io(kind),
+        }
     }
 }
 
@@ -62,6 +65,7 @@ impl From<rusqlite::Error> for Error {
     fn from(err: rusqlite::Error) -> Self {
         match err {
             rusqlite::Error::QueryReturnedNoRows => Error::NotFound,
+            rusqlite::Error::SqliteFailure(failure, _) if failure.code == rusqlite::ErrorCode::DiskFull => Error::NoSpace,
             // Constraint messages can quote values, so they are dropped.
             _ => Error::Database,
         }

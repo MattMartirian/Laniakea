@@ -19,6 +19,7 @@ mod library;
 mod load_tests;
 mod marks;
 mod media;
+mod migration;
 mod model;
 mod names;
 mod query;

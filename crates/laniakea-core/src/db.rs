@@ -8,6 +8,7 @@ use rusqlite::Connection;
 
 use crate::error::{Error, Result};
 use crate::ids::PUBLIC_ROOT;
+use crate::migration;
 
 const SCHEMA_VERSION: i32 = 23;
 
@@ -147,7 +148,7 @@ ALTER TABLE folder_views ADD COLUMN subitems_below INTEGER NOT NULL DEFAULT 0;
 
 pub fn open(path: &Path) -> Result<Connection> {
     let conn = Connection::open(path)?;
-    finish_open(conn, PUBLIC_ROOT)
+    finish_open(conn, path, PUBLIC_ROOT)
 }
 
 /// Opens a protected zone's encrypted index with its 32-byte raw key (docs/crypto-format.md section 4).
@@ -174,10 +175,10 @@ pub fn open_zone(path: &Path, key: &[u8], root_id: &str) -> Result<Connection> {
     if conn.query_row("SELECT count(*) FROM sqlite_master", [], |r| r.get::<_, i64>(0)).is_err() {
         return Err(Error::Locked);
     }
-    finish_open(conn, root_id)
+    finish_open(conn, path, root_id)
 }
 
-fn finish_open(conn: Connection, root_id: &str) -> Result<Connection> {
+fn finish_open(conn: Connection, path: &Path, root_id: &str) -> Result<Connection> {
     // The shuffled order sorts by this (see `query::shuffle_key`).
     conn.create_scalar_function(
         "shuffle_key",
@@ -196,7 +197,13 @@ fn finish_open(conn: Connection, root_id: &str) -> Result<Connection> {
          PRAGMA temp_store = MEMORY;
          PRAGMA secure_delete = ON;",
     )?;
+    let version: i32 = conn.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    // A new index has nothing to lose, and one from a newer version is refused before anything is written.
+    if version > 0 && version < SCHEMA_VERSION {
+        return migration::with_copy(conn, path, |conn| migrate(conn, root_id));
+    }
     migrate(&conn, root_id)?;
+    migration::remove_leftover(path);
     Ok(conn)
 }
 
@@ -517,6 +524,31 @@ mod tests {
         let conn = open(&path).unwrap();
         assert!(!found(dir.path()), "the name is gone while the index is still open");
         assert_nothing_was_lost(&conn, PUBLIC_ROOT, 22);
+    }
+
+    #[test]
+    fn an_index_that_cannot_be_brought_up_to_date_goes_back_to_its_version_whole() {
+        for key in [None, Some(&KEY)] {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("index.db");
+            index_of_version(&path, key, PUBLIC_ROOT, 18);
+            let raw = || {
+                let conn = Connection::open(&path).unwrap();
+                if let Some(key) = key {
+                    let hex: String = key.iter().map(|b| format!("{b:02x}")).collect();
+                    conn.execute_batch(&format!("PRAGMA key = \"x'{hex}'\";")).unwrap();
+                }
+                conn
+            };
+            // Version 19 goes well; version 20 finds a table it wants to create.
+            raw().execute_batch("CREATE TABLE marks (x)").unwrap();
+            let opened = key.map_or_else(|| open(&path), |key| open_zone(&path, key, PUBLIC_ROOT));
+            assert!(opened.is_err());
+            let conn = raw();
+            let version: i32 = conn.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
+            assert_eq!(version, 18);
+            assert!(conn.prepare("SELECT duration FROM items").is_err(), "nothing of the steps that worked is left");
+        }
     }
 
     #[test]

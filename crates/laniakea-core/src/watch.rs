@@ -1,6 +1,5 @@
 //! Following a long task from outside: how far it is, and a say in whether it goes on.
 
-use std::fs;
 use std::path::Path;
 
 use crate::error::Result;
@@ -50,16 +49,18 @@ impl<S, T, F: Fn(S) -> T> Watch<S> for Told<'_, T, F> {
     }
 }
 
-/// Like [`fs::copy`], but it asks as it goes. What it leaves behind when it is stopped is for the caller to delete.
+/// Like [`std::fs::copy`], but it asks as it goes. What it leaves behind when it is stopped is for the caller to delete.
 #[cfg(not(windows))]
 pub(crate) fn copy_file(from: &Path, to: &Path, check: Check) -> Result<()> {
+    use std::fs;
+
     let mut source = fs::File::open(from)?;
     let mut copy = fs::File::create(to)?;
     copy_bytes(&mut source, &mut copy, check)?;
     Ok(copy.set_permissions(source.metadata()?.permissions())?)
 }
 
-/// Like [`fs::copy`], but it asks as it goes. The system does the copy, as it does there, because it brings along what
+/// Like [`std::fs::copy`], but it asks as it goes. The system does the copy, as it does there, because it brings along what
 /// is not content: the dates, and the mark of a file that came from the internet.
 #[cfg(windows)]
 pub(crate) fn copy_file(from: &Path, to: &Path, check: Check) -> Result<()> {
@@ -127,6 +128,7 @@ pub(crate) fn copy_bytes(from: &mut dyn std::io::Read, to: &mut dyn std::io::Wri
 #[cfg(test)]
 mod tests {
     use std::cell::Cell;
+    use std::fs;
 
     use super::*;
     use crate::error::Error;

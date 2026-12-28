@@ -13,6 +13,8 @@ import {
   type FolderSlot,
   type FolderView,
   type Job,
+  type CutTransfer,
+  type ImportCheck,
   type ImportMode,
   type Item,
   type ItemPage,
@@ -137,6 +139,9 @@ export class MockApi implements LibraryApi {
       done: 0,
       skipped: 0,
       failed: 0,
+      kept: 0,
+      problem: null,
+      blocked: null,
       finished: false,
     };
     const entry = { job, finishedAt: 0 };
@@ -317,7 +322,15 @@ export class MockApi implements LibraryApi {
   }
 
   /** The mock has no files to copy: it only pretends, so progress shows. */
-  async startImport(folderId: string, paths: string[], _mode: ImportMode): Promise<string> {
+  async checkImport(): Promise<ImportCheck> {
+    return { needed: 0, missing: 0, blockedCount: 0, blocked: [] };
+  }
+
+  async takeCutTransfers(): Promise<CutTransfer[]> {
+    return [];
+  }
+
+  async startImport(folderId: string, paths: string[], _mode: ImportMode, _leaveOut: boolean): Promise<string> {
     if (!this.find(folderId)) throw new ApiError('not_found');
     return this.runJob('import', folderId, paths.map(() => () => true));
   }

@@ -3,6 +3,8 @@
  * once in App and shows itself while its request is set.
  */
 
+import type { ImportCheck } from '../api/types';
+
 export interface NameRequest {
   title: string;
   submitLabel: string;
@@ -21,6 +23,8 @@ export interface ImportRequest {
   folderId: string;
   folderLabel: string;
   paths: string[];
+  /** Set when the files were already checked and there is something to ask before starting. */
+  check?: ImportCheck;
 }
 
 export interface MoveRequest {

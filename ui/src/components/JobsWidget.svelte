@@ -56,6 +56,7 @@
     const out: string[] = [];
     if (job.skipped > 0) out.push(t('jobs.skipped', { count: job.skipped }));
     if (job.failed > 0) out.push(t(`jobs.${job.kind}.failed`, { count: job.failed }));
+    if (job.kept > 0) out.push(t('transfer.kept', { count: job.kept }));
     return out;
   }
 </script>
@@ -126,9 +127,9 @@
         </li>
       {/each}
       {#each jobs.visible as job (job.id)}
-        <li class={{ finished: job.finished }} transition:mRise>
+        <li class={{ finished: job.finished, stopped: job.problem !== null }} transition:mRise>
           <span class="icon" aria-hidden="true">
-            <Icon name={job.finished ? 'check' : ICONS[job.kind]} size={16} />
+            <Icon name={job.problem ? 'close' : job.finished ? 'check' : ICONS[job.kind]} size={16} />
           </span>
           <div class="body">
             <p class="title">{title(job)}</p>
@@ -242,6 +243,10 @@
   .finished .icon {
     color: var(--success);
     background: color-mix(in srgb, var(--success) 14%, transparent);
+  }
+  .stopped .icon {
+    color: var(--danger);
+    background: color-mix(in srgb, var(--danger) 14%, transparent);
   }
   .body {
     flex: 1;

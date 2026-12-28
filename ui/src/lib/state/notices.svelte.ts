@@ -3,6 +3,8 @@
  * "this tag has no files, keep it?". Each notice has a text and the buttons that answer it.
  */
 
+import type { ZoneKind } from '../api/types';
+
 export interface NoticeAction {
   label: string;
   run: () => void | Promise<void>;
@@ -12,6 +14,8 @@ export interface Notice {
   id: number;
   text: string;
   actions: NoticeAction[];
+  /** The zone it is about: a notice may name a file, so it goes when that zone locks. */
+  zone: ZoneKind;
   /** In the popup. After a while it leaves the popup but still waits in the tasks list. */
   popup: boolean;
 }
@@ -24,7 +28,7 @@ class Notices {
   private next = 1;
 
   /** Shows a notice. Answering any button closes it. */
-  ask(text: string, actions: NoticeAction[]): void {
+  ask(text: string, actions: NoticeAction[], zone: ZoneKind = 'public'): void {
     const id = this.next++;
     const close = () => this.close(id);
     this.list = [
@@ -32,6 +36,7 @@ class Notices {
       {
         id,
         text,
+        zone,
         popup: true,
         actions: actions.map((a) => ({
           label: a.label,
@@ -52,6 +57,11 @@ class Notices {
   postpone(id: number): void {
     const notice = this.list.find((n) => n.id === id);
     if (notice) notice.popup = false;
+  }
+
+  /** Drops the notices of a zone that locked (all protected zones when `zone` is omitted). */
+  forgetZone(zone?: ZoneKind): void {
+    this.list = this.list.filter((n) => n.zone === 'public' || (zone !== undefined && n.zone !== zone));
   }
 
   close(id: number): void {

@@ -288,6 +288,23 @@ export type ImportMode = 'copy' | 'move';
 
 export type JobKind = 'import' | 'delete' | 'export';
 
+/** What an import would take, asked before starting it. */
+export interface ImportCheck {
+  /** Bytes it takes on the library's disk while it runs. */
+  needed: number;
+  /** Bytes the disk lacks for that; 0 when there is room. */
+  missing: number;
+  /** How many files cannot come, and the names of the first few. */
+  blockedCount: number;
+  blocked: string[];
+}
+
+/**
+ * How a transfer cut by the app closing ended. `waiting`: it was going to a protected zone, and how it ends is known
+ * once that zone is unlocked.
+ */
+export type CutTransfer = 'cancelled' | 'cancelledByLock' | 'completed' | 'waiting';
+
 /**
  * A long task the user started on purpose (import, delete, export), running in the
  * background. It carries counts and ids only: the UI keeps the names.
@@ -303,6 +320,12 @@ export interface Job {
   skipped: number;
   /** Could not be read, written or deleted. */
   failed: number;
+  /** Originals of a move that could not be deleted, though their copies arrived. */
+  kept: number;
+  /** Error code of why it was called off. Nothing was changed. */
+  problem: string | null;
+  /** The file it was called off for. */
+  blocked: string | null;
   finished: boolean;
 }
 
@@ -378,8 +401,15 @@ export interface LibraryApi {
   fileUrl(item: Item): string | null;
   createFolder(parentId: string, name: string): Promise<string>;
   renameFolder(id: string, name: string): Promise<void>;
-  /** Starts importing files in the background; returns the job id. */
-  startImport(folderId: string, paths: string[], mode: ImportMode): Promise<string>;
+  /** Says how much room an import needs and which files cannot come. */
+  checkImport(folderId: string, paths: string[], mode: ImportMode): Promise<ImportCheck>;
+  /**
+   * Starts importing files in the background; returns the job id. All of them arrive or none does, unless `leaveOut`
+   * allows going on without the ones that cannot come.
+   */
+  startImport(folderId: string, paths: string[], mode: ImportMode, leaveOut: boolean): Promise<string>;
+  /** How the transfers that were cut ended. Each one is told once. */
+  takeCutTransfers(): Promise<CutTransfer[]>;
   /** Starts sending items and folders to the app trash; returns the job id. */
   startDelete(itemIds: string[], folderIds: string[]): Promise<string>;
   /** Starts writing readable copies of items to a folder outside the library; returns the job id. */

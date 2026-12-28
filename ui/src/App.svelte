@@ -37,6 +37,7 @@
   import { library } from './lib/state/library.svelte';
   import { selection } from './lib/state/selection.svelte';
   import { settings } from './lib/state/settings.svelte';
+  import { tellCutTransfers } from './lib/state/cut-transfers';
   import { watchIdle } from './lib/state/autolock.svelte';
   import { backup } from './lib/state/backup.svelte';
   import { view } from './lib/state/view.svelte';
@@ -68,6 +69,7 @@
     void deletePolicy.load().catch(() => undefined);
     void tagSync.load().catch(() => undefined);
     void backup.load();
+    void tellCutTransfers();
     // Files added or removed in the Explorer show up once the scan ends.
     api.scan().then(() => library.refresh(), () => {});
   }

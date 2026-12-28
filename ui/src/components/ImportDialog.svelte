@@ -2,12 +2,16 @@
   /**
    * Confirms an import and asks what happens to the originals. "Remove the
    * original" is always asked, never assumed (GDD 5.6). The import itself
-   * runs in the background, so the dialog closes as soon as it starts.
+   * runs in the background, so the dialog closes as soon as it starts. When it
+   * would take a lot of room, does not fit, or holds files that cannot come,
+   * it says so before starting.
    */
   import ErrorText from './ErrorText.svelte';
-  import { ApiError, type ImportMode } from '../lib/api/types';
+  import { api } from '../lib/api';
+  import { ApiError, type ImportCheck, type ImportMode } from '../lib/api/types';
   import { t } from '../lib/i18n/index.svelte';
-  import { errorText, startImport } from '../lib/library-actions';
+  import { formatSize } from '../lib/format';
+  import { BIG_IMPORT, errorText, needsReview, startImport } from '../lib/library-actions';
   import { dialogs } from '../lib/state/dialogs.svelte';
   import { library } from '../lib/state/library.svelte';
 
@@ -15,6 +19,8 @@
   let mode = $state<ImportMode>('copy');
   let busy = $state(false);
   let error = $state('');
+  /** What has to be said before starting; null while the user is still choosing. */
+  let review = $state<ImportCheck | null>(null);
 
   const request = $derived(dialogs.importing);
   const count = $derived(request?.paths.length ?? 0);
@@ -24,6 +30,7 @@
     mode = 'copy';
     busy = false;
     error = '';
+    review = request.check ?? null;
     if (!dialog.open) dialog.showModal();
   });
 
@@ -39,7 +46,15 @@
     try {
       const folder = library.find(request.folderId);
       if (!folder) throw new ApiError('not_found');
-      await startImport(folder, request.paths, mode);
+      if (!review) {
+        const check = await api.checkImport(folder.id, request.paths, mode);
+        if (needsReview(check)) {
+          review = check;
+          busy = false;
+          return;
+        }
+      }
+      await startImport(folder, request.paths, mode, (review?.blockedCount ?? 0) > 0);
       busy = false;
       dialog?.close();
     } catch (err) {
@@ -59,30 +74,54 @@
   {#if request}
     <form onsubmit={submit}>
       <h2 id="import-title">{t('import.title')}</h2>
-      <p>{t('import.body', { count, folder: request.folderLabel })}</p>
-      <fieldset class="choices" disabled={busy}>
-        <legend class="visually-hidden">{t('import.originals')}</legend>
-        <label class="choice">
-          <input type="radio" name="import-mode" value="copy" bind:group={mode} />
-          <span>
-            <strong>{t('import.copy')}</strong>
-            <small>{t('import.copyHint')}</small>
-          </span>
-        </label>
-        <label class="choice">
-          <input type="radio" name="import-mode" value="move" bind:group={mode} />
-          <span>
-            <strong>{t('import.move')}</strong>
-            <small>{t('import.moveHint')}</small>
-          </span>
-        </label>
-      </fieldset>
+      {#if review}
+        <div class="review" role="status">
+          {#if review.missing > 0}
+            <p>{t('import.review.missing', { needed: formatSize(review.needed), missing: formatSize(review.missing) })}</p>
+          {:else}
+            {#if review.blockedCount > 0}
+              <p>{t('import.review.blocked', { count: review.blockedCount, folder: request.folderLabel })}</p>
+              <ul>
+                {#each review.blocked as name, at (at)}<li>{name}</li>{/each}
+                {#if review.blockedCount > review.blocked.length}
+                  <li class="more">{t('import.review.more', { count: review.blockedCount - review.blocked.length })}</li>
+                {/if}
+              </ul>
+              <p>{t('import.review.leaveOut')}</p>
+            {/if}
+            {#if review.needed > BIG_IMPORT}
+              <p>{t(mode === 'move' ? 'import.review.bigMove' : 'import.review.big', { needed: formatSize(review.needed) })}</p>
+            {/if}
+          {/if}
+        </div>
+      {:else}
+        <p>{t('import.body', { count, folder: request.folderLabel })}</p>
+        <fieldset class="choices" disabled={busy}>
+          <legend class="visually-hidden">{t('import.originals')}</legend>
+          <label class="choice">
+            <input type="radio" name="import-mode" value="copy" bind:group={mode} />
+            <span>
+              <strong>{t('import.copy')}</strong>
+              <small>{t('import.copyHint')}</small>
+            </span>
+          </label>
+          <label class="choice">
+            <input type="radio" name="import-mode" value="move" bind:group={mode} />
+            <span>
+              <strong>{t('import.move')}</strong>
+              <small>{t('import.moveHint')}</small>
+            </span>
+          </label>
+        </fieldset>
+      {/if}
       <ErrorText text={error} reserve />
       <div class="footer">
         <button class="btn" type="button" disabled={busy} onclick={close}>{t('common.cancel')}</button>
-        <button class="btn primary" type="submit" disabled={busy}>
-          {busy ? t('import.busy') : t('import.submit')}
-        </button>
+        {#if !review || review.missing === 0}
+          <button class="btn primary" type="submit" disabled={busy}>
+            {t(busy ? 'import.busy' : review?.blockedCount ? 'import.review.without' : 'import.submit')}
+          </button>
+        {/if}
       </div>
     </form>
   {/if}
@@ -96,6 +135,16 @@
     margin: 0;
     padding: 0;
     border: 0;
+  }
+  .review ul {
+    max-height: 160px;
+    margin: 8px 0;
+    padding-left: 20px;
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+  }
+  .review .more {
+    color: var(--text-2);
   }
   .choice {
     display: flex;

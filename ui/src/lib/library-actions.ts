@@ -4,7 +4,7 @@
  * the views; imports, exports and deletes run as background jobs.
  */
 import { api } from './api';
-import { ApiError, type FolderNode, type ImportMode, type MoveResult, type ZoneKind } from './api/types';
+import { ApiError, type FolderNode, type ImportCheck, type ImportMode, type MoveResult, type ZoneKind } from './api/types';
 import { t } from './i18n/index.svelte';
 import { hasNativeDialogs, pickFiles, pickFolder, pickFolders } from './native';
 import { deletePolicy } from './state/deletepolicy.svelte';
@@ -167,12 +167,21 @@ function baseName(path: string): string {
   return path.split(/[\\/]/).pop() ?? path;
 }
 
+/** An import that takes more room than this says so before it starts. */
+export const BIG_IMPORT = 5_000_000_000;
+
+/** Whether the user has something to decide, or to know, before an import starts. */
+export function needsReview(check: ImportCheck): boolean {
+  return check.missing > 0 || check.blockedCount > 0 || check.needed > BIG_IMPORT;
+}
+
 /** Starts a background import; the jobs pop-up and header icon follow it. */
-export async function startImport(folder: FolderNode, paths: string[], mode: ImportMode): Promise<void> {
+export async function startImport(folder: FolderNode, paths: string[], mode: ImportMode, leaveOut = false): Promise<void> {
   if (paths.length === 0) return;
   const subject = paths.length === 1 ? baseName(paths[0]) : t('jobs.files', { count: paths.length });
-  const id = await api.startImport(folder.id, paths, mode);
-  jobs.track(id, 'import', subject, folderLabel(folder), folder.zone);
+  const id = await api.startImport(folder.id, paths, mode, leaveOut);
+  const again = () => void startImport(folder, paths, mode, true).catch((err) => toasts.show(errorText(err)));
+  jobs.track(id, 'import', subject, folderLabel(folder), folder.zone, leaveOut ? undefined : again);
 }
 
 /**
@@ -204,7 +213,12 @@ export function importDropped(paths: string[]): void {
     toasts.show(t('folder.publicOnly'));
     return;
   }
-  startImport(folder, paths, 'copy').catch((err) => toasts.show(errorText(err)));
+  const start = async (): Promise<void> => {
+    const check = await api.checkImport(folder.id, paths, 'copy');
+    if (needsReview(check)) dialogs.importing = { folderId: folder.id, folderLabel: folderLabel(folder), paths, check };
+    else await startImport(folder, paths, 'copy');
+  };
+  start().catch((err) => toasts.show(errorText(err)));
 }
 
 /** Asks first unless the user turned that off, then runs `work`. A zone set to skip the trash never asks. */

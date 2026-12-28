@@ -12,6 +12,8 @@ import {
   type FolderSlot,
   type FolderView,
   type Job,
+  type CutTransfer,
+  type ImportCheck,
   type ImportMode,
   type Item,
   type ItemPage,
@@ -130,8 +132,16 @@ export class HttpApi implements LibraryApi {
     await post(`/folders/${encodeURIComponent(id)}/rename`, { name });
   }
 
-  async startImport(folderId: string, paths: string[], mode: ImportMode): Promise<string> {
-    return (await post<{ id: string }>('/jobs/import', { folderId, paths, mode })).id;
+  checkImport(folderId: string, paths: string[], mode: ImportMode): Promise<ImportCheck> {
+    return post('/jobs/import/check', { folderId, paths, mode });
+  }
+
+  async startImport(folderId: string, paths: string[], mode: ImportMode, leaveOut: boolean): Promise<string> {
+    return (await post<{ id: string }>('/jobs/import', { folderId, paths, mode, leaveOut })).id;
+  }
+
+  takeCutTransfers(): Promise<CutTransfer[]> {
+    return post('/jobs/cut', {});
   }
 
   async startDelete(itemIds: string[], folderIds: string[]): Promise<string> {

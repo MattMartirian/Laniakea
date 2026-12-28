@@ -5,7 +5,9 @@
  */
 import { api } from '../api';
 import type { Job, JobKind, ZoneKind } from '../api/types';
+import { t } from '../i18n/index.svelte';
 import { library } from './library.svelte';
+import { notices, type NoticeAction } from './notices.svelte';
 
 const POLL_MS = 250;
 /** A finished job stays in the pop-up this long. */
@@ -22,6 +24,8 @@ export interface TrackedJob extends Job {
   folderLabel: string;
   /** The zone the job writes to, or reads from when it exports: its names go when that zone locks. */
   zone: ZoneKind;
+  /** Asks for it again without the files that cannot come, when one of them made it be called off. */
+  retry?: () => void;
   /** Hidden from the pop-up (lingered long enough, or closed). */
   dismissed: boolean;
   /** Counts toward the header icon's ring (the current batch). */
@@ -53,7 +57,7 @@ class Jobs {
   private lastRefresh = 0;
 
   /** Follows a job the service just started. */
-  track(id: string, kind: JobKind, subject: string, folderLabel = '', zone: ZoneKind = 'public'): void {
+  track(id: string, kind: JobKind, subject: string, folderLabel = '', zone: ZoneKind = 'public', retry?: () => void): void {
     const job: TrackedJob = {
       id,
       kind,
@@ -62,10 +66,14 @@ class Jobs {
       done: 0,
       skipped: 0,
       failed: 0,
+      kept: 0,
+      problem: null,
+      blocked: null,
       finished: false,
       subject,
       folderLabel,
       zone,
+      retry,
       dismissed: false,
       inBatch: true,
     };
@@ -102,7 +110,20 @@ class Jobs {
 
   private ended(job: TrackedJob): void {
     job.finished = true;
+    if (job.problem) this.explain(job);
     setTimeout(() => this.dismiss(job.id), LINGER_MS);
+  }
+
+  /** Says why a job was called off. It waits for an answer, because the job itself leaves the pop-up on its own. */
+  private explain(job: TrackedJob): void {
+    const vars = { name: job.subject, folder: job.folderLabel, file: job.blocked ?? '' };
+    const actions: NoticeAction[] = [{ label: t('common.ok'), run: () => {} }];
+    let text = t(job.problem === 'no_space' ? 'transfer.noSpace' : 'transfer.failed', vars);
+    if (job.blocked) {
+      text = t('transfer.blocked', vars);
+      if (job.retry) actions.unshift({ label: t('transfer.leaveOut'), run: job.retry });
+    }
+    notices.ask(text, actions, job.zone);
   }
 
   private schedule(delay: number): void {
@@ -131,6 +152,7 @@ class Jobs {
       }
       if (processed(update) !== processed(job)) progressed = true;
       Object.assign(job, { total: update.total, done: update.done, skipped: update.skipped, failed: update.failed });
+      Object.assign(job, { kept: update.kept, problem: update.problem, blocked: update.blocked });
       job.folderId = update.folderId;
       if (update.finished) {
         ended = true;

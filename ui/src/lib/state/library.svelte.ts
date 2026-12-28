@@ -2,7 +2,9 @@
 import { SvelteSet } from 'svelte/reactivity';
 import { api } from '../api';
 import type { FolderNode, TagFilter, ZoneKind } from '../api/types';
+import { tellCutTransfers } from './cut-transfers';
 import { jobs } from './jobs.svelte';
+import { notices } from './notices.svelte';
 import { selection } from './selection.svelte';
 import { settings } from './settings.svelte';
 import { toasts } from './toasts.svelte';
@@ -165,7 +167,7 @@ class Library {
     const ok = await api.unlockZone('private', password);
     if (ok) {
       await settled?.();
-      await this.refresh();
+      await this.opened();
       this.expanded.add('zone-private');
     }
     return ok;
@@ -175,7 +177,7 @@ class Library {
     const ok = await api.unlockFolder(id, password);
     if (ok) {
       await settled?.();
-      await this.refresh();
+      await this.opened();
     }
     return ok;
   }
@@ -184,7 +186,7 @@ class Library {
     const ok = await api.revealHidden(password);
     if (ok) {
       await settled?.();
-      await this.refresh();
+      await this.opened();
       this.navigate('zone-hidden');
       this.expanded.add('zone-hidden');
     }
@@ -194,16 +196,23 @@ class Library {
   async unlockWithMaster(password: string): Promise<boolean> {
     const ok = await api.unlockWithMaster(password);
     if (ok) {
-      await this.refresh();
+      await this.opened();
       this.expanded.add('zone-private');
       this.expanded.add('zone-hidden');
     }
     return ok;
   }
 
+  /** A zone has opened: shows it, and tells how a transfer to it that was cut ended. */
+  private async opened(): Promise<void> {
+    await this.refresh();
+    void tellCutTransfers();
+  }
+
   /** Drops what is on screen at once, before the tree is read again. */
   private forgetListed(zone?: ZoneKind): void {
     jobs.forgetZone(zone);
+    notices.forgetZone(zone);
     viewer.index = null;
     // Nothing of a locked zone stays selected, open in the viewer or listed.
     selection.clear();

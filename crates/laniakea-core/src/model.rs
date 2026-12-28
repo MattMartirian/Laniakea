@@ -27,6 +27,8 @@ pub enum ItemKind {
     Link,
     Note,
     Pdf,
+    /// Anything else: kept as it is, listed by name, and never opened by the app.
+    File,
 }
 
 impl ItemKind {
@@ -38,6 +40,7 @@ impl ItemKind {
             ItemKind::Link => "link",
             ItemKind::Note => "note",
             ItemKind::Pdf => "pdf",
+            ItemKind::File => "file",
         }
     }
 
@@ -49,6 +52,7 @@ impl ItemKind {
             "link" => ItemKind::Link,
             "note" => ItemKind::Note,
             "pdf" => ItemKind::Pdf,
+            "file" => ItemKind::File,
             _ => return None,
         })
     }
@@ -186,7 +190,7 @@ pub enum ImportMode {
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct ImportReport {
     pub imported: u64,
-    /// Not a supported image.
+    /// Left where it was: a name the library cannot use, or a kind of file the zone cannot hold yet.
     pub skipped: u64,
     /// Could not be read or written.
     pub failed: u64,

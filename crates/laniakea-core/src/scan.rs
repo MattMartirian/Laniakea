@@ -1,5 +1,5 @@
 //! Reconciles the index with the `Public/` folder, which the user may change
-//! from the Explorer: new folders and images are added, files that vanished
+//! from the Explorer: new folders and files are added, files that vanished
 //! are flagged missing (shown in red, GDD 5.5), and files edited there are
 //! quietly brought up to date (OD-19). Nothing is ever deleted here.
 
@@ -16,7 +16,7 @@ use crate::import::{millis, now_millis, title_of};
 use crate::library::Library;
 use crate::media;
 use crate::model::ItemKind;
-use crate::names::check_name;
+use crate::names::{check_name, is_system_file};
 
 const MAX_DEPTH: usize = 64;
 
@@ -47,9 +47,15 @@ impl Library {
     /// for its size, and the thumbnail kept for it is dropped so the next look draws it from the new picture. A file
     /// that cannot be read as what it was is left as it is, and tried again at the next scan. Says whether it changed.
     fn refresh_item(&self, id: &str, kind: &str, path: &Path, meta: &fs::Metadata) -> bool {
+        let mut now = kind.to_owned();
         let (width, height) = if kind == ItemKind::Image.as_str() {
             let Ok(bytes) = media::read_file(path) else { return false };
             let Ok(size) = self.decoder.probe(bytes) else { return false };
+            size
+        } else if kind == ItemKind::File.as_str() {
+            // It may have been seen half written, and be a picture or a video now.
+            let Ok((kind, size)) = media::classify(path, self.decoder.as_ref()) else { return false };
+            now = kind.as_str().to_owned();
             size
         } else {
             // A video keeps the length and the frame the player gave it; a song's details are read again by their own check.
@@ -62,8 +68,8 @@ impl Library {
         let done = self
             .db()
             .execute(
-                "UPDATE items SET size = ?1, modified = ?2, width = ?3, height = ?4, hash = '' WHERE id = ?5",
-                params![meta.len() as i64, millis(meta.modified()), width, height, id],
+                "UPDATE items SET size = ?1, modified = ?2, width = ?3, height = ?4, hash = '', kind = ?5 WHERE id = ?6",
+                params![meta.len() as i64, millis(meta.modified()), width, height, now, id],
             )
             .is_ok();
         if done && kind != ItemKind::Video.as_str() {
@@ -119,7 +125,7 @@ impl Library {
                     }
                 };
                 self.scan_dir(&path, &child, depth + 1, report, dirs)?;
-            } else if kind.is_file() && (media::has_image_extension(&path) || media::has_video_extension(&path) || media::has_audio_extension(&path)) {
+            } else if kind.is_file() && !is_system_file(&name) {
                 let known = indexed(&self.db(), folder_id, &name)?;
                 if let Some((id, kind, size, modified)) = known {
                     // Edited in the Explorer (GDD OD-19): the change is accepted without a word. Nothing turns red;
@@ -130,23 +136,7 @@ impl Library {
                     }
                     continue;
                 }
-                let mut item_kind = ItemKind::Image;
-                let (width, height) = if media::has_audio_extension(&path) || media::has_video_extension(&path) {
-                    let Ok(head) = media::read_head(&path) else { continue };
-                    if media::sniff_audio(&path, &head).is_some() {
-                        item_kind = ItemKind::Audio;
-                        media::AUDIO_PLACEHOLDER_SIZE
-                    } else if media::has_video_extension(&path) && media::sniff_video(&head).is_some() {
-                        item_kind = ItemKind::Video;
-                        media::VIDEO_PLACEHOLDER_SIZE
-                    } else {
-                        continue;
-                    }
-                } else {
-                    let Ok(bytes) = media::read_file(&path) else { continue };
-                    let Ok(size) = self.decoder.probe(bytes) else { continue };
-                    size
-                };
+                let Ok((item_kind, (width, height))) = media::classify(&path, self.decoder.as_ref()) else { continue };
                 let Ok(meta) = entry.metadata() else { continue };
                 // The hash is filled in later; it is only needed to verify moves.
                 self.db().execute(

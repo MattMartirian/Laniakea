@@ -55,7 +55,7 @@ fn folders_are_real_directories() {
 }
 
 #[test]
-fn import_copies_or_moves_and_skips_non_images() {
+fn import_copies_or_moves_and_keeps_what_it_cannot_read_as_a_plain_file() {
     let (tmp, library, outside) = setup();
     let a = png(&outside.join("a.png"), 40, 20);
     let b = png(&outside.join("b.png"), 10, 30);
@@ -63,7 +63,7 @@ fn import_copies_or_moves_and_skips_non_images() {
     fs::write(&text, b"not an image").unwrap();
 
     let report = library.import(PUBLIC_ROOT, &[&a, &text], ImportMode::Copy).unwrap();
-    assert_eq!((report.imported, report.skipped + report.failed), (1, 1));
+    assert_eq!((report.imported, report.skipped + report.failed), (2, 0));
     assert!(a.exists(), "copy keeps the original");
 
     let report = library.import(PUBLIC_ROOT, &[&b], ImportMode::Move).unwrap();
@@ -75,7 +75,7 @@ fn import_copies_or_moves_and_skips_non_images() {
     library.import(PUBLIC_ROOT, &[&a], ImportMode::Copy).unwrap();
     let page = library.list_items(&query(PUBLIC_ROOT, ""), 0, 10).unwrap();
     let names: Vec<_> = page.items.iter().map(|i| i.name.as_str()).collect();
-    assert_eq!(names, ["a.png", "a (2).png", "b.png"]);
+    assert_eq!(names, ["a.png", "a (2).png", "b.png", "notes.png"]);
     let item = page.items.iter().find(|i| i.name == "a.png").unwrap();
     assert_eq!((item.width, item.height, item.title.as_str()), (40, 20, "a"));
 }
@@ -408,9 +408,9 @@ fn import_and_thumbnails_go_through_the_real_worker() {
     let fake = outside.join("fake.png");
     fs::write(&fake, b"this is not really a png").unwrap();
     let report = library.import(PUBLIC_ROOT, &[good, fake], ImportMode::Copy).unwrap();
-    assert_eq!((report.imported, report.skipped + report.failed), (1, 1));
+    assert_eq!((report.imported, report.skipped + report.failed), (2, 0));
 
-    let item = library.list_items(&query(PUBLIC_ROOT, ""), 0, 10).unwrap().items.remove(0);
+    let item = library.list_items(&query(PUBLIC_ROOT, ""), 0, 10).unwrap().items.remove(1);
     assert_eq!((item.width, item.height), (1000, 500));
     let (path, mime) = library.thumbnail(&item.id).unwrap();
     assert_eq!(mime, "image/jpeg");
@@ -605,7 +605,7 @@ fn a_video_is_imported_and_scanned_by_its_signature_without_being_decoded() {
     fs::write(&fake, b"this is not a video").unwrap();
 
     let report = library.import(PUBLIC_ROOT, &[&good, &fake], ImportMode::Copy).unwrap();
-    assert_eq!((report.imported, report.skipped + report.failed), (1, 1));
+    assert_eq!((report.imported, report.skipped + report.failed), (2, 0));
 
     let page = library.list_items(&query(PUBLIC_ROOT, ""), 0, 10).unwrap();
     let item = &page.items[0];
@@ -617,11 +617,13 @@ fn a_video_is_imported_and_scanned_by_its_signature_without_being_decoded() {
     // Nothing here can draw a frame: the player supplies one.
     assert!(matches!(library.thumbnail(&item.id), Err(Error::NotFound)));
 
-    // Explorer drops another one in the folder: the scan adopts it, and still refuses the fake.
+    // Explorer drops another one in the folder: the scan adopts it, and keeps the fake as a plain file.
     fake_mp4(&tmp.path().join("lib/Public/dropped.mp4"));
     fs::write(tmp.path().join("lib/Public/fake2.webm"), b"nope").unwrap();
     let scan = library.scan().unwrap();
-    assert_eq!(scan.items_added, 1);
+    assert_eq!(scan.items_added, 2);
+    let kinds: Vec<_> = library.list_items(&query(PUBLIC_ROOT, ""), 0, 10).unwrap().items.iter().map(|i| (i.name.clone(), i.kind.as_str())).collect();
+    assert_eq!(kinds, [("clip.mp4", "video"), ("dropped.mp4", "video"), ("fake.mp4", "file"), ("fake2.webm", "file")].map(|(n, k)| (n.to_owned(), k)));
 }
 
 #[test]
@@ -755,9 +757,9 @@ fn a_song_is_imported_and_scanned_by_its_signature_and_learns_its_length() {
     fs::write(outside.join("fake.flac"), b"this is not audio").unwrap();
 
     let report = library.import(PUBLIC_ROOT, &[&outside.join("song.mp3"), &outside.join("fake.flac")], ImportMode::Copy).unwrap();
-    assert_eq!((report.imported, report.skipped + report.failed), (1, 1));
+    assert_eq!((report.imported, report.skipped + report.failed), (2, 0));
 
-    let item = library.list_items(&query(PUBLIC_ROOT, ""), 0, 10).unwrap().items.remove(0);
+    let item = library.list_items(&query(PUBLIC_ROOT, ""), 0, 10).unwrap().items.remove(1);
     assert_eq!((item.name.as_str(), item.kind.as_str(), item.duration), ("song.mp3", "audio", None));
     assert!(item.width > 0 && item.height > 0);
     assert_eq!(library.item_file(&item.id).unwrap().1, "audio/mpeg");
@@ -766,17 +768,17 @@ fn a_song_is_imported_and_scanned_by_its_signature_and_learns_its_length() {
 
     library.set_audio_meta(&item.id, 215_000).unwrap();
     assert!(library.set_audio_meta(&item.id, u64::MAX).is_err());
-    let item = library.list_items(&query(PUBLIC_ROOT, ""), 0, 10).unwrap().items.remove(0);
+    let item = library.list_items(&query(PUBLIC_ROOT, ""), 0, 10).unwrap().items.remove(1);
     assert_eq!(item.duration, Some(215_000));
 
     // A song has a timeline, so it can carry marks like a video.
     library.add_mark(&item.id, 12_000, "chorus").unwrap();
     assert_eq!(library.marks(&item.id).unwrap().len(), 1);
 
-    // The scan adopts one dropped in the folder, and refuses a fake.
+    // The scan adopts one dropped in the folder, and keeps a fake as a plain file.
     fs::write(tmp.path().join("lib/Public/dropped.wav"), [b"RIFF\0\0\0\0WAVEfmt ".as_slice(), &[0u8; 64]].concat()).unwrap();
     fs::write(tmp.path().join("lib/Public/fake2.ogg"), b"nope").unwrap();
-    assert_eq!(library.scan().unwrap().items_added, 1);
+    assert_eq!(library.scan().unwrap().items_added, 2);
 }
 
 /// A mono 16-bit WAV of a few seconds of a tone, a song the worker can really read.

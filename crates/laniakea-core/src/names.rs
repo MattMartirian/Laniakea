@@ -16,7 +16,7 @@ const RESERVED: &[&str] = &[
 pub fn check_name(name: &str) -> Result<String> {
     let name = name.trim();
     let bad_char = |c: char| c.is_control() || matches!(c, '<' | '>' | ':' | '"' | '/' | '\\' | '|' | '?' | '*');
-    if name.is_empty() || name.chars().count() > MAX_LEN || name.chars().any(bad_char) || name.ends_with('.') || name.starts_with('.') {
+    if name.is_empty() || name.chars().count() > MAX_LEN || name.chars().any(bad_char) || name.ends_with('.') || is_partial(name) {
         return Err(Error::InvalidName);
     }
     let stem = name.split('.').next().unwrap_or(name).trim_end();
@@ -24,6 +24,16 @@ pub fn check_name(name: &str) -> Result<String> {
         return Err(Error::InvalidName);
     }
     Ok(name.to_owned())
+}
+
+/// Our own half-written copies are named `.<file name>.part` until they are whole.
+fn is_partial(name: &str) -> bool {
+    name.starts_with('.') && name.to_ascii_lowercase().ends_with(".part")
+}
+
+/// Files the system leaves in folders to draw them, and the lock files of Office. They are not the user's.
+pub(crate) fn is_system_file(name: &str) -> bool {
+    ["desktop.ini", "thumbs.db", ".ds_store"].iter().any(|s| s.eq_ignore_ascii_case(name)) || name.starts_with("~$")
 }
 
 /// `stem (n).ext` for the n-th attempt at a free file name.
@@ -42,11 +52,12 @@ mod tests {
     fn accepts_ordinary_names() {
         assert_eq!(check_name("  Trips 2026 ").unwrap(), "Trips 2026");
         assert_eq!(check_name("photo.jpg").unwrap(), "photo.jpg");
+        assert_eq!(check_name(".gitignore").unwrap(), ".gitignore");
     }
 
     #[test]
     fn rejects_unsafe_names() {
-        for bad in ["", "  ", "..", ".", "a/b", "a\\b", "c:", "con", "Com1.txt", "x.", ".hidden", "a\u{0}b"] {
+        for bad in ["", "  ", "..", ".", "a/b", "a\\b", "c:", "con", "Com1.txt", "x.", ".photo.jpg.part", "a\u{0}b"] {
             assert!(check_name(bad).is_err(), "{bad:?} should be rejected");
         }
         assert!(check_name(&"a".repeat(201)).is_err());

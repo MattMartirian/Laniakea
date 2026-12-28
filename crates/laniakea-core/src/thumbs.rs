@@ -27,7 +27,7 @@ impl Library {
             // is the picture embedded in it, taken out by the media worker; one without has none.
             if media::has_audio_extension(&source) {
                 self.audio_cover(&source, &dest)?;
-            } else if media::has_video_extension(&source) {
+            } else if !media::has_image_extension(&source) {
                 return Err(Error::NotFound);
             } else {
                 let (_, data) = self.decoder.thumbnail(media::read_file(&source)?, media::THUMB_EDGE)?;
@@ -49,7 +49,7 @@ impl Library {
             let conn = self.db();
             self.item_path(&conn, id)?
         };
-        if media::has_video_extension(&source) || media::has_audio_extension(&source) {
+        if !media::has_image_extension(&source) {
             return Err(Error::Unsupported);
         }
         let (_, data) = self.decoder.thumbnail(media::read_file(&source)?, media::PREVIEW_EDGE)?;
@@ -73,7 +73,7 @@ impl Library {
             let conn = self.db();
             self.item_path(&conn, id)?
         };
-        if media::has_video_extension(&source) || media::has_audio_extension(&source) {
+        if !media::has_image_extension(&source) {
             return Ok(Vec::new());
         }
         self.decoder.exif(media::read_file(&source)?)

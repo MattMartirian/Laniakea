@@ -15,7 +15,7 @@ use crate::error::{Error, Result};
 use crate::ids::{self, PUBLIC_ROOT};
 use crate::library::Library;
 use crate::media;
-use crate::model::{ImportMode, ImportReport, ItemKind};
+use crate::model::{ImportMode, ImportReport};
 
 pub(crate) fn hash_file(path: &Path) -> Result<String> {
     let mut hasher = blake3::Hasher::new();
@@ -89,8 +89,8 @@ fn move_file(from: &Path, to: &Path) -> Result<String> {
 }
 
 impl Library {
-    /// Imports image files into a Public folder. Files that are not
-    /// supported images are skipped and left untouched.
+    /// Imports files of any kind into a Public folder. What cannot be taken is
+    /// skipped and left untouched. Folders go through [`Library::import_plan`].
     pub fn import(&self, folder_id: &str, paths: &[impl AsRef<Path>], mode: ImportMode) -> Result<ImportReport> {
         let dir = {
             let conn = self.db();
@@ -111,27 +111,10 @@ impl Library {
 
     fn import_one(&self, folder_id: &str, dir: &Path, source: &Path, mode: ImportMode) -> Result<()> {
         let meta = fs::metadata(source)?;
-        let head = if meta.is_file() && !media::has_image_extension(source) { media::read_head(source)? } else { Vec::new() };
-        let audio = meta.is_file() && media::sniff_audio(source, &head).is_some();
-        let video = meta.is_file() && !audio && media::has_video_extension(source) && media::sniff_video(&head).is_some();
-        if !meta.is_file() || !(video || audio || media::has_image_extension(source)) {
+        if !meta.is_file() {
             return Err(Error::Unsupported);
         }
-        // Audio and video are not decoded here: the size is a placeholder until the player has seen the file.
-        let (width, height) = if audio {
-            media::AUDIO_PLACEHOLDER_SIZE
-        } else if video {
-            media::VIDEO_PLACEHOLDER_SIZE
-        } else {
-            self.decoder.probe(media::read_file(source)?)?
-        };
-        let kind = if audio {
-            ItemKind::Audio
-        } else if video {
-            ItemKind::Video
-        } else {
-            ItemKind::Image
-        };
+        let (kind, (width, height)) = media::classify(source, self.decoder.as_ref())?;
         let wanted = source.file_name().ok_or(Error::InvalidName)?.to_string_lossy().into_owned();
         let wanted = crate::names::check_name(&wanted)?;
 

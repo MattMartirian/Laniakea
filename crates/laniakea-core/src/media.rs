@@ -5,7 +5,9 @@ use std::fs::{self, File};
 use std::io::{BufWriter, Read, Write};
 use std::path::Path;
 
+use crate::decoder::Decoder;
 use crate::error::{Error, Result};
+use crate::model::ItemKind;
 
 /// Longest side of the picture drawn for an image the browser cannot show (the worker clamps it to 4096).
 pub const PREVIEW_EDGE: u32 = 4096;
@@ -81,6 +83,53 @@ pub fn sniff_video(head: &[u8]) -> Option<&'static str> {
         [b'O', b'g', b'g', b'S', ..] => "video/ogg",
         _ => return None,
     })
+}
+
+/// Side of the square a file with no picture is laid out with.
+pub const FILE_PLACEHOLDER_SIZE: (u32, u32) = (640, 640);
+
+/// Whether a file is a song or a video, from its extension and first bytes.
+pub fn sniff_timed(path: &Path) -> Result<Option<ItemKind>> {
+    if !has_audio_extension(path) && !has_video_extension(path) {
+        return Ok(None);
+    }
+    let head = read_head(path)?;
+    if sniff_audio(path, &head).is_some() {
+        return Ok(Some(ItemKind::Audio));
+    }
+    Ok((has_video_extension(path) && sniff_video(&head).is_some()).then_some(ItemKind::Video))
+}
+
+/// The kind and size of the picture in `bytes`, by what the worker can read of it. A picture it cannot read is a
+/// plain file: it is kept, only not shown. A worker that is not there is an error, not a verdict on the file.
+pub fn classify_picture(path: &Path, bytes: Vec<u8>, decoder: &dyn Decoder) -> Result<(ItemKind, (u32, u32))> {
+    if !has_image_extension(path) {
+        return Ok((ItemKind::File, FILE_PLACEHOLDER_SIZE));
+    }
+    match decoder.probe(bytes) {
+        Ok(size) => Ok((ItemKind::Image, size)),
+        Err(Error::Unsupported | Error::Image | Error::NotProcessable) => Ok((ItemKind::File, FILE_PLACEHOLDER_SIZE)),
+        Err(err) => Err(err),
+    }
+}
+
+/// What a file on disk is, and the size it is laid out with. Audio and video are not decoded here: theirs is a
+/// placeholder until the player has seen the file.
+pub fn classify(path: &Path, decoder: &dyn Decoder) -> Result<(ItemKind, (u32, u32))> {
+    match sniff_timed(path)? {
+        Some(ItemKind::Audio) => return Ok((ItemKind::Audio, AUDIO_PLACEHOLDER_SIZE)),
+        Some(kind) => return Ok((kind, VIDEO_PLACEHOLDER_SIZE)),
+        None => {}
+    }
+    if !has_image_extension(path) {
+        return Ok((ItemKind::File, FILE_PLACEHOLDER_SIZE));
+    }
+    match read_file(path) {
+        Ok(bytes) => classify_picture(path, bytes, decoder),
+        // Too big for the worker to look at.
+        Err(Error::Unsupported) => Ok((ItemKind::File, FILE_PLACEHOLDER_SIZE)),
+        Err(err) => Err(err),
+    }
 }
 
 /// The first bytes of a file, for a signature check.

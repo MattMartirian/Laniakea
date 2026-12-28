@@ -98,6 +98,7 @@ fn filter(lib: &Library, conn: &Connection, query: &ItemQuery) -> Result<(String
                 "gif" => "NOT (i.kind = 'image' AND i.file_name LIKE '%.gif')",
                 "video" => "i.kind <> 'video'",
                 "audio" => "i.kind <> 'audio'",
+                "file" => "i.kind <> 'file'",
                 _ => return Err(Error::InvalidRequest),
             }
             .to_owned(),

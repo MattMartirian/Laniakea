@@ -14,7 +14,7 @@ use crate::ids::{self, root_of};
 use crate::import::{millis, now_millis, title_of};
 use crate::library::Library;
 use crate::media;
-use crate::model::{ImportMode, ImportReport, ItemKind, ZoneKind};
+use crate::model::{ImportMode, ImportReport, ZoneKind};
 use crate::names::check_name;
 use crate::sealer::{SealStream, Sealer};
 use crate::wipe::wipe_file;
@@ -75,14 +75,19 @@ impl Library {
     /// The decrypted bytes of an item of an open zone, and their content type. Held in memory only for as long
     /// as the caller keeps them; nothing is written to disk.
     pub fn zone_item_file(&self, kind: ZoneKind, id: &str, sealer: &dyn Sealer) -> Result<(zeroize::Zeroizing<Vec<u8>>, &'static str)> {
+        let plain = self.open_zone_item(kind, id, sealer)?;
+        let mime = crate::query::sniff_mime(&plain[..plain.len().min(16)]).ok_or(Error::Unsupported)?;
+        Ok((plain, mime))
+    }
+
+    /// The decrypted bytes of an item of any kind, to carry it to another zone.
+    pub(crate) fn open_zone_item(&self, kind: ZoneKind, id: &str, sealer: &dyn Sealer) -> Result<zeroize::Zeroizing<Vec<u8>>> {
         if !ids::is_valid_id(id) {
             return Err(Error::NotFound);
         }
         let wrapped = Self::not_there(self.with_index(kind, |c| Self::item_wrapped_key(c, id)))?;
         let sealed = fs::read(self.layout.zone_data(&self.zone_dir_name(kind)?, id))?;
-        let plain = zeroize::Zeroizing::new(sealer.open(kind, id, SealStream::Content, &wrapped, &sealed)?);
-        let mime = crate::query::sniff_mime(&plain[..plain.len().min(16)]).ok_or(Error::Unsupported)?;
-        Ok((plain, mime))
+        Ok(zeroize::Zeroizing::new(sealer.open(kind, id, SealStream::Content, &wrapped, &sealed)?))
     }
 
     /// An item's thumbnail from an open zone: made on first request from the decrypted original, then kept
@@ -136,8 +141,8 @@ impl Library {
         })
     }
 
-    /// Imports image files into a folder of an open zone, sealing each one. Files that are not supported
-    /// images are skipped and left untouched.
+    /// Imports files into a folder of an open zone, sealing each one. Audio, video and files too big to seal in
+    /// one piece are skipped and left untouched.
     pub fn import_to_zone(&self, kind: ZoneKind, folder_id: &str, paths: &[impl AsRef<Path>], mode: ImportMode, sealer: &dyn Sealer) -> Result<ImportReport> {
         if kind == ZoneKind::Public {
             return Err(Error::InvalidRequest);
@@ -158,11 +163,12 @@ impl Library {
 
     fn import_one_to_zone(&self, kind: ZoneKind, folder_id: &str, source: &Path, mode: ImportMode, sealer: &dyn Sealer) -> Result<()> {
         let meta = fs::metadata(source)?;
-        if !meta.is_file() || !media::has_image_extension(source) {
+        // Audio and video wait for the block format, which plays them without opening the whole file (0.2).
+        if !meta.is_file() || media::sniff_timed(source)?.is_some() {
             return Err(Error::Unsupported);
         }
         let plain = zeroize::Zeroizing::new(media::read_file(source)?);
-        let (width, height) = self.decoder.probe(plain.to_vec())?;
+        let (item_kind, (width, height)) = media::classify_picture(source, plain.to_vec(), self.decoder.as_ref())?;
         let wanted = check_name(&source.file_name().ok_or(Error::InvalidName)?.to_string_lossy())?;
         let hash = blake3::hash(&plain).to_hex().to_string();
 
@@ -207,7 +213,7 @@ impl Library {
                     folder_id,
                     name,
                     title_of(&name),
-                    ItemKind::Image.as_str(),
+                    item_kind.as_str(),
                     meta.len() as i64,
                     millis(meta.modified()),
                     now_millis(),
@@ -323,15 +329,15 @@ mod tests {
     }
 
     #[test]
-    fn same_names_get_numbers_and_unsupported_files_are_skipped() {
+    fn same_names_get_numbers_and_videos_wait_outside() {
         let (_dir, library) = setup();
         let source = tempfile::tempdir().unwrap();
         let a = source.path().join("a.png");
         fs::write(&a, png()).unwrap();
-        fs::write(source.path().join("notes.txt"), b"x").unwrap();
+        fs::write(source.path().join("clip.mp4"), b"\0\0\0\x18ftypisom").unwrap();
         let sealer = FakeSealer(Mutex::new(0));
         let root = root_of(ZoneKind::Private);
-        let report = library.import_to_zone(ZoneKind::Private, root, &[a.clone(), a, source.path().join("notes.txt")], ImportMode::Copy, &sealer).unwrap();
+        let report = library.import_to_zone(ZoneKind::Private, root, &[a.clone(), a, source.path().join("clip.mp4")], ImportMode::Copy, &sealer).unwrap();
         assert_eq!((report.imported, report.skipped), (2, 1));
         let names: Vec<String> = library
             .with_zone(ZoneKind::Private, |c| {

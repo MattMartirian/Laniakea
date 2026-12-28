@@ -217,9 +217,9 @@ impl Library {
         carried.plain = match zone {
             ZoneKind::Public => {
                 let path = self.with_index(zone, |conn| self.item_path(conn, id))?;
-                Zeroizing::new(fs::read(path)?)
+                Zeroizing::new(crate::media::read_file(&path)?)
             }
-            _ => self.zone_item_file(zone, id, sealer)?.0,
+            _ => self.open_zone_item(zone, id, sealer)?,
         };
         Ok(carried)
     }

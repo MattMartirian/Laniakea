@@ -333,7 +333,7 @@
 <div class={['v2', { dragging }]}>
   <div
     bind:this={slot}
-    class={['sidebar-slot', { open: drawerOpen, folded, folding }]}
+    class={['sidebar-slot', { open: drawerOpen, folded, folding, welcome: library.home }]}
     data-phase={phase}
     style:--slot-width={slotWidth(shown)}
     style:--full-width="{width}px"
@@ -486,6 +486,22 @@
   }
   .sidebar-slot.folding {
     transition: width var(--m-view) ease-out;
+  }
+  /* The strip behind the mark belongs to the slot, not to the tree or the rail: it is always as wide as the slot,
+     so opening or closing the sidebar never shows a box of one colour on a strip of another. */
+  .sidebar-slot::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto;
+    height: 52px;
+  }
+  .sidebar-slot.welcome::before,
+  .sidebar-slot:has(:global(.logo:hover))::before {
+    background: var(--surface-2);
+  }
+  .sidebar-slot :global(.sidebar .logo.home.strip),
+  .sidebar-slot :global(.rail .logo.logo) {
+    background: none;
   }
   .layer {
     position: absolute;

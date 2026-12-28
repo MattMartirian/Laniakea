@@ -9,6 +9,7 @@ mod db;
 mod decoder;
 mod eq;
 mod error;
+mod export;
 mod folders;
 mod headers;
 mod ids;

@@ -2,22 +2,22 @@
 
 What the app does with video files, and what it deliberately does not.
 
-## Import and scan (Public only)
+## Import and scan
 
 A file is taken as a video when its extension is `mp4`, `m4v`, `mov`, `webm`, `ogv`, `mkv` or `3gp` **and** its first bytes match
 a container signature (`ftyp` box, EBML header, `OggS`). Nothing inside the container is parsed by the service:
 untrusted video is only ever opened by the window's own player. Until the player has seen a video its size is
 a placeholder (1280x720) and its length is unknown.
 
-Videos stay in **Public**. A protected zone seals a file whole, in memory, which does not fit a video, so moving a
-video there is refused and importing one into a zone is skipped. Sealing by blocks through the guardian (the
-container format already allows it) is still to do.
+Videos go in any zone. One of a protected zone is sealed by blocks (crypto-format.md), so its size does not matter: a
+piece of it at a time is in memory.
 
 ## Seeking
 
 `GET /api/items/{id}/file` answers `Range` requests (206 with `Content-Range`, 416 past the end) and says
-`Accept-Ranges: bytes`. Only a single range is served; anything else gets the whole file. In a protected zone
-the file is still decrypted whole before the range is cut, so this is correct but not efficient there.
+`Accept-Ranges: bytes`. Only a single range is served; anything else gets the whole file. In a protected zone only the
+blocks that hold the range are opened, and the next ones when the player has taken those. Nothing is written to disk, and
+locking the zone cuts the answer.
 
 ## Thumbnails
 
@@ -27,7 +27,8 @@ the stored thumbnail is never the bytes that arrived. The same pass reports the 
 (`POST /api/items/{id}/video-meta`, checked against sane limits).
 
 "Use this frame as the thumbnail" in the viewer does the same with the frame on screen. The thumbnail it replaces
-is kept next to it (`<id>.prev`, empty when there was none) until the next replacement, and
+is kept next to it (`<id>.prev`, empty when there was none; in the encrypted index for a protected zone) until the next
+replacement, and
 `POST /api/items/{id}/thumb/undo` puts it back.
 
 A format the window cannot play (a Matroska file, HEVC) keeps the placeholder card, and the viewer says so.
@@ -74,7 +75,7 @@ are remembered between videos (speed is not: each video opens at 1x).
 
 The marks of a video are rows of the `marks` table in the index of the zone that holds it (schema 20): moment in
 milliseconds and a name of at most 120 characters, no control characters, 500 per video. A protected zone's index
-is encrypted, so its marks are too; Public is the only zone with videos today. `GET /api/items/{id}/marks` lists
+is encrypted, so its marks are too. `GET /api/items/{id}/marks` lists
 them; `POST` adds one, `POST .../{mark}/rename` and `.../delete` change one. Moving a video to the trash carries its
 marks and length in the entry's note, and restoring it brings them back.
 

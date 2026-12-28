@@ -76,7 +76,7 @@ The first two need the master password of the library in use, which may not be t
 - A different file with a name that is taken is added with a number: `photo (2).jpg`.
 - A file that was lost from the disk goes back to its place.
 - Added files bring their title, dates, tags, marks, equalizer and place to resume. The trash, the manual order, the view of each folder and the app settings of the backup are not used.
-- Protected zones: every zone of both libraries is opened with the master passwords for as long as it takes, closed for the user meanwhile, and closed at the end. Files are opened and sealed again in memory, since the two libraries may have different keys.
+- Protected zones: every zone of both libraries is opened with the master passwords for as long as it takes, closed for the user meanwhile, and closed at the end. Files are opened and sealed again in memory, a piece at a time, since the two libraries may have different keys.
 
 The first-run wizard offers the empty folder, for a new computer. A zone that was not in the backup is made new and empty. A path that would leave the folder is refused. A backup made by a newer version of the app is refused (INV-D3), and an older one is migrated after it is restored.
 

@@ -13,6 +13,7 @@ use std::thread;
 use std::time::Duration;
 
 use laniakea_crypto::backup::{BackupHeader, HEADER_LEN};
+use laniakea_crypto::container::SealedPart;
 use laniakea_crypto::keys::SecretKey;
 use laniakea_worker::sandbox::{Confinement, confine};
 use zeroize::Zeroizing;
@@ -199,6 +200,25 @@ impl GuardianClient {
         self.call(request, container).map(|(_, bytes)| bytes)
     }
 
+    /// Starts sealing the content of a file that comes in pieces.
+    pub fn begin_seal(&self, zone: &str, file: &str, wrapped_key: &[u8]) -> Result<Sealing<'_>, ClientError> {
+        let (_, id) = self.call(Request::SealBegin { zone: zone.to_owned(), file: file.to_owned(), key: to_hex(wrapped_key) }, &[])?;
+        Ok(Sealing { client: self, id: id.try_into().map(u64::from_le_bytes).map_err(|_| ClientError::Crashed)?, ended: false })
+    }
+
+    /// Opens consecutive whole blocks of a file's content.
+    pub fn open_blocks(&self, zone: &str, file: &str, wrapped_key: &[u8], part: SealedPart<'_>) -> Result<Vec<u8>, ClientError> {
+        let request = Request::OpenBlocks {
+            zone: zone.to_owned(),
+            file: file.to_owned(),
+            key: to_hex(wrapped_key),
+            header: to_hex(part.header),
+            len: part.container_len,
+            first: part.first,
+        };
+        self.call(request, part.blocks).map(|(_, bytes)| bytes)
+    }
+
     /// The zone's SQLCipher raw key. Wiped when dropped.
     pub fn index_key(&self, zone: &str) -> Result<Zeroizing<Vec<u8>>, ClientError> {
         self.call(Request::IndexKey { zone: zone.to_owned() }, &[]).map(|(_, bytes)| Zeroizing::new(bytes))
@@ -247,6 +267,33 @@ impl GuardianClient {
                 kill(&mut child);
                 Err(ClientError::Timeout)
             }
+        }
+    }
+}
+
+/// A file being sealed in pieces. What the calls return, joined in order, is its container. Locking the zone ends it: the
+/// next piece is refused as `Locked`.
+pub struct Sealing<'a> {
+    client: &'a GuardianClient,
+    id: u64,
+    ended: bool,
+}
+
+impl Sealing<'_> {
+    pub fn write(&mut self, plaintext: &[u8]) -> Result<Vec<u8>, ClientError> {
+        self.client.call(Request::SealMore { sealing: self.id }, plaintext).map(|(_, bytes)| bytes)
+    }
+
+    pub fn finish(mut self) -> Result<Vec<u8>, ClientError> {
+        self.ended = true;
+        self.client.call(Request::SealEnd { sealing: self.id }, &[]).map(|(_, bytes)| bytes)
+    }
+}
+
+impl Drop for Sealing<'_> {
+    fn drop(&mut self) {
+        if !self.ended {
+            let _ = self.client.call(Request::SealDrop { sealing: self.id }, &[]);
         }
     }
 }

@@ -186,6 +186,49 @@ impl Header {
     }
 }
 
+/// Where the blocks of a container are. Worked out from its header and its length, so it takes no key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Shape {
+    block_size: u64,
+    pub blocks: u64,
+    /// Only trustworthy once the final block has been authenticated.
+    pub plaintext_len: u64,
+}
+
+impl Shape {
+    pub fn new(params: Params, container_len: u64) -> Result<Self> {
+        let block_size = params.block_size() as u64;
+        let sealed = block_size + TAG_LEN as u64;
+        // There is always at least one (final) block, even for empty files.
+        let body = container_len.checked_sub(HEADER_LEN as u64).filter(|body| *body >= TAG_LEN as u64).ok_or(Error::Authentication)?;
+        let blocks = body.div_ceil(sealed);
+        let last_sealed = body - (blocks - 1) * sealed;
+        if last_sealed < TAG_LEN as u64 || blocks - 1 > u64::from(u32::MAX) {
+            return Err(Error::Authentication);
+        }
+        Ok(Shape { block_size, blocks, plaintext_len: body - blocks * TAG_LEN as u64 })
+    }
+
+    /// The bytes of the container that hold these blocks.
+    pub fn sealed(&self, blocks: std::ops::Range<u64>) -> std::ops::Range<u64> {
+        let at = |block: u64| match block < self.blocks {
+            true => HEADER_LEN as u64 + block * (self.block_size + TAG_LEN as u64),
+            false => HEADER_LEN as u64 + self.plaintext_len + self.blocks * TAG_LEN as u64,
+        };
+        at(blocks.start)..at(blocks.end)
+    }
+
+    /// The block that holds a byte of the plaintext.
+    pub fn block_of(&self, pos: u64) -> u64 {
+        pos / self.block_size
+    }
+
+    /// Where in the plaintext a block starts.
+    pub fn start(&self, block: u64) -> u64 {
+        block * self.block_size
+    }
+}
+
 enum Cipher {
     XChaCha(StreamBE32<XChaCha20Poly1305>),
     // Boxed: the expanded AES key schedule is much larger than ChaCha's key.
@@ -298,6 +341,11 @@ impl<W: Write> EncryptWriter<W> {
         Ok(())
     }
 
+    /// The writer the container goes to, for a caller that takes what is ready out of it.
+    pub fn get_mut(&mut self) -> &mut W {
+        &mut self.inner
+    }
+
     /// Seal the final block (possibly empty) and return the inner writer.
     pub fn finish(mut self) -> Result<W> {
         self.seal_and_write(true)?;
@@ -369,19 +417,7 @@ impl<R: Read + Seek> DecryptReader<R> {
         if &header.file_id != expected_file_id || header.kind != expected_kind {
             return Err(Error::Authentication);
         }
-        let block_size = header.params.block_size() as u64;
-        let sealed = block_size + TAG_LEN as u64;
-        let body = total_len - HEADER_LEN as u64;
-        // There is always at least one (final) block, even for empty files.
-        if body < TAG_LEN as u64 {
-            return Err(Error::Authentication);
-        }
-        let block_count = body.div_ceil(sealed);
-        let last_sealed = body - (block_count - 1) * sealed;
-        if last_sealed < TAG_LEN as u64 || block_count - 1 > u64::from(u32::MAX) {
-            return Err(Error::Authentication);
-        }
-        let plaintext_len = body - block_count * TAG_LEN as u64;
+        let Shape { block_size, blocks: block_count, plaintext_len } = Shape::new(header.params, total_len)?;
         let cipher = Cipher::new(file_key, &header);
         Ok(DecryptReader { inner, cipher, header_bytes, header, block_size, block_count, plaintext_len, pos: 0, batch: 1, cached: 0..0, cache: Vec::new() })
     }
@@ -497,6 +533,40 @@ pub fn encrypt_to_vec(file_key: &SecretKey, file_id: Id, kind: StreamKind, param
     let mut w = EncryptWriter::new(out, file_key, file_id, kind, params).expect("valid params");
     w.write_all(plaintext).expect("writing to a Vec cannot fail");
     w.finish().expect("writing to a Vec cannot fail")
+}
+
+/// Consecutive whole blocks of a container, from block `first` on.
+pub struct SealedPart<'a> {
+    pub header: &'a [u8],
+    /// Length of the whole container, which tells which block is the last.
+    pub container_len: u64,
+    pub first: u64,
+    pub blocks: &'a [u8],
+}
+
+/// Decrypts some consecutive blocks of a container. Whoever joins several of these calls has to ask for every block up to the last, or a container
+/// that was cut short goes unnoticed.
+pub fn open_blocks(file_key: &SecretKey, file_id: &Id, kind: StreamKind, part: SealedPart<'_>) -> Result<Vec<u8>> {
+    let header_bytes: &[u8; HEADER_LEN] = part.header.try_into().map_err(|_| Error::Authentication)?;
+    let header = Header::decode(header_bytes)?;
+    if &header.file_id != file_id || header.kind != kind {
+        return Err(Error::Authentication);
+    }
+    let shape = Shape::new(header.params, part.container_len)?;
+    let cipher = Cipher::new(file_key, &header);
+    let mut out = Vec::with_capacity(part.blocks.len());
+    let mut block = Block::default();
+    for (index, bytes) in (part.first..).zip(part.blocks.chunks(header.params.block_size() + TAG_LEN)) {
+        let place = shape.sealed(index..index + 1);
+        if index >= shape.blocks || bytes.len() as u64 != place.end - place.start {
+            return Err(Error::Authentication);
+        }
+        block.clear();
+        block.extend_from_slice(bytes);
+        cipher.open(index as u32, index == shape.blocks - 1, header_bytes, &mut block)?;
+        out.extend_from_slice(&block);
+    }
+    Ok(out)
 }
 
 /// Decrypt and authenticate a whole container held in memory.

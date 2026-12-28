@@ -28,9 +28,10 @@ fn require_timed(conn: &Connection, id: &str) -> Result<()> {
 impl Library {
     /// Where the file was left if the user follows it, or `None` if they do not.
     pub fn resume_point(&self, item_id: &str) -> Result<Option<u64>> {
-        let conn = self.db();
-        require_timed(&conn, item_id)?;
-        Ok(get(&conn, item_id)?.map(|at| at.max(0) as u64))
+        self.with_item(item_id, |conn| {
+            require_timed(conn, item_id)?;
+            Ok(get(conn, item_id)?.map(|at| at.max(0) as u64))
+        })
     }
 
     /// Starts following the file (at `at_ms`, which keeps the earlier point when not given) or stops following it.
@@ -38,19 +39,20 @@ impl Library {
         if at_ms.is_some_and(|at| at > MAX_AT_MS) {
             return Err(Error::InvalidRequest);
         }
-        let conn = self.db();
-        require_timed(&conn, item_id)?;
-        if following {
-            let at = at_ms.map(|a| a as i64);
-            conn.execute(
-                "INSERT INTO resume (item_id, at_ms) VALUES (?1, COALESCE(?2, 0))
-                 ON CONFLICT(item_id) DO UPDATE SET at_ms = COALESCE(?2, at_ms)",
-                params![item_id, at],
-            )?;
-        } else {
-            conn.execute("DELETE FROM resume WHERE item_id = ?1", [item_id])?;
-        }
-        Ok(())
+        self.with_item(item_id, |conn| {
+            require_timed(conn, item_id)?;
+            if following {
+                let at = at_ms.map(|a| a as i64);
+                conn.execute(
+                    "INSERT INTO resume (item_id, at_ms) VALUES (?1, COALESCE(?2, 0))
+                     ON CONFLICT(item_id) DO UPDATE SET at_ms = COALESCE(?2, at_ms)",
+                    params![item_id, at],
+                )?;
+            } else {
+                conn.execute("DELETE FROM resume WHERE item_id = ?1", [item_id])?;
+            }
+            Ok(())
+        })
     }
 
     /// Remembers where a followed file stopped. A file that is not followed ignores it, so a stray save cannot
@@ -59,9 +61,10 @@ impl Library {
         if at_ms > MAX_AT_MS {
             return Err(Error::InvalidRequest);
         }
-        let conn = self.db();
-        require_timed(&conn, item_id)?;
-        conn.execute("UPDATE resume SET at_ms = ?2 WHERE item_id = ?1", params![item_id, at_ms as i64])?;
-        Ok(())
+        self.with_item(item_id, |conn| {
+            require_timed(conn, item_id)?;
+            conn.execute("UPDATE resume SET at_ms = ?2 WHERE item_id = ?1", params![item_id, at_ms as i64])?;
+            Ok(())
+        })
     }
 }

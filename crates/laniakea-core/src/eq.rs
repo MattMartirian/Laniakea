@@ -28,29 +28,31 @@ fn require_sound(conn: &Connection, id: &str) -> Result<()> {
 impl Library {
     /// The equalizer settings of the file as JSON text, or `None` when it has none.
     pub fn eq_settings(&self, item_id: &str) -> Result<Option<String>> {
-        let conn = self.db();
-        require_sound(&conn, item_id)?;
-        get(&conn, item_id)
+        self.with_item(item_id, |conn| {
+            require_sound(conn, item_id)?;
+            get(conn, item_id)
+        })
     }
 
     /// Saves the settings (a JSON object), or forgets them when `settings` is `None`.
     pub fn set_eq_settings(&self, item_id: &str, settings: Option<&str>) -> Result<()> {
-        let conn = self.db();
-        require_sound(&conn, item_id)?;
-        match settings {
-            Some(text) => {
-                if text.len() > MAX_BYTES || !serde_json::from_str::<serde_json::Value>(text).is_ok_and(|v| v.is_object()) {
-                    return Err(Error::InvalidRequest);
+        self.with_item(item_id, |conn| {
+            require_sound(conn, item_id)?;
+            match settings {
+                Some(text) => {
+                    if text.len() > MAX_BYTES || !serde_json::from_str::<serde_json::Value>(text).is_ok_and(|v| v.is_object()) {
+                        return Err(Error::InvalidRequest);
+                    }
+                    conn.execute(
+                        "INSERT INTO eq (item_id, settings) VALUES (?1, ?2) ON CONFLICT(item_id) DO UPDATE SET settings = ?2",
+                        rusqlite::params![item_id, text],
+                    )?;
                 }
-                conn.execute(
-                    "INSERT INTO eq (item_id, settings) VALUES (?1, ?2) ON CONFLICT(item_id) DO UPDATE SET settings = ?2",
-                    rusqlite::params![item_id, text],
-                )?;
+                None => {
+                    conn.execute("DELETE FROM eq WHERE item_id = ?1", [item_id])?;
+                }
             }
-            None => {
-                conn.execute("DELETE FROM eq WHERE item_id = ?1", [item_id])?;
-            }
-        }
-        Ok(())
+            Ok(())
+        })
     }
 }

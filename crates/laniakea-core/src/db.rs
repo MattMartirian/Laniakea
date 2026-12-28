@@ -10,7 +10,7 @@ use crate::error::{Error, Result};
 use crate::ids::PUBLIC_ROOT;
 use crate::migration;
 
-const SCHEMA_VERSION: i32 = 24;
+const SCHEMA_VERSION: i32 = 25;
 
 const SCHEMA_V1: &str = "
 CREATE TABLE folders (
@@ -401,6 +401,21 @@ fn migrate_to(conn: &Connection, root_id: &str, target: i32) -> Result<()> {
                  modified    INTEGER NOT NULL DEFAULT 0
              );
              PRAGMA user_version = 24; COMMIT;",
+        )?;
+    }
+    if version < 25 && 25 <= target {
+        // What Public keeps in files beside a thumbnail, for a protected zone, where the name of such a file would tell
+        // what the item is: how a song looks and sounds, that it has no cover, and the thumbnail a new one replaced
+        // (empty when there was none).
+        conn.execute_batch(
+            "BEGIN;
+             CREATE TABLE extras (
+                 item_id    TEXT PRIMARY KEY REFERENCES items(id) ON DELETE CASCADE,
+                 audio      TEXT,
+                 no_cover   INTEGER NOT NULL DEFAULT 0,
+                 prev_thumb BLOB
+             );
+             PRAGMA user_version = 25; COMMIT;",
         )?;
     }
     Ok(())

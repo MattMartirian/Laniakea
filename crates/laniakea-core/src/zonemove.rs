@@ -5,34 +5,21 @@
 //! protected zone), read back and compared, and only then does the source disappear (INV-D4, D6). A failure at
 //! any point leaves the original where it was.
 
-use std::fs::{self, File};
-use std::io::Write;
-use std::path::Path;
+use std::fs;
+use std::io::Read;
 
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
-use zeroize::Zeroizing;
 
 use crate::error::{Error, Result};
 use crate::ids;
-use crate::import::hash_file;
 use crate::library::Library;
-use crate::model::{ItemKind, ZoneKind};
+use crate::model::ZoneKind;
+use crate::played::Played;
 use crate::sealer::Sealer;
 use crate::transfer::{Incoming, Order, Origin};
 use crate::wipe::wipe_file;
 use crate::zones::ZoneRegistry;
-
-/// Writes a file through a partial one, and returns once its bytes are on the disk and not only in a cache: the
-/// original is destroyed after this.
-pub(crate) fn write_durably(partial: &Path, dest: &Path, bytes: &[u8]) -> Result<()> {
-    let written = File::create(partial).and_then(|mut file| file.write_all(bytes).and_then(|()| file.sync_all())).and_then(|()| fs::rename(partial, dest));
-    if let Err(err) = written {
-        let _ = fs::remove_file(partial);
-        return Err(err.into());
-    }
-    Ok(())
-}
 
 /// What one move did, so the app can say it and take it back.
 #[derive(Debug, Clone, Serialize)]
@@ -55,11 +42,11 @@ pub struct MovedItem {
 #[derive(Debug, Default)]
 pub struct MoveReport {
     pub moved: Vec<MovedItem>,
-    /// Items that stayed where they were because they could not go there, such as a video into a protected zone.
+    /// Items that stayed where they were because they could not go there, such as one another program has open.
     pub refused: u64,
 }
 
-/// An item with its bytes in the clear, in memory only, on its way from one zone to another.
+/// Everything about an item but its bytes, on its way from one zone to another.
 #[derive(Default)]
 pub(crate) struct Carried {
     pub(crate) file_name: String,
@@ -73,7 +60,7 @@ pub(crate) struct Carried {
     pub(crate) hash: String,
     /// In the order they were given.
     pub(crate) tags: Vec<String>,
-    pub(crate) plain: Zeroizing<Vec<u8>>,
+    pub(crate) played: Played,
 }
 
 const META: &str = "SELECT file_name, title, kind, size, modified, added, width, height, hash FROM items WHERE id = ?1";
@@ -91,11 +78,12 @@ pub(crate) fn meta(conn: &Connection, id: &str) -> Result<Carried> {
             height: r.get(7)?,
             hash: r.get(8)?,
             tags: Vec::new(),
-            plain: Zeroizing::new(Vec::new()),
+            played: Played::default(),
         })
     })?;
     let mut stmt = conn.prepare("SELECT t.name FROM item_tags it JOIN tags t ON t.id = it.tag_id WHERE it.item_id = ?1 ORDER BY it.added, t.id")?;
     carried.tags = stmt.query_map([id], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+    carried.played = Played::read(conn, id)?;
     Ok(carried)
 }
 
@@ -110,7 +98,7 @@ pub(crate) fn insert(conn: &Connection, id: &str, folder: &str, name: &str, c: &
         let tag_id = crate::tags::tag_id(conn, tag, false)?;
         conn.execute("INSERT OR IGNORE INTO item_tags (item_id, tag_id, added) VALUES (?1, ?2, ?3)", params![id, tag_id, base + n as i64])?;
     }
-    Ok(())
+    c.played.write(conn, id)
 }
 
 pub(crate) fn free_zone_name(conn: &Connection, folder: &str, wanted: &str) -> Result<String> {
@@ -264,63 +252,23 @@ impl Library {
         })
     }
 
-    pub(crate) fn read_carried(&self, zone: ZoneKind, id: &str, sealer: &dyn Sealer) -> Result<Carried> {
-        let mut carried = self.with_index(zone, |conn| meta(conn, id))?;
-        // A protected zone seals a file whole, in memory: a video would not fit, and audio waits for the
-        // block format that lets it be played without opening the whole file (0.2), so both stay where they are.
-        if carried.kind == ItemKind::Video.as_str() || carried.kind == ItemKind::Audio.as_str() {
-            return Err(Error::Unsupported);
-        }
-        carried.plain = match zone {
-            ZoneKind::Public => {
-                let path = self.with_index(zone, |conn| self.item_path(conn, id))?;
-                Zeroizing::new(crate::media::read_file(&path)?)
-            }
-            _ => self.open_zone_item(zone, id, sealer)?,
-        };
-        // One found by a scan has no hash yet, and the copy is compared with it.
-        if carried.hash.is_empty() {
-            carried.hash = blake3::hash(&carried.plain).to_hex().to_string();
-        }
-        Ok(carried)
-    }
-
-    /// Writes `c` into `folder_id` of `zone` and returns once it has been read back and matched.
-    /// Returns the new id and where it went, so a failed later step can undo it.
-    pub(crate) fn write_carried(&self, zone: ZoneKind, folder_id: &str, c: &Carried, sealer: &dyn Sealer) -> Result<(String, std::path::PathBuf)> {
+    /// Seals what `from` gives into `folder_id` of a protected zone, as the file `c` describes. Returns the name it got.
+    pub(crate) fn write_sealed(&self, zone: ZoneKind, folder_id: &str, c: &Carried, from: &mut dyn Read, sealer: &dyn Sealer) -> Result<String> {
         let _files = self.files_lock();
-        let wanted = c.file_name.clone();
-        if zone == ZoneKind::Public {
-            let conn = self.db();
-            let dir = self.folder_dir(&conn, folder_id)?;
-            fs::create_dir_all(&dir)?;
-            let name = Self::free_file_name(&conn, folder_id, &dir, &wanted)?;
-            let dest = dir.join(&name);
-            let partial = dir.join(format!(".{name}.part"));
-            write_durably(&partial, &dest, &c.plain)?;
-            if hash_file(&dest)? != c.hash {
-                let _ = fs::remove_file(&dest);
+        let id = ids::new_id();
+        let (wrapped, hash) = self.seal_verified(zone, &id, from, sealer)?;
+        let inserted = self.with_zone(zone, |conn| {
+            if hash != c.hash {
                 return Err(Error::VerifyFailed);
             }
-            let id = ids::new_id();
-            if let Err(err) = insert(&conn, &id, folder_id, &name, c, None) {
-                let _ = fs::remove_file(&dest);
-                return Err(err);
-            }
-            return Ok((id, dest));
-        }
-        let id = ids::new_id();
-        let wrapped = self.seal_verified(zone, &id, c, sealer)?;
-        let dest = self.layout.zone_data(&self.zone_dir_name(zone)?, &id);
-        let inserted = self.with_zone(zone, |conn| {
-            let name = free_zone_name(conn, folder_id, &wanted)?;
-            insert(conn, &id, folder_id, &name, c, Some(&wrapped))
+            let name = free_zone_name(conn, folder_id, &c.file_name)?;
+            insert(conn, &id, folder_id, &name, c, Some(&wrapped))?;
+            Ok(name)
         });
-        if let Err(err) = inserted {
-            let _ = fs::remove_file(&dest);
-            return Err(err);
+        if inserted.is_err() {
+            let _ = fs::remove_file(self.layout.zone_data(&self.zone_dir_name(zone)?, &id));
         }
-        Ok((id, dest))
+        inserted
     }
 
     /// Takes an item out of its zone for good (its row, tags, order, sealed file and thumbnail). Only used
@@ -355,7 +303,7 @@ mod tests {
     use super::*;
     use crate::ids::root_of;
     use crate::layout::Layout;
-    use crate::sealer::testing::FakeSealer;
+    use crate::sealer::testing::{BrokenSealer, FakeSealer};
     use std::sync::Mutex;
 
     fn png() -> Vec<u8> {
@@ -398,23 +346,36 @@ mod tests {
     const BOTH: [ZoneKind; 2] = [ZoneKind::Private, ZoneKind::Hidden];
 
     #[test]
-    fn a_video_stays_in_public_because_a_protected_zone_seals_files_whole_in_memory() {
+    fn a_video_goes_to_a_zone_and_back_with_its_picture_and_what_the_player_knows() {
         let (dir, library, _) = setup();
         let sealer = FakeSealer(Mutex::new(0));
         let clip = dir.path().join("clip.mp4");
-        let mut bytes = vec![0, 0, 0, 0x18, b'f', b't', b'y', b'p', b'i', b's', b'o', b'm', 0, 0, 2, 0];
-        bytes.extend_from_slice(&[1u8; 64]);
-        fs::write(&clip, bytes).unwrap();
+        let mut bytes = b"\0\0\0\x18ftypisom\0\0\x02\0".to_vec();
+        bytes.extend((0..3_000_000u32).map(|n| (n % 251) as u8));
+        fs::write(&clip, &bytes).unwrap();
         library.import(crate::PUBLIC_ROOT, &[&clip], crate::model::ImportMode::Copy).unwrap();
-        let id: String = library.db().query_row("SELECT id FROM items WHERE kind = 'video'", [], |r| r.get(0)).unwrap();
+        let mut id: String = library.db().query_row("SELECT id FROM items WHERE kind = 'video'", [], |r| r.get(0)).unwrap();
+        library.set_video_meta(&id, 1920, 1080, 60_000).unwrap();
+        library.set_item_thumbnail(&id, png(), &sealer).unwrap();
+        library.add_mark(&id, 7_000, "here").unwrap();
+        library.set_following(&id, true, Some(9_000)).unwrap();
+        library.set_eq_settings(&id, Some("{\"mode\":\"bass\"}")).unwrap();
+        let picture = library.read_thumb(ZoneKind::Public, &id, &sealer).unwrap();
 
-        let report = library.move_items_traced(std::slice::from_ref(&id), root_of(ZoneKind::Private), &sealer, &BOTH).unwrap();
-        assert_eq!((report.moved.len(), report.refused), (0, 1));
-        // Already there is not the same as refused.
-        let report = library.move_items_traced(&[id], crate::PUBLIC_ROOT, &sealer, &BOTH).unwrap();
-        assert_eq!((report.moved.len(), report.refused), (0, 0));
-        assert!(dir.path().join("Public/clip.mp4").is_file());
-        assert!(names(&library, ZoneKind::Private).is_empty());
+        for zone in [ZoneKind::Private, ZoneKind::Hidden, ZoneKind::Public] {
+            let report = library.move_items_traced(std::slice::from_ref(&id), root_of(zone), &sealer, &BOTH).unwrap();
+            assert_eq!((report.moved.len(), report.refused), (1, 0), "{zone:?}");
+            id = report.moved[0].to.clone();
+            assert_eq!(library.zone_of_item(&id), zone);
+            assert_eq!(library.read_thumb(zone, &id, &sealer).unwrap(), picture);
+            assert_eq!(library.marks(&id).unwrap().iter().map(|m| (m.at_ms, m.name.as_str())).collect::<Vec<_>>(), [(7_000, "here")]);
+            assert_eq!(library.resume_point(&id).unwrap(), Some(9_000));
+            assert_eq!(library.eq_settings(&id).unwrap().as_deref(), Some("{\"mode\":\"bass\"}"));
+            let meta = library.with_item(&id, |c| Ok(c.query_row("SELECT width, duration FROM items WHERE id = ?1", [&id], |r| Ok((r.get(0)?, r.get(1)?)))?));
+            assert_eq!(meta.unwrap(), (1920i64, 60_000i64));
+        }
+        assert!(fs::read(dir.path().join("Public/clip.mp4")).unwrap() == bytes);
+        assert_eq!(library.move_items_traced(&[id], crate::PUBLIC_ROOT, &sealer, &BOTH).unwrap().refused, 0, "already there is not refused");
     }
 
     #[test]
@@ -582,20 +543,9 @@ mod tests {
 
     #[test]
     fn a_failed_seal_leaves_the_original_and_adds_nothing() {
-        struct Broken;
-        impl Sealer for Broken {
-            fn new_file_key(&self, _: ZoneKind, _: &str) -> Result<Vec<u8>> {
-                Ok(vec![1])
-            }
-            fn seal(&self, _: ZoneKind, _: &str, _: crate::sealer::SealStream, _: &[u8], _: &[u8]) -> Result<Vec<u8>> {
-                Ok(vec![0; 4])
-            }
-            fn open(&self, _: ZoneKind, _: &str, _: crate::sealer::SealStream, _: &[u8], _: &[u8]) -> Result<Vec<u8>> {
-                Ok(vec![9])
-            }
-        }
+        let broken = BrokenSealer(FakeSealer(Mutex::new(0)));
         let (dir, library, id) = setup();
-        assert_eq!(library.move_items_across(&[id], root_of(ZoneKind::Private), &Broken, &BOTH).unwrap(), 0);
+        assert_eq!(library.move_items_across(&[id], root_of(ZoneKind::Private), &broken, &BOTH).unwrap(), 0);
         assert!(dir.path().join("Public/pic.png").exists());
         assert_eq!(names(&library, ZoneKind::Public), ["pic.png"]);
         assert!(names(&library, ZoneKind::Private).is_empty());

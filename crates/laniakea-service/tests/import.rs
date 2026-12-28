@@ -43,23 +43,23 @@ fn an_import_is_checked_first_and_one_that_cannot_be_whole_changes_nothing() {
     fs::write(trip.join("note.txt"), "hello").unwrap();
     fs::write(trip.join("clip.mp4"), b"\0\0\0\x18ftypisom\0\0\x02\0").unwrap();
 
-    // A video cannot go into a protected zone yet: it is said before anything starts, and by name.
-    let order = |leave_out: bool| json!({ "folderId": "zone-private", "paths": [trip], "mode": "move", "leaveOut": leave_out });
+    // One that cannot be read is told about before anything starts, and by name.
+    let order = |leave_out: bool| json!({ "folderId": "zone-private", "paths": [trip, home.join("gone.txt")], "mode": "move", "leaveOut": leave_out });
     let checked = post("/api/jobs/import/check", order(false));
-    assert_eq!((&checked["blocked"], &checked["blockedCount"], &checked["missing"]), (&json!(["clip.mp4"]), &json!(1), &json!(0)));
+    assert_eq!((&checked["blocked"], &checked["blockedCount"], &checked["missing"]), (&json!(["gone.txt"]), &json!(1), &json!(0)));
     assert_eq!(checked["needed"], json!(21), "both files: the originals stay until the end");
 
     // Started all the same, it is called off and nothing has moved.
     post("/api/jobs/import", order(false));
     let job = last_job();
-    assert_eq!((&job["problem"], &job["blocked"], &job["done"]), (&json!("unsupported"), &json!("clip.mp4"), &json!(0)));
+    assert_eq!((&job["problem"], &job["blocked"], &job["done"]), (&json!("unsupported"), &json!("gone.txt"), &json!(0)));
     assert_eq!((count("zone-private"), trip.join("note.txt").exists()), (0, true));
 
     // Without it the rest arrives.
     post("/api/jobs/import", order(true));
     let job = last_job();
-    assert_eq!((&job["problem"], &job["done"], &job["skipped"], &job["kept"]), (&Value::Null, &json!(1), &json!(1), &json!(0)));
-    assert_eq!((count("zone-private"), trip.join("note.txt").exists(), trip.join("clip.mp4").exists()), (1, false, true));
+    assert_eq!((&job["problem"], &job["done"], &job["failed"], &job["kept"]), (&Value::Null, &json!(2), &json!(1), &json!(0)));
+    assert_eq!((count("zone-private"), trip.join("note.txt").exists(), trip.join("clip.mp4").exists()), (2, false, false));
 
     // Nothing was cut, so there is nothing to tell.
     assert_eq!(post("/api/jobs/cut", json!({})), json!([]));

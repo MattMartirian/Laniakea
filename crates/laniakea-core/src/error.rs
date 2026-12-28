@@ -53,6 +53,11 @@ pub enum Error {
 
 impl From<std::io::Error> for Error {
     fn from(err: std::io::Error) -> Self {
+        // One of ours that went through a reader.
+        let err = match err.downcast::<Error>() {
+            Ok(ours) => return ours,
+            Err(err) => err,
+        };
         match err.kind() {
             std::io::ErrorKind::StorageFull | std::io::ErrorKind::QuotaExceeded => Error::NoSpace,
             // Only the kind: the full error may include a path.

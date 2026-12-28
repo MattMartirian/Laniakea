@@ -60,7 +60,7 @@ async fn check_import(State(state): State<Shared>, headers: HeaderMap, Json(body
     let checked = blocking(&state, move |l| {
         let plan = l.plan_import(&body.sources());
         let needed = plan.space_needed(zone, body.mode, l.root());
-        let blocked = l.blocked_files(&plan, zone, body.mode);
+        let blocked = l.blocked_files(&plan, body.mode);
         Ok(
             json!({ "needed": needed, "missing": l.space_missing(needed), "blockedCount": blocked.len(), "blocked": blocked.iter().take(NAMED).collect::<Vec<_>>() }),
         )

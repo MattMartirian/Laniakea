@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use laniakea_crypto::container::{StreamKind, decrypt_from_slice};
+use laniakea_crypto::container::{Params, SealedPart, Shape, StreamKind, decrypt_from_slice};
 use laniakea_crypto::keys::{self, SubkeyPurpose, WRAPPED_LEN, WrapPurpose, WrappedKey};
 use laniakea_crypto::password::KdfParams;
 use laniakea_crypto::zone::{NewZone, ZoneHeader};
@@ -249,4 +249,44 @@ fn a_zone_gets_its_own_password_keeps_the_master_and_can_give_it_up() {
     let cleared = guardian.change_zone_password(&changed, None, b"other", b"", None).unwrap();
     assert_eq!(guardian.unlock(&cleared, b"other"), Err(ClientError::Refused(Failure::WrongPassword)));
     assert!(guardian.unlock_with_master(&cleared).is_ok());
+}
+
+#[test]
+fn a_file_sealed_in_pieces_is_the_same_kind_of_container_and_its_blocks_open_alone() {
+    let new = zone(b"pw");
+    let (zone_id, file) = (hex(&new.header.zone_id), hex(&[7u8; 16]));
+    let guardian = client();
+    guardian.unlock(&new.header.encode(), b"pw").unwrap();
+    let key = guardian.new_file_key(&zone_id, &file).unwrap();
+    let plain: Vec<u8> = (0..3_000_000u32).map(|n| (n % 251) as u8).collect();
+    let mut sealing = guardian.begin_seal(&zone_id, &file, &key).unwrap();
+    let mut container = Vec::new();
+    for piece in plain.chunks(700_001) {
+        container.extend(sealing.write(piece).unwrap());
+    }
+    container.extend(sealing.finish().unwrap());
+    assert_eq!(guardian.open(&zone_id, &file, Stream::Content, &key, &container).unwrap(), plain);
+
+    let shape = Shape::new(Params::DEFAULT, container.len() as u64).unwrap();
+    let place = shape.sealed(20..22);
+    let blocks = &container[place.start as usize..place.end as usize];
+    let len = container.len() as u64;
+    let part = |first| SealedPart { header: &container[..48], container_len: len, first, blocks };
+    assert_eq!(guardian.open_blocks(&zone_id, &file, &key, part(20)).unwrap(), plain[20 * 65_536..22 * 65_536]);
+    assert_eq!(guardian.open_blocks(&zone_id, &file, &key, part(21)), Err(ClientError::Refused(Failure::Corrupt)));
+}
+
+#[test]
+fn locking_the_zone_ends_a_file_that_was_being_sealed() {
+    let new = zone(b"pw");
+    let (zone_id, file) = (hex(&new.header.zone_id), hex(&[7u8; 16]));
+    let guardian = client();
+    guardian.unlock(&new.header.encode(), b"pw").unwrap();
+    let key = guardian.new_file_key(&zone_id, &file).unwrap();
+    let mut sealing = guardian.begin_seal(&zone_id, &file, &key).unwrap();
+    sealing.write(b"half").unwrap();
+    guardian.lock(&zone_id).unwrap();
+    // Unlocking again does not bring it back.
+    guardian.unlock(&new.header.encode(), b"pw").unwrap();
+    assert_eq!(sealing.write(b"the rest"), Err(ClientError::Refused(Failure::Locked)));
 }

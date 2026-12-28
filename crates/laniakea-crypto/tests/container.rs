@@ -5,7 +5,9 @@
 use std::io::{Cursor, Read, Seek, SeekFrom, Write};
 
 use laniakea_crypto::Error;
-use laniakea_crypto::container::{Algorithm, DecryptReader, EncryptWriter, HEADER_LEN, Params, StreamKind, TAG_LEN, decrypt_from_slice, encrypt_to_vec};
+use laniakea_crypto::container::{
+    Algorithm, DecryptReader, EncryptWriter, HEADER_LEN, Params, SealedPart, Shape, StreamKind, TAG_LEN, decrypt_from_slice, encrypt_to_vec, open_blocks,
+};
 use laniakea_crypto::keys::{SecretKey, new_id};
 
 const SMALL: Params = Params { algorithm: Algorithm::XChaCha20Poly1305, block_log2: 14 }; // 16 KiB
@@ -188,6 +190,36 @@ fn blocks_done_in_batches_make_the_same_container_as_one_by_one() {
             bad[at] ^= 1;
             assert!(read(&bad, 4).is_err());
             assert!(at == HEADER_LEN || read(&batched[..at], 4).is_err());
+        }
+    }
+}
+
+#[test]
+fn blocks_open_on_their_own_and_a_cut_or_moved_one_does_not() {
+    let (key, id) = (SecretKey::generate(), new_id());
+    for len in [0, 1, 65_536, 65_537, 300_000] {
+        let plain = data(len);
+        let sealed = encrypt_to_vec(&key, id, StreamKind::Content, Params::DEFAULT, &plain);
+        let header: [u8; HEADER_LEN] = sealed[..HEADER_LEN].try_into().unwrap();
+        let shape = Shape::new(Params::DEFAULT, sealed.len() as u64).unwrap();
+        assert_eq!(shape.plaintext_len, len as u64);
+        let part = |blocks: std::ops::Range<u64>| {
+            let bytes = shape.sealed(blocks);
+            &sealed[bytes.start as usize..bytes.end as usize]
+        };
+        let open = |first, total: usize, bytes: &[u8]| {
+            open_blocks(&key, &id, StreamKind::Content, SealedPart { header: &header, container_len: total as u64, first, blocks: bytes })
+        };
+        let mut joined = Vec::new();
+        for first in (0..shape.blocks).step_by(2) {
+            joined.extend(open(first, sealed.len(), part(first..(first + 2).min(shape.blocks))).unwrap());
+        }
+        assert_eq!(joined, plain);
+        assert!(open(shape.blocks, sealed.len(), part(0..1)).is_err(), "past the end");
+        if shape.blocks > 1 {
+            assert!(open(1, sealed.len(), part(0..1)).is_err(), "another place");
+            let cut = shape.sealed(0..shape.blocks - 1).end as usize;
+            assert!(open(shape.blocks - 2, cut, part(shape.blocks - 2..shape.blocks - 1)).is_err(), "the last block of a file cut short");
         }
     }
 }

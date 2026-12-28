@@ -17,8 +17,8 @@ use serde::{Deserialize, Serialize};
 
 pub use laniakea_worker::{MAX_HEADER, ProtocolError, read_frame, write_frame};
 
-/// Largest payload either side sends: one file.
-pub const MAX_PAYLOAD: u64 = 512 * 1024 * 1024;
+/// Largest payload either side sends: a thumbnail, or some blocks of a file. A whole file never goes in one piece.
+pub const MAX_PAYLOAD: u64 = 32 * 1024 * 1024;
 
 /// Which of a file's two streams.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -66,6 +66,18 @@ pub enum Request {
     Seal { zone: String, file: String, stream: Stream, key: String },
     /// Payload: the container. Reply payload: the plaintext.
     Open { zone: String, file: String, stream: Stream, key: String },
+    /// Starts sealing the content of a file that comes in pieces. The reply payload is an id for it (8 bytes). The key and
+    /// the nonces stay here, so no block can be sealed twice with the same ones.
+    SealBegin { zone: String, file: String, key: String },
+    /// Payload: the next piece of the plaintext. Reply payload: what is ready of the container, in order.
+    SealMore { sealing: u64 },
+    /// Payload: the last piece (it may be empty). Reply payload: the rest of the container.
+    SealEnd { sealing: u64 },
+    /// Forgets a container that will not be finished.
+    SealDrop { sealing: u64 },
+    /// Payload: consecutive whole blocks of a file's content, from block `first` on. `header` is the container's, in hex,
+    /// and `len` the length of all of it. Reply payload: their plaintext.
+    OpenBlocks { zone: String, file: String, key: String, header: String, len: u64, first: u64 },
     /// The zone's SQLCipher raw key, as the reply payload.
     IndexKey { zone: String },
     /// Payload: the master password, checked against `master_header` (hex). Makes the key of a new backup, which that same

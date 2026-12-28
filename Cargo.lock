@@ -2148,6 +2148,7 @@ dependencies = [
  "getrandom 0.4.4",
  "image",
  "laniakea-core",
+ "laniakea-crypto",
  "laniakea-worker",
  "rusqlite",
  "serde",
@@ -2204,6 +2205,7 @@ version = "0.1.0"
 dependencies = [
  "axum",
  "fs4",
+ "futures-util",
  "getrandom 0.4.4",
  "laniakea-core",
  "laniakea-crypto",

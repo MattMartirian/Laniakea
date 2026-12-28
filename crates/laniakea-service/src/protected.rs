@@ -109,6 +109,26 @@ impl laniakea_core::Sealer for JobSealer<'_> {
     fn open(&self, zone: ZoneKind, file: &str, s: laniakea_core::SealStream, key: &[u8], container: &[u8]) -> laniakea_core::Result<Vec<u8>> {
         self.guardian.open(self.zone(zone)?, file, stream(s), key, container).map_err(sealed_error)
     }
+
+    fn begin_seal(&self, zone: ZoneKind, file: &str, key: &[u8]) -> laniakea_core::Result<Box<dyn laniakea_core::Sealing + '_>> {
+        Ok(Box::new(ServiceSealing(self.guardian.begin_seal(self.zone(zone)?, file, key).map_err(sealed_error)?)))
+    }
+
+    fn open_blocks(&self, zone: ZoneKind, file: &str, key: &[u8], part: laniakea_core::SealedPart<'_>) -> laniakea_core::Result<Vec<u8>> {
+        self.guardian.open_blocks(self.zone(zone)?, file, key, part).map_err(sealed_error)
+    }
+}
+
+struct ServiceSealing<'a>(laniakea_guardian::client::Sealing<'a>);
+
+impl laniakea_core::Sealing for ServiceSealing<'_> {
+    fn write(&mut self, plain: &[u8]) -> laniakea_core::Result<Vec<u8>> {
+        self.0.write(plain).map_err(sealed_error)
+    }
+
+    fn finish(self: Box<Self>) -> laniakea_core::Result<Vec<u8>> {
+        self.0.finish().map_err(sealed_error)
+    }
 }
 
 impl GuardianSealer {
@@ -145,6 +165,14 @@ impl laniakea_core::Sealer for GuardianSealer {
 
     fn open(&self, zone: ZoneKind, file: &str, s: laniakea_core::SealStream, key: &[u8], container: &[u8]) -> laniakea_core::Result<Vec<u8>> {
         self.0.guardian.open(&self.zone(zone)?, file, stream(s), key, container).map_err(sealed_error)
+    }
+
+    fn begin_seal(&self, zone: ZoneKind, file: &str, key: &[u8]) -> laniakea_core::Result<Box<dyn laniakea_core::Sealing + '_>> {
+        Ok(Box::new(ServiceSealing(self.0.guardian.begin_seal(&self.zone(zone)?, file, key).map_err(sealed_error)?)))
+    }
+
+    fn open_blocks(&self, zone: ZoneKind, file: &str, key: &[u8], part: laniakea_core::SealedPart<'_>) -> laniakea_core::Result<Vec<u8>> {
+        self.0.guardian.open_blocks(&self.zone(zone)?, file, key, part).map_err(sealed_error)
     }
 }
 
@@ -604,6 +632,13 @@ mod tests {
             }
             fn open(&self, _z: ZoneKind, file: &str, s: laniakea_core::SealStream, key: &[u8], container: &[u8]) -> laniakea_core::Result<Vec<u8>> {
                 self.guardian.open(&self.zone, file, stream(s), key, container).map_err(sealed_error)
+            }
+            fn begin_seal(&self, _z: ZoneKind, file: &str, key: &[u8]) -> laniakea_core::Result<Box<dyn laniakea_core::Sealing + '_>> {
+                Ok(Box::new(ServiceSealing(self.guardian.begin_seal(&self.zone, file, key).map_err(sealed_error)?)))
+            }
+
+            fn open_blocks(&self, _z: ZoneKind, file: &str, key: &[u8], part: laniakea_core::SealedPart<'_>) -> laniakea_core::Result<Vec<u8>> {
+                self.guardian.open_blocks(&self.zone, file, key, part).map_err(sealed_error)
             }
         }
         // A 1x1 PNG: valid image bytes whose signature must never appear in a sealed file.

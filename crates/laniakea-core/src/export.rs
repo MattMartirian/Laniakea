@@ -59,8 +59,8 @@ impl Library {
                 to.set_modified(modified)
             });
         }
-        let plain = self.open_zone_item(zone, id, sealer)?;
-        write_copy(dir, &name, |to| io::Write::write_all(to, &plain))
+        let mut from = self.open_sealed(zone, id, sealer)?;
+        write_copy(dir, &name, |to| io::copy(&mut from, to).map(drop))
     }
 }
 

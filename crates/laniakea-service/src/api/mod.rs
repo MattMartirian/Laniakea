@@ -114,10 +114,7 @@ fn open_zones_of(state: &Shared, headers: &HeaderMap) -> Vec<ZoneKind> {
     [ZoneKind::Private, ZoneKind::Hidden].into_iter().filter(|z| state.open_zones.is_open(&session, *z)).collect()
 }
 
-/// Videos live in Public only, so a protected zone's answer is the one for an item that is not there.
-fn public_item(state: &Shared, headers: &HeaderMap, id: &str) -> ApiResult<()> {
-    match allowed(state, headers, library(state)?.zone_of_item(id))? {
-        ZoneKind::Public => Ok(()),
-        _ => Err(ApiError(StatusCode::NOT_FOUND, "not_found")),
-    }
+/// Refuses an item this session may not use, like one that is not there.
+fn own_item(state: &Shared, headers: &HeaderMap, id: &str) -> ApiResult<()> {
+    allowed(state, headers, library(state)?.zone_of_item(id)).map(drop)
 }

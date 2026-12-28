@@ -1,5 +1,6 @@
 //! The bytes of an item: the file, its thumbnail, a preview, and what the file says about itself.
 
+use std::io::{Read, Seek, SeekFrom};
 use std::path::PathBuf;
 
 use axum::body::{Body, Bytes};
@@ -8,12 +9,13 @@ use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use laniakea_core::ZoneKind;
+use laniakea_core::{SealedReader, ZoneKind};
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
 use tokio_util::io::ReaderStream;
 
-use super::{ApiError, ApiResult, allowed, blocking, library, public_item};
+use super::{ApiError, ApiResult, allowed, blocking, library, own_item};
+use crate::protected::GuardianSealer;
 use crate::range::{self, Wanted};
 use crate::state::Shared;
 
@@ -32,15 +34,17 @@ pub fn routes() -> Router<Shared> {
 const MAX_FRAME: usize = 4 * 1024 * 1024;
 
 async fn set_thumbnail(State(state): State<Shared>, headers: HeaderMap, Path(id): Path<String>, frame: Bytes) -> ApiResult<Json<Value>> {
-    public_item(&state, &headers, &id)?;
+    own_item(&state, &headers, &id)?;
     let _slot = state.thumb_jobs.acquire().await.map_err(|_| ApiError(StatusCode::SERVICE_UNAVAILABLE, "busy"))?;
-    blocking(&state, move |l| l.set_item_thumbnail(&id, frame.to_vec())).await?;
+    let sealer = GuardianSealer(state.clone());
+    blocking(&state, move |l| l.set_item_thumbnail(&id, frame.to_vec(), &sealer)).await?;
     Ok(Json(json!({})))
 }
 
 async fn restore_thumbnail(State(state): State<Shared>, headers: HeaderMap, Path(id): Path<String>) -> ApiResult<Json<Value>> {
-    public_item(&state, &headers, &id)?;
-    blocking(&state, move |l| l.restore_thumbnail(&id)).await?;
+    own_item(&state, &headers, &id)?;
+    let sealer = GuardianSealer(state.clone());
+    blocking(&state, move |l| l.restore_thumbnail(&id, &sealer)).await?;
     Ok(Json(json!({})))
 }
 
@@ -94,7 +98,35 @@ async fn send_file(path: PathBuf, mime: &'static str, request: &HeaderMap) -> Ap
     Ok(response)
 }
 
-/// Bytes held in memory, such as a decrypted file of a protected zone.
+/// Streams a file of a protected zone, opening it a piece at a time and only the part that was asked for. The next piece
+/// is opened when the last has been taken, so a paused video holds one in memory. Locking the zone cuts it.
+async fn send_sealed(mut reader: SealedReader<GuardianSealer>, mime: &'static str, request: &HeaderMap) -> ApiResult<Response> {
+    const PIECE: u64 = 256 * 1024;
+    let len = reader.len();
+    let (part, start, left) = match wanted(request, len) {
+        Wanted::Unsatisfiable => return Ok(unsatisfiable(len)),
+        Wanted::Whole => (None, 0, len),
+        Wanted::Part(start, end) => (Some((start, end)), start, end - start + 1),
+    };
+    reader.seek(SeekFrom::Start(start)).map_err(|_| ApiError(StatusCode::NOT_FOUND, "not_found"))?;
+    let pieces = futures_util::stream::try_unfold((reader, left), |(mut reader, left)| async move {
+        if left == 0 {
+            return Ok(None);
+        }
+        let read = tokio::task::spawn_blocking(move || {
+            let mut piece = vec![0; left.min(PIECE) as usize];
+            reader.read_exact(&mut piece).map(|()| (reader, piece))
+        });
+        let (reader, piece) = read.await.map_err(std::io::Error::other)??;
+        let left = left - piece.len() as u64;
+        Ok::<_, std::io::Error>(Some((Bytes::from(piece), (reader, left))))
+    });
+    let mut response = Body::from_stream(pieces).into_response();
+    describe(&mut response, mime, len, part);
+    Ok(response)
+}
+
+/// Bytes held in memory, such as a thumbnail of a protected zone.
 pub(super) fn send_bytes(bytes: &[u8], mime: &'static str, request: &HeaderMap) -> Response {
     let len = bytes.len() as u64;
     let (body, part) = match wanted(request, len) {
@@ -112,7 +144,7 @@ async fn thumb(State(state): State<Shared>, headers: HeaderMap, Path(id): Path<S
     let _slot = state.thumb_jobs.acquire().await.map_err(|_| ApiError(StatusCode::SERVICE_UNAVAILABLE, "busy"))?;
     let zone = allowed(&state, &headers, library(&state)?.zone_of_item(&id))?;
     if zone != ZoneKind::Public {
-        let sealer = crate::protected::GuardianSealer(state.clone());
+        let sealer = GuardianSealer(state.clone());
         let (bytes, mime) = blocking(&state, move |l| l.zone_thumbnail(zone, &id, &sealer)).await?;
         return Ok(send_bytes(&bytes, mime, &headers));
     }
@@ -123,9 +155,9 @@ async fn thumb(State(state): State<Shared>, headers: HeaderMap, Path(id): Path<S
 async fn file(State(state): State<Shared>, headers: HeaderMap, Path(id): Path<String>) -> ApiResult<Response> {
     let zone = allowed(&state, &headers, library(&state)?.zone_of_item(&id))?;
     if zone != ZoneKind::Public {
-        let sealer = crate::protected::GuardianSealer(state.clone());
-        let (bytes, mime) = blocking(&state, move |l| l.zone_item_file(zone, &id, &sealer)).await?;
-        return Ok(send_bytes(&bytes, mime, &headers));
+        let sealer = GuardianSealer(state.clone());
+        let (reader, mime) = blocking(&state, move |l| l.zone_item_reader(zone, &id, sealer)).await?;
+        return send_sealed(reader, mime, &headers).await;
     }
     let (path, mime) = blocking(&state, move |l| l.item_file(&id)).await?;
     send_file(path, mime, &headers).await
@@ -136,7 +168,7 @@ async fn file(State(state): State<Shared>, headers: HeaderMap, Path(id): Path<St
 async fn preview(State(state): State<Shared>, headers: HeaderMap, Path(id): Path<String>) -> ApiResult<Response> {
     let zone = allowed(&state, &headers, library(&state)?.zone_of_item(&id))?;
     let (mime, data) = if zone != ZoneKind::Public {
-        let sealer = crate::protected::GuardianSealer(state.clone());
+        let sealer = GuardianSealer(state.clone());
         blocking(&state, move |l| l.zone_item_preview(zone, &id, &sealer)).await?
     } else {
         blocking(&state, move |l| l.item_preview(&id)).await?
@@ -149,7 +181,7 @@ async fn preview(State(state): State<Shared>, headers: HeaderMap, Path(id): Path
 async fn exif(State(state): State<Shared>, headers: HeaderMap, Path(id): Path<String>) -> ApiResult<Json<Value>> {
     let zone = allowed(&state, &headers, library(&state)?.zone_of_item(&id))?;
     let entries = if zone != ZoneKind::Public {
-        let sealer = crate::protected::GuardianSealer(state.clone());
+        let sealer = GuardianSealer(state.clone());
         blocking(&state, move |l| l.zone_item_exif(zone, &id, &sealer)).await?
     } else {
         blocking(&state, move |l| l.item_exif(&id)).await?
@@ -157,9 +189,9 @@ async fn exif(State(state): State<Shared>, headers: HeaderMap, Path(id): Path<St
     Ok(Json(json!({ "entries": entries })))
 }
 
-/// What a song says about itself and how it looks, read by the media worker and kept. Songs live in Public
-/// only for now, so a protected zone's answer is the one for an item that is not there.
+/// What a song says about itself and how it looks, read by the media worker and kept.
 async fn audio_info(State(state): State<Shared>, headers: HeaderMap, Path(id): Path<String>) -> ApiResult<Json<laniakea_core::AudioInfo>> {
-    public_item(&state, &headers, &id)?;
-    Ok(Json(blocking(&state, move |l| l.audio_info(&id)).await?))
+    own_item(&state, &headers, &id)?;
+    let sealer = GuardianSealer(state.clone());
+    Ok(Json(blocking(&state, move |l| l.audio_info(&id, &sealer)).await?))
 }

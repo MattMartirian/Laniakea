@@ -76,8 +76,12 @@ No network service, no remote key storage, no custom cryptography (only the audi
 - `unlock` (zone header and password; the password arrives as the payload and is wiped), `lock`, `lock_all`.
 - `new_file_key`: a random file key, wrapped by the zone key and bound to zone and file ids; the
   service stores the wrapped key in the index. Folder keys (the middle of the hierarchy) come later.
-- `seal` and `open`: encrypt and decrypt a whole container with a wrapped file key. A wrong file id,
+- `seal` and `open`: encrypt and decrypt a small container (a thumbnail) with a wrapped file key. A wrong file id,
   stream or key, or a modified byte, is `corrupt`; nothing reveals which.
+- `seal_begin`, `seal_more`, `seal_end`: the same for the content of a file, which comes in pieces of 1 MiB. The nonces and
+  the count of blocks stay in the guardian, so the service cannot make it use one twice. Locking the zone ends it.
+- `open_blocks`: decrypts some consecutive blocks of a file's content, for reading it in order or from any place. No message
+  is over 32 MiB, so a file never goes whole through the pipe.
 - `index_key`: the zone's SQLCipher raw key, so the service can open that zone's index. This is the
   trade-off above: the service holds the index key of unlocked zones, not
   the content keys.

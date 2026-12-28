@@ -139,6 +139,27 @@ fn png_with(marker: &str) -> Vec<u8> {
     out
 }
 
+/// Two seconds of silence whose own title is `marker`.
+fn song_with(marker: &str) -> Vec<u8> {
+    fn part(id: &[u8; 4], data: &[u8]) -> Vec<u8> {
+        let mut out = id.to_vec();
+        out.extend((data.len() as u32).to_le_bytes());
+        out.extend(data);
+        out.resize(out.len().next_multiple_of(2), 0);
+        out
+    }
+    let format =
+        [1u16.to_le_bytes(), 1u16.to_le_bytes()].concat().into_iter().chain(8_000u32.to_le_bytes()).chain(16_000u32.to_le_bytes()).chain([2, 0, 16, 0]);
+    let title = [b"INFO".as_slice(), &part(b"INAM", format!("{marker}\0").as_bytes())].concat();
+    let body = [b"WAVE".as_slice(), &part(b"fmt ", &format.collect::<Vec<u8>>()), &part(b"LIST", &title), &part(b"data", &[0; 32_000])].concat();
+    part(b"RIFF", &body)
+}
+
+/// Something the app takes for a video, longer than what is sent at a time, with the marker at its end.
+fn video_with(marker: &str) -> Vec<u8> {
+    [b"\0\0\0\x18ftypisom\0\0\x02\0".as_slice(), &[7; 2_000_000], marker.as_bytes()].concat()
+}
+
 struct Session<'a> {
     addr: std::net::SocketAddr,
     cookie: &'a str,
@@ -169,7 +190,7 @@ impl Session<'_> {
 }
 
 /// Puts the marker everywhere text can go in one zone and reads it back, so the zone is really in use.
-fn fill_zone(s: &Session, zone: &str, root: &str, marker: &str, source: &Path) {
+fn fill_zone(s: &Session, zone: &str, root: &str, marker: &str, source: &Path) -> String {
     let folder = s.post("/api/folders", json!({ "parentId": root, "name": format!("folder-{marker}") }));
     assert_eq!(folder.status, 200, "{:?}", folder.body);
     let folder = folder.body["id"].as_str().unwrap().to_owned();
@@ -180,10 +201,15 @@ fn fill_zone(s: &Session, zone: &str, root: &str, marker: &str, source: &Path) {
         fs::write(&path, png_with(marker)).unwrap();
         paths.push(path.to_string_lossy().into_owned());
     }
+    for (name, bytes) in [("song.wav", song_with(marker)), ("clip.mp4", video_with(marker))] {
+        let path = source.join(format!("{marker}-{name}"));
+        fs::write(&path, bytes).unwrap();
+        paths.push(path.to_string_lossy().into_owned());
+    }
     // Moved, not copied: the original must not be left behind in the clear.
     let job = s.post("/api/jobs/import", json!({ "folderId": folder, "paths": paths, "mode": "move" }));
     assert_eq!(job.status, 200, "{:?}", job.body);
-    let items = s.items(&folder, 2);
+    let items = s.items(&folder, 4);
     let live = items.iter().find(|i| i["name"].as_str().unwrap().ends_with("-live.png")).expect("the live file");
     let doomed = items.iter().find(|i| i["name"].as_str().unwrap().ends_with("-trash.png")).expect("the file for the trash");
     let (live, doomed) = (live["id"].as_str().unwrap().to_owned(), doomed["id"].as_str().unwrap().to_owned());
@@ -198,6 +224,21 @@ fn fill_zone(s: &Session, zone: &str, root: &str, marker: &str, source: &Path) {
     let (status, _, thumb) = fetch(s.addr, &format!("/api/items/{live}/thumb"), s.cookie, "");
     assert_eq!((status, thumb.is_empty()), (200, false), "{zone} thumbnail");
 
+    // What the app learns about a song and a video, and what the user adds to them.
+    let of_kind = |kind: &str| items.iter().find(|i| i["kind"] == json!(kind)).expect(kind)["id"].as_str().unwrap().to_owned();
+    let (song, clip) = (of_kind("audio"), of_kind("video"));
+    let info = s.get(&format!("/api/items/{song}/audio-info"));
+    assert!(info.body.to_string().contains(marker), "{:?}", info.body);
+    assert_eq!(s.post(&format!("/api/items/{clip}/marks"), json!({ "atMs": 5, "name": marker })).status, 200);
+    assert_eq!(s.post(&format!("/api/items/{clip}/eq"), json!({ "settings": { "name": marker } })).status, 200);
+    assert_eq!(s.post(&format!("/api/items/{clip}/resume"), json!({ "following": true, "atMs": 5 })).status, 200);
+    let whole = video_with(marker);
+    let (status, _, body) = fetch(s.addr, &format!("/api/items/{clip}/file"), s.cookie, "");
+    assert!((status, &body) == (200, &whole), "the whole video: {status}, {} bytes", body.len());
+    let (status, head, body) = fetch(s.addr, &format!("/api/items/{clip}/file"), s.cookie, "Range: bytes=1999990-\r\n");
+    assert_eq!((status, body.as_slice()), (206, &whole[1_999_990..]));
+    assert!(head.to_lowercase().contains(&format!("content-range: bytes 1999990-{}/{}", whole.len() - 1, whole.len())), "{head}");
+
     // One file goes to the zone's own trash, which must be as sealed as the zone.
     assert_eq!(s.post("/api/jobs/delete", json!({ "itemIds": [doomed] })).status, 200);
     let mut trashed = 0;
@@ -209,6 +250,7 @@ fn fill_zone(s: &Session, zone: &str, root: &str, marker: &str, source: &Path) {
         std::thread::sleep(Duration::from_millis(100));
     }
     assert_eq!(trashed, 1, "the {zone} trash holds the deleted file");
+    clip
 }
 
 #[test]
@@ -247,13 +289,17 @@ fn text_marked_in_the_protected_zones_is_nowhere_on_disk_once_they_are_locked() 
     assert_eq!(s.post("/api/unlock", json!({ "zone": "private", "password": "throwaway-master" })).body["ok"], json!(true));
     assert_eq!(s.post("/api/unlock", json!({ "zone": "hidden", "password": "throwaway-hidden" })).body["ok"], json!(true));
 
-    fill_zone(&s, "private", "zone-private", &private, &source);
+    let clip = fill_zone(&s, "private", "zone-private", &private, &source);
     fill_zone(&s, "hidden", "zone-hidden", &hidden, &source);
 
     // Locked, with the service still running.
     assert_eq!(s.post("/api/lock", json!({})).status, 200);
     let locked = find(&[&private, &hidden], tmp.path(), started);
     assert!(locked.is_empty(), "text from a protected zone is on disk after locking:\n{}", locked.join("\n"));
+
+    for what in ["file", "marks", "eq", "resume", "thumb"] {
+        assert_eq!(s.get(&format!("/api/items/{clip}/{what}")).status, 404, "{what} of a locked zone");
+    }
 
     // A locked zone does not list its folders either.
     let tree = s.get("/api/tree").body.to_string();

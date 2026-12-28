@@ -42,9 +42,10 @@ fn require_video(conn: &Connection, id: &str) -> Result<()> {
 impl Library {
     /// The marks of a video, earliest first.
     pub fn marks(&self, item_id: &str) -> Result<Vec<Mark>> {
-        let conn = self.db();
-        require_video(&conn, item_id)?;
-        list(&conn, item_id)
+        self.with_item(item_id, |conn| {
+            require_video(conn, item_id)?;
+            list(conn, item_id)
+        })
     }
 
     /// Flags the moment `at_ms` of a video. The name may be empty.
@@ -53,30 +54,33 @@ impl Library {
             return Err(Error::InvalidRequest);
         }
         let name = clean_name(name)?;
-        let conn = self.db();
-        require_video(&conn, item_id)?;
-        let held: i64 = conn.query_row("SELECT COUNT(*) FROM marks WHERE item_id = ?1", [item_id], |r| r.get(0))?;
-        if held >= MAX_MARKS {
-            return Err(Error::InvalidRequest);
-        }
-        conn.execute("INSERT INTO marks (item_id, at_ms, name) VALUES (?1, ?2, ?3)", params![item_id, at_ms as i64, name])?;
-        Ok(Mark { id: conn.last_insert_rowid(), at_ms, name })
+        self.with_item(item_id, |conn| {
+            require_video(conn, item_id)?;
+            let held: i64 = conn.query_row("SELECT COUNT(*) FROM marks WHERE item_id = ?1", [item_id], |r| r.get(0))?;
+            if held >= MAX_MARKS {
+                return Err(Error::InvalidRequest);
+            }
+            conn.execute("INSERT INTO marks (item_id, at_ms, name) VALUES (?1, ?2, ?3)", params![item_id, at_ms as i64, name])?;
+            Ok(Mark { id: conn.last_insert_rowid(), at_ms, name })
+        })
     }
 
     /// Gives a mark another name (empty to go back to the app's own numbering).
     pub fn rename_mark(&self, item_id: &str, mark_id: i64, name: &str) -> Result<()> {
         let name = clean_name(name)?;
-        let conn = self.db();
-        require_video(&conn, item_id)?;
-        let changed = conn.execute("UPDATE marks SET name = ?1 WHERE id = ?2 AND item_id = ?3", params![name, mark_id, item_id])?;
-        if changed == 0 { Err(Error::NotFound) } else { Ok(()) }
+        self.with_item(item_id, |conn| {
+            require_video(conn, item_id)?;
+            let changed = conn.execute("UPDATE marks SET name = ?1 WHERE id = ?2 AND item_id = ?3", params![name, mark_id, item_id])?;
+            if changed == 0 { Err(Error::NotFound) } else { Ok(()) }
+        })
     }
 
     /// Takes a mark away.
     pub fn delete_mark(&self, item_id: &str, mark_id: i64) -> Result<()> {
-        let conn = self.db();
-        require_video(&conn, item_id)?;
-        let changed = conn.execute("DELETE FROM marks WHERE id = ?1 AND item_id = ?2", params![mark_id, item_id])?;
-        if changed == 0 { Err(Error::NotFound) } else { Ok(()) }
+        self.with_item(item_id, |conn| {
+            require_video(conn, item_id)?;
+            let changed = conn.execute("DELETE FROM marks WHERE id = ?1 AND item_id = ?2", params![mark_id, item_id])?;
+            if changed == 0 { Err(Error::NotFound) } else { Ok(()) }
+        })
     }
 }

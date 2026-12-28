@@ -8,7 +8,6 @@ use std::path::{Path, PathBuf};
 
 use crate::error::{Error, Result};
 use crate::library::Library;
-use crate::media;
 use crate::model::{ImportMode, ImportReport, ZoneKind};
 use crate::names::{check_name, is_system_file};
 use crate::sealer::Sealer;
@@ -135,13 +134,10 @@ impl Library {
     }
 
     /// The names of the files that cannot come, as far as can be told without copying them.
-    pub fn blocked_files(&self, plan: &ImportPlan, zone: ZoneKind, mode: ImportMode) -> Vec<String> {
+    pub fn blocked_files(&self, plan: &ImportPlan, mode: ImportMode) -> Vec<String> {
         let refused = |file: &&PlannedFile| {
             let path = &file.source;
-            check_name(&shown_name(path)).is_err()
-                || check_access(path, mode == ImportMode::Move).is_err()
-                // Until the block format, a protected zone takes no audio or video, nor what does not fit in memory.
-                || (zone != ZoneKind::Public && (file.size > media::MAX_FILE || !matches!(media::sniff_timed(path), Ok(None))))
+            check_name(&shown_name(path)).is_err() || check_access(path, mode == ImportMode::Move).is_err()
         };
         plan.unreadable.iter().cloned().chain(plan.files.iter().filter(refused).map(|file| shown_name(&file.source))).collect()
     }

@@ -4,7 +4,7 @@ Status: built and tested, including the first-run wizard (see "First-run setup" 
 key and there will not be one (decided 2026-12-22). Built: the registry, the master key and zone headers with copies, the
 guardian opening and locking zones per session, the encrypted index, import, reading, locking that clears
 everything on screen and in memory, moving between zones (the copy is verified before the original goes; zone
-to zone passes through the service's memory because the guardian has no re-wrap between zones), a trash of its
+to zone passes through the service's memory, a piece at a time, because the guardian has no re-wrap between zones), a trash of its
 own per zone, renaming and titling, tags in each zone's index (listed together, renamed, deleted and recoloured
 across the zones a session has open, colours caught up after an unlock), changing the master password, giving a
 zone its own password or taking it away, and a test that scans the whole library after a lock for any trace.
@@ -41,7 +41,7 @@ and locking when the screen locks or the computer sleeps.
 4. **Open the encrypted index.** `Library` opens a zone's SQLCipher index with the guardian's index key
    (cipher settings from `crypto-format.md` section 4), with the same queries as Public. A locked zone
    has no connection at all. Keeps: INV-S1, S5, R2.
-5. **Import into a zone.** Files are sealed block by block through the guardian into `data/xx/<random>`,
+5. **Import into a zone.** Files of any kind and size are sealed block by block through the guardian into `data/xx/<random>`,
    with a wrapped file key stored in the index; names, folders and tags live only in the index. Thumbnails
    are made in the worker from decrypted bytes and sealed too. Keeps: INV-S5, D4.
 6. **Read from a zone.** Item listing, detail, thumbnails and file download decrypt on the fly, with
@@ -244,6 +244,4 @@ hold one), so that zone keeps its old name; the user can rename it there.
 
 ## 4. Still open
 
-- Locking when the screen locks, the computer sleeps or the Windows session ends.
-- Videos and songs in a protected zone, which need files to be sealed and opened by blocks through the guardian.
 - There is no recovery, on purpose.

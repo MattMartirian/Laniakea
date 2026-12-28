@@ -1,6 +1,6 @@
-# Encrypted formats, version 1 (draft)
+# Encrypted formats, version 1
 
-Status: **draft from the 2026-12 prototype**. Nothing here is frozen until 0.2 (OD-03). Every number in this file is little endian unless it says otherwise. The code that implements it is `crates/laniakea-crypto`.
+Status: **frozen** (OD-02 and OD-03, 2026-12-28). It is what version 0.1.0 wrote, so nothing had to be encrypted again. A change to anything here is a new version of the format, and this one stays readable. Every number in this file is little endian unless it says otherwise. The code that implements it is `crates/laniakea-crypto`.
 
 All primitives come from RustCrypto crates (INV-S8): `chacha20poly1305`, `aes-gcm`, `aead-stream`, `argon2`, `hkdf`, `sha2`. Nothing in this format is a new primitive.
 

@@ -5,7 +5,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use image::{ImageBuffer, Rgb, Rgba};
-use laniakea_core::{Error, ImportMode, ItemQuery, Library, PUBLIC_ROOT, ROOT, SortKey, TagFilter, ViewChange, ViewField, ZoneKind};
+use laniakea_core::{Error, ImportMode, ItemQuery, Library, NoSealer, PUBLIC_ROOT, ROOT, SortKey, TagFilter, ViewChange, ViewField, ZoneKind};
 
 fn png(path: &Path, w: u32, h: u32) -> PathBuf {
     ImageBuffer::from_pixel(w, h, Rgb([200u8, 40, 90])).save(path).unwrap();
@@ -648,24 +648,24 @@ fn a_video_learns_its_size_and_length_and_takes_a_frame_as_thumbnail_that_can_be
     let mut second = Vec::new();
     ImageBuffer::from_pixel(64, 36, Rgb([200u8, 10, 30])).write_to(&mut std::io::Cursor::new(&mut second), image::ImageFormat::Png).unwrap();
     assert!(matches!(library.thumbnail(&video), Err(Error::NotFound)));
-    library.set_item_thumbnail(&video, first).unwrap();
+    library.set_item_thumbnail(&video, first, &NoSealer).unwrap();
     let (path, _) = library.thumbnail(&video).unwrap();
     let kept = fs::read(&path).unwrap();
-    library.set_item_thumbnail(&video, second).unwrap();
+    library.set_item_thumbnail(&video, second, &NoSealer).unwrap();
     assert_ne!(fs::read(&path).unwrap(), kept, "the new frame replaced it");
-    library.restore_thumbnail(&video).unwrap();
+    library.restore_thumbnail(&video, &NoSealer).unwrap();
     assert_eq!(fs::read(&path).unwrap(), kept, "taking it back returns the earlier frame");
-    assert!(matches!(library.restore_thumbnail(&video), Err(Error::NotFound)));
+    assert!(matches!(library.restore_thumbnail(&video, &NoSealer), Err(Error::NotFound)));
 
     // Undoing the very first frame leaves the video without one again.
     let mut third = Vec::new();
     ImageBuffer::from_pixel(8, 8, Rgb([1u8, 2, 3])).write_to(&mut std::io::Cursor::new(&mut third), image::ImageFormat::Png).unwrap();
-    library.set_item_thumbnail(&video, third).unwrap();
-    library.restore_thumbnail(&video).unwrap();
+    library.set_item_thumbnail(&video, third, &NoSealer).unwrap();
+    library.restore_thumbnail(&video, &NoSealer).unwrap();
     // Not an image at all: refused, nothing changes.
-    assert!(library.set_item_thumbnail(&video, b"not a picture".to_vec()).is_err());
+    assert!(library.set_item_thumbnail(&video, b"not a picture".to_vec(), &NoSealer).is_err());
     assert_eq!(fs::read(library.thumbnail(&video).unwrap().0).unwrap(), kept);
-    assert!(matches!(library.set_item_thumbnail(&still, vec![0]), Err(Error::Unsupported)));
+    assert!(matches!(library.set_item_thumbnail(&still, vec![0], &NoSealer), Err(Error::Unsupported)));
 }
 
 #[test]
@@ -806,7 +806,7 @@ fn a_song_is_described_once_kept_beside_the_thumbnails_and_read_again_when_it_ch
     library.import(PUBLIC_ROOT, &[real_wav(&outside.join("tone.wav"))], ImportMode::Copy).unwrap();
     let item = library.list_items(&query(PUBLIC_ROOT, ""), 0, 10).unwrap().items.remove(0);
 
-    let info = library.audio_info(&item.id).unwrap();
+    let info = library.audio_info(&item.id, &NoSealer).unwrap();
     assert_eq!((info.format.as_str(), info.sample_rate), ("wav", Some(8_000)));
     assert_eq!(info.peaks.len(), laniakea_worker::PEAK_COUNT);
     // Its length is now in the listing too, without the player having opened it.
@@ -816,7 +816,7 @@ fn a_song_is_described_once_kept_beside_the_thumbnails_and_read_again_when_it_ch
     // The answer is kept: with the song gone from disk the kept answer still comes out the same.
     let path = library.item_file(&item.id).unwrap().0;
     fs::remove_file(&path).unwrap();
-    assert_eq!(library.audio_info(&item.id).unwrap(), info);
+    assert_eq!(library.audio_info(&item.id, &NoSealer).unwrap(), info);
 
     // A song with no picture has no thumbnail, and that is remembered.
     fs::write(&path, fs::read(outside.join("tone.wav")).unwrap()).unwrap();
@@ -827,8 +827,8 @@ fn a_song_is_described_once_kept_beside_the_thumbnails_and_read_again_when_it_ch
     // Only songs have this.
     library.import(PUBLIC_ROOT, &[png(&outside.join("still.png"), 8, 8)], ImportMode::Copy).unwrap();
     let still = library.list_items(&query(PUBLIC_ROOT, ""), 0, 10).unwrap().items.into_iter().find(|i| i.name == "still.png").unwrap();
-    assert!(matches!(library.audio_info(&still.id), Err(Error::Unsupported)));
-    assert!(matches!(library.audio_info("../etc/passwd"), Err(Error::NotFound)));
+    assert!(matches!(library.audio_info(&still.id, &NoSealer), Err(Error::Unsupported)));
+    assert!(matches!(library.audio_info("../etc/passwd", &NoSealer), Err(Error::NotFound)));
 }
 
 #[test]

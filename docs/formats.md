@@ -47,8 +47,8 @@ The media worker reads each song once, with no keys and a hard limit on time and
 has its tags and cover but no real waveform; the viewer then draws a made-up one, the same for the same file. The
 spectrogram is simply not offered for it.
 
-What the worker read is kept next to the thumbnail and read again when the file's size or date changes. Songs stay out of
-the protected zones until audio and video are supported there (0.2): a song cannot be moved into Privada or Oculta.
+What the worker read is kept next to the thumbnail and read again when the file's size or date changes. That of a
+song in a protected zone is kept in the encrypted index of the zone.
 
 ## Left out on purpose
 

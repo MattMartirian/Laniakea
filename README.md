@@ -55,7 +55,6 @@ The formats it can show, and why some are missing, are in [docs/formats.md](docs
 
 ### Not there yet
 
-- Videos and music can only live in Public. Private and Hidden take images and other files, up to 512 MB each.
 - It is developed and tested for Windows. The core also builds on Linux, but the app is not supported there or on macOS.
 
 ## Security
@@ -125,7 +124,7 @@ Most of the code is written with AI assistance, and that is worth knowing before
 
 ## Where it is going
 
-Version 0.1.0 is the base library. Planned next, with no dates: video and music in protected zones, saving links and notes, use from a phone on your own network, and an installer.
+Version 0.1.0 is the base library. Planned next, with no dates: passwords for single folders and files, saving links and notes, use from a phone on your own network, and an installer.
 
 ## License
 

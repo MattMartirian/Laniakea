@@ -1,9 +1,10 @@
 //! What the guardian process does: keep keys, answer requests.
 
 use std::collections::HashMap;
+use std::io::Write;
 
 use laniakea_crypto::backup::BackupHeader;
-use laniakea_crypto::container::{Params, StreamKind, decrypt_from_slice, encrypt_to_vec};
+use laniakea_crypto::container::{EncryptWriter, Params, SealedPart, StreamKind, decrypt_from_slice, encrypt_to_vec, open_blocks};
 use laniakea_crypto::keys::{self, Id, SecretKey, SubkeyPurpose, WRAPPED_LEN, WrapPurpose, WrappedKey};
 use laniakea_crypto::master::MasterHeader;
 use laniakea_crypto::password::KdfParams;
@@ -12,6 +13,17 @@ use zeroize::Zeroizing;
 
 use crate::{Failure, Kdf, Reply, Request, Stream, from_hex, id_from_hex, to_hex, unpack};
 
+/// How many files can be sealed at once. The service does one at a time; this only bounds what it could leave behind.
+const MAX_SEALINGS: usize = 16;
+/// Blocks sealed at a time, on several threads: 1 MiB.
+const BATCH: usize = 16;
+
+/// A file being sealed in pieces.
+struct Sealing {
+    zone: Id,
+    writer: EncryptWriter<Vec<u8>>,
+}
+
 /// The keys of every unlocked zone. `SecretKey` zeroes itself when dropped, so locking
 /// a zone, or the process ending, wipes the key.
 #[derive(Default)]
@@ -19,6 +31,8 @@ pub struct Guardian {
     zones: HashMap<Id, SecretKey>,
     /// The master key M, once the master password has been given (id of its header, the key).
     master: Option<(Id, SecretKey)>,
+    /// By an id that is random, so one given by a guardian that died means nothing to the next. They go when their zone locks.
+    sealings: HashMap<u64, Sealing>,
 }
 
 fn params(kdf: Kdf) -> KdfParams {
@@ -102,7 +116,9 @@ impl Guardian {
                 Ok((Reply::Unlocked { zone: to_hex(&header.zone_id) }, Vec::new()))
             }
             Request::Lock { zone } => {
-                self.zones.remove(&id_from_hex(&zone).ok_or(Failure::BadRequest)?);
+                let zone = id_from_hex(&zone).ok_or(Failure::BadRequest)?;
+                self.zones.remove(&zone);
+                self.sealings.retain(|_, sealing| sealing.zone != zone);
                 done(Vec::new())
             }
             Request::LockMaster => {
@@ -111,6 +127,7 @@ impl Guardian {
             }
             Request::LockAll => {
                 self.zones.clear();
+                self.sealings.clear();
                 self.master = None;
                 done(Vec::new())
             }
@@ -128,6 +145,37 @@ impl Guardian {
             Request::Open { zone, file, stream, key } => {
                 let (file_id, file_key) = self.file_key(&zone, &file, &key)?;
                 done(decrypt_from_slice(&file_key, &file_id, kind(stream), payload).map_err(|_| Failure::Corrupt)?)
+            }
+            Request::SealBegin { zone, file, key } => {
+                if self.sealings.len() >= MAX_SEALINGS {
+                    return Err(Failure::BadRequest);
+                }
+                let (file_id, file_key) = self.file_key(&zone, &file, &key)?;
+                let writer = EncryptWriter::new(Vec::new(), &file_key, file_id, StreamKind::Content, Params::DEFAULT).map_err(|_| Failure::Internal)?;
+                let zone = id_from_hex(&zone).ok_or(Failure::BadRequest)?;
+                let id: [u8; 8] = keys::new_id()[..8].try_into().map_err(|_| Failure::Internal)?;
+                self.sealings.insert(u64::from_le_bytes(id), Sealing { zone, writer: writer.with_batch(BATCH) });
+                done(id.to_vec())
+            }
+            Request::SealMore { sealing } => {
+                let writer = &mut self.sealings.get_mut(&sealing).ok_or(Failure::Locked)?.writer;
+                writer.write_all(payload).map_err(|_| Failure::Internal)?;
+                done(std::mem::take(writer.get_mut()))
+            }
+            Request::SealEnd { sealing } => {
+                let mut writer = self.sealings.remove(&sealing).ok_or(Failure::Locked)?.writer;
+                writer.write_all(payload).map_err(|_| Failure::Internal)?;
+                done(writer.finish().map_err(|_| Failure::Internal)?)
+            }
+            Request::SealDrop { sealing } => {
+                self.sealings.remove(&sealing);
+                done(Vec::new())
+            }
+            Request::OpenBlocks { zone, file, key, header, len, first } => {
+                let (file_id, file_key) = self.file_key(&zone, &file, &key)?;
+                let header = from_hex(&header).ok_or(Failure::BadRequest)?;
+                let part = SealedPart { header: &header, container_len: len, first, blocks: payload };
+                done(open_blocks(&file_key, &file_id, StreamKind::Content, part).map_err(|_| Failure::Corrupt)?)
             }
             Request::CreateBackup { master_header, kdf } => {
                 let master = MasterHeader::decode(&from_hex(&master_header).ok_or(Failure::BadRequest)?).map_err(|_| Failure::BadRequest)?;

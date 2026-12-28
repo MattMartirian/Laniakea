@@ -16,7 +16,8 @@ use crate::error::{Error, Result};
 use crate::ids::{self, PUBLIC_ROOT, root_of};
 use crate::library::Library;
 use crate::media;
-use crate::model::ZoneKind;
+use crate::model::{ItemKind, ZoneKind};
+use crate::sealed::SealedReader;
 use crate::sealer::{SealStream, Sealer};
 
 /// One line of the trash screen.
@@ -495,8 +496,11 @@ impl Library {
         let data = match fs::read(waiting.join("thumb")) {
             Ok(sealed) => sealer.open(kind, &id, SealStream::Thumbnail, &wrapped, &sealed)?,
             Err(_) => {
-                let sealed = fs::read(waiting.join("data"))?;
-                let original = zeroize::Zeroizing::new(sealer.open(kind, &id, SealStream::Content, &wrapped, &sealed)?);
+                // Nothing here draws a video or a song.
+                if text(&row.note, "kind") != ItemKind::Image.as_str() {
+                    return Err(Error::NotFound);
+                }
+                let original = SealedReader::new(&waiting.join("data"), kind, &id, wrapped.clone(), sealer)?.read_all(media::MAX_FILE)?;
                 let (_, data) = self.decoder.thumbnail(original.to_vec(), media::THUMB_EDGE)?;
                 let sealed = sealer.seal(kind, &id, SealStream::Thumbnail, &wrapped, &data)?;
                 let _ = fs::write(waiting.join("thumb"), sealed);

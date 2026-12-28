@@ -143,7 +143,7 @@ impl Library {
 
     /// Does what [`Library::plan_merge`] worked out. Files of Public are moved out of `other`, which is of no use after
     /// this; those of a protected zone are opened with the key it had there (`from`) and sealed with the one it has here
-    /// (`to`), in memory.
+    /// (`to`), a piece at a time.
     pub fn merge(&self, other: &Library, plan: MergePlan, from: &dyn Sealer, to: &dyn Sealer, watch: &mut Watch) -> Result<Merged> {
         let mut done = Merged { same: plan.same, ..Default::default() };
         let mut tags: HashMap<ZoneKind, HashSet<String>> = HashMap::new();
@@ -191,22 +191,16 @@ impl Library {
     /// Brings one file over, with its title, dates, tags and marks. Answers with the name it got.
     fn adopt(&self, other: &Library, file: &Held, from: &dyn Sealer, to: &dyn Sealer) -> Result<String> {
         let folder = self.folder_at(file.zone, &file.folders)?;
-        let (id, name) = match &file.path {
-            Some(path) => self.adopt_public(other, file, path, &folder)?,
+        match &file.path {
+            Some(path) => self.adopt_public(other, file, path, &folder),
             None => {
-                let mut carried = other.with_index(file.zone, |conn| meta(conn, &file.id))?;
-                carried.plain = other.open_zone_item(file.zone, &file.id, from)?;
-                let (id, _) = self.write_carried(file.zone, &folder, &carried, to)?;
-                let name = self.with_index(file.zone, |conn| Ok(conn.query_row("SELECT file_name FROM items WHERE id = ?1", [&id], |r| r.get(0))?))?;
-                (id, name)
+                let carried = other.with_index(file.zone, |conn| meta(conn, &file.id))?;
+                self.write_sealed(file.zone, &folder, &carried, &mut other.open_sealed(file.zone, &file.id, from)?, to)
             }
-        };
-        let played = other.with_index(file.zone, |conn| Played::read(conn, &file.id))?;
-        self.with_index(file.zone, |conn| played.write(conn, &id))?;
-        Ok(name)
+        }
     }
 
-    fn adopt_public(&self, other: &Library, file: &Held, path: &std::path::Path, folder: &str) -> Result<(String, String)> {
+    fn adopt_public(&self, other: &Library, file: &Held, path: &std::path::Path, folder: &str) -> Result<String> {
         let mut carried = other.with_index(ZoneKind::Public, |conn| meta(conn, &file.id))?;
         let _files = self.files_lock();
         let conn = self.db();
@@ -231,11 +225,11 @@ impl Library {
         if let Some((id, name)) = lost {
             let sql = "UPDATE items SET missing = 0, size = ?1, modified = ?2, hash = ?3 WHERE id = ?4";
             conn.execute(sql, params![carried.size, carried.modified, carried.hash, id])?;
-            return Ok((id, name));
+            carried.played.write(&conn, &id)?;
+            return Ok(name);
         }
-        let id = ids::new_id();
-        insert(&conn, &id, folder, &name, &carried, None)?;
-        Ok((id, name))
+        insert(&conn, &ids::new_id(), folder, &name, &carried, None)?;
+        Ok(name)
     }
 
     /// A tag that is new here keeps the colour it had, and one kept on purpose comes even without files.
@@ -278,42 +272,6 @@ fn tag_names(conn: &Connection) -> Result<HashSet<String>> {
     let mut stmt = conn.prepare("SELECT name FROM tags")?;
     let names = stmt.query_map([], |r| r.get::<_, String>(0))?.collect::<rusqlite::Result<Vec<_>>>()?;
     Ok(names.into_iter().map(|name| name.to_lowercase()).collect())
-}
-
-/// What the player knows about a video or a song.
-struct Played {
-    duration: Option<i64>,
-    marks: Vec<(i64, String)>,
-    resume: Option<i64>,
-    eq: Option<String>,
-}
-
-impl Played {
-    fn read(conn: &Connection, id: &str) -> Result<Played> {
-        let mut marks = conn.prepare("SELECT at_ms, name FROM marks WHERE item_id = ?1 ORDER BY id")?;
-        Ok(Played {
-            duration: conn.query_row("SELECT duration FROM items WHERE id = ?1", [id], |r| r.get(0))?,
-            marks: marks.query_map([id], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?,
-            resume: conn.query_row("SELECT at_ms FROM resume WHERE item_id = ?1", [id], |r| r.get(0)).optional()?,
-            eq: conn.query_row("SELECT settings FROM eq WHERE item_id = ?1", [id], |r| r.get(0)).optional()?,
-        })
-    }
-
-    /// Only adds: an item that got its lost file back keeps what it had.
-    fn write(&self, conn: &Connection, id: &str) -> Result<()> {
-        conn.execute("UPDATE items SET duration = COALESCE(duration, ?1) WHERE id = ?2", params![self.duration, id])?;
-        for (at, name) in &self.marks {
-            let sql = "INSERT INTO marks (item_id, at_ms, name) SELECT ?1, ?2, ?3 WHERE NOT EXISTS (SELECT 1 FROM marks WHERE item_id = ?1 AND at_ms = ?2)";
-            conn.execute(sql, params![id, at, name])?;
-        }
-        if let Some(at) = self.resume {
-            conn.execute("INSERT OR IGNORE INTO resume (item_id, at_ms) VALUES (?1, ?2)", params![id, at])?;
-        }
-        if let Some(settings) = &self.eq {
-            conn.execute("INSERT OR IGNORE INTO eq (item_id, settings) VALUES (?1, ?2)", params![id, settings])?;
-        }
-        Ok(())
-    }
 }
 
 #[cfg(test)]

@@ -1,14 +1,16 @@
 //! Thumbnails are made once, on first request, and kept under `index/thumbs`
-//! (GDD P2.4). Public items only: protected zones will keep theirs encrypted.
+//! (GDD P2.4). Those of a protected zone are sealed and kept inside it.
 
 use std::fs::File;
-use std::io::Read;
+use std::io::{ErrorKind, Read};
 use std::path::PathBuf;
 
 use crate::error::{Error, Result};
 use crate::ids::{self, PUBLIC_ROOT};
 use crate::library::Library;
 use crate::media;
+use crate::model::{ItemKind, ZoneKind};
+use crate::sealer::Sealer;
 
 impl Library {
     /// Path and content type of an item's thumbnail, rendering it first if
@@ -81,10 +83,10 @@ impl Library {
 
     /// Like [`Library::item_exif`], for an item of an open protected zone: the decrypted bytes stay in memory.
     pub fn zone_item_exif(&self, kind: crate::model::ZoneKind, id: &str, sealer: &dyn crate::sealer::Sealer) -> Result<Vec<laniakea_worker::ExifEntry>> {
-        let (plain, mime) = self.zone_item_file(kind, id, sealer)?;
-        if mime.starts_with("video/") || mime.starts_with("audio/") {
+        if Self::not_there(self.with_zone(kind, |conn| Self::kind_of(conn, id)))? != ItemKind::Image {
             return Ok(Vec::new());
         }
+        let (plain, _) = self.zone_item_file(kind, id, sealer)?;
         self.decoder.exif(plain.to_vec())
     }
 
@@ -98,10 +100,8 @@ impl Library {
             return Err(Error::NotFound);
         }
         self.unsettle();
-        let changed = self.db().execute(
-            "UPDATE items SET width = ?1, height = ?2, duration = ?3 WHERE id = ?4 AND kind = 'video'",
-            rusqlite::params![width, height, duration_ms as i64, id],
-        )?;
+        let sql = "UPDATE items SET width = ?1, height = ?2, duration = ?3 WHERE id = ?4 AND kind = 'video'";
+        let changed = self.with_item(id, |conn| Ok(conn.execute(sql, rusqlite::params![width, height, duration_ms as i64, id])?))?;
         if changed == 0 { Err(Error::NotFound) } else { Ok(()) }
     }
 
@@ -114,16 +114,27 @@ impl Library {
             return Err(Error::NotFound);
         }
         self.unsettle();
-        let changed = self.db().execute("UPDATE items SET duration = ?1 WHERE id = ?2 AND kind = 'audio'", rusqlite::params![duration_ms as i64, id])?;
+        let sql = "UPDATE items SET duration = ?1 WHERE id = ?2 AND kind = 'audio'";
+        let changed = self.with_item(id, |conn| Ok(conn.execute(sql, rusqlite::params![duration_ms as i64, id])?))?;
         if changed == 0 { Err(Error::NotFound) } else { Ok(()) }
     }
 
     /// Replaces a video's thumbnail with a frame the player drew. The picture is decoded and drawn again by
     /// the media worker, so what is stored is never the bytes that arrived. The thumbnail it replaces is kept
     /// aside until [`Library::restore_thumbnail`] or the next replacement.
-    pub fn set_item_thumbnail(&self, id: &str, frame: Vec<u8>) -> Result<()> {
-        let dest = self.video_thumb_path(id)?;
+    pub fn set_item_thumbnail(&self, id: &str, frame: Vec<u8>, sealer: &dyn Sealer) -> Result<()> {
+        let zone = self.require_video(id)?;
         let (_, data) = self.decoder.thumbnail(frame, media::THUMB_EDGE)?;
+        if zone != ZoneKind::Public {
+            let replaced = match self.read_thumb(zone, id, sealer) {
+                Err(Error::Io(ErrorKind::NotFound)) => Vec::new(),
+                found => found?,
+            };
+            self.write_thumb(zone, id, &data, sealer)?;
+            let sql = "INSERT INTO extras (item_id, prev_thumb) VALUES (?1, ?2) ON CONFLICT(item_id) DO UPDATE SET prev_thumb = ?2";
+            return self.with_zone(zone, |conn| Ok(conn.execute(sql, rusqlite::params![id, replaced]).map(drop)?));
+        }
+        let dest = self.layout.thumb_path(id);
         let prev = dest.with_extension("prev");
         std::fs::create_dir_all(dest.parent().ok_or(Error::Database)?)?;
         // An empty `.prev` means "there was none".
@@ -140,8 +151,19 @@ impl Library {
     }
 
     /// Puts back the thumbnail that [`Library::set_item_thumbnail`] replaced.
-    pub fn restore_thumbnail(&self, id: &str) -> Result<()> {
-        let dest = self.video_thumb_path(id)?;
+    pub fn restore_thumbnail(&self, id: &str, sealer: &dyn Sealer) -> Result<()> {
+        let zone = self.require_video(id)?;
+        if zone != ZoneKind::Public {
+            let sql = "SELECT prev_thumb FROM extras WHERE item_id = ?1 AND prev_thumb IS NOT NULL";
+            let replaced: Vec<u8> = self.with_zone(zone, |conn| Ok(conn.query_row(sql, [id], |r| r.get(0))?))?;
+            if replaced.is_empty() {
+                std::fs::remove_file(self.layout.zone_thumb(&self.zone_dir_name(zone)?, id))?;
+            } else {
+                self.write_thumb(zone, id, &replaced, sealer)?;
+            }
+            return self.with_zone(zone, |conn| Ok(conn.execute("UPDATE extras SET prev_thumb = NULL WHERE item_id = ?1", [id]).map(drop)?));
+        }
+        let dest = self.layout.thumb_path(id);
         let prev = dest.with_extension("prev");
         let len = std::fs::metadata(&prev).map_err(|_| Error::NotFound)?.len();
         if len == 0 {
@@ -153,14 +175,14 @@ impl Library {
         Ok(())
     }
 
-    fn video_thumb_path(&self, id: &str) -> Result<PathBuf> {
+    /// The zone of a video. Anything else is refused.
+    fn require_video(&self, id: &str) -> Result<ZoneKind> {
         if !ids::is_valid_id(id) || id == PUBLIC_ROOT {
             return Err(Error::NotFound);
         }
-        let is_video: bool = self.db().query_row("SELECT kind = 'video' FROM items WHERE id = ?1", [id], |r| r.get(0))?;
-        if !is_video {
-            return Err(Error::Unsupported);
+        match self.with_item(id, |conn| Self::kind_of(conn, id))? {
+            ItemKind::Video => Ok(self.zone_of_item(id)),
+            _ => Err(Error::Unsupported),
         }
-        Ok(self.layout.thumb_path(id))
     }
 }

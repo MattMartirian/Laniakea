@@ -11,7 +11,7 @@
 //! something was under way before the zone that knows what is unlocked.
 
 use std::fs::{self, File};
-use std::io::ErrorKind;
+use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::sync::MutexGuard;
 use std::time::Duration;
@@ -25,9 +25,10 @@ use crate::ids;
 use crate::import::{hash_file, keep_modified, millis, now_millis, title_of};
 use crate::library::Library;
 use crate::media;
-use crate::model::ZoneKind;
+use crate::model::{ItemKind, ZoneKind};
 use crate::names::{check_name, numbered};
-use crate::sealer::{SealStream, Sealer};
+use crate::sealed::{pump, write_durably};
+use crate::sealer::Sealer;
 use crate::wipe::wipe_file;
 use crate::zonemove::{Carried, free_zone_name, insert};
 use crate::zones::ZoneRegistry;
@@ -326,6 +327,7 @@ impl Library {
         for copy in ready.iter().filter(|copy| !stuck.contains(&copy.item)) {
             done.items[copy.at] = Some(copy.item.clone());
         }
+        self.carry_thumbs(order.zone, &ready, sealer);
         // The files have arrived, whatever happens from here on: what is left is finished at the next opening.
         done.kept = self.finish(&id, order.zone).unwrap_or(0);
         self.unsettle();
@@ -386,17 +388,28 @@ impl Library {
             Ready { at, item: item.to_owned(), folder: file.folder, source: None, from: None, staged: false, row: Carried::default(), wrapped: None };
         match &file.origin {
             Origin::Item(zone, id) => {
-                ready.row = self.read_carried(*zone, id, sealer)?;
+                ready.row = self.with_index(*zone, |conn| crate::zonemove::meta(conn, id))?;
+                let mut from = self.open_item(*zone, id, sealer)?;
                 ready.from = Some((*zone, id.clone()));
+                let hash;
                 if order.zone == ZoneKind::Public {
                     let dest = self.staging().join(item);
-                    crate::zonemove::write_durably(&dest.with_extension("part"), &dest, &ready.row.plain)?;
-                    if hash_file(&dest)? != ready.row.hash {
+                    hash = write_durably(&dest, |file| pump(from.as_mut(), |piece| Ok(file.write_all(piece)?)))?;
+                    if hash_file(&dest)? != hash {
                         return Err(Error::VerifyFailed);
                     }
                     ready.staged = true;
                 } else {
-                    ready.wrapped = Some(self.seal_verified(order.zone, item, &ready.row, sealer)?);
+                    let wrapped;
+                    (wrapped, hash) = self.seal_verified(order.zone, item, from.as_mut(), sealer)?;
+                    ready.wrapped = Some(wrapped);
+                }
+                // One found by a scan has no hash yet.
+                if ready.row.hash.is_empty() {
+                    ready.row.hash = hash;
+                } else if ready.row.hash != hash {
+                    self.drop_copy(order.zone, item);
+                    return Err(Error::VerifyFailed);
                 }
             }
             Origin::Outside(path) => {
@@ -407,9 +420,8 @@ impl Library {
                 (row.size, row.modified, row.added) = (before.len() as i64, millis(before.modified()), now_millis());
                 row.title = title_of(&name);
                 row.file_name = name;
-                let (kind, size);
+                let (kind, size) = media::classify(path, self.decoder.as_ref())?;
                 if order.zone == ZoneKind::Public {
-                    (kind, size) = media::classify(path, self.decoder.as_ref())?;
                     row.hash = hash_file(path)?;
                     // A move inside one drive is a rename, so it waits for the rest where it is.
                     if !(order.moves && crate::importtree::same_volume(path, self.root())) {
@@ -421,43 +433,43 @@ impl Library {
                         ready.staged = true;
                     }
                 } else {
-                    // Audio and video wait for the block format, which plays them without opening the whole file.
-                    if media::sniff_timed(path)?.is_some() {
-                        return Err(Error::Unsupported);
-                    }
-                    row.plain = zeroize::Zeroizing::new(media::read_file(path)?);
-                    (kind, size) = media::classify_picture(path, row.plain.to_vec(), self.decoder.as_ref())?;
-                    row.hash = blake3::hash(&row.plain).to_hex().to_string();
-                    ready.wrapped = Some(self.seal_verified(order.zone, item, row, sealer)?);
+                    let wrapped;
+                    (wrapped, row.hash) = self.seal_verified(order.zone, item, &mut File::open(path)?, sealer)?;
+                    ready.wrapped = Some(wrapped);
                 }
                 (row.kind, row.width, row.height) = (kind.as_str().to_owned(), i64::from(size.0), i64::from(size.1));
                 // One that was written to meanwhile may have been copied half old, half new.
                 let after = fs::metadata(path)?;
                 if (after.len(), after.modified().ok()) != (before.len(), before.modified().ok()) {
+                    self.drop_copy(order.zone, item);
                     return Err(Error::VerifyFailed);
                 }
                 ready.source = Some(path.clone());
             }
         }
-        ready.row.plain = Default::default();
         Ok(ready)
     }
 
-    /// Seals a file's bytes into a zone, reads them back and compares. Returns the wrapped key.
-    pub(crate) fn seal_verified(&self, zone: ZoneKind, item: &str, c: &Carried, sealer: &dyn Sealer) -> Result<Vec<u8>> {
-        let wrapped = sealer.new_file_key(zone, item)?;
-        let sealed = sealer.seal(zone, item, SealStream::Content, &wrapped, &c.plain)?;
-        let dest = self.layout.zone_data(&self.zone_dir_name(zone)?, item);
-        fs::create_dir_all(dest.parent().ok_or(Error::Database)?)?;
-        crate::zonemove::write_durably(&dest.with_extension("part"), &dest, &sealed)?;
-        drop(sealed);
-        let opened = fs::read(&dest).map_err(Error::from).and_then(|bytes| sealer.open(zone, item, SealStream::Content, &wrapped, &bytes));
-        match opened.map(zeroize::Zeroizing::new) {
-            Ok(plain) if blake3::hash(&plain).to_hex().to_string() == c.hash => Ok(wrapped),
-            Err(err) if stops_everything(&err) => Err(err),
-            _ => {
-                let _ = fs::remove_file(&dest);
-                Err(Error::VerifyFailed)
+    /// Deletes the copy of a file that turned out not to be good.
+    fn drop_copy(&self, zone: ZoneKind, item: &str) {
+        let copy = match zone {
+            ZoneKind::Public => self.staging().join(item),
+            _ => match self.zone_dir_name(zone) {
+                Ok(dir) => self.layout.zone_data(&dir, item),
+                Err(_) => return,
+            },
+        };
+        let _ = fs::remove_file(copy);
+    }
+
+    /// A video's picture was drawn by the player, maybe from a moment the user chose, so it goes along instead of being
+    /// made again. Nothing is lost if it cannot.
+    fn carry_thumbs(&self, zone: ZoneKind, ready: &[Ready], sealer: &dyn Sealer) {
+        for copy in ready.iter().filter(|copy| copy.row.kind == ItemKind::Video.as_str()) {
+            if let Some((from, id)) = &copy.from
+                && let Ok(picture) = self.read_thumb(*from, id, sealer)
+            {
+                let _ = self.write_thumb(zone, &copy.item, &picture, sealer);
             }
         }
     }
@@ -487,6 +499,10 @@ impl Library {
                 free_zone_name(conn, folder, &copy.row.file_name)?
             };
             insert(conn, &copy.item, folder, &name, &copy.row, copy.wrapped.as_deref())?;
+            // The title of a new file is its name, with the number it may have got.
+            if copy.from.is_none() && name != copy.row.file_name {
+                conn.execute("UPDATE items SET title = ?1 WHERE id = ?2", params![title_of(&name), copy.item])?;
+            }
             conn.execute(
                 "UPDATE transfer_files SET staged = ?3, size = ?4, modified = ?5 WHERE transfer_id = ?1 AND item_id = ?2",
                 params![id, copy.item, copy.staged, copy.row.size, copy.row.modified],

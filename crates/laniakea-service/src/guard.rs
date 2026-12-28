@@ -73,6 +73,9 @@ pub async fn api(State(state): State<Shared>, request: Request, next: Next) -> R
             return forbidden();
         }
     }
+    if state.backup.holds_files() && crate::backup::needs_files(request.uri().path()) {
+        return (StatusCode::CONFLICT, axum::Json(serde_json::json!({ "error": "backup_running" }))).into_response();
+    }
     let mut response = next.run(request).await;
     // No answer of the API is kept by the window, on disk or in memory: a thumbnail or a name that is public
     // today may move to a protected zone tomorrow, and a kept copy would outlive the move (INV-S5, INV-S11).

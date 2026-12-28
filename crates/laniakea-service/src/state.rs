@@ -43,6 +43,8 @@ pub struct State {
     pub master_unlocks_single: AtomicBool,
     /// A first-run setup is running, so a second call is refused.
     pub setup_busy: AtomicBool,
+    /// The backup or restore under way, or how the last one ended.
+    pub backup: crate::backup::Desk,
 }
 
 pub type Shared = Arc<State>;
@@ -67,6 +69,7 @@ impl State {
             zone_ids: Default::default(),
             zone_gate: Default::default(),
             setup_busy: AtomicBool::new(false),
+            backup: Default::default(),
         }
     }
 

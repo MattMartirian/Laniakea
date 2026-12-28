@@ -66,13 +66,9 @@ async fn choose_library(State(state): State<Shared>, Json(body): Json<ChooseLibr
     .map_err(|_| ApiError(StatusCode::INTERNAL_SERVER_ERROR, "panic"))??;
     let root = opened.root().to_owned();
     // Only now, with the new library open: a wrong folder leaves the current one, and its open zones, as they were.
-    let _gate = state.zone_gate.lock().await;
-    let old = state.library();
-    let closing = state.clone();
-    tokio::task::spawn_blocking(move || crate::protected::close_every_zone(&closing, old.as_deref()))
+    tokio::task::spawn_blocking(move || crate::protected::switch_library(&state, opened))
         .await
         .map_err(|_| ApiError(StatusCode::INTERNAL_SERVER_ERROR, "panic"))?;
-    state.set_library(opened);
     Ok(Json(json!({ "library": root })))
 }
 

@@ -205,6 +205,31 @@ pub fn close_every_zone(state: &State, old: Option<&Library>) {
     let _ = state.guardian.lock_all();
 }
 
+/// Puts another library in the place of the open one, whose zones close first. Blocking.
+pub fn switch_library(state: &State, next: Library) {
+    let _gate = state.zone_gate.blocking_lock();
+    close_every_zone(state, state.library().as_deref());
+    state.set_library(next);
+}
+
+/// Makes the protected zones a restored library came without, empty and opened by the master password.
+pub fn add_missing_zones(guardian: &GuardianClient, layout: &Layout, master_password: &[u8]) -> Result<(), SetupError> {
+    let mut registry = ZoneRegistry::load(layout)?;
+    let missing: Vec<ZoneKind> = [ZoneKind::Private, ZoneKind::Hidden].into_iter().filter(|kind| registry.find(*kind).is_none()).collect();
+    if missing.is_empty() {
+        return Ok(());
+    }
+    guardian.unlock_master(&load_header(&layout.master_header(), is_master_header)?, master_password)?;
+    let made = missing.into_iter().try_for_each(|kind| {
+        let dir = registry.add(layout, kind)?.dir.clone();
+        let (zone, header) = guardian.create_zone(None)?;
+        store_header(&layout.zone_header(&dir), &header)?;
+        Ok(guardian.lock(&zone)?)
+    });
+    let _ = guardian.lock_master();
+    made
+}
+
 /// Undoes an unlock whose index did not open: its keys leave the guardian, unless another session has the zone
 /// open and is using them.
 pub fn abandon_unlock(state: &State, library: &Library, zones: &[(ZoneKind, String)]) {

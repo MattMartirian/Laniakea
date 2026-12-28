@@ -14,7 +14,7 @@ use super::{ApiError, ApiResult, blocking, open_zones_of, session};
 use crate::state::Shared;
 
 /// Every unlock attempt takes this long, right or wrong (OD-16, INV-S6).
-const UNLOCK_TIME: Duration = Duration::from_millis(700);
+pub(super) const UNLOCK_TIME: Duration = Duration::from_millis(700);
 
 pub fn routes() -> Router<Shared> {
     Router::new()

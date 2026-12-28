@@ -8,6 +8,8 @@ description = "Laniakea service: the HTTP API (Axum) over the core, and the web 
 [dependencies]
 laniakea-core = { path = "../laniakea-core" }
 laniakea-guardian = { path = "../laniakea-guardian" }
+# Only to encrypt and open backup files as they stream. Zone keys stay in the guardian.
+laniakea-crypto = { path = "../laniakea-crypto" }
 axum = "0.8"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "fs", "io-util", "sync", "time", "signal"] }
 tokio-util = { version = "0.7", features = ["io"] }
@@ -21,5 +23,4 @@ fs4 = { version = "1.1.1", default-features = false, features = ["sync"] }
 
 [dev-dependencies]
 tempfile = "3"
-laniakea-crypto = { path = "../laniakea-crypto" }
 laniakea-core = { path = "../laniakea-core", features = ["test-decoder"] }

@@ -2,6 +2,7 @@
 //! call is blocking, so it runs on Tokio's blocking pool. Each file here
 //! answers for one part of the library; what they share is below.
 
+mod backup;
 mod files;
 mod folders;
 mod items;
@@ -25,6 +26,7 @@ use crate::state::Shared;
 
 pub fn routes() -> Router<Shared> {
     Router::new()
+        .merge(backup::routes())
         .merge(files::routes())
         .merge(folders::routes())
         .merge(items::routes())

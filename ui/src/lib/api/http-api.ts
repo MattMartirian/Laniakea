@@ -81,8 +81,8 @@ export class HttpApi implements LibraryApi {
 
   thumbUrl(item: Item): string | null {
     if ((item.kind !== 'image' && item.kind !== 'video' && item.kind !== 'audio') || item.missing) return null;
-    // The address changes with the file (its time and size) and with a thumbnail replaced by hand, so a kept copy
-    // can never be older than the file: the browser holds thumbnails for a week.
+    // The address changes with the file (its time and size) and with a thumbnail replaced by hand, so the
+    // picture on screen is never older than the file. The service lets nothing be cached on disk.
     const replaced = thumbVersions[item.id] ?? 0;
     return `/api/items/${encodeURIComponent(item.id)}/thumb?v=${item.modified.toString(36)}-${item.size.toString(36)}-${replaced}`;
   }

@@ -73,7 +73,12 @@ pub async fn api(State(state): State<Shared>, request: Request, next: Next) -> R
             return forbidden();
         }
     }
-    next.run(request).await
+    let mut response = next.run(request).await;
+    // No answer of the API is kept by the window, on disk or in memory: a thumbnail or a name that is public
+    // today may move to a protected zone tomorrow, and a kept copy would outlive the move (INV-S5, INV-S11).
+    // It all comes from this machine, so asking again costs next to nothing.
+    response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response
 }
 
 #[derive(Deserialize)]
@@ -100,6 +105,8 @@ pub async fn launch(State(state): State<Shared>, Query(query): Query<LaunchQuery
     let mut response = Redirect::to("/").into_response();
     response.headers_mut().insert(header::SET_COOKIE, HeaderValue::from_str(&cookie).expect("ascii"));
     response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    // Earlier versions let the window keep thumbnails for a week. Whatever is left of that goes at every start.
+    response.headers_mut().insert("clear-site-data", HeaderValue::from_static("\"cache\""));
     response
 }
 

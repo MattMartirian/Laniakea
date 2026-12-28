@@ -732,7 +732,7 @@ async fn restore_thumbnail(State(state): State<Shared>, headers: HeaderMap, Path
     Ok(Json(json!({})))
 }
 
-/// Streams a file from disk with the given type and cache policy.
+/// The part of a body of `len` bytes that the request asks for.
 fn wanted(request: &HeaderMap, len: u64) -> Wanted {
     range::parse(request.get(header::RANGE).and_then(|v| v.to_str().ok()), len)
 }
@@ -745,10 +745,9 @@ fn unsatisfiable(len: u64) -> Response {
 }
 
 /// Marks a body as seekable, and as a part of it when only a range goes out.
-fn describe(response: &mut Response, mime: &'static str, cache: &'static str, len: u64, part: Option<(u64, u64)>) {
+fn describe(response: &mut Response, mime: &'static str, len: u64, part: Option<(u64, u64)>) {
     let headers = response.headers_mut();
     headers.insert(header::CONTENT_TYPE, mime.parse().expect("static mime"));
-    headers.insert(header::CACHE_CONTROL, cache.parse().expect("static value"));
     headers.insert(header::ACCEPT_RANGES, "bytes".parse().expect("static value"));
     match part {
         Some((start, end)) => {
@@ -763,7 +762,8 @@ fn describe(response: &mut Response, mime: &'static str, cache: &'static str, le
     }
 }
 
-async fn send_file(path: PathBuf, mime: &'static str, cache: &'static str, request: &HeaderMap) -> ApiResult<Response> {
+/// Streams a file from disk. Like every answer of the API, it is never cached (`guard::api`).
+async fn send_file(path: PathBuf, mime: &'static str, request: &HeaderMap) -> ApiResult<Response> {
     let mut file = tokio::fs::File::open(&path).await.map_err(|_| ApiError(StatusCode::NOT_FOUND, "not_found"))?;
     let len = file.metadata().await.map(|m| m.len()).map_err(|_| ApiError(StatusCode::NOT_FOUND, "not_found"))?;
     let part = match wanted(request, len) {
@@ -778,11 +778,11 @@ async fn send_file(path: PathBuf, mime: &'static str, cache: &'static str, reque
             Body::from_stream(ReaderStream::with_capacity(file.take(end - start + 1), 256 * 1024)).into_response()
         }
     };
-    describe(&mut response, mime, cache, len, part);
+    describe(&mut response, mime, len, part);
     Ok(response)
 }
 
-/// Decrypted bytes of a protected zone: never cached by the browser or anything in between.
+/// Bytes held in memory, such as a decrypted file of a protected zone.
 fn send_bytes(bytes: &[u8], mime: &'static str, request: &HeaderMap) -> Response {
     let len = bytes.len() as u64;
     let (body, part) = match wanted(request, len) {
@@ -791,7 +791,7 @@ fn send_bytes(bytes: &[u8], mime: &'static str, request: &HeaderMap) -> Response
         Wanted::Part(start, end) => (bytes[start as usize..=end as usize].to_vec(), Some((start, end))),
     };
     let mut response = Body::from(body).into_response();
-    describe(&mut response, mime, "no-store", len, part);
+    describe(&mut response, mime, len, part);
     response
 }
 
@@ -805,7 +805,7 @@ async fn thumb(State(state): State<Shared>, headers: HeaderMap, Path(id): Path<S
         return Ok(send_bytes(&bytes, mime, &headers));
     }
     let (path, mime) = blocking(&state, move |l| l.thumbnail(&id)).await?;
-    send_file(path, mime, "private, max-age=604800", &headers).await
+    send_file(path, mime, &headers).await
 }
 
 async fn file(State(state): State<Shared>, headers: HeaderMap, Path(id): Path<String>) -> ApiResult<Response> {
@@ -816,7 +816,7 @@ async fn file(State(state): State<Shared>, headers: HeaderMap, Path(id): Path<St
         return Ok(send_bytes(&bytes, mime, &headers));
     }
     let (path, mime) = blocking(&state, move |l| l.item_file(&id)).await?;
-    send_file(path, mime, "private, max-age=60", &headers).await
+    send_file(path, mime, &headers).await
 }
 
 /// A picture of an image the browser cannot draw (a TIFF), made by the media worker: a JPEG or PNG that fits 4096 px.

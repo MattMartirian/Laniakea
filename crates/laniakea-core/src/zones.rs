@@ -108,12 +108,10 @@ impl ZoneRegistry {
     }
 
     /// Makes the directory of a new vault and records it.
-    pub(crate) fn add_vault(&mut self, layout: &Layout, within: Option<VaultId>) -> Result<VaultId> {
-        let id = VaultId::new();
+    pub(crate) fn add_vault(&mut self, layout: &Layout, id: VaultId, within: Option<VaultId>) -> Result<()> {
         fs::create_dir(layout.zone_dir(&id.to_string()))?;
         self.vaults.push((id, within));
-        self.save(layout).inspect_err(|_| drop(fs::remove_dir(layout.zone_dir(&id.to_string()))))?;
-        Ok(id)
+        self.save(layout).inspect_err(|_| drop(fs::remove_dir(layout.zone_dir(&id.to_string()))))
     }
 
     /// Records a vault whose directory is there already.

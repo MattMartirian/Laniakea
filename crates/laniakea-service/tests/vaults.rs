@@ -1,4 +1,4 @@
-//! Folders with a password of their own over HTTP, with the real key guardian.
+//! Folders and files with a password of their own over HTTP, with the real key guardian.
 
 use std::fs;
 use std::net::SocketAddr;
@@ -73,18 +73,23 @@ impl App {
 
     /// Gives a folder a password, and answers with the id it has from then on.
     fn protect(&self, folder: &str, password: &str, master: &str, hide_name: bool) -> String {
-        let order = json!({ "folderId": folder, "password": password, "master": master, "hideName": hide_name });
+        let order = json!({ "id": folder, "password": password, "master": master, "hideName": hide_name });
         assert_eq!(self.post("/api/vaults/protect", order)["ok"], json!(true));
         let job = self.last_job();
         assert_eq!((&job["kind"], &job["problem"], &job["done"]), (&json!("protect"), &Value::Null, &json!(2)));
         job["folderId"].as_str().unwrap().to_owned()
     }
 
-    /// The names of the files at a folder and under it.
-    fn files(&self, folder: &str) -> Vec<String> {
+    /// The files at a folder and under it.
+    fn items(&self, folder: &str) -> Vec<Value> {
         let query = json!({ "folderId": folder, "text": "", "tags": [], "anyTags": [], "sort": "name", "deep": true });
         let page = self.ask("/api/items/list", json!({ "query": query, "offset": 0, "limit": 20 }));
-        page.body["items"].as_array().into_iter().flatten().map(|item| item["name"].as_str().unwrap().to_owned()).collect()
+        page.body["items"].as_array().cloned().unwrap_or_default()
+    }
+
+    /// Their names.
+    fn files(&self, folder: &str) -> Vec<String> {
+        self.items(folder).iter().map(|item| item["name"].as_str().unwrap().to_owned()).collect()
     }
 }
 
@@ -96,11 +101,11 @@ fn a_folder_gets_a_password_opens_with_it_or_the_master_one_and_loses_it() {
         assert!(app.unlocks("private", "throwaway"));
         let folder = app.trip(zone);
 
-        let check = app.post("/api/vaults/check", json!({ "folderId": folder }));
+        let check = app.post("/api/vaults/check", json!({ "id": folder }));
         assert_eq!((&check["needed"], &check["blockedCount"]), (&json!(if zone == "public" { 11 } else { 0 }), &json!(0)));
-        let order = json!({ "folderId": folder, "password": "own", "master": "not it" });
+        let order = json!({ "id": folder, "password": "own", "master": "not it" });
         assert_eq!(app.post("/api/vaults/protect", order), json!({ "ok": false }));
-        assert_eq!(app.ask("/api/vaults/protect", json!({ "folderId": folder, "password": "", "master": "throwaway" })).status, 400);
+        assert_eq!(app.ask("/api/vaults/protect", json!({ "id": folder, "password": "", "master": "throwaway" })).status, 400);
         assert_eq!(app.root(zone)["children"][0]["vault"], json!(false));
 
         // It stays open for whoever did it.
@@ -119,8 +124,8 @@ fn a_folder_gets_a_password_opens_with_it_or_the_master_one_and_loses_it() {
         let list = json!({ "query": { "folderId": id, "text": "", "sort": "name" }, "offset": 0, "limit": 20 });
         assert_eq!(app.ask("/api/items/list", list).status, 404);
         for (path, body) in [
-            ("/api/vaults/unprotect", json!({ "folderId": id })),
-            ("/api/vaults/name", json!({ "folderId": id, "hidden": true })),
+            ("/api/vaults/unprotect", json!({ "id": id })),
+            ("/api/vaults/hide", json!({ "id": id, "name": true })),
             ("/api/protected/zone-password", json!({ "zone": lock, "current": "own", "new": "x" })),
             ("/api/folders", json!({ "parentId": id, "name": "x" })),
         ] {
@@ -145,7 +150,7 @@ fn a_folder_gets_a_password_opens_with_it_or_the_master_one_and_loses_it() {
         assert_eq!(app.post("/api/unlock-all", json!({ "password": "throwaway" }))["ok"], json!(true));
         assert_eq!(app.files(&id), ["a.txt", "b.txt"]);
 
-        app.post("/api/vaults/unprotect", json!({ "folderId": id }));
+        app.post("/api/vaults/unprotect", json!({ "id": id }));
         let job = app.last_job();
         assert_eq!((&job["kind"], &job["problem"]), (&json!("unprotect"), &Value::Null));
         let node = app.root(zone)["children"][0].clone();
@@ -163,10 +168,10 @@ fn a_hidden_name_is_not_told_and_locking_a_zone_locks_what_is_in_it() {
     assert!(app.unlocks("private", "throwaway"));
     let folder = app.trip("private");
     let day = app.root("private")["children"][0]["children"][0]["id"].as_str().unwrap().to_owned();
-    let inner = app.post("/api/vaults/protect", json!({ "folderId": day, "password": "inner", "master": "throwaway" }));
+    let inner = app.post("/api/vaults/protect", json!({ "id": day, "password": "inner", "master": "throwaway" }));
     assert_eq!(inner["ok"], json!(true));
     let inner = app.last_job()["folderId"].as_str().unwrap().to_owned();
-    assert_eq!(app.post("/api/vaults/protect", json!({ "folderId": folder, "password": "outer", "master": "throwaway", "hideName": true }))["ok"], json!(true));
+    assert_eq!(app.post("/api/vaults/protect", json!({ "id": folder, "password": "outer", "master": "throwaway", "hideName": true }))["ok"], json!(true));
     let outer = app.last_job()["folderId"].as_str().unwrap().to_owned();
     assert_eq!(app.root("private")["children"][0]["name"], json!("Trip"));
 
@@ -199,7 +204,15 @@ fn a_hidden_name_is_not_told_and_locking_a_zone_locks_what_is_in_it() {
 fn a_backup_brings_it_to_a_library_with_another_master_password_and_it_keeps_its_own() {
     let tmp = tempfile::tempdir().unwrap();
     let old = App::new(&tmp.path().join("old"), "throwaway-old");
-    let id = old.protect(&old.trip("public"), "own", "throwaway-old", false);
+    let trip = old.trip("public");
+    let alone = old.library.with_file_name("c.txt");
+    fs::write(&alone, "third").unwrap();
+    old.post("/api/jobs/import", json!({ "folderId": "zone-public", "paths": [alone], "mode": "move" }));
+    old.last_job();
+    let alone = old.items("root").pop().unwrap()["id"].clone();
+    old.post("/api/vaults/protect", json!({ "id": alone, "password": "of the file", "master": "throwaway-old" }));
+    let alone = old.last_job()["folderId"].as_str().unwrap().to_owned();
+    let id = old.protect(&trip, "own", "throwaway-old", false);
     let file = tmp.path().join("copy.lkbackup");
     let zone = json!({ "structure": true, "files": true });
     let parts = json!({ "settings": false, "public": zone, "private": zone, "hidden": zone });
@@ -219,17 +232,100 @@ fn a_backup_brings_it_to_a_library_with_another_master_password_and_it_keeps_its
 
     let new = App::new(&tmp.path().join("new"), "throwaway-new");
     new.post("/api/backup/restore", json!({ "path": file, "password": "throwaway-old", "into": "merge", "currentPassword": "throwaway-new" }));
-    assert_eq!(wait(&new)["merged"]["added"], json!(2));
+    assert_eq!(wait(&new)["merged"]["added"], json!(3));
     let lock = format!("vault:{id}");
     assert_eq!(new.root("public")["children"][0]["locked"], json!(true));
     assert!(!new.unlocks(&lock, "throwaway-old") && new.unlocks(&lock, "own"));
     assert_eq!(new.files(&id), ["a.txt", "b.txt"]);
     new.post("/api/lock", json!({}));
     assert!(new.unlocks(&lock, "throwaway-new"));
+    let file_lock = format!("vault:{alone}");
+    let item = new.items("zone-public").into_iter().find(|item| item["id"] == json!(alone)).unwrap();
+    assert_eq!((&item["name"], &item["locked"]), (&json!("c.txt"), &json!(true)));
+    assert!(new.unlocks(&file_lock, "of the file") && new.unlocks(&file_lock, "throwaway-new"));
 
     // Again, there is nothing to add.
     new.post("/api/backup/dismiss", json!({}));
     new.post("/api/backup/restore", json!({ "path": file, "password": "throwaway-old", "into": "merge", "currentPassword": "throwaway-new" }));
     let again = wait(&new)["merged"].clone();
-    assert_eq!((&again["added"], &again["same"]), (&json!(0), &json!(2)));
+    assert_eq!((&again["added"], &again["same"]), (&json!(0), &json!(3)));
+}
+
+#[test]
+fn a_file_gets_a_password_opens_with_it_or_the_master_one_and_loses_it() {
+    for zone in ["public", "private"] {
+        let tmp = tempfile::tempdir().unwrap();
+        let app = App::new(tmp.path(), "throwaway");
+        assert!(app.unlocks("private", "throwaway"));
+        let folder = app.trip(zone);
+        let file = app.items(&folder)[0]["id"].clone();
+        app.post("/api/tags/assign", json!({ "ids": [file], "tags": ["sea"] }));
+
+        let check = app.post("/api/vaults/check", json!({ "id": file }));
+        assert_eq!((&check["needed"], &check["blockedCount"]), (&json!(if zone == "public" { 5 } else { 0 }), &json!(0)));
+        assert_eq!(app.post("/api/vaults/protect", json!({ "id": file, "password": "own", "master": "not it" })), json!({ "ok": false }));
+        assert_eq!(app.post("/api/vaults/protect", json!({ "id": file, "password": "own", "master": "throwaway", "hideTags": true }))["ok"], json!(true));
+        let job = app.last_job();
+        assert_eq!((&job["kind"], &job["problem"], &job["done"]), (&json!("protect"), &Value::Null, &json!(1)));
+        let id = job["folderId"].as_str().unwrap().to_owned();
+        let lock = format!("vault:{id}");
+        let item = app.items(&folder)[0].clone();
+        assert_eq!((&item["id"], &item["vault"], &item["locked"], &item["tags"]), (&json!(id), &json!(true), &Value::Null, &json!(["sea"])));
+        let read = |id: &str| call(app.addr, "GET", &format!("/api/items/{id}/file"), Some(&app.cookie), None).status;
+        let export = tmp.path().join("out");
+        fs::create_dir_all(&export).unwrap();
+        app.post("/api/jobs/export", json!({ "itemIds": [id], "path": export }));
+        assert_eq!((&app.last_job()["done"], fs::read(export.join("a.txt")).unwrap().as_slice()), (&json!(1), &b"first"[..]));
+
+        app.post("/api/lock", json!({ "zone": lock }));
+        let item = app.items(&folder)[0].clone();
+        assert_eq!((&item["name"], &item["locked"], &item["tagsHidden"], &item["tags"]), (&json!("a.txt"), &json!(true), &json!(true), &json!([])));
+        assert_eq!(app.root(zone)["children"][0]["count"], json!(1));
+        assert_eq!(read(&id), 404);
+        for (path, body) in [
+            ("/api/vaults/unprotect", json!({ "id": id })),
+            ("/api/vaults/hide", json!({ "id": id, "name": true })),
+            (&*format!("/api/items/{id}/title"), json!({ "title": "x" })),
+            ("/api/items/list", json!({ "query": { "folderId": id, "text": "", "sort": "name" }, "offset": 0, "limit": 20 })),
+        ] {
+            assert_eq!(app.ask(path, body).status, 404, "{path}");
+        }
+        // Among others that are picked, it is the one left out.
+        let other = app.items(&folder)[1]["id"].clone();
+        assert_eq!(app.post("/api/tags/assign", json!({ "ids": [id, other], "tags": ["lake"] }))["tagged"], json!(1));
+        assert_eq!(app.post("/api/tags/of", json!({ "ids": [id, other] }))["total"], json!(1));
+        app.post("/api/tags/remove", json!({ "ids": [id, other], "tag": "lake" }));
+        app.post("/api/jobs/export", json!({ "itemIds": [id, other], "path": export }));
+        let job = app.last_job();
+        assert_eq!((&job["done"], &job["failed"]), (&json!(1), &json!(1)));
+
+        assert!(!app.unlocks(&lock, "not it") && app.unlocks(&lock, "own"));
+        app.post("/api/vaults/hide", json!({ "id": id, "name": true, "tags": false }));
+        assert_eq!(app.post("/api/protected/zone-password", json!({ "zone": lock, "current": "own", "new": "other" }))["ok"], json!(true));
+        app.post("/api/lock", json!({ "zone": lock }));
+        let item = app.items(&folder).into_iter().find(|item| item["locked"] == json!(true)).unwrap();
+        assert_eq!((&item["name"], &item["nameHidden"], &item["tags"]), (&json!(""), &json!(true), &json!(["sea"])));
+        assert!(!app.unlocks(&lock, "own") && app.unlocks(&lock, "other"));
+
+        // Moved and deleted as a file, even locked.
+        app.post("/api/lock", json!({ "zone": lock }));
+        let moved = app.post("/api/jobs/move", json!({ "itemIds": [id], "folderId": format!("zone-{zone}") }));
+        assert_eq!((&moved["result"]["items"][0]["to"], &moved["result"]["folders"]), (&json!(id), &json!([])));
+        app.post("/api/jobs/delete", json!({ "itemIds": [id] }));
+        assert_eq!(app.last_job()["done"], json!(1));
+        assert!(!app.unlocks(&lock, "other"), "it is in the trash");
+        let trash = app.get(&format!("/api/trash?zone={zone}"));
+        assert_eq!((&trash[0]["kind"], &trash[0]["vault"], &trash[0]["name"], &trash[0]["tags"]), (&json!("item"), &json!(true), &json!(""), &json!(["sea"])));
+        app.post("/api/trash/restore", json!({ "zone": zone, "id": trash[0]["id"] }));
+
+        app.post("/api/lock", json!({}));
+        assert_eq!(app.post("/api/unlock-all", json!({ "password": "throwaway" }))["ok"], json!(true));
+        app.post("/api/vaults/unprotect", json!({ "id": id }));
+        let job = app.last_job();
+        assert_eq!((&job["kind"], &job["problem"]), (&json!("unprotect"), &Value::Null));
+        let item = app.items("root").into_iter().find(|item| item["id"] == job["folderId"]).unwrap();
+        assert_eq!((&item["name"], &item["tags"], &item["vault"]), (&json!("a.txt"), &json!(["sea"]), &Value::Null));
+        assert_eq!(app.library.join("Public/a.txt").exists(), zone == "public");
+        assert!(!app.unlocks(&lock, "other"));
+    }
 }

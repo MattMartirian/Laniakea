@@ -456,20 +456,20 @@ export class HttpApi implements LibraryApi {
   }
 
   checkProtect(folderId: string): Promise<TransferCheck> {
-    return post('/vaults/check', { folderId });
+    return post('/vaults/check', { id: folderId });
   }
 
-  async protectFolder(request: ProtectRequest): Promise<string | null> {
-    const reply = await post<{ ok: true; id: string } | { ok: false }>('/vaults/protect', request);
+  async protectFolder({ folderId, ...request }: ProtectRequest): Promise<string | null> {
+    const reply = await post<{ ok: true; id: string } | { ok: false }>('/vaults/protect', { id: folderId, ...request });
     return reply.ok ? reply.id : null;
   }
 
   async unprotectFolder(folderId: string, leaveOut: boolean): Promise<string> {
-    return (await post<{ id: string }>('/vaults/unprotect', { folderId, leaveOut })).id;
+    return (await post<{ id: string }>('/vaults/unprotect', { id: folderId, leaveOut })).id;
   }
 
   async setFolderNameHidden(folderId: string, hidden: boolean): Promise<void> {
-    await post('/vaults/name', { folderId, hidden });
+    await post('/vaults/hide', { id: folderId, name: hidden });
   }
 
   changeFolderPassword(folderId: string, current: string, next: string): Promise<boolean> {

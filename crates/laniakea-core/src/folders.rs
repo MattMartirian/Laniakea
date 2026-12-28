@@ -86,7 +86,8 @@ impl Library {
         node.children.iter_mut().for_each(|child| self.fill_vaults_in(child, shown, open, depth + 1));
     }
 
-    /// One index's folder tree, rooted at `root`, with how many items each folder holds directly.
+    /// One index's folder tree, rooted at `root`, with how many items each folder holds directly. A file with a password of
+    /// its own is one of them, and not a folder.
     fn folder_tree(conn: &Connection, root: &str, zone: ZoneKind) -> Result<FolderNode> {
         struct Entry {
             id: String,
@@ -95,8 +96,9 @@ impl Library {
             vault: i64,
         }
         let mut stmt = conn.prepare(
-            "SELECT f.parent_id, f.id, f.name, (SELECT COUNT(*) FROM items i WHERE i.folder_id = f.id), f.vault
-             FROM folders f ORDER BY f.name COLLATE NOCASE",
+            "SELECT f.parent_id, f.id, f.name, (SELECT COUNT(*) FROM items i WHERE i.folder_id = f.id)
+                    + (SELECT COUNT(*) FROM folders v WHERE v.parent_id = f.id AND v.vault = 3), f.vault
+             FROM folders f WHERE f.vault != 3 ORDER BY f.name COLLATE NOCASE",
         )?;
         let mut children: HashMap<Option<String>, Vec<Entry>> = HashMap::new();
         let rows =
@@ -130,6 +132,7 @@ impl Library {
     /// Creates a folder inside `parent_id` and returns its id.
     pub fn create_folder(&self, parent_id: &str, name: &str) -> Result<String> {
         let name = check_name(name)?;
+        self.refuse_file_vault(parent_id)?;
         self.unsettle();
         let conn = self.db();
         Self::require_folder(&conn, parent_id)?;

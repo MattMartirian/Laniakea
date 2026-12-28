@@ -122,7 +122,8 @@ async fn delete_job(State(state): State<Shared>, headers: HeaderMap, Json(body):
     let (job, jobs) = (id.clone(), state.clone());
     tokio::task::spawn_blocking(move || {
         let reachable = |zone: ZoneKind| zone == ZoneKind::Public || open.contains(&zone);
-        for item in &body.item_ids {
+        let (items, vaults) = library.part_file_vaults(body.item_ids);
+        for item in &items {
             let zone = library.zone_of_item(item);
             let done = match zone {
                 z if !reachable(z) => Err(laniakea_core::Error::NotFound),
@@ -136,7 +137,7 @@ async fn delete_job(State(state): State<Shared>, headers: HeaderMap, Json(body):
                 Err(_) => jobs.jobs.step(&job, 0, 0, 1),
             }
         }
-        for folder in &body.folder_ids {
+        for folder in body.folder_ids.iter().chain(&vaults) {
             let zone = library.zone_holding_folder(folder);
             let done = match zone {
                 z if !reachable(z) => Err(laniakea_core::Error::NotFound),
@@ -150,7 +151,7 @@ async fn delete_job(State(state): State<Shared>, headers: HeaderMap, Json(body):
                 Err(_) => jobs.jobs.step(&job, 0, 0, 1),
             }
         }
-        // A folder with a password is locked in the trash.
+        // What has a password of its own is locked in the trash.
         crate::protected::lock_gone_vaults(&jobs, &library);
         jobs.jobs.finish(&job);
     });

@@ -156,6 +156,7 @@ impl Library {
         sealer: &dyn Sealer,
         step: &mut dyn FnMut(ImportReport),
     ) -> std::result::Result<u64, Stopped> {
+        self.refuse_file_vault(folder_id)?;
         if let (Some(name), false) = (plan.unreadable.first(), leave_out) {
             return Err(Stopped { error: Error::Unsupported, file: Some(name.clone()) });
         }
@@ -167,6 +168,7 @@ impl Library {
             files: plan.files.into_iter().map(|file| Incoming { folder: file.folder, origin: Origin::Outside(file.source) }).collect(),
             moves: mode == ImportMode::Move,
             leave_out,
+            only_id: None,
         };
         let done = self.transfer_all(&order, sealer, &mut |what| {
             step(match what {

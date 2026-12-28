@@ -10,6 +10,7 @@ mod decoder;
 mod eq;
 mod error;
 mod export;
+mod filevault;
 mod folders;
 mod headers;
 mod ids;

@@ -317,7 +317,7 @@ fn text_marked_in_the_protected_zones_is_nowhere_on_disk_once_they_are_locked() 
     s.post("/api/jobs/import", json!({ "folderId": folder, "paths": [path], "mode": "move" }));
     let item = s.items(folder.as_str().unwrap(), 1)[0]["id"].clone();
     assert_eq!(fetch(s.addr, &format!("/api/items/{}/thumb", item.as_str().unwrap()), s.cookie, "").0, 200);
-    let protect = json!({ "folderId": folder, "password": "throwaway-own", "master": "throwaway-master", "hideName": true });
+    let protect = json!({ "id": folder, "password": "throwaway-own", "master": "throwaway-master", "hideName": true });
     let job = s.post("/api/vaults/protect", protect).body["id"].clone();
     let ended = |job: &Value| s.get("/api/jobs").body.as_array().unwrap().iter().find(|j| j["id"] == *job && j["finished"] == json!(true)).cloned();
     let vault = (0..100).find_map(|_| ended(&job).or_else(|| (std::thread::sleep(Duration::from_millis(100)), None).1)).expect("the job ends");

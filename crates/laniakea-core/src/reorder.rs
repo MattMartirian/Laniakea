@@ -70,7 +70,7 @@ impl Library {
         if !at_root {
             let fresh: Vec<String> = {
                 let mut stmt = tx.prepare(
-                    "SELECT f.id FROM folders f WHERE f.parent_id = ?1
+                    "SELECT f.id FROM folders f WHERE f.parent_id = ?1 AND f.vault != 3
                      AND NOT EXISTS (SELECT 1 FROM view_folder_order WHERE view_id = ?1 AND folder_id = f.id) ORDER BY f.id",
                 )?;
                 stmt.query_map([view_id], |r| r.get::<_, String>(0))?.collect::<rusqlite::Result<_>>()?
@@ -171,6 +171,12 @@ impl Library {
     pub fn reorder_items(&self, view_id: &str, ids: &[String], before: Option<&str>) -> Result<()> {
         if ids.iter().map(String::as_str).chain(before).any(|id| !ids::is_valid_id(id)) {
             return Err(Error::InvalidRequest);
+        }
+        // Files with a password of their own have no place in this order: they are listed after everything else.
+        let before = before.filter(|id| !self.is_file_vault(id));
+        let ids: Vec<&String> = ids.iter().filter(|id| !self.is_file_vault(id)).collect();
+        if ids.is_empty() {
+            return Ok(());
         }
         let conn = self.db();
         if view_id != ROOT {

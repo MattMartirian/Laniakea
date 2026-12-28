@@ -6,7 +6,7 @@
 //! they are called.
 //!
 //! In its zone's index it stays as a row with the vault's id and nothing under it. So moving, renaming or deleting the
-//! folder touches that row and never what is inside.
+//! folder touches that row and never what is inside. A file with a password of its own is alone in one (`filevault.rs`).
 
 use std::fs::{self, File};
 use std::io::Write;
@@ -15,6 +15,7 @@ use std::path::PathBuf;
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::error::{Error, Result};
+use crate::filevault::FILE;
 use crate::headers::store_header;
 use crate::ids;
 use crate::library::Library;
@@ -94,7 +95,7 @@ impl Library {
     pub(crate) fn vault_name(&self, id: VaultId) -> Result<String> {
         let home = self.vault_home(id).ok_or(Error::NotFound)?;
         let row = self.with_index(home, |conn| stub(conn, id))?;
-        if row.flag != NAME_HIDDEN {
+        if row.flag == NAME_SHOWN {
             return Ok(row.name);
         }
         self.with_zone(ZoneKind::Vault(id), |conn| Ok(conn.query_row("SELECT name FROM folders WHERE id = ?1", [id.to_string()], |r| r.get(0))?))
@@ -145,20 +146,26 @@ impl Library {
         if vault > 0 {
             return Err(Error::InvalidRequest);
         }
+        let id = VaultId::new();
+        self.make_vault(zone, id, header, |conn| {
+            let dir = if zone == ZoneKind::Public { Some(self.folder_dir(conn, &parent)?) } else { None };
+            let name = if hide_name { id.to_string() } else { free_folder_name(conn, &parent, &name, dir.as_deref())? };
+            let flag = if hide_name { NAME_HIDDEN } else { NAME_SHOWN };
+            conn.execute("INSERT INTO folders (id, parent_id, name, vault) VALUES (?1, ?2, ?3, ?4)", params![id.to_string(), parent, name, flag])?;
+            Ok(())
+        })
+    }
+
+    /// Makes an empty vault in `zone`, where `show` adds the row that stands for it.
+    pub(crate) fn make_vault(&self, zone: ZoneKind, id: VaultId, header: &[u8], show: impl FnOnce(&Connection) -> Result<()>) -> Result<VaultId> {
         let within = if let ZoneKind::Vault(outer) = zone { Some(outer) } else { None };
-        let id = ZoneRegistry::load(&self.layout)?.add_vault(&self.layout, within)?;
+        ZoneRegistry::load(&self.layout)?.add_vault(&self.layout, id, within)?;
         let made = (|| {
             let mut making = File::create(self.making(id))?;
             making.write_all(b"1")?;
             making.sync_all()?;
             store_header(&self.layout.zone_header(&id.to_string()), header)?;
-            self.with_index(zone, |conn| {
-                let dir = if zone == ZoneKind::Public { Some(self.folder_dir(conn, &parent)?) } else { None };
-                let name = if hide_name { id.to_string() } else { free_folder_name(conn, &parent, &name, dir.as_deref())? };
-                let flag = if hide_name { NAME_HIDDEN } else { NAME_SHOWN };
-                conn.execute("INSERT INTO folders (id, parent_id, name, vault) VALUES (?1, ?2, ?3, ?4)", params![id.to_string(), parent, name, flag])?;
-                Ok(())
-            })
+            self.with_index(zone, show)
         })();
         if made.is_err() {
             let _ = self.discard(&[id]);
@@ -166,8 +173,8 @@ impl Library {
         made.map(|()| id)
     }
 
-    /// Moves everything in `folder` into the vault made for it, which must be open and takes its place and its name.
-    /// Either all of it goes or the folder stays as it was, without a password, and there is no vault.
+    /// Moves everything in `folder` into the vault made for it, which must be open and takes its place and its name. It can
+    /// be a file too. Either all of it goes or it stays as it was, without a password, and there is no vault.
     pub fn fill_vault(
         &self,
         id: VaultId,
@@ -176,7 +183,12 @@ impl Library {
         sealer: &dyn Sealer,
         step: &mut dyn FnMut(u64, u64),
     ) -> std::result::Result<Protected, Stopped> {
+        let file = self.file_vault(id).is_some();
         let done = (|| {
+            if file {
+                let zone = self.zone_of_plain_item(folder).ok_or(Error::NotFound)?;
+                return self.carry_out(self.plan_file_vault(zone, folder, id)?, leave_out, sealer, step);
+            }
             let zone = self.zone_holding_folder(folder);
             let name: String = self.with_index(zone, |conn| Ok(conn.query_row("SELECT name FROM folders WHERE id = ?1", [folder], |r| r.get(0))?))?;
             self.with_zone(ZoneKind::Vault(id), |conn| set_inner_name(conn, id, &name))?;
@@ -195,13 +207,16 @@ impl Library {
         }
     }
 
-    /// What giving `folder` a password would move, to know its size and what cannot go.
+    /// What giving a folder, or a file, a password would move, to know its size and what cannot go.
     pub fn plan_vault(&self, folder: &str) -> Result<MovePlan> {
         // The id is not used: there is no vault yet.
+        if let Some(zone) = self.zone_of_plain_item(folder) {
+            return self.plan_file_vault(zone, folder, VaultId::new());
+        }
         self.plan_contents(self.zone_holding_folder(folder), folder, ZoneKind::Vault(VaultId::new()))
     }
 
-    /// What taking the password of a folder away takes. It must be open, and its trash empty: that cannot go with it.
+    /// What taking the password of a folder, or a file, away takes. It must be open, and its trash empty: that cannot go with it.
     pub fn plan_open_up(&self, id: VaultId) -> Result<MovePlan> {
         let zone = ZoneKind::Vault(id);
         let home = self.vault_home(id).ok_or(Error::NotFound)?;
@@ -209,8 +224,12 @@ impl Library {
             return Err(Error::TrashNotEmpty);
         }
         let parent = self.with_index(home, |conn| stub(conn, id))?.parent;
-        let name = self.vault_name(id)?;
         let mut plan = MovePlan::to(home, &parent);
+        if self.file_vault(id).is_some() {
+            self.with_zone(zone, |conn| plan.add_contents(conn, zone, &id.to_string()))?;
+            return Ok(plan);
+        }
+        let name = self.vault_name(id)?;
         self.with_zone(zone, |conn| plan.add_whole(conn, zone, &id.to_string(), &name))?;
         Ok(plan)
     }
@@ -219,9 +238,11 @@ impl Library {
     /// of the folder it is now.
     pub fn open_up(&self, id: VaultId, leave_out: bool, sealer: &dyn Sealer, step: &mut dyn FnMut(u64, u64)) -> std::result::Result<Protected, Stopped> {
         let plan = self.plan_open_up(id)?;
-        // Should it stop halfway, this is what gives the folder its name back.
-        let name = self.vault_name(id)?;
-        self.with_zone(ZoneKind::Vault(id), |conn| set_inner_name(conn, id, &name))?;
+        if self.file_vault(id).is_none() {
+            // Should it stop halfway, this is what gives the folder its name back.
+            let name = self.vault_name(id)?;
+            self.with_zone(ZoneKind::Vault(id), |conn| set_inner_name(conn, id, &name))?;
+        }
         let done = self.carry_out(plan, leave_out, sealer, step);
         // Still there if something stayed in it.
         let _ = self.settle_vault(id);
@@ -241,9 +262,11 @@ impl Library {
 
     fn carry_out(&self, mut plan: MovePlan, leave_out: bool, sealer: &dyn Sealer, step: &mut dyn FnMut(u64, u64)) -> std::result::Result<Protected, Stopped> {
         plan.leave_out(leave_out);
+        let file = plan.is_file();
         let done = self.transfer_plan(&plan, sealer, step)?;
         let refused = done.items.iter().filter(|to| to.is_none()).count() as u64;
-        Ok(Protected { folder: done.folders.first().cloned().unwrap_or_default(), refused, kept: done.kept })
+        let now = if file { done.items.first().cloned().flatten() } else { done.folders.first().cloned() };
+        Ok(Protected { folder: now.unwrap_or_default(), refused, kept: done.kept })
     }
 
     /// Gives the folder of an open vault the name it was meant to have, when making it, or undoing it, was cut before
@@ -251,6 +274,9 @@ impl Library {
     pub(crate) fn settle_vault(&self, id: VaultId) -> Result<()> {
         let home = self.vault_home(id).ok_or(Error::NotFound)?;
         let row = self.with_index(home, |conn| stub(conn, id))?;
+        if row.flag == FILE {
+            return self.settle_file_vault(id);
+        }
         let inner = ZoneKind::Vault(id);
         let wanted: String = self.with_zone(inner, |conn| Ok(conn.query_row("SELECT name FROM folders WHERE id = ?1", [id.to_string()], |r| r.get(0))?))?;
         if row.flag == NAME_HIDDEN || wanted.is_empty() {
@@ -356,6 +382,7 @@ impl Library {
     /// Renames a folder with a password of its own. A hidden name can only be changed while it is open.
     pub(crate) fn rename_vault(&self, id: VaultId, name: &str) -> Result<()> {
         let name = check_name(name)?;
+        self.refuse_file_vault(&id.to_string())?;
         let home = self.vault_home(id).ok_or(Error::NotFound)?;
         let row = self.with_index(home, |conn| stub(conn, id))?;
         if row.flag == NAME_HIDDEN {
@@ -374,6 +401,7 @@ impl Library {
 
     /// Hides the name of an open vault while it is locked, or shows it again.
     pub fn hide_vault_name(&self, id: VaultId, hide: bool) -> Result<()> {
+        self.refuse_file_vault(&id.to_string())?;
         let home = self.vault_home(id).ok_or(Error::NotFound)?;
         let name = self.vault_name(id)?;
         let parent = self.with_index(home, |conn| stub(conn, id))?.parent;
@@ -399,7 +427,7 @@ impl Library {
 /// What giving a folder a password, or taking it away, did.
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct Protected {
-    /// The id the folder has now.
+    /// The id the folder, or the file, has now.
     pub folder: String,
     /// Files that could not come and stayed where they were.
     pub refused: u64,

@@ -191,6 +191,7 @@ impl Library {
 
     /// Creates a folder inside an open zone. It exists only in the index: there is no directory for it.
     pub fn create_zone_folder(&self, kind: ZoneKind, parent_id: &str, name: &str) -> Result<String> {
+        self.refuse_file_vault(parent_id)?;
         let name = check_name(name)?;
         self.unsettle();
         self.with_zone(kind, |conn| {

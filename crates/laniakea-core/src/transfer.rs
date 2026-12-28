@@ -88,6 +88,8 @@ pub(crate) struct Order {
     pub moves: bool,
     /// A file that cannot come is left out, instead of calling everything off.
     pub leave_out: bool,
+    /// The id the only file has to have: that of the vault made for it (`filevault.rs`).
+    pub only_id: Option<String>,
 }
 
 impl Order {
@@ -107,7 +109,7 @@ impl Order {
     fn new_ids(&self) -> Vec<String> {
         let id = |file: &Incoming| match &file.origin {
             Origin::Item(_, id) if self.keeps_sealed(file) => id.clone(),
-            _ => ids::new_id(),
+            _ => self.only_id.clone().unwrap_or_else(ids::new_id),
         };
         self.files.iter().map(id).collect()
     }
@@ -944,7 +946,7 @@ mod tests {
         }
 
         fn order(&self, library: &Library, zone: ZoneKind, moves: bool) -> Order {
-            let mut order = Order { zone, folder_id: root_of(zone).into(), folders: Vec::new(), files: Vec::new(), moves, leave_out: false };
+            let mut order = Order { zone, folder_id: root_of(zone).into(), folders: Vec::new(), files: Vec::new(), moves, leave_out: false, only_id: None };
             assert!(library.root().is_dir());
             order.folders.push(NewFolder { parent: None, name: "Trip".into(), source: FolderSource::Disk(self.trip()), place: Place::New });
             order.folders.push(NewFolder { parent: Some(0), name: "day".into(), source: FolderSource::Disk(self.trip().join("day")), place: Place::New });
@@ -1172,7 +1174,7 @@ mod tests {
                     .unwrap();
                 library.tag_items_across(&ids, &["secret".into()], &[ZoneKind::Private]).unwrap();
                 let files = ids.iter().map(|id| Incoming { folder: None, origin: Origin::Item(from, id.clone()) }).collect();
-                let order = Order { zone: to, folder_id: root_of(to).into(), folders: Vec::new(), files, moves: true, leave_out: false };
+                let order = Order { zone: to, folder_id: root_of(to).into(), folders: Vec::new(), files, moves: true, leave_out: false, only_id: None };
                 bench.cut(&library, &order, committed);
                 drop(library);
 

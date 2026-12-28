@@ -35,6 +35,7 @@ impl Library {
         for (zone, group) in self.items_by_zone(item_ids, open) {
             touched += Self::not_there(self.with_index(zone, |conn| Self::tag_items_in(conn, &group, &names)))?;
         }
+        self.settle_file_vaults();
         Ok(touched)
     }
 
@@ -50,6 +51,7 @@ impl Library {
                 Self::not_there(self.with_index(zone, |conn| Self::untag_items_in(conn, &group, &name)))?;
             }
         }
+        self.settle_file_vaults();
         Ok(orphans)
     }
 
@@ -77,6 +79,7 @@ impl Library {
         if !found {
             return Err(Error::NotFound);
         }
+        self.settle_file_vaults();
         self.record_tag_rename(&old, &new, &holders, open);
         let all = self.list_all_tags_across(open)?;
         all.into_iter().find(|t| t.name.eq_ignore_ascii_case(&new)).ok_or(Error::NotFound)
@@ -91,6 +94,7 @@ impl Library {
                 Err(other) => return Err(other),
             }
         }
+        self.settle_file_vaults();
         Ok(())
     }
 

@@ -187,6 +187,18 @@ pub struct Item {
     /// The file is gone from disk (shown in red, GDD 5.5).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub missing: bool,
+    /// It has a password of its own (`filevault.rs`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub vault: bool,
+    /// It is locked, so nothing is told but its id and what is not hidden: its kind, size and dates are not the real ones.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub locked: bool,
+    /// Its name is only told while it is unlocked.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub name_hidden: bool,
+    /// The same, for its tags.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub tags_hidden: bool,
 }
 
 /// A moment the user marked in a video.

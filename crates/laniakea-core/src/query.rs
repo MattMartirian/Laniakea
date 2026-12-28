@@ -173,6 +173,10 @@ fn item_from_row(row: &Row<'_>) -> rusqlite::Result<Item> {
         height: row.get(7)?,
         duration: row.get::<_, Option<i64>>(11)?.map(|d| d.max(0) as u64),
         missing: row.get::<_, i64>(8)? != 0,
+        vault: false,
+        locked: false,
+        name_hidden: false,
+        tags_hidden: false,
     })
 }
 

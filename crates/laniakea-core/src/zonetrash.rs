@@ -207,7 +207,9 @@ impl Library {
 
     /// Sets the title shown for an item of an open zone, like [`Library::set_item_title`].
     pub fn set_zone_item_title(&self, kind: ZoneKind, id: &str, title: &str) -> Result<String> {
-        self.with_zone(kind, |conn| Self::set_title_in(conn, id, title))
+        let title = self.with_zone(kind, |conn| Self::set_title_in(conn, id, title))?;
+        self.settle_file_vaults();
+        Ok(title)
     }
 
     /// Removes the entries of a zone's trash older than `TRASH_DAYS`, sealed files included.

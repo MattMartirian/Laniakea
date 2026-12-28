@@ -83,9 +83,11 @@ impl Library {
             return Err(Error::NotFound);
         }
         self.with_index(target, |conn| Self::require_folder(conn, folder_id))?;
+        self.refuse_file_vault(folder_id)?;
 
+        let (item_ids, vaults) = self.part_file_vaults(item_ids.to_vec());
         let mut trees = Vec::new();
-        for id in folder_ids.iter().filter(|id| ids::is_valid_id(id) && !ids::is_zone_root(id)) {
+        for id in folder_ids.iter().chain(&vaults).filter(|id| ids::is_valid_id(id) && !ids::is_zone_root(id)) {
             let zone = self.zone_holding_folder(id);
             if reachable(zone) && self.with_index(zone, |conn| Self::require_folder(conn, id)).is_ok() {
                 trees.push((zone, id.clone()));
@@ -192,6 +194,22 @@ impl Library {
             step(1, 0);
         }
         self.unsettle();
+        // Whoever asked knows a file with a password of its own as a file.
+        for folder in std::mem::take(&mut report.folders) {
+            match VaultId::parse(&folder.to).and_then(|id| self.file_vault(id)) {
+                Some((_, row)) => report.moved.push(MovedItem {
+                    from: folder.from,
+                    to: folder.to,
+                    from_zone: folder.from_zone,
+                    to_zone: folder.to_zone,
+                    from_folder: folder.from_folder,
+                    // Those that are told outside. The others move locked.
+                    tags: row.shown.tags.unwrap_or_default(),
+                    new_tags: Vec::new(),
+                }),
+                None => report.folders.push(folder),
+            }
+        }
         Ok(report)
     }
 
@@ -299,7 +317,7 @@ fn forget_places(conn: &Connection, folder: &str) -> Result<()> {
 impl MovePlan {
     pub(crate) fn to(zone: ZoneKind, folder_id: &str) -> MovePlan {
         MovePlan {
-            order: Order { zone, folder_id: folder_id.to_owned(), folders: Vec::new(), files: Vec::new(), moves: true, leave_out: false },
+            order: Order { zone, folder_id: folder_id.to_owned(), folders: Vec::new(), files: Vec::new(), moves: true, leave_out: false, only_id: None },
             near: Vec::new(),
             far: Vec::new(),
             near_folders: Vec::new(),
@@ -310,6 +328,19 @@ impl MovePlan {
 
     pub(crate) fn leave_out(&mut self, allowed: bool) {
         self.order.leave_out = allowed;
+    }
+
+    /// Adds a file on its own, to a vault made for it: `id` is that of both.
+    pub(crate) fn add_only_file(&mut self, zone: ZoneKind, item: &str, size: i64, id: &str) {
+        self.size += self.takes(zone, size);
+        self.order.files.push(Incoming { folder: None, origin: Origin::Item(zone, item.to_owned()) });
+        self.order.only_id = Some(id.to_owned());
+    }
+
+    /// Whether it is about a file, and not about a folder with what is in it: one that goes into its vault, or out of it.
+    pub(crate) fn is_file(&self) -> bool {
+        let from_file = |origin: &Origin| matches!(origin, Origin::Item(ZoneKind::Vault(own), id) if own.to_string() == *id);
+        self.order.only_id.is_some() || (self.order.files.len() == 1 && from_file(&self.order.files[0].origin))
     }
 
     /// The room a file takes while it moves: none from one protected zone to another, where it goes as it is.

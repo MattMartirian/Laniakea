@@ -40,8 +40,8 @@ pub struct TrashEntry {
     /// How many items a folder held.
     pub items: u64,
     pub zone: ZoneKind,
-    /// A folder with a password of its own. Then `items` is 0, because what it holds cannot be known, and `name` is empty
-    /// if that is hidden.
+    /// It has a password of its own. Then `items`, for a folder, and the size and dates, for a file, are 0, because what
+    /// it holds cannot be known, and `name` is empty if that is hidden.
     pub vault: bool,
 }
 
@@ -255,7 +255,10 @@ impl Library {
                 let root = note.get("folders").and_then(Value::as_array).and_then(|all| all.iter().find(|f| text(f, "id") == text(&note, "root")));
                 let vault = root.map_or(0, |root| number(root, "vault"));
                 let hidden = vault == crate::vault::NAME_HIDDEN;
-                let path = if hidden {
+                let file = root.filter(|_| vault == crate::filevault::FILE).map(|root| crate::filevault::Shown::read(&text(root, "name")));
+                let path = if file.is_some() {
+                    parent_names(&note, true).join("/")
+                } else if hidden {
                     let mut names = parent_names(&note, true);
                     names.push(String::new());
                     names.join("/")
@@ -271,19 +274,26 @@ impl Library {
                 };
                 entries.push(TrashEntry {
                     id,
-                    kind,
-                    name: if hidden { String::new() } else { name },
+                    kind: if file.is_some() { "item".to_owned() } else { kind },
+                    name: match &file {
+                        Some(shown) => shown.name.as_ref().map(|(_, name)| name.clone()).unwrap_or_default(),
+                        None if hidden => String::new(),
+                        None => name,
+                    },
                     path,
                     deleted,
                     size: number(&note, "size"),
                     modified: number(&note, "modified"),
                     width: number(&note, "width"),
                     height: number(&note, "height"),
-                    tags: note
-                        .get("tags")
-                        .and_then(Value::as_array)
-                        .map(|l| l.iter().filter_map(Value::as_str).map(str::to_owned).collect())
-                        .unwrap_or_default(),
+                    tags: match file {
+                        Some(shown) => shown.tags.unwrap_or_default(),
+                        None => note
+                            .get("tags")
+                            .and_then(Value::as_array)
+                            .map(|l| l.iter().filter_map(Value::as_str).map(str::to_owned).collect())
+                            .unwrap_or_default(),
+                    },
                     items,
                     zone,
                     vault: vault > 0,

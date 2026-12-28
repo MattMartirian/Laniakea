@@ -126,6 +126,7 @@ impl Library {
                 Ok(_) | Err(Error::NotFound) => {}
                 Err(other) => return Err(other),
             }
+            self.settle_file_vaults();
         }
         let protected = self.protected_kinds();
         for holder in open.iter().copied().filter(|h| *h != ZoneKind::Public) {

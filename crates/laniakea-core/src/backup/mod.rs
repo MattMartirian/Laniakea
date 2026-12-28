@@ -4,6 +4,7 @@
 //! the caller gives a writer that does it, and must never let this stream reach a disk as it is.
 
 mod format;
+mod replace;
 mod restore;
 #[cfg(test)]
 mod tests;
@@ -14,6 +15,8 @@ use std::path::{Path, PathBuf};
 use std::sync::MutexGuard;
 
 pub use format::{BackupInfo, BackupParts, ZoneParts};
+pub(crate) use replace::recover;
+pub use replace::{discard_incoming, incoming_dir, replace_library};
 pub use restore::{Settings, can_restore_into, check_backup, read_backup_info, restore_backup};
 
 use crate::error::{Error, Result};

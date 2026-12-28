@@ -25,6 +25,8 @@ use crate::error::{Error, Result};
 pub const FORMAT: u32 = 1;
 
 const MARKER: &str = "laniakea.json";
+/// There while one library takes the place of another in the same folder (`backup/replace.rs`).
+pub(crate) const SWAP: &str = ".laniakea-swap.json";
 
 #[derive(Serialize, Deserialize)]
 struct Marker {
@@ -119,9 +121,9 @@ impl Layout {
         [thumb.with_extension("audio"), thumb.with_extension("nocover"), thumb]
     }
 
-    /// True when `root` already holds a Laniakea library.
+    /// True when `root` already holds a Laniakea library, even one whose replacement was cut halfway.
     pub fn exists(root: &Path) -> bool {
-        root.join(MARKER).is_file()
+        root.join(MARKER).is_file() || root.join(SWAP).is_file()
     }
 
     /// Creates the folders and the format marker if missing, and refuses a

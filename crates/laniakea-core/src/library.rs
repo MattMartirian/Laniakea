@@ -43,6 +43,16 @@ impl Library {
 
     /// Like [`Library::open`], with the given decoder instead of the media worker.
     pub fn open_with(root: &Path, decoder: Box<dyn Decoder>) -> Result<Self> {
+        crate::backup::recover(root)?;
+        Self::open_as_is(root, decoder)
+    }
+
+    /// Opens what is there, without finishing a swap: for the swap itself.
+    pub(crate) fn open_in_place(root: &Path) -> Result<Self> {
+        Self::open_as_is(root, Box::new(laniakea_worker::client::WorkerPool::discover()))
+    }
+
+    fn open_as_is(root: &Path, decoder: Box<dyn Decoder>) -> Result<Self> {
         let layout = Layout::new(root);
         layout.prepare()?;
         let conn = db::open(&layout.public_db())?;

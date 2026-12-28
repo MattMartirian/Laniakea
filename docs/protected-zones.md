@@ -133,6 +133,13 @@ Dragging files of a protected zone past the edge of the window, like "Export dec
 folder the user picks. The drag warns about it first; the warning can be turned off in it or in Settings, Security. The
 webview's own ways out are closed: it drags no picture, and its menu, with "Save image as", never opens on one.
 
+### The window in the background
+
+While something protected is open and another window is in use, the content is covered (Settings, Security; on unless
+turned off). Minimizing from the app's own button covers first, because Windows keeps the last picture of the window for
+the taskbar. It is a curtain and not a lock: nothing closes, sound goes on, and a program that takes screenshots while the
+window is in use still sees everything.
+
 ### No recovery (the owner, 2026-12-22)
 
 There is no recovery key and no recovery mechanism of any kind. The first-run wizard's master

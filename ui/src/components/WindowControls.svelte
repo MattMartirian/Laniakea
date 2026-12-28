@@ -6,6 +6,7 @@
   import { onMount } from 'svelte';
   import { t } from '../lib/i18n/index.svelte';
   import { hasNativeDialogs, onMaximizedChange, windowCommand } from '../lib/native';
+  import { cover } from '../lib/state/cover.svelte';
 
   const inWindow = hasNativeDialogs();
   let maximized = $state(false);
@@ -18,7 +19,7 @@
 
 {#if inWindow}
   <div class="controls">
-    <button type="button" aria-label={t('window.minimize')} onclick={() => windowCommand('minimize')}>
+    <button type="button" aria-label={t('window.minimize')} onclick={() => void cover.beforeMinimize().then(() => windowCommand('minimize'))}>
       <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M0 5h10" /></svg>
     </button>
     <button

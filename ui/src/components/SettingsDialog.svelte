@@ -557,6 +557,7 @@
                 {t('settings.autoLock.minutes')}
               </label>
             </Reveal>
+            <Switch flat label={t('settings.coverInBackground')} hint={t('settings.coverInBackground.hint')} checked={settings.coverInBackground} onchange={(on) => settings.setCoverInBackground(on)} />
             <Switch flat label={t('settings.warnOnDragOut')} hint={t('settings.warnOnDragOut.hint')} checked={settings.warnOnDragOut} onchange={(on) => settings.setWarnOnDragOut(on)} />
             <Switch flat label={t('settings.showZoneBadge')} hint={t('settings.showZoneBadge.hint')} checked={settings.showZoneBadge} onchange={(on) => settings.setShowZoneBadge(on)} />
           </div>

@@ -9,6 +9,7 @@
   import { canAdd, currentTarget, folderLabel, importDropped } from '../lib/library-actions';
   import { mFade } from '../lib/motion/transitions';
   import { onFileDrop } from '../lib/native';
+  import { cover } from '../lib/state/cover.svelte';
 
   let dragging = $state(false);
   let stop: (() => void) | null = null;
@@ -24,7 +25,10 @@
 
   onMount(() => {
     void onFileDrop({
-      hover: (on) => (dragging = on && !dialogOpen()),
+      hover: (on) => {
+        cover.receiving = on;
+        dragging = on && !dialogOpen();
+      },
       drop: (paths) => {
         if (!dialogOpen()) importDropped(paths);
       },
@@ -37,6 +41,7 @@
   onDestroy(() => {
     destroyed = true;
     stop?.();
+    cover.receiving = false;
   });
 </script>
 

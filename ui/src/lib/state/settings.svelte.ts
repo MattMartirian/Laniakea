@@ -18,6 +18,7 @@ export type BackMode = 'history' | 'parent';
 const ORPHAN_TAGS_KEY = 'laniakea.orphanTags';
 const SUGGEST_TYPOS_KEY = 'laniakea.suggestTagTypos';
 const WARN_DRAG_OUT_KEY = 'laniakea.warnOnDragOut';
+const COVER_KEY = 'laniakea.coverInBackground';
 const SHOW_ZONE_KEY = 'laniakea.showZoneBadge';
 const AUTO_LOCK_KEY = 'laniakea.autoLockMinutes';
 const FAVORITE_THEMES_KEY = 'laniakea.favoriteThemes';
@@ -387,6 +388,14 @@ class Settings {
   setWarnOnDragOut(on: boolean): void {
     this.warnOnDragOut = on;
     writeOn(WARN_DRAG_OUT_KEY, on);
+  }
+
+  /** Hides the window's content while another one is in use and something protected is open. */
+  coverInBackground = $state(readOn(COVER_KEY));
+
+  setCoverInBackground(on: boolean): void {
+    this.coverInBackground = on;
+    writeOn(COVER_KEY, on);
   }
 
   setAskBeforeDelete(on: boolean): void {

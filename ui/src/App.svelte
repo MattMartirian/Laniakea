@@ -10,6 +10,7 @@
   import TagManager from './components/TagManager.svelte';
   import BulkTagPanel from './components/BulkTagPanel.svelte';
   import ThemeBuilder from './components/ThemeBuilder.svelte';
+  import PrivacyCover from './components/PrivacyCover.svelte';
   import Toasts from './components/Toasts.svelte';
   import ContextMenu from './components/ContextMenu.svelte';
   import DeleteDialog from './components/DeleteDialog.svelte';
@@ -214,6 +215,7 @@
 <JobsWidget />
 <Toasts />
 {#if phase === 'ready'}
+  <PrivacyCover />
   <DropOverlay />
 {/if}
 

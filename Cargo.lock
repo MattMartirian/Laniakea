@@ -2170,6 +2170,7 @@ dependencies = [
  "getrandom 0.4.4",
  "hex-literal",
  "hkdf",
+ "rayon",
  "sha2",
  "zeroize",
 ]

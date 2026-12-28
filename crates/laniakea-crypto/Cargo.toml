@@ -7,8 +7,8 @@ description = "Laniakea encryption core: block container, key hierarchy and pass
 
 [features]
 default = ["parallel"]
-# Compute Argon2id lanes on several threads (rayon).
-parallel = ["argon2/parallel"]
+# Compute Argon2id lanes, and the blocks of a backup, on several threads (rayon).
+parallel = ["argon2/parallel", "dep:rayon"]
 
 [dependencies]
 aead = { version = "0.6", features = ["alloc"] }
@@ -20,6 +20,7 @@ hkdf = "0.13"
 sha2 = "0.11"
 zeroize = { version = "1.9", features = ["derive"] }
 getrandom = "0.4"
+rayon = { version = "1", optional = true }
 
 [dev-dependencies]
 hex-literal = "1"

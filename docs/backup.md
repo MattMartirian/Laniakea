@@ -40,7 +40,7 @@ In both cases the protected zones are copied **as they are, still encrypted**. T
 
 - The stream is the STREAM construction of the file container (docs/crypto-format.md section 2), under its own label, so nothing about the content shows without the password: not a name, not which zones are in it. The size does show.
 - Inside: a first record saying what was picked and which app version made it, then one record per file (path inside the library, size, times, bytes) that ends with its BLAKE3 hash, then a closing record with how many files and bytes there were, so a backup that was cut short does not pass for a whole one.
-- It is written and read in 64 KiB blocks, so memory stays the same for a 1 GB and a 1 TB library (INV-R2).
+- It is written and read in 64 KiB blocks, 64 of them at a time on several threads, so memory stays the same for a 1 GB and a 1 TB library (INV-R2).
 
 ## Making one
 

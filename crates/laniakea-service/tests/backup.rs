@@ -67,7 +67,7 @@ fn with_library(home: &Path) -> App {
     );
     assert_eq!(made.status, 200, "{:?}", made.body);
     let note = home.join("canary-note.txt");
-    fs::write(&note, vec![5u8; 700_000]).unwrap();
+    fs::write(&note, vec![5u8; 6_000_000]).unwrap();
     app.post("/api/jobs/import", json!({ "folderId": "zone-public", "paths": [note], "mode": "copy" }));
     app.wait("/api/jobs", |jobs| jobs[0]["finished"] == json!(true));
     assert!(app.unlocks("private", "throwaway"));
@@ -108,7 +108,7 @@ fn a_backup_restores_on_a_computer_that_has_never_seen_the_library() {
 
     let status = new.get("/api/status");
     assert_eq!((&status["setUp"], &status["permanentDelete"]["hidden"]), (&json!(true), &json!(true)));
-    assert_eq!(fs::read(folder.join("Public/canary-note.txt")).unwrap().len(), 700_000);
+    assert_eq!(fs::read(folder.join("Public/canary-note.txt")).unwrap().len(), 6_000_000);
     assert!(!new.unlocks("hidden", "wrong") && new.unlocks("hidden", "throwaway-hidden") && new.unlocks("private", "throwaway"));
     assert!(new.get("/api/tree").to_string().contains("canary-folder"));
 }
@@ -152,7 +152,7 @@ fn what_cannot_be_done_is_refused_before_touching_anything() {
     let note = tmp.path().join("old/canary-note.txt");
     assert_eq!(restore(&note, &tmp.path().join("r")).body["error"], "backup_damaged");
 
-    // Damaged near its end: found out while checking, before a single file is written.
+    // Damaged near its end, past what is read to start with: found out while checking, before a single file is written.
     let mut bytes = fs::read(&file).unwrap();
     let at = bytes.len() - 100;
     bytes[at] ^= 1;

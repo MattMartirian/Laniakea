@@ -19,6 +19,9 @@ pub const MAGIC: [u8; 4] = *b"LNKB";
 /// Bytes before the stream.
 pub const HEADER_LEN: usize = 4 + 2 + ID_LEN + 12 + SALT_LEN + WRAPPED_LEN;
 
+/// Blocks encrypted or opened at a time, on several threads: 4 MiB of them, whatever the size of the backup.
+const BATCH: usize = 64;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BackupHeader {
     pub backup_id: Id,
@@ -93,7 +96,7 @@ fn array<const N: usize>(rest: &mut &[u8]) -> [u8; N] {
 /// backup will not open.
 pub fn write<W: Write>(mut out: W, header: &BackupHeader, key: &SecretKey) -> Result<EncryptWriter<W>> {
     out.write_all(&header.encode())?;
-    EncryptWriter::new(out, key, header.backup_id, StreamKind::Backup, Params::DEFAULT)
+    Ok(EncryptWriter::new(out, key, header.backup_id, StreamKind::Backup, Params::DEFAULT)?.with_batch(BATCH))
 }
 
 /// Reads the header at the start of a file.
@@ -107,7 +110,7 @@ pub fn read_header(input: &mut (impl Read + Seek)) -> Result<BackupHeader> {
 /// Opens the content of a backup. Each block is authenticated as it is read, and the end only reads as the end when the
 /// real last block is there, so a cut backup gives an error and never a short content.
 pub fn read<R: Read + Seek>(input: R, header: &BackupHeader, key: &SecretKey) -> Result<DecryptReader<AfterHeader<R>>> {
-    DecryptReader::new(AfterHeader(input), key, &header.backup_id, StreamKind::Backup)
+    Ok(DecryptReader::new(AfterHeader(input), key, &header.backup_id, StreamKind::Backup)?.with_batch(BATCH))
 }
 
 /// The file as if it began right after the backup's header.

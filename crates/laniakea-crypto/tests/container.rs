@@ -2,10 +2,10 @@
 //! reordering, extension and swap detection (GDD 11: "Ida y vuelta",
 //! "Manipulación").
 
-use std::io::{Cursor, Read, Seek, SeekFrom};
+use std::io::{Cursor, Read, Seek, SeekFrom, Write};
 
 use laniakea_crypto::Error;
-use laniakea_crypto::container::{Algorithm, DecryptReader, HEADER_LEN, Params, StreamKind, TAG_LEN, decrypt_from_slice, encrypt_to_vec};
+use laniakea_crypto::container::{Algorithm, DecryptReader, EncryptWriter, HEADER_LEN, Params, StreamKind, TAG_LEN, decrypt_from_slice, encrypt_to_vec};
 use laniakea_crypto::keys::{SecretKey, new_id};
 
 const SMALL: Params = Params { algorithm: Algorithm::XChaCha20Poly1305, block_log2: 14 }; // 16 KiB
@@ -160,4 +160,34 @@ fn newer_version_is_refused() {
     let mut ct = encrypt_to_vec(&key, id, StreamKind::Content, SMALL, b"x");
     ct[4] = 2; // format version 2
     assert_eq!(decrypt_from_slice(&key, &id, StreamKind::Content, &ct), Err(Error::UnsupportedVersion(2)));
+}
+
+#[test]
+fn blocks_done_in_batches_make_the_same_container_as_one_by_one() {
+    let (key, id, params) = (SecretKey::generate(), [9u8; 16], Params { algorithm: Algorithm::XChaCha20Poly1305, block_log2: 14 });
+    let block = params.block_size();
+    // Around the end of a block, of a batch of four, and of several.
+    for len in [0, 1, block, 4 * block - 1, 4 * block, 4 * block + 1, 9 * block, 13 * block + 7] {
+        let content: Vec<u8> = (0..len).map(|i| (i / 3 % 251) as u8).collect();
+        let write = |batch: usize| {
+            let mut writer = EncryptWriter::new(Vec::new(), &key, id, StreamKind::Content, params).unwrap().with_batch(batch);
+            // Pieces that do not line up with the blocks.
+            content.chunks(5000).for_each(|piece| writer.write_all(piece).unwrap());
+            writer.finish().unwrap()
+        };
+        let read = |file: &[u8], batch: usize| {
+            let mut out = Vec::new();
+            DecryptReader::new(Cursor::new(file), &key, &id, StreamKind::Content).unwrap().with_batch(batch).read_to_end(&mut out).map(|_| out)
+        };
+        let (single, batched) = (write(1), write(4));
+        assert_eq!(single.len(), batched.len());
+        assert!(read(&single, 4).unwrap() == content && read(&batched, 1).unwrap() == content, "{len} bytes");
+        // Any block damaged, or a container cut at a block, is noticed in batches too.
+        for at in (HEADER_LEN..batched.len()).step_by(block + TAG_LEN) {
+            let mut bad = batched.clone();
+            bad[at] ^= 1;
+            assert!(read(&bad, 4).is_err());
+            assert!(at == HEADER_LEN || read(&batched[..at], 4).is_err());
+        }
+    }
 }

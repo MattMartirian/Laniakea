@@ -229,14 +229,33 @@ impl Cipher {
     }
 }
 
+/// One block in memory, plain or sealed.
+type Block = Zeroizing<Vec<u8>>;
+
+/// Runs `work` on every block, on several threads when there is more than one. Each block has its own index and nonce,
+/// so the order in which they are done changes nothing.
+fn each_block(blocks: &mut [Block], work: impl Fn(usize, &mut Vec<u8>) -> Result<()> + Sync) -> Result<()> {
+    #[cfg(feature = "parallel")]
+    if blocks.len() > 1 {
+        use rayon::prelude::*;
+        return blocks.par_iter_mut().enumerate().try_for_each(|(i, block)| work(i, block));
+    }
+    blocks.iter_mut().enumerate().try_for_each(|(i, block)| work(i, block))
+}
+
 /// Streaming encryptor. Write plaintext, then call [`EncryptWriter::finish`].
-/// Memory use is one block, whatever the file size.
+/// Memory use is one block, whatever the file size, or as many as [`EncryptWriter::with_batch`] says.
 pub struct EncryptWriter<W: Write> {
     inner: W,
     cipher: Cipher,
     header: [u8; HEADER_LEN],
     block_size: usize,
-    buf: Zeroizing<Vec<u8>>,
+    /// Blocks sealed at a time.
+    batch: usize,
+    /// The first `used` hold plaintext, all of them full but maybe the last one. The rest wait to be used again.
+    blocks: Vec<Block>,
+    used: usize,
+    /// Index of the first of them in the container.
     next_index: u64,
 }
 
@@ -251,15 +270,31 @@ impl<W: Write> EncryptWriter<W> {
         let header = header.encode();
         inner.write_all(&header)?;
         let block_size = params.block_size();
-        Ok(EncryptWriter { inner, cipher, header, block_size, buf: Zeroizing::new(Vec::with_capacity(block_size + TAG_LEN)), next_index: 0 })
+        let first = Zeroizing::new(Vec::with_capacity(block_size + TAG_LEN));
+        Ok(EncryptWriter { inner, cipher, header, block_size, batch: 1, blocks: vec![first], used: 1, next_index: 0 })
     }
 
-    fn seal_and_write(&mut self, last: bool) -> Result<()> {
-        let index = u32::try_from(self.next_index).map_err(|_| Error::TooLarge)?;
-        self.cipher.seal(index, last, &self.header, &mut self.buf);
-        self.inner.write_all(&self.buf)?;
-        self.buf.clear();
-        self.next_index += 1;
+    /// Seals `blocks` blocks at a time, on several threads. What is written is the same.
+    pub fn with_batch(mut self, blocks: usize) -> Self {
+        self.batch = blocks.max(1);
+        self
+    }
+
+    /// Seals and writes the blocks in use. With `end`, the last of them is the last of the container.
+    fn seal_and_write(&mut self, end: bool) -> Result<()> {
+        let (first, used) = (self.next_index, self.used);
+        u32::try_from(first + used as u64 - 1).map_err(|_| Error::TooLarge)?;
+        let (cipher, header) = (&self.cipher, &self.header);
+        each_block(&mut self.blocks[..used], |i, block| {
+            cipher.seal((first + i as u64) as u32, end && i + 1 == used, header, block);
+            Ok(())
+        })?;
+        for block in &mut self.blocks[..used] {
+            self.inner.write_all(block)?;
+            block.clear();
+        }
+        self.next_index += used as u64;
+        self.used = 1;
         Ok(())
     }
 
@@ -275,13 +310,21 @@ impl<W: Write> Write for EncryptWriter<W> {
     fn write(&mut self, mut data: &[u8]) -> io::Result<usize> {
         let total = data.len();
         while !data.is_empty() {
-            // A full block is only sealed once we know more data follows,
+            // Full blocks are only sealed once we know more data follows,
             // because the final block must carry the last-block flag.
-            if self.buf.len() == self.block_size {
-                self.seal_and_write(false)?;
+            if self.blocks[self.used - 1].len() == self.block_size {
+                if self.used == self.batch {
+                    self.seal_and_write(false)?;
+                } else {
+                    if self.blocks.len() == self.used {
+                        self.blocks.push(Zeroizing::new(Vec::with_capacity(self.block_size + TAG_LEN)));
+                    }
+                    self.used += 1;
+                }
             }
-            let take = (self.block_size - self.buf.len()).min(data.len());
-            self.buf.extend_from_slice(&data[..take]);
+            let block = &mut self.blocks[self.used - 1];
+            let take = (self.block_size - block.len()).min(data.len());
+            block.extend_from_slice(&data[..take]);
             data = &data[take..];
         }
         Ok(total)
@@ -294,7 +337,8 @@ impl<W: Write> Write for EncryptWriter<W> {
 
 /// Random-access decryptor. Implements [`Read`] and [`Seek`] over the
 /// plaintext; each read decrypts only the blocks it touches, and the last
-/// decrypted block is cached.
+/// decrypted block is cached. One meant to be read from end to end can take
+/// several blocks at a time, see [`DecryptReader::with_batch`].
 pub struct DecryptReader<R: Read + Seek> {
     inner: R,
     cipher: Cipher,
@@ -304,8 +348,11 @@ pub struct DecryptReader<R: Read + Seek> {
     block_count: u64,
     plaintext_len: u64,
     pos: u64,
-    cached_index: Option<u64>,
-    cache: Zeroizing<Vec<u8>>,
+    /// Blocks opened at a time.
+    batch: u64,
+    /// The blocks in `cache`, by index.
+    cached: std::ops::Range<u64>,
+    cache: Vec<Block>,
 }
 
 impl<R: Read + Seek> DecryptReader<R> {
@@ -336,18 +383,13 @@ impl<R: Read + Seek> DecryptReader<R> {
         }
         let plaintext_len = body - block_count * TAG_LEN as u64;
         let cipher = Cipher::new(file_key, &header);
-        Ok(DecryptReader {
-            inner,
-            cipher,
-            header_bytes,
-            header,
-            block_size,
-            block_count,
-            plaintext_len,
-            pos: 0,
-            cached_index: None,
-            cache: Zeroizing::new(Vec::with_capacity(sealed as usize)),
-        })
+        Ok(DecryptReader { inner, cipher, header_bytes, header, block_size, block_count, plaintext_len, pos: 0, batch: 1, cached: 0..0, cache: Vec::new() })
+    }
+
+    /// Opens `blocks` blocks at a time, on several threads, for a container that is read in order.
+    pub fn with_batch(mut self, blocks: usize) -> Self {
+        self.batch = blocks.max(1) as u64;
+        self
     }
 
     pub fn header(&self) -> &Header {
@@ -367,22 +409,37 @@ impl<R: Read + Seek> DecryptReader<R> {
 
     /// Decrypt block `index` and return its plaintext.
     pub fn block(&mut self, index: u64) -> Result<&[u8]> {
-        if self.cached_index != Some(index) {
+        if !self.cached.contains(&index) {
             if index >= self.block_count {
                 return Err(Error::Format("block index out of range"));
             }
-            let sealed = self.block_size + TAG_LEN as u64;
+            self.load(index)?;
+        }
+        Ok(&self.cache[(index - self.cached.start) as usize])
+    }
+
+    /// Reads and opens the blocks from `first` on, as many as a batch has.
+    fn load(&mut self, first: u64) -> Result<()> {
+        // Whatever fails, nothing that was not authenticated is ever taken for a block.
+        self.cached = 0..0;
+        let end = (first + self.batch).min(self.block_count);
+        let count = (end - first) as usize;
+        self.cache.resize_with(count.max(self.cache.len()), Block::default);
+        let sealed = self.block_size + TAG_LEN as u64;
+        self.inner.seek(SeekFrom::Start(HEADER_LEN as u64 + first * sealed))?;
+        for (index, block) in (first..end).zip(&mut self.cache) {
             let last = index == self.block_count - 1;
             let len = if last { self.plaintext_len - index * self.block_size + TAG_LEN as u64 } else { sealed };
-            self.cached_index = None;
-            self.cache.clear();
-            self.cache.resize(len as usize, 0);
-            self.inner.seek(SeekFrom::Start(HEADER_LEN as u64 + index * sealed))?;
-            self.inner.read_exact(&mut self.cache).map_err(|_| Error::Authentication)?;
-            self.cipher.open(index as u32, last, &self.header_bytes, &mut self.cache)?;
-            self.cached_index = Some(index);
+            block.resize(len as usize, 0);
+            self.inner.read_exact(block).map_err(|_| Error::Authentication)?;
         }
-        Ok(&self.cache)
+        let (cipher, header, block_count) = (&self.cipher, &self.header_bytes, self.block_count);
+        each_block(&mut self.cache[..count], |i, block| {
+            let index = first + i as u64;
+            cipher.open(index as u32, index == block_count - 1, header, block)
+        })?;
+        self.cached = first..end;
+        Ok(())
     }
 
     /// Authenticate every block (for example before trusting the length or

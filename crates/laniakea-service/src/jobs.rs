@@ -1,4 +1,4 @@
-//! Long tasks the user starts on purpose (import, delete) run as background
+//! Long tasks the user starts on purpose (import, delete, export) run as background
 //! jobs, so the UI never waits on them. The UI polls `GET /api/jobs` for
 //! their progress. Jobs report counts and opaque ids only: the UI already
 //! knows the names it asked about.
@@ -19,6 +19,7 @@ const KEEP_FINISHED: Duration = Duration::from_secs(60);
 pub enum JobKind {
     Import,
     Delete,
+    Export,
 }
 
 #[derive(Clone, Serialize)]
@@ -38,7 +39,7 @@ pub struct JobView {
 
 struct Entry {
     view: JobView,
-    /// Which zone the job writes to. Public jobs are never forgotten on a lock.
+    /// Which zone the job writes to, or reads from when it exports. Public jobs are never forgotten on a lock.
     zone: ZoneKind,
     finished_at: Option<Instant>,
 }

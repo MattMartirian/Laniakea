@@ -2,7 +2,7 @@
  * Native dialogs of the desktop window (Tauri). In a plain browser they do
  * not exist, and the UI hides what needs them.
  */
-import { open } from '@tauri-apps/plugin-dialog';
+import { open, save } from '@tauri-apps/plugin-dialog';
 
 /** True inside the Laniakea desktop window. */
 export function hasNativeDialogs(): boolean {
@@ -12,6 +12,19 @@ export function hasNativeDialogs(): boolean {
 /** Asks for one folder. Resolves to null when the user cancels. */
 export async function pickFolder(title: string, defaultPath?: string): Promise<string | null> {
   const chosen = await open({ directory: true, multiple: false, title, defaultPath });
+  return typeof chosen === 'string' ? chosen : null;
+}
+
+const BACKUP_FILTER = { name: 'Laniakea', extensions: ['lkbackup'] };
+
+/** Asks where to write a backup; the system warns before one is replaced. Resolves to null when the user cancels. */
+export function pickBackupTarget(title: string, name: string): Promise<string | null> {
+  return save({ title, defaultPath: name, filters: [BACKUP_FILTER] });
+}
+
+/** Asks for an existing backup. Resolves to null when the user cancels. */
+export async function pickBackup(title: string): Promise<string | null> {
+  const chosen = await open({ multiple: false, title, filters: [BACKUP_FILTER] });
   return typeof chosen === 'string' ? chosen : null;
 }
 

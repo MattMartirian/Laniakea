@@ -49,6 +49,8 @@ fn main() {
                     .remote(format!("{origin}/*"))
                     .window("main")
                     .permission("dialog:allow-open")
+                    // Where a backup goes.
+                    .permission("dialog:allow-save")
                     // Files dropped on the window arrive as events.
                     .permission("core:event:allow-listen")
                     .permission("core:event:allow-unlisten")

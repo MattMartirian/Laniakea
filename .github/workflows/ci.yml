@@ -18,25 +18,47 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # Its programs make the library and the backup that this version has to open (tests/from_0_1_0.rs).
+      - uses: actions/checkout@v4
+        with:
+          ref: v0.1.0
+          path: v0.1.0
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            .
+            v0.1.0
       # The desktop crate needs the system libraries of Tauri; it is built with the app, not here.
       # The worker is a separate program; one core test drives import and thumbnails through the real one.
       - run: cargo build -p laniakea-worker -p laniakea-guardian
+      - run: mkdir -p ui/dist && cargo build -p laniakea-service -p laniakea-worker -p laniakea-guardian
+        working-directory: v0.1.0
+        shell: bash
       - run: cargo test --workspace --exclude laniakea-desktop
         env:
           LANIAKEA_WORKER: ${{ github.workspace }}/target/debug/laniakea-worker
           LANIAKEA_GUARDIAN: ${{ github.workspace }}/target/debug/laniakea-guardian
+          LANIAKEA_V010: ${{ github.workspace }}/v0.1.0/target/debug
 
   windows:
     name: Windows (what ships)
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      # Its programs make the library and the backup that this version has to open (tests/from_0_1_0.rs).
+      - uses: actions/checkout@v4
+        with:
+          ref: v0.1.0
+          path: v0.1.0
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
       - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            .
+            v0.1.0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -53,10 +75,14 @@ jobs:
       - run: cargo build -p laniakea-worker -p laniakea-guardian
       # The desktop crate included, here and only here: this is the system the app runs on.
       - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: mkdir -p ui/dist && cargo build -p laniakea-service -p laniakea-worker -p laniakea-guardian
+        working-directory: v0.1.0
+        shell: bash
       - run: cargo test --workspace
         env:
           LANIAKEA_WORKER: ${{ github.workspace }}\target\debug\laniakea-worker.exe
           LANIAKEA_GUARDIAN: ${{ github.workspace }}\target\debug\laniakea-guardian.exe
+          LANIAKEA_V010: ${{ github.workspace }}\v0.1.0\target\debug
 
   format:
     name: Rust formatting

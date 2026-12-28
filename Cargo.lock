@@ -2207,6 +2207,7 @@ dependencies = [
  "fs4",
  "futures-util",
  "getrandom 0.4.4",
+ "image",
  "laniakea-core",
  "laniakea-crypto",
  "laniakea-guardian",

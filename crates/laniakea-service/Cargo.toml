@@ -25,3 +25,4 @@ fs4 = { version = "1.1.1", default-features = false, features = ["sync"] }
 [dev-dependencies]
 tempfile = "3"
 laniakea-core = { path = "../laniakea-core", features = ["test-decoder"] }
+image = { version = "0.25", default-features = false, features = ["png"] }

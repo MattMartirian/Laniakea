@@ -13,6 +13,7 @@ import {
   moveItems,
   newFolder,
   editItemTitle,
+  exportItems,
   renameFolder,
 } from './library-actions';
 import { toasts } from './state/toasts.svelte';
@@ -142,6 +143,7 @@ export const MENU_ACTIONS: Record<MenuTarget, MenuAction[]> = {
       ...plain('download', 'download'),
       // In protected zones a download is an export of a decrypted copy.
       label: (ctx) => t(ctx.zone === 'public' ? 'menu.action.download' : 'actions.export'),
+      run: (ctx) => void exportItems(ctx.itemIds?.() ?? [], ctx.zone, ctx.itemName),
     },
     plain('tag', 'tag'),
     { ...plain('move', 'move'), run: (ctx) => moveItems(ctx.itemIds?.() ?? []) },

@@ -1,12 +1,12 @@
 /**
  * Library changes started from menus and buttons: new folder, rename,
- * import, move and delete. They open the shared dialogs and refresh the
- * views; imports and deletes run as background jobs.
+ * import, export, move and delete. They open the shared dialogs and refresh
+ * the views; imports, exports and deletes run as background jobs.
  */
 import { api } from './api';
 import { ApiError, type FolderNode, type ImportMode, type MoveResult, type ZoneKind } from './api/types';
 import { t } from './i18n/index.svelte';
-import { hasNativeDialogs, pickFiles, pickFolders } from './native';
+import { hasNativeDialogs, pickFiles, pickFolder, pickFolders } from './native';
 import { deletePolicy } from './state/deletepolicy.svelte';
 import { dialogs } from './state/dialogs.svelte';
 import { jobs } from './state/jobs.svelte';
@@ -173,6 +173,28 @@ export async function startImport(folder: FolderNode, paths: string[], mode: Imp
   const subject = paths.length === 1 ? baseName(paths[0]) : t('jobs.files', { count: paths.length });
   const id = await api.startImport(folder.id, paths, mode);
   jobs.track(id, 'import', subject, folderLabel(folder), folder.zone);
+}
+
+/**
+ * Writes copies of items to a folder the user picks. Copies of a protected zone are readable there by anyone, so
+ * the window that asks for the folder says so. `name` labels a single item.
+ */
+export async function exportItems(ids: string[], zone: ZoneKind, name?: string): Promise<void> {
+  if (ids.length === 0) return;
+  if (!hasNativeDialogs()) {
+    toasts.show(t('export.needsDesktop'));
+    return;
+  }
+  // At the root a selection can reach pages that are not loaded, and any of them may hold a protected file.
+  const unsure = ids.length > 1 && library.current === null && library.tree.some((f) => f.zone !== 'public' && !f.locked);
+  const path = await pickFolder(t(zone === 'public' && !unsure ? 'export.pick' : 'export.pickDecrypted'));
+  if (path === null) return;
+  const subject = ids.length === 1 && name ? name : t('jobs.items', { count: ids.length });
+  try {
+    jobs.track(await api.startExport(ids, path), 'export', subject, baseName(path) || path, zone);
+  } catch (err) {
+    toasts.show(errorText(err));
+  }
 }
 
 /** Files dropped on the window are copied into the open folder (or Public). */

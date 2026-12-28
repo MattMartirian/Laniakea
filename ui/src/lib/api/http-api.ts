@@ -138,6 +138,10 @@ export class HttpApi implements LibraryApi {
     return (await post<{ id: string }>('/jobs/delete', { itemIds, folderIds })).id;
   }
 
+  async startExport(itemIds: string[], path: string): Promise<string> {
+    return (await post<{ id: string }>('/jobs/export', { itemIds, path })).id;
+  }
+
   listTrash(zone: ZoneKind): Promise<TrashEntry[]> {
     return get(`/trash?zone=${zone}`);
   }

@@ -1,10 +1,11 @@
 <script lang="ts">
   /**
-   * Pop-up that slides in from the right while imports and deletes run, with
+   * Pop-up that slides in from the right while imports, deletes and exports run, with
    * a bar per job. A finished job says where its files went and leaves after
    * a few seconds. Settings can turn it off; the header icon always stays.
    */
-  import Icon from './Icon.svelte';
+  import Icon, { type IconName } from './Icon.svelte';
+  import type { JobKind } from '../lib/api/types';
   import { t } from '../lib/i18n/index.svelte';
   import { mRise, mSlide } from '../lib/motion/transitions';
   import { jobs, processed, type TrackedJob } from '../lib/state/jobs.svelte';
@@ -44,6 +45,8 @@
     if (job.done === 0 && job.total > 0) return t(`jobs.${job.kind}.none`, vars);
     return t(`jobs.${job.kind}.done`, vars);
   }
+
+  const ICONS: Record<JobKind, IconName> = { import: 'upload', delete: 'trash', export: 'download' };
 
   function share(job: TrackedJob): number {
     return job.total === 0 ? 1 : processed(job) / job.total;
@@ -125,7 +128,7 @@
       {#each jobs.visible as job (job.id)}
         <li class={{ finished: job.finished }} transition:mRise>
           <span class="icon" aria-hidden="true">
-            <Icon name={job.finished ? 'check' : job.kind === 'import' ? 'upload' : 'trash'} size={16} />
+            <Icon name={job.finished ? 'check' : ICONS[job.kind]} size={16} />
           </span>
           <div class="body">
             <p class="title">{title(job)}</p>

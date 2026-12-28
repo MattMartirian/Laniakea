@@ -1,5 +1,5 @@
 /**
- * Background jobs the user started (import, delete): what the header icon
+ * Background jobs the user started (import, delete, export): what the header icon
  * and the jobs pop-up show. Polls the service only while a job runs, and
  * refreshes the library as their results land.
  */
@@ -18,9 +18,9 @@ const REFRESH_MS = 1500;
 export interface TrackedJob extends Job {
   /** What the job is about: a file or folder name, or a count. Never sent anywhere. */
   subject: string;
-  /** Destination folder name of an import. */
+  /** Destination folder name of an import or an export. */
   folderLabel: string;
-  /** The zone the job writes to: its names go when that zone locks. */
+  /** The zone the job writes to, or reads from when it exports: its names go when that zone locks. */
   zone: ZoneKind;
   /** Hidden from the pop-up (lingered long enough, or closed). */
   dismissed: boolean;

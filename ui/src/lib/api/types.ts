@@ -286,10 +286,10 @@ export type DeletePolicy = Record<ZoneKind, boolean>;
 /** What to do with the original files when importing. */
 export type ImportMode = 'copy' | 'move';
 
-export type JobKind = 'import' | 'delete';
+export type JobKind = 'import' | 'delete' | 'export';
 
 /**
- * A long task the user started on purpose (import, delete), running in the
+ * A long task the user started on purpose (import, delete, export), running in the
  * background. It carries counts and ids only: the UI keeps the names.
  */
 export interface Job {
@@ -382,6 +382,8 @@ export interface LibraryApi {
   startImport(folderId: string, paths: string[], mode: ImportMode): Promise<string>;
   /** Starts sending items and folders to the app trash; returns the job id. */
   startDelete(itemIds: string[], folderIds: string[]): Promise<string>;
+  /** Starts writing readable copies of items to a folder outside the library; returns the job id. */
+  startExport(itemIds: string[], path: string): Promise<string>;
   /** What a zone's trash holds, newest first. A protected zone's trash needs the zone open. */
   listTrash(zone: ZoneKind): Promise<TrashEntry[]>;
   /** Thumbnail address of a trashed item, or null when it has none. */

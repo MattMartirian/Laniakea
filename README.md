@@ -43,6 +43,7 @@ Every library has all three, so finding a Hidden zone says nothing about whether
 
 - One master password, and optionally separate ones for Private and Hidden.
 - Lock everything with a shortcut (`Ctrl + Shift + L`) or after a time without activity.
+- Save copies of files to any folder outside the library. Copies taken out of Private or Hidden are decrypted, and the app says so.
 - Back up everything, or only some zones or the settings, into one encrypted file. Restore it into an empty folder, add it to your current library or replace the library with it.
 
 **Make it yours**
@@ -55,7 +56,6 @@ The formats it can show, and why some are missing, are in [docs/formats.md](docs
 ### Not there yet
 
 - Videos and music can only live in Public. Private and Hidden take images and other files, up to 512 MB each.
-- Decrypted copies can't be exported from the app. To take a file out of a protected zone, move it to Public.
 - Protected zones don't lock by themselves when Windows sleeps or its screen locks, only after inactivity if you turn that on.
 - It is developed and tested for Windows. The core also builds on Linux, but the app is not supported there or on macOS.
 

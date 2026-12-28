@@ -383,6 +383,10 @@ export class MockApi implements LibraryApi {
     this.policy = { ...this.policy, [zone]: on };
   }
 
+  async startExport(itemIds: string[], _path: string): Promise<string> {
+    return this.runJob('export', null, itemIds.map(() => () => true));
+  }
+
   async startDelete(itemIds: string[], folderIds: string[]): Promise<string> {
     const dropItem = (id: string) => () => {
       for (const [folderId, items] of this.itemCache) {

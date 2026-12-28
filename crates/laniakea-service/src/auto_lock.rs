@@ -1,6 +1,7 @@
 //! Locks the protected zones when the computer is left (INV-S10): it sleeps, its screen locks or the session ends, or
-//! nobody uses the app for the time the user chose. The desktop app says what happened to the computer, and the window that
-//! somebody is using it. What to do about it is decided here, so a window that hangs cannot leave a zone open.
+//! nobody uses the app for the time the user chose. They also lock when the process with their keys ends. The desktop
+//! app says what happened to the computer, and the window that somebody is using it. What to do about it is decided here,
+//! so a window that hangs cannot leave a zone open.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
@@ -16,6 +17,9 @@ use crate::state::{Shared, State};
 
 /// How often a lock that waits for a transfer looks whether it is over.
 const LOOK_AGAIN: Duration = Duration::from_millis(250);
+
+/// How often it looks whether the guardian is still there.
+const GUARDIAN_LOOK: Duration = Duration::from_secs(1);
 
 /// What the system told the app.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -47,7 +51,7 @@ impl Idle {
 pub struct AutoLock {
     state: Shared,
     screen_locked: AtomicBool,
-    /// Tells the window that the zones locked because nobody used it.
+    /// Tells the window that the zones locked by themselves.
     tell: Arc<OnceLock<Box<dyn Fn() + Send + Sync>>>,
 }
 
@@ -56,7 +60,7 @@ impl AutoLock {
         AutoLock { state, screen_locked: AtomicBool::new(false), tell: Arc::default() }
     }
 
-    /// What to do when the zones lock because nobody used the app. Only the first call counts.
+    /// What to do when the zones lock because nobody used the app, or because their keys were lost. Only the first call counts.
     pub fn when_idle(&self, tell: impl Fn() + Send + Sync + 'static) {
         let _ = self.tell.set(Box::new(tell));
     }
@@ -96,6 +100,26 @@ impl AutoLock {
                     }
                     same
                 });
+            }
+        });
+    }
+
+    /// Locks the zones if the guardian ends by itself. Their keys went with it, but their indexes would stay open here,
+    /// and the window would show zones where nothing can be read.
+    pub(crate) fn watch_guardian(&self) {
+        let (state, tell) = (self.state.clone(), self.tell.clone());
+        tokio::spawn(async move {
+            loop {
+                tokio::time::sleep(GUARDIAN_LOOK).await;
+                if !state.guardian.was_lost() {
+                    continue;
+                }
+                let locking = state.clone();
+                if tokio::task::spawn_blocking(move || lock(&locking)).await.unwrap_or(false)
+                    && let Some(tell) = tell.get()
+                {
+                    tell();
+                }
             }
         });
     }

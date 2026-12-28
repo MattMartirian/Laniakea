@@ -7,6 +7,7 @@
 use std::io::BufReader;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::sync::{Mutex, MutexGuard};
 use std::thread;
@@ -50,6 +51,8 @@ pub struct GuardianClient {
     program: PathBuf,
     deadline: Duration,
     running: Mutex<Option<Running>>,
+    /// One ended when it should not have, and with it the keys it had.
+    lost: AtomicBool,
 }
 
 /// Where the guardian program lives: `LANIAKEA_GUARDIAN`, else next to this executable (or, in a debug build, in a
@@ -85,7 +88,7 @@ fn kill(child: &mut Child) {
 
 impl GuardianClient {
     pub fn new(program: &Path, deadline: Duration) -> Self {
-        Self { program: program.to_owned(), deadline, running: Mutex::new(None) }
+        Self { program: program.to_owned(), deadline, running: Mutex::new(None), lost: AtomicBool::new(false) }
     }
 
     pub fn discover() -> Self {
@@ -235,6 +238,18 @@ impl GuardianClient {
         self.call(Request::IndexKey { zone: zone.to_owned() }, &[]).map(|(_, bytes)| Zeroizing::new(bytes))
     }
 
+    /// Whether a guardian ended by itself, or had to be ended, since the last time this was asked: the zones it had
+    /// open are locked, whatever the caller believes. It does not wait for a call that is running.
+    pub fn was_lost(&self) -> bool {
+        if let Ok(mut slot) = self.running.try_lock()
+            && slot.as_mut().is_some_and(|running| !matches!(running.child.try_wait(), Ok(None)))
+        {
+            *slot = None;
+            return true;
+        }
+        self.lost.swap(false, Ordering::SeqCst)
+    }
+
     fn spawn(&self) -> Result<Running, ClientError> {
         let mut child =
             Command::new(&self.program).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|_| ClientError::Unavailable)?;
@@ -271,10 +286,12 @@ impl GuardianClient {
                 }
             }
             Ok(_) => {
+                self.lost.store(true, Ordering::SeqCst);
                 kill(&mut child);
                 Err(ClientError::Crashed)
             }
             Err(_) => {
+                self.lost.store(true, Ordering::SeqCst);
                 kill(&mut child);
                 Err(ClientError::Timeout)
             }

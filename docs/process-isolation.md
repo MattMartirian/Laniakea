@@ -87,7 +87,8 @@ No network service, no remote key storage, no custom cryptography (only the audi
   the content keys.
 - On Windows the guardian runs in its own job object (memory cap, one process, no UI access, killed when
   the service lets go). A guardian that times out, crashes or sends garbage is killed, which locks every
-  zone, since the keys die with it.
+  zone, since the keys die with it. The service looks every second whether it is still there. When it is not, it closes
+  the indexes too and tells the window, so nothing stays half open. The next unlock starts another one.
 
 Not done: moving the index connection into the guardian.
 

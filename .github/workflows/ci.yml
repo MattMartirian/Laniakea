@@ -28,6 +28,36 @@ jobs:
           LANIAKEA_WORKER: ${{ github.workspace }}/target/debug/laniakea-worker
           LANIAKEA_GUARDIAN: ${{ github.workspace }}/target/debug/laniakea-guardian
 
+  windows:
+    name: Windows (what ships)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - run: npm ci
+        working-directory: ui
+      - run: npm run build
+        working-directory: ui
+        env:
+          LANIAKEA_DEVTOOLS: 'off'
+      # OpenSSL (under SQLCipher) is built from source: Perl is on the runner, and without NASM it builds its
+      # plain C code, which gives the same results.
+      - run: cargo build -p laniakea-worker -p laniakea-guardian
+      # The desktop crate included, here and only here: this is the system the app runs on.
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo test --workspace
+        env:
+          LANIAKEA_WORKER: ${{ github.workspace }}\target\debug\laniakea-worker.exe
+          LANIAKEA_GUARDIAN: ${{ github.workspace }}\target\debug\laniakea-guardian.exe
+
   format:
     name: Rust formatting
     runs-on: ubuntu-latest
@@ -93,6 +123,7 @@ jobs:
       - run: npm run check:themes
       # With animations set to "none" nothing may move: every animation goes through the motion module.
       - run: npm run check:motion
+      - run: npm test
       # What ships: devtools are removed from the bundle (see ui/src/lib/devtools).
       - run: npm run build
         env:

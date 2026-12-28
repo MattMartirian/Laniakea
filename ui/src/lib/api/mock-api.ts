@@ -35,7 +35,9 @@ import {
   type TagInfo,
   type TrashEntry,
   type ViewChange,
+  type ProtectRequest,
   type ZoneKind,
+  type ZoneRef,
   type ExifEntry,
   type AudioInfo,
   type VideoMark,
@@ -54,6 +56,7 @@ interface FolderRecord {
   zoneRoot: boolean;
   count: number;
   password?: string;
+  nameHidden?: boolean;
   children: FolderRecord[];
 }
 
@@ -117,7 +120,7 @@ function zoneRecord(zone: ZoneKind): FolderRecord {
 
 export class MockApi implements LibraryApi {
   private zones = (['public', 'private', 'hidden'] as const).map(zoneRecord);
-  private open = new Set<ZoneKind>(['public']);
+  private open = new Set<ZoneRef>(['public']);
   private openFolders = new Set<string>();
   private itemCache = new Map<string, Item[]>();
   /**
@@ -339,11 +342,11 @@ export class MockApi implements LibraryApi {
   }
 
   private trash: TrashEntry[] = [
-    { id: 't1', kind: 'item', zone: 'public', name: 'sunset-over-water.jpg', path: 'Inspiration/Travel', deleted: Date.now() - 2 * 86_400_000, size: 3_400_000, modified: Date.now() - 40 * 86_400_000, width: 4000, height: 2667, tags: ['sea', 'sunset'], items: 0 },
-    { id: 't2', kind: 'item', zone: 'public', name: 'logo-draft.png', path: 'Design', deleted: Date.now() - 9 * 86_400_000, size: 220_000, modified: Date.now() - 90 * 86_400_000, width: 1200, height: 1200, tags: [], items: 0 },
-    { id: 't3', kind: 'folder', zone: 'public', name: 'Old exports', path: 'Design/Old exports', deleted: Date.now() - 27 * 86_400_000, size: 0, modified: 0, width: 0, height: 0, tags: [], items: 48 },
-    { id: 't4', kind: 'item', zone: 'private', name: 'receipt.png', path: 'Papers', deleted: Date.now() - 4 * 86_400_000, size: 180_000, modified: Date.now() - 12 * 86_400_000, width: 900, height: 1300, tags: ['taxes'], items: 0 },
-    { id: 't5', kind: 'item', zone: 'hidden', name: 'note.png', path: '', deleted: Date.now() - 1 * 86_400_000, size: 90_000, modified: Date.now() - 3 * 86_400_000, width: 800, height: 600, tags: [], items: 0 },
+    { id: 't1', kind: 'item', zone: 'public', vault: false, name: 'sunset-over-water.jpg', path: 'Inspiration/Travel', deleted: Date.now() - 2 * 86_400_000, size: 3_400_000, modified: Date.now() - 40 * 86_400_000, width: 4000, height: 2667, tags: ['sea', 'sunset'], items: 0 },
+    { id: 't2', kind: 'item', zone: 'public', vault: false, name: 'logo-draft.png', path: 'Design', deleted: Date.now() - 9 * 86_400_000, size: 220_000, modified: Date.now() - 90 * 86_400_000, width: 1200, height: 1200, tags: [], items: 0 },
+    { id: 't3', kind: 'folder', zone: 'public', vault: false, name: 'Old exports', path: 'Design/Old exports', deleted: Date.now() - 27 * 86_400_000, size: 0, modified: 0, width: 0, height: 0, tags: [], items: 48 },
+    { id: 't4', kind: 'item', zone: 'private', vault: false, name: 'receipt.png', path: 'Papers', deleted: Date.now() - 4 * 86_400_000, size: 180_000, modified: Date.now() - 12 * 86_400_000, width: 900, height: 1300, tags: ['taxes'], items: 0 },
+    { id: 't5', kind: 'item', zone: 'hidden', vault: false, name: 'note.png', path: '', deleted: Date.now() - 1 * 86_400_000, size: 90_000, modified: Date.now() - 3 * 86_400_000, width: 800, height: 600, tags: [], items: 0 },
   ];
   private policy: DeletePolicy = { public: false, private: false, hidden: false };
 
@@ -387,7 +390,7 @@ export class MockApi implements LibraryApi {
     return this.pendingRenames.filter((p) => this.open.has(p.zone));
   }
 
-  async resolveTagRename(_zone: ZoneKind, id: string, _join: boolean): Promise<void> {
+  async resolveTagRename(_zone: ZoneRef, id: string, _join: boolean): Promise<void> {
     this.pendingRenames = this.pendingRenames.filter((p) => p.id !== id);
   }
 
@@ -661,22 +664,26 @@ export class MockApi implements LibraryApi {
   }
 
   async getTree(): Promise<FolderNode[]> {
-    const toNode = (f: FolderRecord): FolderNode => {
+    const toNode = (f: FolderRecord, inside = false): FolderNode => {
       const enter = this.canEnter(f);
+      const sealed = inside || f.zone !== 'public' || f.password !== undefined;
       return {
         id: f.id,
-        name: f.zoneRoot ? '' : f.name,
+        name: f.zoneRoot || (f.nameHidden && !enter) ? '' : f.name,
         zone: f.zone,
         zoneRoot: f.zoneRoot,
+        sealed,
+        vault: f.password !== undefined,
+        nameHidden: f.nameHidden ?? false,
         count: enter ? f.count : undefined,
         locked: !enter,
-        children: enter ? f.children.map(toNode) : [],
+        children: enter ? f.children.map((child) => toNode(child, sealed)) : [],
       };
     };
     // Hidden is only listed once revealed, like the service does (INV-S6);
     // the UI may list it locked itself (see the showHiddenZone setting).
     // Private is always listed.
-    return this.zones.filter((z) => z.zone !== 'hidden' || this.open.has('hidden')).map(toNode);
+    return this.zones.filter((z) => z.zone !== 'hidden' || this.open.has('hidden')).map((zone) => toNode(zone));
   }
 
   async listItems(query: ItemQuery, offset: number, limit: number): Promise<ItemPage> {
@@ -859,9 +866,71 @@ export class MockApi implements LibraryApi {
   unlockFolder(folderId: string, password: string): Promise<boolean> {
     return constantTime(() => {
       const folder = this.findLockedFolder(folderId);
-      const ok = folder !== undefined && folder.password === password;
+      const ok = folder !== undefined && (folder.password === password || this.masterOpensSingle(password));
       if (ok) this.openFolders.add(folderId);
       if (ok) this.lastQuery = null;
+      return ok;
+    });
+  }
+
+  async lockFolder(folderId: string): Promise<void> {
+    this.openFolders.delete(folderId);
+    this.lastQuery = null;
+  }
+
+  async checkProtect(): Promise<TransferCheck> {
+    return { needed: 0, missing: 0, blockedCount: 0, blocked: [] };
+  }
+
+  protectFolder({ folderId, password, master, hideName }: ProtectRequest): Promise<string | null> {
+    return constantTime(() => {
+      const folder = this.find(folderId);
+      if (!folder || folder.zoneRoot || folder.password) throw new ApiError('invalid_request');
+      if (master !== this.masterPassword) return null;
+      return this.runJob('protect', folderId, [
+        () => {
+          Object.assign(folder, { password, nameHidden: hideName });
+          this.openFolders.add(folderId);
+          this.sealItems(folder);
+          return true;
+        },
+      ]);
+    });
+  }
+
+  async unprotectFolder(folderId: string): Promise<string> {
+    const folder = this.find(folderId);
+    if (!folder?.password) throw new ApiError('not_found');
+    return this.runJob('unprotect', folderId, [
+      () => {
+        folder.password = undefined;
+        folder.nameHidden = false;
+        this.sealItems(folder);
+        return true;
+      },
+    ]);
+  }
+
+  /** Files are encrypted by the zone they are in or by any folder around them with a password. */
+  private sealItems(top: FolderRecord): void {
+    for (const folder of this.subtree(top)) {
+      const sealed = folder.zone !== 'public' || this.subtree('root').some((f) => f.password !== undefined && this.contains(f, folder.id));
+      for (const item of this.items(folder)) item.sealed = sealed;
+    }
+    this.lastQuery = null;
+  }
+
+  async setFolderNameHidden(folderId: string, hidden: boolean): Promise<void> {
+    const folder = this.find(folderId);
+    if (!folder?.password) throw new ApiError('not_found');
+    folder.nameHidden = hidden;
+  }
+
+  changeFolderPassword(folderId: string, current: string, next: string): Promise<boolean> {
+    return constantTime(() => {
+      const folder = this.find(folderId);
+      const ok = folder?.password !== undefined && (current === folder.password || current === this.masterPassword);
+      if (ok) folder.password = next;
       return ok;
     });
   }

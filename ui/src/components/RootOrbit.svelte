@@ -9,6 +9,7 @@
   import Logo from './Logo.svelte';
   import type { FolderNode } from '../lib/api/types';
   import { t } from '../lib/i18n/index.svelte';
+  import { folderLabel } from '../lib/library-actions';
   import { motion } from '../lib/motion/index.svelte';
   import { mFade } from '../lib/motion/transitions';
 
@@ -57,9 +58,8 @@
     return () => cancelAnimationFrame(frame);
   });
 
-  const label = (folder: FolderNode) => (folder.zoneRoot ? t(`zone.${folder.zone}`) : folder.name);
   const icon = (folder: FolderNode) =>
-    folder.locked ? 'lock' : folder.zone === 'hidden' ? 'hidden' : 'folder';
+    folder.locked ? 'lock' : folder.vault ? 'unlock' : folder.zone === 'hidden' ? 'hidden' : 'folder';
 </script>
 
 <div
@@ -88,7 +88,7 @@
       onblur={() => (paused = false)}
     >
       <span class="disc"><Icon name={icon(folder)} size={46} /></span>
-      <span class="name">{label(folder)}</span>
+      <span class="name">{folderLabel(folder)}</span>
     </button>
   {/each}
 </div>

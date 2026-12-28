@@ -8,7 +8,8 @@ to zone passes through the service's memory, a piece at a time, because the guar
 own per zone, renaming and titling, tags in each zone's index (listed together, renamed, deleted and recoloured
 across the zones a session has open, colours caught up after an unlock), changing the master password, giving a
 zone its own password or taking it away, and a test that scans the whole library after a lock for any trace.
-Everything listed in this document is now built except what section 4 names.
+Folders with a password of their own are section 5. Everything listed in this document is now built except what section 4
+names.
 Sources: the GDD (sections 5.1 to 5.5, invariants INV-S1 to S15 and INV-D4, D6), `docs/crypto-format.md`,
 `docs/process-isolation.md`, `docs/tags.md`. What exists: the crypto crate (zone header, wrapping, file
 container, SQLCipher raw key), the key guardian process (unlock, lock, new file key, seal, open, index key)
@@ -249,3 +250,46 @@ hold one), so that zone keeps its old name; the user can rename it there.
 ## 4. Still open
 
 - There is no recovery, on purpose.
+- Passwords for single files.
+
+## 5. Folders with a password of their own
+
+Any folder, of Public or of a protected zone, can have its own password (GDD 5.3). One without it is protected by the
+place it is in and nothing more. In the code such a folder is a **vault**, and it is a small protected zone: a directory
+with a random name at the library root, with its own `zone.hdr`, encrypted index, `data` and `thumbs`, and a key of its
+own that nothing else uses. The formats are those of `crypto-format.md`, with nothing added.
+
+- **What opens it.** Its header has two slots: its password, and the master key. So "Unlock all" opens it, and its own
+  prompt also takes the master password when the setting for single zones allows it. Opening the zone around it does not
+  open it.
+- **What is seen from outside.** The index of the zone around it keeps one row: the folder's name, its place and that it
+  is locked. Not how many files it has, nor their names, sizes or tags. The name can be hidden too, and then the row has
+  only a random id and the app shows "Locked folder". Names are shown unless the user asks for that. `zones.json` lists
+  the ids of the vaults and which one is inside which, so how many there are can be known from the disk.
+- **A folder of Public** stops being in the Explorer when it gets a password. In the app it stays where it was.
+- **Vaults inside vaults** work, and each one opens on its own. Locking a zone, or a vault, locks what is inside it.
+- **Per session,** like a zone. Whoever gives a folder a password goes on with it open.
+- **Moving, renaming and deleting** one only touches its row, so it can be locked meanwhile. A hidden name needs it open
+  to be changed. In the trash it stays encrypted, and deleting it for good deletes its directory, with its key.
+- **Its trash** is its own, encrypted with it, and is listed with that of the zone around it while it is open.
+- **Tags** are its own too, as in any zone (`docs/tags.md`). Moving a file out of it always makes its tags more visible, so
+  the app says so and offers to undo it.
+- **Rules.** What is in a vault of Public is treated as what is in Private: exporting or dragging it out says that the copy
+  is decrypted, its views are not stored in Public's index, and what is on screen of it goes when it locks.
+
+Giving a folder a password, and taking it away, are transfers (`docs/transfers.md`): all or nothing, verified, and nothing
+readable is left behind.
+
+1. *Giving it* asks for the new password and the master one, which wraps the second slot. The guardian makes the key; an
+   empty vault is made with a mark, `making`, that is on the disk before anything else. Then the files move in, and the
+   mark goes at the moment the transfer commits. One that still has it when the library opens is deleted: the folder is
+   as it was.
+2. *Taking it away* needs it open and its trash empty, because a deleted file has no place in the zone around it that the
+   user chose. The files move out, and then the vault goes, with its key.
+
+Folders change id both times. The job's `folderId` is the new one when it ends.
+
+Endpoints: `POST /api/vaults/check {folderId}` tells the room it takes and what cannot come, `/protect {folderId,
+password, master, hideName, leaveOut}`, `/unprotect {folderId, leaveOut}` and `/name {folderId, hidden}`. Unlocking,
+locking and changing the password are those of a zone, with `vault:<folderId>` as the zone. A vault in a zone the session
+has not opened answers as one that does not exist.

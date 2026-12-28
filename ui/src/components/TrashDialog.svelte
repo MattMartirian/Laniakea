@@ -77,12 +77,13 @@
   }
 
   function whereText(entry: TrashEntry): string {
-    if (entry.path === '' || (entry.kind === 'folder' && !entry.path.includes('/'))) {
-      return t('trash.wasRoot', { zone: t(`zone.${entry.zone}`) });
-    }
     const parent = entry.kind === 'folder' ? entry.path.split('/').slice(0, -1).join('/') : entry.path;
+    if (parent === '') return t('trash.wasRoot', { zone: t(`zone.${entry.zone}`) });
     return t('trash.was', { path: [t(`zone.${entry.zone}`), ...parent.split('/')].join(' / ') });
   }
+
+  /** A folder that hid its name still does. */
+  const nameOf = (entry: TrashEntry): string => entry.name || t('vault.unnamed');
 
   /** The data line of a row: where it was, what it is, and when it goes. */
   function metaText(entry: TrashEntry): string {
@@ -90,6 +91,7 @@
   }
 
   function infoText(entry: TrashEntry): string {
+    if (entry.vault) return t('trash.vault');
     if (entry.kind === 'folder') return entry.items === 0 ? t('trash.folder.none') : t('trash.folder', { count: entry.items });
     const parts = [formatSize(entry.size)];
     if (entry.width > 0) parts.push(`${entry.width} × ${entry.height}`);
@@ -113,7 +115,7 @@
     act(async () => {
       await api.restoreTrash(entry.zone, entry.id);
       entries = entries.filter((e) => e.id !== entry.id);
-      toasts.show(t('trash.restored', { name: entry.name }));
+      toasts.show(t('trash.restored', { name: nameOf(entry) }));
       await library.refresh();
     });
 
@@ -204,7 +206,7 @@
               {/if}
             </span>
             <span class="text">
-              <span class="name">{entry.name}</span>
+              <span class="name">{nameOf(entry)}</span>
               <span class="meta" title={metaText(entry)}>{metaText(entry)}</span>
             </span>
             {#if entry.tags.length > 0 && confirming !== entry.id}
@@ -225,7 +227,7 @@
                   type="button"
                   disabled={busy}
                   title={t('trash.restore')}
-                  aria-label={`${t('trash.restore')}: ${entry.name}`}
+                  aria-label={`${t('trash.restore')}: ${nameOf(entry)}`}
                   onclick={() => restore(entry)}
                 >
                   <Icon name="restore" size={18} />
@@ -235,7 +237,7 @@
                   type="button"
                   disabled={busy}
                   title={t('trash.purge')}
-                  aria-label={`${t('trash.purge')}: ${entry.name}`}
+                  aria-label={`${t('trash.purge')}: ${nameOf(entry)}`}
                   onclick={() => (confirming = entry.id)}
                 >
                   <Icon name="trash" size={18} />

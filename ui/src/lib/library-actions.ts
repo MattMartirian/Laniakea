@@ -4,7 +4,7 @@
  * the views; imports, exports, deletes and moves between zones run as background jobs.
  */
 import { api } from './api';
-import { ApiError, type FolderNode, type TransferCheck, type ImportMode, type MoveResult, type MoveSource, type ZoneKind } from './api/types';
+import { ApiError, type FolderNode, type TransferCheck, type ImportMode, type Item, type MoveResult, type MoveSource, type ProtectRequest, type ZoneKind, type ZoneRef } from './api/types';
 import { t } from './i18n/index.svelte';
 import { hasNativeDialogs, pickFiles, pickFolder, pickFolders } from './native';
 import { deletePolicy } from './state/deletepolicy.svelte';
@@ -14,6 +14,7 @@ import { library } from './state/library.svelte';
 import { selection } from './state/selection.svelte';
 import { settings } from './state/settings.svelte';
 import { toasts } from './state/toasts.svelte';
+import { guardOf, holdsProtected, vaultId, visibility } from './zones';
 
 export const PUBLIC_ROOT = 'zone-public';
 
@@ -26,12 +27,38 @@ export function errorText(error: unknown): string {
 }
 
 export function folderLabel(folder: FolderNode): string {
-  return folder.zoneRoot ? t(`zone.${folder.zone}`) : folder.name;
+  if (folder.zoneRoot) return t(`zone.${folder.zone}`);
+  // The only folder that comes without a name is a locked one that hides it.
+  return folder.name || t('vault.unnamed');
 }
 
-/** Renaming and deleting work in Public and in any open zone. */
+/**
+ * Moving and deleting work in Public and in any open zone. A folder with a password of its own needs no opening for it:
+ * nothing inside is touched or shown.
+ */
 export function canChange(folder: FolderNode | null): boolean {
-  return folder !== null && !folder.locked;
+  return folder !== null && !folder.zoneRoot && (!folder.locked || folder.vault);
+}
+
+/** A hidden name can only be changed by who can see it. */
+export function canRename(folder: FolderNode | null): boolean {
+  return canChange(folder) && !(folder?.locked && folder.nameHidden);
+}
+
+/** What protects a file, when the view it is in does not say it already; null when there is nothing to tell. */
+export function protectionBadge(item: Item): string | null {
+  const here = library.current;
+  if (!settings.showZoneBadge || guardOf(item) === 'public') return null;
+  if (item.zone !== 'public') return here?.zone === item.zone ? null : t(`zone.${item.zone}`);
+  return here?.sealed ? null : t('vault.badge');
+}
+
+/** What a zone is called; a folder with a password of its own, by its name. */
+export function zoneLabel(zone: ZoneRef): string {
+  const id = vaultId(zone);
+  if (id === null) return t(`zone.${zone}`);
+  const folder = library.find(id);
+  return folder ? folderLabel(folder) : t('vault.unnamed');
 }
 
 /** New folders and imports work in Public and in any zone that is open. */
@@ -63,7 +90,7 @@ export function newFolder(parent: FolderNode | null = currentTarget()): void {
 }
 
 export function renameFolder(folder: FolderNode): void {
-  if (folder.zoneRoot || !canChange(folder)) {
+  if (!canRename(folder)) {
     toasts.show(t('folder.cannotRename'));
     return;
   }
@@ -109,9 +136,6 @@ export async function importInto(folder: FolderNode | null = currentTarget(), wh
   dialogs.importing = { folderId: folder.id, folderLabel: folderLabel(folder), paths };
 }
 
-/** How visible a zone is: Hidden shows nowhere, Public shows everywhere. */
-const VISIBILITY: Record<ZoneKind, number> = { hidden: 0, private: 1, public: 2 };
-
 /**
  * Says what a move did. When files go to a more visible zone, their tags go with them and become visible
  * there, so the message says so and offers to take the move back (which also forgets the names it made).
@@ -127,7 +151,7 @@ function announceMove(result: MoveResult, asked: number, told = false): void {
     return;
   }
   const say = (text: string) => (refused ? `${text} ${refused}` : text);
-  const exposed = moved.filter((item) => VISIBILITY[item.toZone] > VISIBILITY[item.fromZone] && item.tags.length > 0);
+  const exposed = moved.filter((item) => visibility(item.toZone) > visibility(item.fromZone) && item.tags.length > 0);
   if (exposed.length === 0) {
     if (!told) toasts.show(say(t('move.done', { count: moved.length })));
     return;
@@ -136,14 +160,16 @@ function announceMove(result: MoveResult, asked: number, told = false): void {
   const shown = tags.slice(0, 3).join(', ') + (tags.length > 3 ? '…' : '');
   const undo = async () => {
     try {
-      const home = [...new Set(moved.map((m) => m.fromZone))].map((zone) => t(`zone.${zone}`)).join(', ');
-      const zone = moved.map((m) => m.fromZone).reduce((a, b) => (VISIBILITY[a] < VISIBILITY[b] ? a : b));
+      const home = [...new Set(moved.map((m) => m.fromZone))].map(zoneLabel).join(', ');
+      const from = moved.map((m) => m.fromZone).reduce((a, b) => (visibility(a) < visibility(b) ? a : b));
+      const folder = library.find(vaultId(from) ?? '');
+      const zone = vaultId(from) === null ? (from as ZoneKind) : folder ? guardOf(folder) : 'hidden';
       jobs.track(await api.undoMove(result), 'move', t('jobs.items', { count: moved.length }), { folderLabel: home, zone });
     } catch (err) {
       toasts.show(errorText(err));
     }
   };
-  toasts.show(say(t('move.visible', { count: moved.length, zone: t(`zone.${exposed[0].toZone}`), tags: shown })), {
+  toasts.show(say(t('move.visible', { count: moved.length, zone: zoneLabel(exposed[0].toZone), tags: shown })), {
     label: t('move.undo'),
     run: undo,
   });
@@ -197,7 +223,7 @@ export function moveItems(ids: string[], name?: string): void {
 
 /** Moves a folder, with everything in it. */
 export function moveFolder(folder: FolderNode): void {
-  dialogs.moving = { what: { itemIds: [], folderIds: [folder.id] }, name: folder.name };
+  dialogs.moving = { what: { itemIds: [], folderIds: [folder.id] }, name: folderLabel(folder) };
 }
 
 /** Last part of a local path, for labels only. */
@@ -219,7 +245,12 @@ export async function startImport(folder: FolderNode, paths: string[], mode: Imp
   const subject = paths.length === 1 ? baseName(paths[0]) : t('jobs.files', { count: paths.length });
   const id = await api.startImport(folder.id, paths, mode, leaveOut);
   const again = () => void startImport(folder, paths, mode, true).catch((err) => toasts.show(errorText(err)));
-  jobs.track(id, 'import', subject, { folderLabel: folderLabel(folder), zone: folder.zone, retry: leaveOut ? undefined : again });
+  jobs.track(id, 'import', subject, { folderLabel: folderLabel(folder), zone: guardOf(folder), retry: leaveOut ? undefined : again });
+}
+
+/** Whether the view can have protected files among the rest: at the root, or around a folder with its own password. */
+export function mayListProtected(): boolean {
+  return holdsProtected(library.current ? [library.current] : library.tree);
 }
 
 /**
@@ -232,8 +263,8 @@ export async function exportItems(ids: string[], zone: ZoneKind, name?: string):
     toasts.show(t('export.needsDesktop'));
     return;
   }
-  // At the root a selection can reach pages that are not loaded, and any of them may hold a protected file.
-  const unsure = ids.length > 1 && library.current === null && library.tree.some((f) => f.zone !== 'public' && !f.locked);
+  // A selection can reach pages that are not loaded, and any of them may hold a protected file.
+  const unsure = ids.length > 1 && mayListProtected();
   const path = await pickFolder(t(zone === 'public' && !unsure ? 'export.pick' : 'export.pickDecrypted'));
   if (path === null) return;
   const subject = ids.length === 1 && name ? name : t('jobs.items', { count: ids.length });
@@ -288,12 +319,53 @@ export function deleteItems(ids: string[], name?: string): void {
 
 /** Sends a folder, with everything in it, to the app trash. */
 export function deleteFolder(folder: FolderNode): void {
-  if (folder.zoneRoot || !canChange(folder)) {
+  if (!canChange(folder)) {
     toasts.show(t('folder.cannotDelete'));
     return;
   }
-  confirmDelete(folder.name, true, folder.zone, async () => {
+  const name = folderLabel(folder);
+  confirmDelete(name, true, folder.zone, async () => {
     const id = await api.startDelete([], [folder.id]);
-    jobs.track(id, 'delete', folder.name);
+    jobs.track(id, 'delete', name);
   });
+}
+
+/**
+ * Gives a folder a password of its own. False when the master password is wrong; otherwise the jobs pop-up follows it.
+ * The folder has another id when it ends, so whoever is in it is taken along.
+ */
+export async function protectFolder(folder: FolderNode, request: Omit<ProtectRequest, 'folderId'>): Promise<boolean> {
+  const id = await api.protectFolder({ folderId: folder.id, ...request });
+  if (id === null) return false;
+  trackProtection(id, 'protect', folder);
+  return true;
+}
+
+/** Takes the password of an open folder away. */
+export async function unprotectFolder(folder: FolderNode, leaveOut: boolean): Promise<void> {
+  trackProtection(await api.unprotectFolder(folder.id, leaveOut), 'unprotect', folder);
+}
+
+function trackProtection(id: string, kind: 'protect' | 'unprotect', folder: FolderNode): void {
+  const name = folderLabel(folder);
+  jobs.track(id, kind, name, {
+    folderLabel: name,
+    zone: guardOf({ zone: folder.zone, sealed: true }),
+    // Nothing keeps the passwords, so it is asked again from the start.
+    retry: () => (dialogs.folderPassword = { folder, mode: kind === 'protect' ? 'set' : 'remove' }),
+    onDone: (job) => {
+      if (job.folderId) library.replaced(folder.id, job.folderId);
+    },
+  });
+}
+
+/** Hides the name of an open folder with a password while it is locked, or shows it again. */
+export async function setFolderNameHidden(folder: FolderNode, hidden: boolean): Promise<void> {
+  try {
+    await api.setFolderNameHidden(folder.id, hidden);
+    toasts.show(t(hidden ? 'vault.nameHidden' : 'vault.nameShown'));
+    await library.refresh();
+  } catch (err) {
+    toasts.show(errorText(err));
+  }
 }

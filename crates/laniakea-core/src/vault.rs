@@ -780,6 +780,10 @@ mod tests {
             assert_eq!(bench.held(zone), TREE);
             library.delete_zone_item(vault, &file).unwrap();
             assert_eq!(library.empty_trash_across(zone, &library.open_kinds()).unwrap(), 1);
+            library.hide_vault_name(day, true).unwrap();
+            bench.delete(ZoneKind::Vault(outer), day);
+            let listed = library.list_trash_across(zone, &library.open_kinds()).unwrap();
+            assert_eq!((listed[0].name.as_str(), listed[0].path.as_str()), ("", "canary-trip/"), "where it was, and that its name is not told");
             library.close_zone(ZoneKind::Vault(outer));
             assert!(library.list_trash_across(zone, &library.open_kinds()).unwrap().is_empty());
         }

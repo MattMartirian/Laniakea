@@ -18,8 +18,8 @@
   import ViewBar from './ViewBar.svelte';
   import Welcome from './Welcome.svelte';
   import WindowControls from './WindowControls.svelte';
-  import type { FolderNode } from '../lib/api/types';
   import { t } from '../lib/i18n/index.svelte';
+  import { folderLabel } from '../lib/library-actions';
   import { motion } from '../lib/motion/index.svelte';
   import { mRise } from '../lib/motion/transitions';
   import { library, ROOT_ID } from '../lib/state/library.svelte';
@@ -254,10 +254,6 @@
 
   const locked = $derived(library.current?.locked ?? false);
 
-  function label(node: FolderNode): string {
-    return node.zoneRoot ? t(`zone.${node.zone}`) : node.name;
-  }
-
   function clamp(value: number): number {
     return Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, Math.round(value)));
   }
@@ -381,7 +377,7 @@
       {#if !library.home}
         <BackButton />
         <h1 class="where" data-tauri-drag-region>
-          {library.current ? label(library.current) : t('zone.root')}
+          {library.current ? folderLabel(library.current) : t('zone.root')}
         </h1>
 
         {#if !locked}

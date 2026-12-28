@@ -15,7 +15,7 @@ export function demoItems(count: number): Item[] {
     out.push({
       id: `demo-${i}`,
       folderId: 'zone-public',
-      zone: 'public',
+      zone: 'public', sealed: false,
       title: `${a} ${b}`,
       name: `${a}-${b}`,
       kind: KINDS[i % KINDS.length],

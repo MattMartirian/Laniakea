@@ -255,7 +255,13 @@ impl Library {
                 let root = note.get("folders").and_then(Value::as_array).and_then(|all| all.iter().find(|f| text(f, "id") == text(&note, "root")));
                 let vault = root.map_or(0, |root| number(root, "vault"));
                 let hidden = vault == crate::vault::NAME_HIDDEN;
-                let path = if hidden { [parent_names(&note, true).join("/"), String::new()].join("/") } else { text(&note, "path") };
+                let path = if hidden {
+                    let mut names = parent_names(&note, true);
+                    names.push(String::new());
+                    names.join("/")
+                } else {
+                    text(&note, "path")
+                };
                 let items = if !folder {
                     0
                 } else if zone == ZoneKind::Public {
@@ -300,7 +306,8 @@ impl Library {
             let (Ok(entries), Ok(above)) = (self.list_trash(vault), self.vault_path(vault)) else { continue };
             all.extend(entries.into_iter().map(|entry| TrashEntry {
                 zone,
-                path: [above.as_str(), &entry.path].join("/").trim_end_matches('/').to_owned(),
+                // That of a folder has its own name last, which is empty when it is hidden.
+                path: if entry.kind == "folder" || !entry.path.is_empty() { [above.as_str(), &entry.path].join("/") } else { above.clone() },
                 ..entry
             }));
         }

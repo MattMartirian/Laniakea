@@ -14,6 +14,7 @@
   import ContextMenu from './components/ContextMenu.svelte';
   import DeleteDialog from './components/DeleteDialog.svelte';
   import DragOutDialog from './components/DragOutDialog.svelte';
+  import FolderPasswordDialog from './components/FolderPasswordDialog.svelte';
   import TrashDialog from './components/TrashDialog.svelte';
   import TagSyncDialog from './components/TagSyncDialog.svelte';
   import { tagSync } from './lib/state/tagsync.svelte';
@@ -36,6 +37,7 @@
   import { mFade } from './lib/motion/transitions';
   import { leaveStartScreen, rememberStartColors, startScreenSeen } from './lib/start-screen';
   import { library } from './lib/state/library.svelte';
+  import { guardOf } from './lib/zones';
   import { selection } from './lib/state/selection.svelte';
   import { settings } from './lib/state/settings.svelte';
   import { tellCutTransfers } from './lib/state/cut-transfers';
@@ -129,7 +131,7 @@
     event.preventDefault();
     if (event.target instanceof Element && event.target.closest('dialog')) return;
     contextMenu.open(event.clientX, event.clientY, 'background', {
-      zone: library.current?.zone ?? 'public',
+      zone: library.current ? guardOf(library.current) : 'public',
       refresh: () => void library.refresh(),
     });
   }
@@ -205,6 +207,7 @@
 <MoveDialog />
 <DeleteDialog />
 <DragOutDialog />
+<FolderPasswordDialog />
 <TrashDialog />
 {#if phase === 'ready'}<TagSyncDialog />{/if}
 <ContextMenu />

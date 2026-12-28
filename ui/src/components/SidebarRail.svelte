@@ -7,6 +7,7 @@
   import LockIcon from './LockIcon.svelte';
   import Logo from './Logo.svelte';
   import type { FolderNode } from '../lib/api/types';
+  import { folderMenu } from '../lib/menu-actions';
   import { t } from '../lib/i18n/index.svelte';
   import { startWindowDragOnMove } from '../lib/native';
   import { contextMenu } from '../lib/state/contextmenu.svelte';
@@ -55,13 +56,7 @@
       });
       return;
     }
-    const protectedOpen = node.zone !== 'public' && !node.locked;
-    contextMenu.open(event.clientX, event.clientY, 'folder', {
-      zone: node.zone,
-      folder: node,
-      open: () => select(node.id),
-      lockZone: protectedOpen ? () => library.lockZone(node.zone) : undefined,
-    });
+    contextMenu.open(event.clientX, event.clientY, 'folder', folderMenu(node, () => select(node.id)));
   }
 </script>
 

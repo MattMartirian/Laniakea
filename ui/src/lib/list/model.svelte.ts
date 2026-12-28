@@ -7,7 +7,7 @@ import { LOOK } from '../../components/views/look';
 import type { RowData } from '../../components/ItemRow.svelte';
 import type { NavKey } from '../../components/views/types';
 import { api } from '../api';
-import type { FolderSlot, Item, ItemQuery } from '../api/types';
+import type { FolderSlot, Item, ItemQuery, ZoneKind } from '../api/types';
 import { DEVTOOLS } from '../devtools';
 import { galaxy } from '../state/galaxy.svelte';
 import { library } from '../state/library.svelte';
@@ -16,6 +16,7 @@ import { settings } from '../state/settings.svelte';
 import { view } from '../state/view.svelte';
 import { viewer } from '../state/viewer.svelte';
 import { zoom } from '../state/zoom.svelte';
+import { guardOf } from '../zones';
 
 export const PAGE = 100;
 /** Height / width of a folder card in masonry: the preview of a card in the cards view, so a folder is as big as a file. */
@@ -62,12 +63,13 @@ export class ListModel {
   /** The box around the view, to bring a new one in. */
   listboxEl = $state<HTMLElement>();
   locked = $derived(library.current?.locked ?? false);
-  zone = $derived(library.current?.zone ?? 'public');
+  /** Private for a folder of Public with a password of its own: the same rules apply in it. */
+  zone: ZoneKind = $derived(library.current ? guardOf(library.current) : 'public');
   /** Protected as soon as one selected item is, wherever it is listed. */
-  selectionZone = $derived(
-    library.current
+  selectionZone: ZoneKind = $derived(
+    this.zone !== 'public'
       ? this.zone
-      : (this.loaded.find((i) => i && i.zone !== 'public' && selection.ids.has(i.id))?.zone ?? 'public'),
+      : this.loaded.flatMap((i) => (i && selection.ids.has(i.id) ? [guardOf(i)] : [])).find((zone) => zone !== 'public') ?? 'public',
   );
   childFolders = $derived(
     library.filtering || view.folders === 'none'

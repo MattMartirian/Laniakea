@@ -26,6 +26,7 @@ import {
   type MoveSource,
   type MoveStart,
   type PendingTagRename,
+  type ProtectRequest,
   type TagSyncMode,
   type SetupRequest,
   type TagCount,
@@ -34,6 +35,7 @@ import {
   type TrashEntry,
   type ViewChange,
   type ZoneKind,
+  type ZoneRef,
   type ExifEntry,
   type AudioInfo,
   type BackupInfo,
@@ -62,10 +64,10 @@ async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown): Pr
 
 const get = <T>(path: string) => call<T>('GET', path);
 const post = <T>(path: string, body: unknown = {}) => call<T>('POST', path, body);
-const unlock = (zone: ZoneKind, password: string) =>
+const unlock = (zone: ZoneRef, password: string) =>
   post<{ ok: boolean }>('/unlock', { zone, password }).then((r) => r.ok);
-/** Same fixed-time answer for things that cannot be opened yet (folder passwords, master). */
-const refuse = () => unlock('public', '');
+/** How the service names the zone of a folder with a password of its own. */
+const vault = (folderId: string): ZoneRef => `vault:${folderId}`;
 
 export class HttpApi implements LibraryApi {
   status(): Promise<LibraryStatus> {
@@ -187,7 +189,7 @@ export class HttpApi implements LibraryApi {
     return get('/tags/pending');
   }
 
-  async resolveTagRename(zone: ZoneKind, id: string, join: boolean): Promise<void> {
+  async resolveTagRename(zone: ZoneRef, id: string, join: boolean): Promise<void> {
     await post('/tags/pending/resolve', { zone, id, join });
   }
 
@@ -225,7 +227,7 @@ export class HttpApi implements LibraryApi {
   }
 
   async undoMove(done: MoveResult): Promise<string> {
-    const byZone = new Map<ZoneKind, Set<string>>();
+    const byZone = new Map<ZoneRef, Set<string>>();
     for (const moved of [...done.items, ...done.folders]) {
       if (moved.newTags.length === 0) continue;
       const names = byZone.get(moved.toZone) ?? new Set<string>();
@@ -445,8 +447,33 @@ export class HttpApi implements LibraryApi {
     return unlock('hidden', password);
   }
 
-  unlockFolder(_folderId: string, _password: string): Promise<boolean> {
-    return refuse();
+  unlockFolder(folderId: string, password: string): Promise<boolean> {
+    return unlock(vault(folderId), password);
+  }
+
+  async lockFolder(folderId: string): Promise<void> {
+    await post('/lock', { zone: vault(folderId) });
+  }
+
+  checkProtect(folderId: string): Promise<TransferCheck> {
+    return post('/vaults/check', { folderId });
+  }
+
+  async protectFolder(request: ProtectRequest): Promise<string | null> {
+    const reply = await post<{ ok: true; id: string } | { ok: false }>('/vaults/protect', request);
+    return reply.ok ? reply.id : null;
+  }
+
+  async unprotectFolder(folderId: string, leaveOut: boolean): Promise<string> {
+    return (await post<{ id: string }>('/vaults/unprotect', { folderId, leaveOut })).id;
+  }
+
+  async setFolderNameHidden(folderId: string, hidden: boolean): Promise<void> {
+    await post('/vaults/name', { folderId, hidden });
+  }
+
+  changeFolderPassword(folderId: string, current: string, next: string): Promise<boolean> {
+    return post<{ ok: boolean }>('/protected/zone-password', { zone: vault(folderId), current, new: next }).then((r) => r.ok);
   }
 
   async lockZone(zone: ZoneKind): Promise<void> {

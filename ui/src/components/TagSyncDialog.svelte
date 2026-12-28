@@ -4,7 +4,7 @@
    * line has its own answer, and a line is not asked again once answered.
    */
   import { t } from '../lib/i18n/index.svelte';
-  import { errorText } from '../lib/library-actions';
+  import { errorText, zoneLabel } from '../lib/library-actions';
   import { library } from '../lib/state/library.svelte';
   import { tagSync } from '../lib/state/tagsync.svelte';
   import { toasts } from '../lib/state/toasts.svelte';
@@ -46,7 +46,7 @@
     {#each tagSync.pending as item (`${item.zone}:${item.id}`)}
       <li>
         <span class="what">
-          {t('tagsync.line', { zone: t(`zone.${item.zone}`), old: item.old, new: item.new })}
+          {t('tagsync.line', { zone: zoneLabel(item.zone), old: item.old, new: item.new })}
         </span>
         <span class="buttons">
           <button class="btn primary" type="button" disabled={busy} onclick={() => answer(item, true)}>{t('tagsync.join')}</button>

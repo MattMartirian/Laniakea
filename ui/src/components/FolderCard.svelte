@@ -4,6 +4,7 @@
   import type { FolderNode } from '../lib/api/types';
   import { formatCount } from '../lib/format';
   import { t } from '../lib/i18n/index.svelte';
+  import { folderLabel } from '../lib/library-actions';
 
   let {
     folder,
@@ -15,7 +16,7 @@
     active: boolean;
   } = $props();
 
-  const name = $derived(folder.zoneRoot ? t(`zone.${folder.zone}`) : folder.name);
+  const name = $derived(folderLabel(folder));
 </script>
 
 <div
@@ -27,7 +28,7 @@
   title={name}
   data-drop-folder={!folder.locked ? folder.id : undefined}
 >
-  <span class="icon"><Icon name={folder.locked ? 'lock' : 'folder'} size={32} /></span>
+  <span class="icon"><Icon name={folder.locked ? 'lock' : folder.vault ? 'unlock' : 'folder'} size={32} /></span>
   <span class="caption">
     <span class="name">{name}</span>
     {#if !folder.locked && folder.count !== undefined && folder.count > 0}

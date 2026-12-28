@@ -1,17 +1,27 @@
 /** Shapes the UI expects from the service. The mock implements the same contract. */
 
 export type ZoneKind = 'public' | 'private' | 'hidden';
+/** A zone, or a folder with a password of its own, which is one too for the service. */
+export type ZoneRef = ZoneKind | `vault:${string}`;
 export type ItemKind = 'image' | 'video' | 'audio' | 'link' | 'note' | 'pdf' | 'file';
 
 export interface FolderNode {
   id: string;
+  /** Empty while the name is hidden and the folder locked. */
   name: string;
+  /** The zone it is seen in. */
   zone: ZoneKind;
   /** Top-level node of a zone; its label comes from the translations. */
   zoneRoot: boolean;
+  /** What it holds is encrypted: it is in a protected zone, or in a folder with a password of its own. */
+  sealed: boolean;
+  /** It has a password of its own. */
+  vault: boolean;
+  /** Its name is only shown while it is unlocked. */
+  nameHidden: boolean;
   /** Direct items. Undefined while the folder is locked (never leak counts). */
   count?: number;
-  /** Folder with its own password, still closed in this session. */
+  /** A protected zone, or a folder with its own password, still closed in this session. */
   locked: boolean;
   children: FolderNode[];
 }
@@ -76,6 +86,8 @@ export interface Item {
   folderId: string;
   /** The root lists items of several zones together. */
   zone: ZoneKind;
+  /** It is encrypted. In Public that means it is in a folder with a password of its own. */
+  sealed: boolean;
   /** Display title (what cards show). */
   title: string;
   /** File name with extension. */
@@ -232,8 +244,8 @@ export interface LibraryStatus {
 export interface MovedItem {
   from: string;
   to: string;
-  fromZone: ZoneKind;
-  toZone: ZoneKind;
+  fromZone: ZoneRef;
+  toZone: ZoneRef;
   /** The folder it was in, to put it back. */
   fromFolder: string;
   /** A folder's are those of the files inside. */
@@ -265,7 +277,7 @@ export interface PendingTagRename {
   old: string;
   new: string;
   /** The zone that has the old name and could follow. */
-  zone: ZoneKind;
+  zone: ZoneRef;
 }
 
 /** How a renamed tag reaches a zone that was locked at the time. */
@@ -276,6 +288,8 @@ export interface TrashEntry {
   id: string;
   kind: 'item' | 'folder';
   zone: ZoneKind;
+  /** A folder with a password of its own: what it holds is not told, nor its name when it is hidden. */
+  vault: boolean;
   /** File or folder name. */
   name: string;
   /** Folder names from the zone root to where it was, joined with a slash. Empty for the root. */
@@ -297,7 +311,7 @@ export type DeletePolicy = Record<ZoneKind, boolean>;
 /** What to do with the original files when importing. */
 export type ImportMode = 'copy' | 'move';
 
-export type JobKind = 'import' | 'delete' | 'export' | 'move';
+export type JobKind = 'import' | 'delete' | 'export' | 'move' | 'protect' | 'unprotect';
 
 /** How protected zones open and lock. All on by default. */
 export interface ProtectedSettings {
@@ -307,6 +321,17 @@ export interface ProtectedSettings {
   lockOnSleep: boolean;
   /** They lock when its screen does. */
   lockOnScreenLock: boolean;
+}
+
+/** What it takes to give a folder a password of its own. */
+export interface ProtectRequest {
+  folderId: string;
+  /** The folder's own. */
+  password: string;
+  /** The master password, which will open it too. */
+  master: string;
+  hideName: boolean;
+  leaveOut: boolean;
 }
 
 /** What an import or a move would take, asked before starting it. */
@@ -327,13 +352,13 @@ export interface TransferCheck {
 export type CutTransfer = 'cancelled' | 'cancelledByLock' | 'completed' | 'waiting';
 
 /**
- * A long task the user started on purpose (import, delete, export, move between zones), running in the
+ * A long task the user started on purpose (import, delete, export, move between zones, protect a folder), running in the
  * background. It carries counts and ids only: the UI keeps the names.
  */
 export interface Job {
   id: string;
   kind: JobKind;
-  /** Destination folder of an import or a move. */
+  /** Destination folder of an import or a move; the folder that got or lost its password, by the id it has now. */
   folderId: string | null;
   total: number;
   done: number;
@@ -450,7 +475,7 @@ export interface LibraryApi {
   /** Renames the open zones have not followed yet. */
   pendingTagRenames(): Promise<PendingTagRename[]>;
   /** Follows a rename (`join`) or keeps the tags apart; either way it is not asked again. */
-  resolveTagRename(zone: ZoneKind, id: string, join: boolean): Promise<void>;
+  resolveTagRename(zone: ZoneRef, id: string, join: boolean): Promise<void>;
   deletePolicy(): Promise<DeletePolicy>;
   setDeletePolicy(zone: ZoneKind, on: boolean): Promise<void>;
   /** Running jobs and the ones that finished in the last minute. */
@@ -534,7 +559,19 @@ export interface LibraryApi {
   unlockZone(zone: 'private', password: string): Promise<boolean>;
   /** Same work and same answer shape whether or not a hidden zone exists (INV-S6). */
   revealHidden(password: string): Promise<boolean>;
+  /** Opens a folder with a password of its own. */
   unlockFolder(folderId: string, password: string): Promise<boolean>;
+  lockFolder(folderId: string): Promise<void>;
+  /** What giving a folder a password, or taking away the one it has, would need. */
+  checkProtect(folderId: string): Promise<TransferCheck>;
+  /** Gives a folder a password of its own, in the background. The job id, or null when the master password is wrong. */
+  protectFolder(request: ProtectRequest): Promise<string | null>;
+  /** Takes the password of an open folder away; returns the job id. */
+  unprotectFolder(folderId: string, leaveOut: boolean): Promise<string>;
+  /** Hides the name of an open folder with a password while it is locked, or shows it. */
+  setFolderNameHidden(folderId: string, hidden: boolean): Promise<void>;
+  /** `current` is the folder's own password or the master one. True when it was right. */
+  changeFolderPassword(folderId: string, current: string, next: string): Promise<boolean>;
   lockZone(zone: ZoneKind): Promise<void>;
   /** Changes the master password (GDD 5.3). Every zone keeps opening; true when the old one was right. */
   changeMasterPassword(oldPassword: string, newPassword: string): Promise<boolean>;

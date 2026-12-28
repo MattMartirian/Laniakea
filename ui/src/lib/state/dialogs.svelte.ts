@@ -47,11 +47,18 @@ export interface DragOutRequest {
   confirm: () => void;
 }
 
+export interface FolderPasswordRequest {
+  folder: FolderNode;
+  /** Give it a password, change the one it has or take it away. */
+  mode: 'set' | 'change' | 'remove';
+}
+
 class Dialogs {
   name = $state.raw<NameRequest | null>(null);
   importing = $state.raw<ImportRequest | null>(null);
   moving = $state.raw<MoveRequest | null>(null);
   deleting = $state.raw<DeleteRequest | null>(null);
+  folderPassword = $state.raw<FolderPasswordRequest | null>(null);
   draggingOut = $state.raw<DragOutRequest | null>(null);
   /** The trash screen is open. */
   trashOpen = $state(false);

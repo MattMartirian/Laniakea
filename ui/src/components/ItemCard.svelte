@@ -7,6 +7,7 @@
   import Preview from './Preview.svelte';
   import type { Item } from '../lib/api/types';
   import { t } from '../lib/i18n/index.svelte';
+  import { protectionBadge } from '../lib/library-actions';
   import { library } from '../lib/state/library.svelte';
   import { settings } from '../lib/state/settings.svelte';
   import { tip } from '../lib/tooltip';
@@ -30,9 +31,7 @@
   } = $props();
 
   /** The padlock marks a file from a protected zone seen outside it; inside the zone's own folders it says nothing new. */
-  const showZone = $derived(
-    item !== null && item !== undefined && item.zone !== 'public' && settings.showZoneBadge && library.current?.zone !== item.zone,
-  );
+  const badge = $derived(item ? protectionBadge(item) : null);
 </script>
 
 <div
@@ -40,7 +39,7 @@
   class={['card', { active, selected }]}
   role="option"
   aria-selected={item ? selected : undefined}
-  aria-label={item ? (showZone ? `${item.title}, ${t(`zone.${item.zone}`)}` : item.title) : t('list.loading')}
+  aria-label={item ? (badge ? `${item.title}, ${badge}` : item.title) : t('list.loading')}
 >
   <div class="media">
     {#if item}
@@ -73,11 +72,11 @@
       <span class="skeleton"></span>
     {/if}
   </div>
-  <div class={['footer', { zoned: showZone }]} style:height={`${footer}px`}>
+  <div class={['footer', { zoned: badge }]} style:height={`${footer}px`}>
     {#if item}
-      {#if showZone}
+      {#if badge}
         <!-- Files are only listed while their zone is open, so the padlock is the open one. -->
-        <span class="zone" role="img" aria-label={t(`zone.${item.zone}`)} {@attach tip(t(`zone.${item.zone}`))}><Icon name="unlock" size={22} /></span>
+        <span class="zone" role="img" aria-label={badge} {@attach tip(badge)}><Icon name="unlock" size={22} /></span>
       {/if}
       <span class="title">{item.title}</span>
     {/if}

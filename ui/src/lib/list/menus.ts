@@ -1,11 +1,12 @@
 /** The context menus of the list, and what the keyboard does to the selection or the focused entry. */
 import { api } from '../api';
-import type { FolderNode } from '../api/types';
+import type { FolderNode, ZoneKind } from '../api/types';
 import { deleteFolder, deleteItems, editItemTitle } from '../library-actions';
-import type { MenuContext, SelectionTarget, SelectionTools } from '../menu-actions';
+import { folderMenu, type MenuContext, type SelectionTarget, type SelectionTools } from '../menu-actions';
 import { contextMenu, wantsNativeMenu } from '../state/contextmenu.svelte';
 import { library } from '../state/library.svelte';
 import { selection } from '../state/selection.svelte';
+import { guardOf } from '../zones';
 import type { ListModel } from './model.svelte';
 
 export function listMenus(list: ListModel) {
@@ -34,20 +35,19 @@ export function listMenus(list: ListModel) {
   }
 
   function folderContext(folder: FolderNode): MenuContext {
-    const protectedOpen = folder.zone !== 'public' && !folder.locked;
-    return {
-      zone: folder.zone,
-      folder,
-      open: () => library.navigate(folder.id),
-      lockZone: protectedOpen ? () => library.lockZone(folder.zone) : undefined,
-    };
+    return folderMenu(folder, () => library.navigate(folder.id));
+  }
+
+  function zoneAt(index: number): ZoneKind {
+    const item = list.itemAt(index);
+    return item ? guardOf(item) : list.zone;
   }
 
   function itemContext(index: number, tools: SelectionTools): MenuContext {
     const id = list.idAt(index);
     const inSelection = id !== undefined && selection.ids.has(id);
     return {
-      zone: inSelection ? list.selectionZone : (list.itemAt(index)?.zone ?? list.zone),
+      zone: inSelection ? list.selectionZone : zoneAt(index),
       count: inSelection ? selection.size : 1,
       itemIds: () => (inSelection ? [...selection.ids] : id ? [id] : []),
       itemName: !inSelection || selection.size === 1 ? list.itemAt(index)?.title : undefined,

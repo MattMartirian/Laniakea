@@ -184,6 +184,10 @@ dialog[open]::backdrop {
 .panel-dialog .error {
   margin-top: 6px;
 }
+.panel-dialog .error p {
+  margin: 0;
+  color: inherit;
+}
 
 /* Dragging items onto a folder: the folder under the pointer lights up. */
 [data-drop-folder][data-drop-active] {

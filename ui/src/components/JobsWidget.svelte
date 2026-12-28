@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * Pop-up that slides in from the right while imports, deletes, exports and moves run, with
+   * Pop-up that slides in from the right while imports, deletes, exports, moves and changes of a folder's password run, with
    * a bar per job. A finished job says where its files went and leaves after
    * a few seconds. Settings can turn it off; the header icon always stays.
    */
@@ -46,7 +46,7 @@
     return t(`jobs.${job.kind}.done`, vars);
   }
 
-  const ICONS: Record<JobKind, IconName> = { import: 'upload', delete: 'trash', export: 'download', move: 'move' };
+  const ICONS: Record<JobKind, IconName> = { import: 'upload', delete: 'trash', export: 'download', move: 'move', protect: 'lock', unprotect: 'unlock' };
 
   function share(job: TrackedJob): number {
     return job.total === 0 ? 1 : processed(job) / job.total;
@@ -56,7 +56,7 @@
     const out: string[] = [];
     if (job.skipped > 0) out.push(t('jobs.skipped', { count: job.skipped }));
     if (job.failed > 0) out.push(t(`jobs.${job.kind}.failed`, { count: job.failed }));
-    if (job.kept > 0) out.push(t('transfer.kept', { count: job.kept }));
+    if (job.kept > 0) out.push(t(job.kind === 'protect' ? 'jobs.protect.kept' : 'transfer.kept', { count: job.kept }));
     return out;
   }
 </script>

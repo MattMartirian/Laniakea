@@ -4,13 +4,14 @@
   import PasswordForm from './PasswordForm.svelte';
   import type { FolderNode } from '../lib/api/types';
   import { t } from '../lib/i18n/index.svelte';
+  import { folderLabel } from '../lib/library-actions';
   import { library } from '../lib/state/library.svelte';
   import { motion } from '../lib/motion/index.svelte';
 
   let { folder }: { folder: FolderNode } = $props();
 
   const isZone = $derived(folder.zoneRoot);
-  const name = $derived(isZone ? t(`zone.${folder.zone}`) : folder.name);
+  const name = $derived(isZone || folder.name ? folderLabel(folder) : t('vault.this'));
 
   /** The lock has opened: the panel plays its leaving animation before the folder shows. */
   let opened = $state(false);

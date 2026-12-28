@@ -7,6 +7,7 @@
  */
 import { api } from '../api';
 import type { FolderNode, FolderPlacement, FolderView, SortKey, ViewChange, ViewMode } from '../api/types';
+import { guardOf } from '../zones';
 import { library, ROOT_ID } from './library.svelte';
 
 export type Subitems = 'on' | 'off';
@@ -49,7 +50,8 @@ function pathTo(nodes: FolderNode[], id: string, trail: string[] = []): string[]
 /** Only these reach the library index. */
 function storable(id: string): boolean {
   if (id === ROOT_ID) return true;
-  return library.find(id)?.zone === 'public';
+  const folder = library.find(id);
+  return folder !== null && guardOf(folder) === 'public';
 }
 
 class View {

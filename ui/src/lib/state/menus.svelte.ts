@@ -15,7 +15,7 @@ function defaults(target: MenuTarget): MenuEntry[] {
   return MENU_ACTIONS[target].map((a) => ({ id: a.id, enabled: true }));
 }
 
-/** Keeps the saved order, drops unknown ids and appends actions added later. */
+/** Keeps the saved order, drops unknown ids and puts each action added later after the one it follows by default. */
 function load(): MenuConfig {
   let saved: Partial<MenuConfig> = {};
   try {
@@ -27,8 +27,12 @@ function load(): MenuConfig {
   for (const target of MENU_TARGETS) {
     const known = new Set(MENU_ACTIONS[target].map((a) => a.id));
     const kept = (saved[target] ?? []).filter((e) => known.has(e.id));
-    const missing = defaults(target).filter((d) => !kept.some((e) => e.id === d.id));
-    config[target] = [...kept, ...missing];
+    const all = defaults(target);
+    all.forEach((entry, i) => {
+      if (kept.some((e) => e.id === entry.id)) return;
+      kept.splice(i === 0 ? 0 : kept.findIndex((e) => e.id === all[i - 1].id) + 1, 0, entry);
+    });
+    config[target] = kept;
   }
   return config;
 }

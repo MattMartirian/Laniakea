@@ -5,13 +5,14 @@
   import Logo from './Logo.svelte';
   import type { FolderNode } from '../lib/api/types';
   import { t } from '../lib/i18n/index.svelte';
+  import { folderLabel } from '../lib/library-actions';
   import { formatCount } from '../lib/format';
   import { library, ROOT_ID } from '../lib/state/library.svelte';
   import { startWindowDragOnMove } from '../lib/native';
   import { mCollapse } from '../lib/motion/transitions';
   import { settings } from '../lib/state/settings.svelte';
   import { contextMenu } from '../lib/state/contextmenu.svelte';
-  import type { MenuContext } from '../lib/menu-actions';
+  import { folderMenu, type MenuContext } from '../lib/menu-actions';
 
   let {
     onRevealHidden,
@@ -69,10 +70,6 @@
     if (dragLogo) startWindowDragOnMove(event);
   }
 
-  function label(node: FolderNode): string {
-    return node.zoneRoot ? t(`zone.${node.zone}`) : node.name;
-  }
-
   function expandable(node: FolderNode): boolean {
     return node.children.length > 0;
   }
@@ -91,13 +88,7 @@
 
   function menuContext(node: FolderNode | null): MenuContext {
     if (!node) return { zone: 'public', viewId: ROOT_ID, folder: library.find('zone-public'), open: () => select(ROOT_ID) };
-    const protectedOpen = node.zone !== 'public' && !node.locked;
-    return {
-      zone: node.zone,
-      folder: node,
-      open: () => select(node.id),
-      lockZone: protectedOpen ? () => library.lockZone(node.zone) : undefined,
-    };
+    return folderMenu(node, () => select(node.id));
   }
 
   /** Right-click on a folder; nested items handle it first. */
@@ -188,7 +179,7 @@
         <Icon name="chevron" size={14} />
       </span>
       <span class="icon">
-        {#if node.zone !== 'public' && (node.zoneRoot || node.locked)}
+        {#if node.vault || (node.zoneRoot && node.sealed)}
           {#if node.zone === 'hidden' && node.zoneRoot}
             <Icon name="hidden" />
           {:else}
@@ -198,7 +189,7 @@
           <Icon name="folder" />
         {/if}
       </span>
-      <span class="name">{label(node)}</span>
+      <span class="name">{folderLabel(node)}</span>
       {#if node.locked}
         <span class="visually-hidden">{t('tree.locked')}</span>
       {:else if node.count !== undefined && !node.zoneRoot && (node.count > 0 || !expandable(node))}

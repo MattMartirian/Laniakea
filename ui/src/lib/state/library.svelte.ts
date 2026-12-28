@@ -29,7 +29,7 @@ function findPath(nodes: FolderNode[], id: string, trail: FolderNode[] = []): Fo
  */
 function withHiddenPlaceholder(tree: FolderNode[]): FolderNode[] {
   if (!settings.showHiddenZone || tree.some((z) => z.zone === 'hidden')) return tree;
-  const hidden: FolderNode = { id: 'zone-hidden', name: '', zone: 'hidden', zoneRoot: true, locked: true, children: [] };
+  const hidden: FolderNode = { id: 'zone-hidden', name: '', zone: 'hidden', zoneRoot: true, sealed: true, vault: false, nameHidden: false, locked: true, children: [] };
   return [...tree, hidden];
 }
 
@@ -48,6 +48,13 @@ class Library {
   path = $derived(findPath(this.tree, this.currentId) ?? []);
   current = $derived<FolderNode | null>(this.path.at(-1) ?? null);
   filtering = $derived(this.text.trim() !== '' || this.tags.length > 0);
+
+  /** A folder got or lost a password of its own, which gives it another id: whoever is in it stays in it. */
+  replaced(from: string, to: string): void {
+    if (this.path.some((folder) => folder.id === from)) this.currentId = to;
+    this.history = this.history.map((id) => (id === from ? to : id));
+    if (this.expanded.delete(from)) this.expanded.add(to);
+  }
 
   async refresh(): Promise<void> {
     this.tree = withHiddenPlaceholder(await api.getTree());
@@ -220,6 +227,7 @@ class Library {
     // A message may name a file of the zone, or offer to undo a move out of it.
     toasts.clear();
     dialogs.draggingOut = null;
+    dialogs.folderPassword = null;
     this.version++;
   }
 
@@ -236,6 +244,13 @@ class Library {
   async lockZone(zone: ZoneKind): Promise<void> {
     await api.lockZone(zone);
     this.forgetListed(zone);
+    await this.refresh();
+  }
+
+  async lockFolder(id: string): Promise<void> {
+    await api.lockFolder(id);
+    // Whatever was protected goes from the screen: some of it may be from this folder.
+    this.forgetListed();
     await this.refresh();
   }
 

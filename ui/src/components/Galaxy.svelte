@@ -13,6 +13,7 @@
   import { formatSize } from '../lib/format';
   import { clusterStars, starFor, type Star } from '../lib/galaxy-layout';
   import { t } from '../lib/i18n/index.svelte';
+  import { folderLabel } from '../lib/library-actions';
   import { motion } from '../lib/motion/index.svelte';
   import { DEVTOOLS } from '../lib/devtools';
   import { demoItems } from '../lib/devtools/demo-galaxy';
@@ -60,7 +61,7 @@
   type Card = { entry: Entry; x: number; y: number; s: number };
   let cards = $state.raw<Card[]>([]);
 
-  const title = $derived(demo ? t('galaxy.demo') : (library.current?.name ?? t('zone.root')));
+  const title = $derived(demo ? t('galaxy.demo') : (library.current ? folderLabel(library.current) : t('zone.root')));
 
   // --- the made-up galaxy: a devtool, see lib/devtools/demo-galaxy.ts ---------
   function demoEntries(count: number): Entry[] {

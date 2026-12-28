@@ -11,20 +11,26 @@ import {
   deleteItems,
   importInto,
   canChange,
+  canRename,
   moveFolder,
   moveItems,
   newFolder,
   editItemTitle,
   exportItems,
   renameFolder,
+  setFolderNameHidden,
 } from './library-actions';
+import { dialogs, type FolderPasswordRequest } from './state/dialogs.svelte';
+import { library } from './state/library.svelte';
 import { tags } from './state/tags.svelte';
 import { view } from './state/view.svelte';
+import { guardOf } from './zones';
 
 export type MenuTarget = 'item' | 'folder' | 'background';
 
 /** What the menu was opened on; callbacks are provided by the caller. */
 export interface MenuContext {
+  /** Whose rules apply (see `guardOf`). */
   zone: ZoneKind;
   /** Items the action applies to (the selection, or the clicked item). */
   count?: number;
@@ -48,6 +54,12 @@ export interface MenuContext {
   itemId?: string;
   /** The ways to pick items in bulk, for the selection submenu. */
   selection?: SelectionTools;
+}
+
+/** The menu of a folder, wherever it is shown. */
+export function folderMenu(folder: FolderNode, open: () => void): MenuContext {
+  const protectedOpen = folder.zone !== 'public' && !folder.locked;
+  return { zone: guardOf(folder), folder, open, lockZone: protectedOpen ? () => library.lockZone(folder.zone) : undefined };
 }
 
 /** One group of items the selection menu can pick or drop: `on` is whether they are all picked already. */
@@ -127,6 +139,27 @@ function selectionMenu(): MenuAction {
   };
 }
 
+function askPassword(ctx: MenuContext, mode: FolderPasswordRequest['mode']): void {
+  if (ctx.folder) dialogs.folderPassword = { folder: ctx.folder, mode };
+}
+
+function isOpenVault(ctx: MenuContext): boolean {
+  return ctx.folder?.vault === true && !ctx.folder.locked;
+}
+
+/** What can be done with the password a folder has. */
+const vaultMenu: MenuAction[] = [
+  { ...plain('changePassword', 'edit'), run: (ctx) => askPassword(ctx, 'change') },
+  {
+    ...plain('hideName', 'hidden'),
+    label: (ctx) => t(ctx.folder?.nameHidden ? 'menu.action.showName' : 'menu.action.hideName'),
+    run: (ctx) => {
+      if (ctx.folder) void setFolderNameHidden(ctx.folder, !ctx.folder.nameHidden);
+    },
+  },
+  { ...plain('removePassword', 'unlock'), run: (ctx) => askPassword(ctx, 'remove') },
+];
+
 export const MENU_ACTIONS: Record<MenuTarget, MenuAction[]> = {
   item: [
     { ...plain('open', 'image'), run: (ctx) => ctx.open?.() },
@@ -151,16 +184,17 @@ export const MENU_ACTIONS: Record<MenuTarget, MenuAction[]> = {
   ],
   folder: [
     { ...plain('open', 'folder'), run: (ctx) => ctx.open?.() },
-    { ...plain('newFolder', 'plus'), run: (ctx) => newFolder(ctx.folder ?? null) },
+    { ...plain('newFolder', 'plus'), available: (ctx) => !ctx.folder?.locked, run: (ctx) => newFolder(ctx.folder ?? null) },
     {
       ...plain('rename', 'edit'),
+      available: (ctx) => canRename(ctx.folder ?? null),
       run: (ctx) => {
         if (ctx.folder) renameFolder(ctx.folder);
       },
     },
     {
       ...plain('move', 'move'),
-      available: (ctx) => canChange(ctx.folder ?? null) && !ctx.folder?.zoneRoot,
+      available: (ctx) => canChange(ctx.folder ?? null),
       run: (ctx) => {
         if (ctx.folder) moveFolder(ctx.folder);
       },
@@ -172,7 +206,21 @@ export const MENU_ACTIONS: Record<MenuTarget, MenuAction[]> = {
       run: (ctx) => ctx.lockZone?.(),
     },
     {
+      ...plain('lockFolder', 'lock'),
+      available: isOpenVault,
+      run: (ctx) => {
+        if (ctx.folder) void library.lockFolder(ctx.folder.id);
+      },
+    },
+    {
+      ...plain('setPassword', 'lock'),
+      available: (ctx) => !!ctx.folder && !ctx.folder.zoneRoot && !ctx.folder.vault && !ctx.folder.locked,
+      run: (ctx) => askPassword(ctx, 'set'),
+    },
+    { ...plain('password', 'lock'), available: isOpenVault, submenu: () => vaultMenu, run: () => undefined },
+    {
       ...plain('delete', 'trash', true),
+      available: (ctx) => canChange(ctx.folder ?? null),
       run: (ctx) => {
         if (ctx.folder) deleteFolder(ctx.folder);
       },

@@ -58,6 +58,7 @@ export function generateItems(folderId: string, folderName: string, zone: ZoneKi
       id: `${folderId}.${i.toString(36)}`,
       folderId,
       zone,
+      sealed: zone !== 'public',
       title,
       // Every third picture is a GIF, so the animated-image paths have something to open.
       name: `${slug}_${String(i + 1).padStart(5, '0')}.${spec.kind === 'image' && i % 3 === 0 ? 'gif' : spec.ext}`,

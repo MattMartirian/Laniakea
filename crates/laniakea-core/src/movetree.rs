@@ -28,7 +28,7 @@ pub struct MovePlan {
     near_folders: Vec<MovedFolder>,
     /// Folders that change zone, each with its place among those of the order.
     far_folders: Vec<(usize, MovedFolder)>,
-    /// Bytes of the files that change zone.
+    /// Bytes the files that change zone take until their originals go.
     size: u64,
 }
 
@@ -135,7 +135,7 @@ impl Library {
             if zone == target {
                 plan.near.push(item);
             } else {
-                plan.size += row.size.max(0) as u64;
+                plan.size += plan.takes(zone, row.size);
                 plan.order.files.push(Incoming { folder: None, origin: Origin::Item(zone, id.clone()) });
                 plan.far.push(item);
             }
@@ -295,6 +295,11 @@ fn forget_places(conn: &Connection, folder: &str) -> Result<()> {
 }
 
 impl MovePlan {
+    /// The room a file takes while it moves: none from one protected zone to another, where it goes as it is.
+    fn takes(&self, from: ZoneKind, size: i64) -> u64 {
+        if from == ZoneKind::Public || self.order.zone == ZoneKind::Public { size.max(0) as u64 } else { 0 }
+    }
+
     /// Adds a folder to the plan, with everything under it when it changes zone.
     fn add_folder(&mut self, conn: &Connection, zone: ZoneKind, id: &str) -> Result<()> {
         let tree = subtree(conn, id)?;
@@ -322,7 +327,7 @@ impl MovePlan {
             self.order.folders.push(NewFolder { parent: places.get(&parent).copied(), name, source: FolderSource::Zone(zone, folder.clone()) });
             for item in items.query_map([&folder], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))? {
                 let (item, size) = item?;
-                self.size += size.max(0) as u64;
+                self.size += self.takes(zone, size);
                 self.order.files.push(Incoming { folder: Some(here), origin: Origin::Item(zone, item) });
             }
             places.insert(folder, here);

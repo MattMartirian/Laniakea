@@ -78,6 +78,23 @@ pub(crate) struct Order {
     pub leave_out: bool,
 }
 
+impl Order {
+    /// Whether a file goes from one protected zone to another. It goes as it is, still encrypted, and only its key is
+    /// wrapped again (INV-D6). The key and the file are bound to its id, so it keeps that too.
+    fn keeps_sealed(&self, file: &Incoming) -> bool {
+        self.zone != ZoneKind::Public && matches!(file.origin, Origin::Item(zone, _) if zone != ZoneKind::Public)
+    }
+
+    /// The id each file will have.
+    fn new_ids(&self) -> Vec<String> {
+        let id = |file: &Incoming| match &file.origin {
+            Origin::Item(_, id) if self.keeps_sealed(file) => id.clone(),
+            _ => ids::new_id(),
+        };
+        self.files.iter().map(id).collect()
+    }
+}
+
 /// What became of one file while its copy was made.
 pub(crate) enum Step {
     Ready,
@@ -198,6 +215,25 @@ pub(crate) fn copy_durably(from: &Path, to: &Path) -> Result<()> {
         opened => opened?,
     };
     Ok(written.sync_all()?)
+}
+
+/// Gives a sealed file a second name, which takes no time and no space however big it is. A drive that cannot do that
+/// gets a copy.
+fn link_or_copy(from: &Path, to: &Path) -> Result<()> {
+    fs::create_dir_all(to.parent().ok_or(Error::Database)?)?;
+    match fs::hard_link(from, to) {
+        Ok(()) => return Ok(()),
+        // A transfer that was cut may have left it.
+        Err(err) if err.kind() == ErrorKind::AlreadyExists => fs::remove_file(to)?,
+        Err(err) if err.kind() == ErrorKind::NotFound => return Err(err.into()),
+        Err(_) => {}
+    }
+    write_durably(to, |file| Ok(std::io::copy(&mut File::open(from)?, file)?))?;
+    if hash_file(from)? != hash_file(to)? {
+        let _ = fs::remove_file(to);
+        return Err(Error::VerifyFailed);
+    }
+    Ok(())
 }
 
 /// Renames, giving a program that is just looking at the file (an antivirus, the indexer) a moment to finish.
@@ -323,7 +359,7 @@ impl Library {
         let _turn = self.transfer_turn();
         self.with_index(order.zone, |conn| Self::require_folder(conn, &order.folder_id))?;
         let id = ids::new_id();
-        let items: Vec<String> = order.files.iter().map(|_| ids::new_id()).collect();
+        let items = order.new_ids();
         let copied = self.copy_all(&id, order, &items, sealer, step).and_then(|ready| {
             // From here on nothing else changes the files on disk, a scan of Public included.
             let files = self.files_lock();
@@ -407,6 +443,14 @@ impl Library {
         let mut ready =
             Ready { at, item: item.to_owned(), folder: file.folder, source: None, from: None, staged: false, row: Carried::default(), wrapped: None };
         match &file.origin {
+            Origin::Item(zone, id) if order.keeps_sealed(file) => {
+                ready.row = self.with_index(*zone, |conn| crate::zonemove::meta(conn, id))?;
+                let wrapped = self.with_index(*zone, |conn| Self::item_wrapped_key(conn, id))?;
+                ready.wrapped = Some(sealer.rewrap(*zone, order.zone, id, &wrapped)?);
+                ready.from = Some((*zone, id.clone()));
+                let dest = self.layout.zone_data(&self.zone_dir_name(order.zone)?, id);
+                link_or_copy(&self.layout.zone_data(&self.zone_dir_name(*zone)?, id), &dest)?;
+            }
             Origin::Item(zone, id) => {
                 ready.row = self.with_index(*zone, |conn| crate::zonemove::meta(conn, id))?;
                 let mut from = self.open_item(*zone, id, sealer)?;
@@ -483,10 +527,17 @@ impl Library {
     }
 
     /// A video's picture was drawn by the player, maybe from a moment the user chose, so it goes along instead of being
-    /// made again. Nothing is lost if it cannot.
+    /// made again. A sealed one goes as it is, like its file. Nothing is lost if it cannot.
     fn carry_thumbs(&self, zone: ZoneKind, ready: &[Ready], sealer: &dyn Sealer) {
+        for copy in ready {
+            if let Some((from, id)) = copy.from.as_ref().filter(|(from, id)| *from != ZoneKind::Public && *id == copy.item)
+                && let (Ok(old), Ok(new)) = (self.zone_dir_name(*from), self.zone_dir_name(zone))
+            {
+                let _ = link_or_copy(&self.layout.zone_thumb(&old, id), &self.layout.zone_thumb(&new, id));
+            }
+        }
         for copy in ready.iter().filter(|copy| copy.row.kind == ItemKind::Video.as_str()) {
-            if let Some((from, id)) = &copy.from
+            if let Some((from, id)) = copy.from.as_ref().filter(|(_, id)| *id != copy.item)
                 && let Ok(picture) = self.read_thumb(*from, id, sealer)
             {
                 let _ = self.write_thumb(zone, &copy.item, &picture, sealer);
@@ -791,7 +842,7 @@ impl Library {
     /// Runs a transfer up to the commit, as if the app was closed right after it.
     #[cfg(test)]
     pub(crate) fn cut_after_commit(&self, order: &Order, sealer: &dyn Sealer) {
-        let items: Vec<String> = order.files.iter().map(|_| ids::new_id()).collect();
+        let items = order.new_ids();
         let ready = self.copy_all("cut", order, &items, sealer, &mut |_| {}).unwrap();
         self.with_index(order.zone, |conn| db::durably(conn, || self.commit(conn, "cut", order, &ready))).unwrap();
     }
@@ -870,7 +921,7 @@ mod tests {
 
         /// Runs a transfer up to the commit, as if the app was closed right after it.
         fn cut(&self, library: &Library, order: &Order, committed: bool) -> (String, Vec<Ready>) {
-            let items: Vec<String> = order.files.iter().map(|_| ids::new_id()).collect();
+            let items = order.new_ids();
             let ready = library.copy_all("t1", order, &items, &self.sealer, &mut |_| {}).unwrap();
             if committed {
                 library.with_index(order.zone, |conn| db::durably(conn, || library.commit(conn, "t1", order, &ready))).unwrap();

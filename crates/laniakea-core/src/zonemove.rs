@@ -1,9 +1,9 @@
 //! Moving items between zones (docs/protected-zones.md, step 8).
 //!
-//! Within one zone a move is a change in its index (the sealed file does not move). Across zones the file is
-//! read (and decrypted if it came from a protected zone), written to the target (and sealed if it goes to a
-//! protected zone), read back and compared, and only then does the source disappear (INV-D4, D6). A failure at
-//! any point leaves the original where it was.
+//! Within one zone a move is a change in its index (the sealed file does not move). Between protected zones the sealed
+//! file goes as it is and only its key is wrapped again (INV-D6). To or from Public the file is read (and decrypted if
+//! it came from a protected zone), written to the target (and sealed if it goes to one), read back and compared, and
+//! only then does the source disappear (INV-D4). A failure at any point leaves the original where it was.
 
 use std::fs;
 use std::io::Read;
@@ -350,6 +350,25 @@ mod tests {
         }
         assert!(fs::read(dir.path().join("Public/clip.mp4")).unwrap() == bytes);
         assert_eq!(library.move_items_traced(&[id], crate::PUBLIC_ROOT, &sealer, &BOTH).unwrap().refused, 0, "already there is not refused");
+    }
+
+    #[test]
+    fn between_protected_zones_a_file_goes_as_it_is_and_takes_no_room() {
+        let (_dir, library, id) = setup();
+        let sealer = FakeSealer(Mutex::new(0));
+        let id = library.move_items_traced(&[id], root_of(ZoneKind::Private), &sealer, &BOTH).unwrap().moved[0].to.clone();
+        library.zone_thumbnail(ZoneKind::Private, &id, &sealer).unwrap();
+        let places = |zone| {
+            let dir = library.zone_dir_name(zone).unwrap();
+            [library.layout.zone_data(&dir, &id), library.layout.zone_thumb(&dir, &id)]
+        };
+        let sealed = places(ZoneKind::Private).map(|path| fs::read(path).unwrap());
+        assert_eq!(library.plan_move(std::slice::from_ref(&id), &[], root_of(ZoneKind::Hidden), &BOTH).unwrap().space_needed(), 0);
+        let report = library.move_items_traced(std::slice::from_ref(&id), root_of(ZoneKind::Hidden), &sealer, &BOTH).unwrap();
+        assert_eq!(report.moved[0].to, id);
+        assert_eq!(places(ZoneKind::Hidden).map(|path| fs::read(path).unwrap()), sealed);
+        assert!(places(ZoneKind::Private).iter().all(|path| !path.exists()));
+        assert_eq!(library.zone_of_item(&id), ZoneKind::Hidden);
     }
 
     #[test]

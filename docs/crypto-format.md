@@ -71,6 +71,8 @@ A reader derives the block count from the file length: `n = ceil((len - 48) / (B
 
 Rule for writers: a file key encrypts one plaintext, once. Editing a file creates a new file key and a new file id.
 
+A file that goes from one protected zone to another keeps its container, its id and its key; the key is only wrapped again, by the key of the new zone (context `zone id || file id`). Whoever kept the old zone's key and an old copy of its index can therefore still open that file, as they could before it moved.
+
 ## 3. Zone header (`zone.hdr`)
 
 ```text

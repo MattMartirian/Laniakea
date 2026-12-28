@@ -190,6 +190,12 @@ impl GuardianClient {
         self.call(Request::NewFileKey { zone: zone.to_owned(), file: file.to_owned() }, &[]).map(|(_, bytes)| bytes)
     }
 
+    /// The file key of `file`, wrapped by the key of zone `to` instead of the one of `zone`.
+    pub fn rewrap(&self, zone: &str, to: &str, file: &str, wrapped_key: &[u8]) -> Result<Vec<u8>, ClientError> {
+        let request = Request::Rewrap { zone: zone.to_owned(), to: to.to_owned(), file: file.to_owned(), key: to_hex(wrapped_key) };
+        self.call(request, &[]).map(|(_, bytes)| bytes)
+    }
+
     pub fn seal(&self, zone: &str, file: &str, stream: Stream, wrapped_key: &[u8], plaintext: &[u8]) -> Result<Vec<u8>, ClientError> {
         let request = Request::Seal { zone: zone.to_owned(), file: file.to_owned(), stream, key: to_hex(wrapped_key) };
         self.call(request, plaintext).map(|(_, bytes)| bytes)

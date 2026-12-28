@@ -138,6 +138,11 @@ impl Guardian {
                 let wrapped = keys::wrap(zone_key, WrapPurpose::FileKey, &key_context(&zone_id, &file_id), &fresh);
                 done(wrapped.0.to_vec())
             }
+            Request::Rewrap { zone, to, file, key } => {
+                let (file_id, file_key) = self.file_key(&zone, &file, &key)?;
+                let (to_id, to_key) = self.zone(&to)?;
+                done(keys::wrap(to_key, WrapPurpose::FileKey, &key_context(&to_id, &file_id), &file_key).0.to_vec())
+            }
             Request::Seal { zone, file, stream, key } => {
                 let (file_id, file_key) = self.file_key(&zone, &file, &key)?;
                 done(encrypt_to_vec(&file_key, file_id, kind(stream), Params::DEFAULT, payload))

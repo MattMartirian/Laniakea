@@ -290,3 +290,20 @@ fn locking_the_zone_ends_a_file_that_was_being_sealed() {
     guardian.unlock(&new.header.encode(), b"pw").unwrap();
     assert_eq!(sealing.write(b"the rest"), Err(ClientError::Refused(Failure::Locked)));
 }
+
+#[test]
+fn a_file_changes_zone_by_wrapping_its_key_again_and_only_with_both_open() {
+    let guardian = client();
+    let (from, to) = (zone(b"one"), zone(b"two"));
+    let (from, to_id) = (guardian.unlock(&from.header.encode(), b"one").unwrap(), hex(&to.header.zone_id));
+    let file = hex(&keys::new_id());
+    let key = guardian.new_file_key(&from, &file).unwrap();
+    let sealed = guardian.seal(&from, &file, Stream::Content, &key, b"the same file").unwrap();
+    assert!(matches!(guardian.rewrap(&from, &to_id, &file, &key), Err(ClientError::Refused(Failure::Locked))));
+    guardian.unlock(&to.header.encode(), b"two").unwrap();
+    let moved = guardian.rewrap(&from, &to_id, &file, &key).unwrap();
+    assert_eq!(guardian.open(&to_id, &file, Stream::Content, &moved, &sealed).unwrap(), b"the same file");
+    // Each wrapped key is only good in its own zone.
+    assert!(guardian.open(&from, &file, Stream::Content, &moved, &sealed).is_err());
+    assert!(guardian.open(&to_id, &file, Stream::Content, &key, &sealed).is_err());
+}

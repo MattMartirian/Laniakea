@@ -220,8 +220,8 @@ Public), done at once: the answer has the `result`. Between zones the files are 
 move between zones makes new items and folders, so the result has, for each one, its old and new id, both zones, the
 folder it came from, its tags (a folder's are those of the files inside) and the tags the target zone did not have
 before (`newTags`). A folder of Public is read from the disk again first, so what was added from the Explorer goes too,
-and the small-picture files Windows leaves in a folder are wiped with it. When something with tags goes to a more visible zone (Hidden, then Private, then Public), the app says
-so ("Moved 2 items to Public. Their tags are now visible there: ...") with an Undo button for about 10 seconds.
+and the small-picture files Windows leaves in a folder are wiped with it. When something with tags goes to a more
+visible zone (Hidden, then Private, then Public), the app says so ("Moved 2 items to Public. Their tags are now visible there: ...") with an Undo button for about 10 seconds.
 Undo (`POST /api/jobs/move/undo`) moves everything back to its folder and then forgets, in the target zone, the
 tags that move had created if no file there uses them, so taking a move back leaves no tag name behind. It only
 reaches zones the session has open; a locked one answers 404 as always. A tag that was already there, or that a

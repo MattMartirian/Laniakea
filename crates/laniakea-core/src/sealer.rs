@@ -16,6 +16,8 @@ pub enum SealStream {
 pub trait Sealer: Send + Sync {
     /// A fresh file key for item `file`, wrapped by the zone key. The wrapped key goes in the index.
     fn new_file_key(&self, zone: ZoneKind, file: &str) -> Result<Vec<u8>>;
+    /// The file key of an item, wrapped by the key of zone `to`: what lets the sealed file go there as it is.
+    fn rewrap(&self, zone: ZoneKind, to: ZoneKind, file: &str, wrapped_key: &[u8]) -> Result<Vec<u8>>;
     /// The encrypted container for `plaintext`, which is small: a thumbnail.
     fn seal(&self, zone: ZoneKind, file: &str, stream: SealStream, wrapped_key: &[u8], plaintext: &[u8]) -> Result<Vec<u8>>;
     /// The plaintext of a small container. Fails if it was modified, or belongs to another file or zone.
@@ -36,6 +38,9 @@ impl<S: Sealer + ?Sized> Sealer for &S {
     fn new_file_key(&self, zone: ZoneKind, file: &str) -> Result<Vec<u8>> {
         (**self).new_file_key(zone, file)
     }
+    fn rewrap(&self, zone: ZoneKind, to: ZoneKind, file: &str, wrapped_key: &[u8]) -> Result<Vec<u8>> {
+        (**self).rewrap(zone, to, file, wrapped_key)
+    }
     fn seal(&self, zone: ZoneKind, file: &str, stream: SealStream, wrapped_key: &[u8], plaintext: &[u8]) -> Result<Vec<u8>> {
         (**self).seal(zone, file, stream, wrapped_key, plaintext)
     }
@@ -55,6 +60,9 @@ pub struct NoSealer;
 
 impl Sealer for NoSealer {
     fn new_file_key(&self, _: ZoneKind, _: &str) -> Result<Vec<u8>> {
+        Err(crate::error::Error::Locked)
+    }
+    fn rewrap(&self, _: ZoneKind, _: ZoneKind, _: &str, _: &[u8]) -> Result<Vec<u8>> {
         Err(crate::error::Error::Locked)
     }
     fn seal(&self, _: ZoneKind, _: &str, _: SealStream, _: &[u8], _: &[u8]) -> Result<Vec<u8>> {
@@ -107,6 +115,9 @@ pub(crate) mod testing {
         fn new_file_key(&self, zone: ZoneKind, file: &str) -> Result<Vec<u8>> {
             self.0.new_file_key(zone, file)
         }
+        fn rewrap(&self, zone: ZoneKind, to: ZoneKind, file: &str, wrapped: &[u8]) -> Result<Vec<u8>> {
+            self.0.rewrap(zone, to, file, wrapped)
+        }
         fn seal(&self, zone: ZoneKind, file: &str, stream: SealStream, wrapped: &[u8], plain: &[u8]) -> Result<Vec<u8>> {
             self.0.seal(zone, file, stream, wrapped, plain)
         }
@@ -140,6 +151,9 @@ pub(crate) mod testing {
             let mut next = self.0.lock().unwrap();
             *next = next.wrapping_add(1);
             Ok(vec![*next])
+        }
+        fn rewrap(&self, _: ZoneKind, _: ZoneKind, _: &str, wrapped: &[u8]) -> Result<Vec<u8>> {
+            Ok(wrapped.to_vec())
         }
         fn seal(&self, _: ZoneKind, file: &str, stream: SealStream, wrapped: &[u8], plain: &[u8]) -> Result<Vec<u8>> {
             Ok(encrypt_to_vec(&key(wrapped), id(file), kind(stream), Params::DEFAULT, plain))

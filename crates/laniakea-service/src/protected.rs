@@ -102,6 +102,10 @@ impl laniakea_core::Sealer for JobSealer<'_> {
         self.guardian.new_file_key(self.zone(zone)?, file).map_err(sealed_error)
     }
 
+    fn rewrap(&self, zone: ZoneKind, to: ZoneKind, file: &str, key: &[u8]) -> laniakea_core::Result<Vec<u8>> {
+        self.guardian.rewrap(self.zone(zone)?, self.zone(to)?, file, key).map_err(sealed_error)
+    }
+
     fn seal(&self, zone: ZoneKind, file: &str, s: laniakea_core::SealStream, key: &[u8], plain: &[u8]) -> laniakea_core::Result<Vec<u8>> {
         self.guardian.seal(self.zone(zone)?, file, stream(s), key, plain).map_err(sealed_error)
     }
@@ -157,6 +161,10 @@ fn stream(s: laniakea_core::SealStream) -> laniakea_guardian::Stream {
 impl laniakea_core::Sealer for GuardianSealer {
     fn new_file_key(&self, zone: ZoneKind, file: &str) -> laniakea_core::Result<Vec<u8>> {
         self.0.guardian.new_file_key(&self.zone(zone)?, file).map_err(sealed_error)
+    }
+
+    fn rewrap(&self, zone: ZoneKind, to: ZoneKind, file: &str, key: &[u8]) -> laniakea_core::Result<Vec<u8>> {
+        self.0.guardian.rewrap(&self.zone(zone)?, &self.zone(to)?, file, key).map_err(sealed_error)
     }
 
     fn seal(&self, zone: ZoneKind, file: &str, s: laniakea_core::SealStream, key: &[u8], plain: &[u8]) -> laniakea_core::Result<Vec<u8>> {
@@ -626,6 +634,9 @@ mod tests {
         impl laniakea_core::Sealer for TestSealer<'_> {
             fn new_file_key(&self, _z: ZoneKind, file: &str) -> laniakea_core::Result<Vec<u8>> {
                 self.guardian.new_file_key(&self.zone, file).map_err(sealed_error)
+            }
+            fn rewrap(&self, _: ZoneKind, _: ZoneKind, _: &str, _: &[u8]) -> laniakea_core::Result<Vec<u8>> {
+                Err(CoreError::Locked)
             }
             fn seal(&self, _z: ZoneKind, file: &str, s: laniakea_core::SealStream, key: &[u8], plain: &[u8]) -> laniakea_core::Result<Vec<u8>> {
                 self.guardian.seal(&self.zone, file, stream(s), key, plain).map_err(sealed_error)

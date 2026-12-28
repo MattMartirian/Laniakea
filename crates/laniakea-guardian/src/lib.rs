@@ -62,6 +62,9 @@ pub enum Request {
     LockAll,
     /// A fresh random file key, wrapped by the zone key; the reply payload is the wrapped key.
     NewFileKey { zone: String, file: String },
+    /// The same file key, wrapped by the key of another zone: the file changes zone without being encrypted again
+    /// (INV-D6). Both zones must be unlocked. The reply payload is the wrapped key.
+    Rewrap { zone: String, to: String, file: String, key: String },
     /// Payload: the plaintext. Reply payload: the encrypted container.
     Seal { zone: String, file: String, stream: Stream, key: String },
     /// Payload: the container. Reply payload: the plaintext.

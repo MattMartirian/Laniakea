@@ -48,7 +48,8 @@ pub struct JobView {
 
 struct Entry {
     view: JobView,
-    /// Which zone the job writes to, or reads from when it exports. A move belongs to the least visible of its zones. Public jobs are never forgotten on a lock.
+    /// Which zone the job writes to, or reads from when it exports. A move belongs to the least visible of its zones.
+    /// Public jobs are never forgotten on a lock.
     zone: ZoneKind,
     /// What a move did, for whoever asks once it ends.
     result: Option<Value>,

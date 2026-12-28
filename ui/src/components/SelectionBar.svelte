@@ -18,7 +18,7 @@
   ];
 
   function run(action: ItemAction): void {
-    if (action === 'tag') tags.bulkOpen = true;
+    if (action === 'tag') tags.editing = [...selection.ids];
     else if (action === 'move') moveItems([...selection.ids]);
     else if (action === 'delete') onDelete();
     else if (action === 'download') void exportItems([...selection.ids], zone);

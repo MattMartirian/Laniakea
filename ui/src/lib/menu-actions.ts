@@ -16,7 +16,7 @@ import {
   exportItems,
   renameFolder,
 } from './library-actions';
-import { toasts } from './state/toasts.svelte';
+import { tags } from './state/tags.svelte';
 import { view } from './state/view.svelte';
 
 export type MenuTarget = 'item' | 'folder' | 'background';
@@ -75,18 +75,8 @@ export interface MenuAction {
   run: (ctx: MenuContext) => void;
 }
 
-function notYet(id: string, count = 1): void {
-  toasts.show(t('actions.mock', { action: t(`menu.action.${id}`), count }));
-}
-
-function plain(id: string, icon: IconName, danger = false): MenuAction {
-  return {
-    id,
-    icon,
-    danger,
-    label: () => t(`menu.action.${id}`),
-    run: (ctx) => notYet(id, ctx.count),
-  };
+function plain(id: string, icon: IconName, danger = false): Omit<MenuAction, 'run'> {
+  return { id, icon, danger, label: () => t(`menu.action.${id}`) };
 }
 
 /** The folder whose view the toggles change; the root counts as one. */
@@ -145,7 +135,7 @@ export const MENU_ACTIONS: Record<MenuTarget, MenuAction[]> = {
       label: (ctx) => t(ctx.zone === 'public' ? 'menu.action.download' : 'actions.export'),
       run: (ctx) => void exportItems(ctx.itemIds?.() ?? [], ctx.zone, ctx.itemName),
     },
-    plain('tag', 'tag'),
+    { ...plain('tag', 'tag'), run: (ctx) => (tags.editing = ctx.itemIds?.() ?? null) },
     { ...plain('move', 'move'), run: (ctx) => moveItems(ctx.itemIds?.() ?? []) },
     {
       ...plain('rename', 'edit'),

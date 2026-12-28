@@ -53,8 +53,6 @@
   "actions.tag": "Edit tags",
   "actions.move": "Move",
   "actions.delete": "Delete",
-  "actions.mock.one": "{action}: not available yet in this preview ({count} item).",
-  "actions.mock.other": "{action}: not available yet in this preview ({count} items).",
   "empty.folder": "This folder is empty",
   "empty.folderBody": "Files you import or save here will show up in this list.",
   "empty.root": "Nothing here yet",

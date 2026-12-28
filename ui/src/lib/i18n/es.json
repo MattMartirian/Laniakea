@@ -53,8 +53,6 @@
   "actions.tag": "Editar etiquetas",
   "actions.move": "Mover",
   "actions.delete": "Eliminar",
-  "actions.mock.one": "{action}: todavía no disponible en esta vista previa ({count} elemento).",
-  "actions.mock.other": "{action}: todavía no disponible en esta vista previa ({count} elementos).",
   "empty.folder": "Esta carpeta está vacía",
   "empty.folderBody": "Los archivos que se importen o guarden aquí aparecerán en esta lista.",
   "empty.root": "Todavía no hay nada",

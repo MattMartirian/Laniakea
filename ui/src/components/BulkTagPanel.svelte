@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * Tags for the whole selection at once. Each tag shows whether it is on all of the chosen files, on
+   * Tags for several files at once: the selection, or what the right-click menu was opened on. Each tag shows whether it is on all of the chosen files, on
    * some or on none, and one click gives it to all of them or takes it off all of them. It reads only the
    * tags this session can read, and the files it counts are those of Public and the open zones. A change
    * can be undone from the message that follows it.
@@ -12,7 +12,6 @@
   import { api } from '../lib/api';
   import type { TagCounts } from '../lib/api/types';
   import { t } from '../lib/i18n/index.svelte';
-  import { selection } from '../lib/state/selection.svelte';
   import { tags } from '../lib/state/tags.svelte';
   import { toasts } from '../lib/state/toasts.svelte';
 
@@ -25,13 +24,13 @@
   const lower = (s: string) => s.trim().toLowerCase();
 
   $effect(() => {
-    if (tags.bulkOpen && !dialog?.open) {
-      ids = [...selection.ids];
+    if (tags.editing && !dialog?.open) {
+      ids = tags.editing;
       text = '';
       void tags.refresh();
       void load();
       dialog?.showModal();
-    } else if (!tags.bulkOpen && dialog?.open) dialog.close();
+    } else if (!tags.editing && dialog?.open) dialog.close();
   });
 
   async function load(): Promise<void> {
@@ -67,7 +66,7 @@
           label: t('bulk.undo'),
           run: async () => {
             await tags.assign(changed, [name]);
-            if (tags.bulkOpen) await load();
+            if (tags.editing) await load();
           },
         });
       } else {
@@ -77,7 +76,7 @@
           label: t('bulk.undo'),
           run: async () => {
             await tags.remove(changed, name);
-            if (tags.bulkOpen) await load();
+            if (tags.editing) await load();
           },
         });
       }
@@ -104,7 +103,7 @@
           label: t('bulk.undo'),
           run: async () => {
             await tags.remove(changed, name);
-            if (tags.bulkOpen) await load();
+            if (tags.editing) await load();
           },
         });
         await load();
@@ -116,7 +115,7 @@
   }
 </script>
 
-<dialog bind:this={dialog} class="dialog" aria-labelledby="bulk-title" onclose={() => (tags.bulkOpen = false)}>
+<dialog bind:this={dialog} class="dialog" aria-labelledby="bulk-title" onclose={() => (tags.editing = null)}>
   <header>
     <h2 id="bulk-title">{t('bulk.title', { count: ids.length })}</h2>
     <button class="btn icon ghost" type="button" aria-label={t('tags.manager.close')} onclick={() => dialog?.close()}>

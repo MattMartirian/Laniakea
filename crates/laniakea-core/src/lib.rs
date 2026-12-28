@@ -33,6 +33,7 @@ mod titles;
 mod trash;
 mod trashbin;
 mod views;
+mod wipe;
 mod zoneimport;
 mod zoneindex;
 mod zonemove;

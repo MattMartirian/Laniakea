@@ -17,6 +17,9 @@ serde_json = "1"
 thiserror = "2"
 zeroize = "1.9"
 
+[target.'cfg(windows)'.dependencies]
+winapi-util = "0.1.11"
+
 [features]
 # Decoding inside this process, for tests only: production always decodes in the worker (docs/process-isolation.md).
 test-decoder = ["laniakea-worker/decode"]

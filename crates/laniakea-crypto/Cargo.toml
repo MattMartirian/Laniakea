@@ -1,6 +1,6 @@
 [package]
 name = "laniakea-crypto"
-version = "0.0.0"
+version = "0.1.0"
 edition.workspace = true
 publish.workspace = true
 description = "Laniakea encryption core: block container, key hierarchy and password slots"

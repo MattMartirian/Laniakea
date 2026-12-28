@@ -2141,7 +2141,7 @@ dependencies = [
 
 [[package]]
 name = "laniakea-core"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "blake3",
  "fs4",
@@ -2160,7 +2160,7 @@ dependencies = [
 
 [[package]]
 name = "laniakea-crypto"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "aead",
  "aead-stream",
@@ -2177,7 +2177,7 @@ dependencies = [
 
 [[package]]
 name = "laniakea-desktop"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "laniakea-service",
  "tauri",
@@ -2187,7 +2187,7 @@ dependencies = [
 
 [[package]]
 name = "laniakea-guardian"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "laniakea-crypto",
  "laniakea-worker",
@@ -2199,7 +2199,7 @@ dependencies = [
 
 [[package]]
 name = "laniakea-service"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "axum",
  "fs4",
@@ -2218,7 +2218,7 @@ dependencies = [
 
 [[package]]
 name = "laniakea-worker"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "blake3",
  "image",

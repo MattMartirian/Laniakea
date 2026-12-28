@@ -1,6 +1,6 @@
 [package]
 name = "laniakea-service"
-version = "0.0.0"
+version = "0.1.0"
 edition.workspace = true
 publish.workspace = true
 description = "Laniakea service: the HTTP API (Axum) over the core, and the web UI it serves"

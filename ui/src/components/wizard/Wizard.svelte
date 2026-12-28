@@ -11,6 +11,7 @@
   import HelpDialog from './HelpDialog.svelte';
   import Reveal from '../Reveal.svelte';
   import WizardGalaxy from './WizardGalaxy.svelte';
+  import RestoreBackup from '../RestoreBackup.svelte';
   import Switch from '../Switch.svelte';
   import { api } from '../../lib/api';
   import type { FolderCheck } from '../../lib/api/types';
@@ -19,13 +20,14 @@
   import { hasNativeDialogs, pickFolder } from '../../lib/native';
   import { mFade, mStep } from '../../lib/motion/transitions';
   import { motion } from '../../lib/motion/index.svelte';
+  import { backup } from '../../lib/state/backup.svelte';
   import { settings } from '../../lib/state/settings.svelte';
   import { THEMES } from '../../lib/themes';
 
   let { onClose, preview = false, suggested = '' }: { onClose: () => void; preview?: boolean; suggested?: string } = $props();
 
   const STEPS = ['welcome', 'location', 'zones', 'master', 'confirm', 'zonepw', 'prefs', 'summary'] as const;
-  type Step = (typeof STEPS)[number] | 'creating' | 'done' | 'extras';
+  type Step = (typeof STEPS)[number] | 'creating' | 'done' | 'extras' | 'restore';
 
   let step = $state<Step>('welcome');
   let dir = $state(1);
@@ -417,6 +419,10 @@
               <dt>{t('wizard.summary.autoLock')}</dt><dd>{autoLock ? t('wizard.summary.autoLock.on', { n: minutes }) : t('wizard.summary.autoLock.off')}</dd>
             </dl>
             <p class="final-warning"><Icon name="shield" size={16} />{t('wizard.summary.warning')}</p>
+          {:else if step === 'restore'}
+            <h2 id="wizard-title">{t('backup.restore.title')}</h2>
+            <p class="lead">{t('wizard.restore.body')}</p>
+            <RestoreBackup />
           {:else if step === 'creating'}
             <h2 id="wizard-title">{t('wizard.creating.title')}</h2>
             <div class="making" aria-live="polite">
@@ -464,12 +470,20 @@
 
     <footer>
       {#if settled === 'welcome'}
-        <button class="btn primary start" type="button" onclick={next}>{t('wizard.start')}</button>
+        <div class="entry">
+          <button class="btn primary start" type="button" onclick={next}>{t('wizard.start')}</button>
+          {#if !preview && hasNativeDialogs()}
+            <button class="btn ghost" type="button" onclick={() => go('restore', 1)}>{t('wizard.restore')}</button>
+          {/if}
+        </div>
       {:else if inFlow}
         <button class="btn" type="button" onclick={back}>{t('wizard.back')}</button>
         <button class="btn primary" type="button" disabled={!canNext} onclick={next}>
           {step === 'summary' ? t('wizard.summary.create') : t('wizard.next')}
         </button>
+      {:else if step === 'restore'}
+        <button class="btn" type="button" disabled={backup.running} onclick={() => go('welcome', -1)}>{t('wizard.back')}</button>
+        <span></span>
       {:else if step === 'done'}
         <button class="btn ghost" type="button" onclick={() => go('extras', 1)}>{t('wizard.done.more')}</button>
         <button class="btn primary" type="button" onclick={onClose}>{t('wizard.done.enter')}</button>
@@ -773,6 +787,13 @@
     to {
       transform: rotate(360deg);
     }
+  }
+  .entry {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
   }
   .problem {
     margin: 0;

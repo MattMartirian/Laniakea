@@ -20,15 +20,15 @@ const DEV_URL: &str = "LANIAKEA_DEV_URL";
 /// dev server in debug builds started by `npm run desktop`.
 fn launch_url(service_launch: &str) -> Result<Url, Box<dyn std::error::Error>> {
     let mut launch: Url = service_launch.parse()?;
-    if cfg!(debug_assertions) {
-        if let Ok(dev) = std::env::var(DEV_URL) {
-            let dev: Url = dev.parse()?;
-            if dev.host_str() != Some("127.0.0.1") && dev.host_str() != Some("localhost") {
-                return Err("the dev URL must be on loopback".into());
-            }
-            launch.set_host(dev.host_str())?;
-            launch.set_port(dev.port()).map_err(|()| "dev URL port")?;
+    if cfg!(debug_assertions)
+        && let Ok(dev) = std::env::var(DEV_URL)
+    {
+        let dev: Url = dev.parse()?;
+        if dev.host_str() != Some("127.0.0.1") && dev.host_str() != Some("localhost") {
+            return Err("the dev URL must be on loopback".into());
         }
+        launch.set_host(dev.host_str())?;
+        launch.set_port(dev.port()).map_err(|()| "dev URL port")?;
     }
     Ok(launch)
 }

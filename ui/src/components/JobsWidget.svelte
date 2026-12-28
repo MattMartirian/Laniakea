@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * Pop-up that slides in from the right while imports, deletes and exports run, with
+   * Pop-up that slides in from the right while imports, deletes, exports and moves run, with
    * a bar per job. A finished job says where its files went and leaves after
    * a few seconds. Settings can turn it off; the header icon always stays.
    */
@@ -46,7 +46,7 @@
     return t(`jobs.${job.kind}.done`, vars);
   }
 
-  const ICONS: Record<JobKind, IconName> = { import: 'upload', delete: 'trash', export: 'download' };
+  const ICONS: Record<JobKind, IconName> = { import: 'upload', delete: 'trash', export: 'download', move: 'move' };
 
   function share(job: TrackedJob): number {
     return job.total === 0 ? 1 : processed(job) / job.total;

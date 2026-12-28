@@ -292,6 +292,24 @@ fn text_marked_in_the_protected_zones_is_nowhere_on_disk_once_they_are_locked() 
     let clip = fill_zone(&s, "private", "zone-private", &private, &source);
     fill_zone(&s, "hidden", "zone-hidden", &hidden, &source);
 
+    // A folder that was in Public and moved to a zone leaves no more there than one that was never in it.
+    let folder = s.post("/api/folders", json!({ "parentId": "zone-public", "name": format!("moved-{private}") })).body["id"].clone();
+    let path = source.join(format!("{private}-moved.png"));
+    fs::write(&path, png_with(&private)).unwrap();
+    s.post("/api/jobs/import", json!({ "folderId": folder, "paths": [path], "mode": "move" }));
+    let item = s.items(folder.as_str().unwrap(), 1)[0]["id"].clone();
+    assert_eq!(fetch(s.addr, &format!("/api/items/{}/thumb", item.as_str().unwrap()), s.cookie, "").0, 200);
+    assert_eq!(s.post("/api/tags/assign", json!({ "ids": [item], "tags": [format!("moved-{private}")] })).status, 200);
+    let moved = s.post("/api/jobs/move", json!({ "folderIds": [folder], "folderId": "zone-private" })).body["id"].clone();
+    for _ in 0..100 {
+        if s.post("/api/jobs/move/result", json!({ "id": moved })).status == 200 {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    let result = s.post("/api/jobs/move/result", json!({ "id": moved })).body;
+    assert_eq!((result["folders"].as_array().unwrap().len(), result["kept"].clone()), (1, json!(0)));
+
     // Locked, with the service still running.
     assert_eq!(s.post("/api/lock", json!({})).status, 200);
     let locked = find(&[&private, &hidden], tmp.path(), started);

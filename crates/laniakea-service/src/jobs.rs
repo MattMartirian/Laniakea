@@ -1,14 +1,15 @@
-//! Long tasks the user starts on purpose (import, delete, export) run as background
+//! Long tasks the user starts on purpose (import, delete, export, move between zones) run as background
 //! jobs, so the UI never waits on them. The UI polls `GET /api/jobs` for
 //! their progress. Jobs report counts and opaque ids only: the UI already
 //! knows the names it asked about. The one exception is the file that made an
-//! import be called off, which goes away with the job.
+//! import or a move be called off, which goes away with the job.
 
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use laniakea_core::ZoneKind;
 use serde::Serialize;
+use serde_json::Value;
 
 use crate::state::secret;
 
@@ -21,6 +22,7 @@ pub enum JobKind {
     Import,
     Delete,
     Export,
+    Move,
 }
 
 #[derive(Clone, Serialize)]
@@ -28,7 +30,7 @@ pub enum JobKind {
 pub struct JobView {
     pub id: String,
     pub kind: JobKind,
-    /// Destination folder of an import.
+    /// Destination folder of an import or a move.
     pub folder_id: Option<String>,
     pub total: u64,
     pub done: u64,
@@ -46,8 +48,10 @@ pub struct JobView {
 
 struct Entry {
     view: JobView,
-    /// Which zone the job writes to, or reads from when it exports. Public jobs are never forgotten on a lock.
+    /// Which zone the job writes to, or reads from when it exports. A move belongs to the least visible of its zones. Public jobs are never forgotten on a lock.
     zone: ZoneKind,
+    /// What a move did, for whoever asks once it ends.
+    result: Option<Value>,
     finished_at: Option<Instant>,
 }
 
@@ -65,7 +69,7 @@ impl Jobs {
     pub fn add(&self, kind: JobKind, folder_id: Option<String>, zone: ZoneKind, total: u64) -> String {
         let id = secret()[..32].to_owned();
         let view = JobView { id: id.clone(), kind, folder_id, total, done: 0, skipped: 0, failed: 0, kept: 0, problem: None, blocked: None, finished: false };
-        self.entries().push(Entry { view, zone, finished_at: None });
+        self.entries().push(Entry { view, zone, result: None, finished_at: None });
         id
     }
 
@@ -93,6 +97,17 @@ impl Jobs {
         if let Some(entry) = self.entries().iter_mut().find(|e| e.view.id == id) {
             entry.view.kept = kept;
         }
+    }
+
+    pub fn set_result(&self, id: &str, result: Value) {
+        if let Some(entry) = self.entries().iter_mut().find(|e| e.view.id == id) {
+            entry.result = Some(result);
+        }
+    }
+
+    /// What a job did, with the zone it belongs to.
+    pub fn result(&self, id: &str) -> Option<(ZoneKind, Value)> {
+        self.entries().iter().find(|e| e.view.id == id).and_then(|e| Some((e.zone, e.result.clone()?)))
     }
 
     /// Ends a job that was called off: what it had counted was taken back.

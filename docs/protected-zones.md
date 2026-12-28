@@ -214,11 +214,15 @@ its log is emptied at once). A tag that only the moved files used goes from Publ
 the tag manager. A drive that remaps blocks (an SSD) may still hold old ones that no program can reach. No API answer
 may be cached by the window. Changing library closes every zone for every session and wipes the guardian first.
 
-A move between zones makes a new item, so `POST /api/items/move` answers `{moved, items}` with, for each item, its
-old and new id, both zones, the folder it came from, its tags and the tags the target zone did not have before
-(`newTags`). When something with tags goes to a more visible zone (Hidden, then Private, then Public), the app says
+Items and whole folders move with `POST /api/jobs/move`. Inside a zone it is a change in the index (and a rename in
+Public), done at once: the answer has the `result`. Between zones the files are copied and the originals deleted
+([transfers.md](transfers.md)), so it runs as a job and `POST /api/jobs/move/result` tells what it did once it ends. A
+move between zones makes new items and folders, so the result has, for each one, its old and new id, both zones, the
+folder it came from, its tags (a folder's are those of the files inside) and the tags the target zone did not have
+before (`newTags`). A folder of Public is read from the disk again first, so what was added from the Explorer goes too,
+and the small-picture files Windows leaves in a folder are wiped with it. When something with tags goes to a more visible zone (Hidden, then Private, then Public), the app says
 so ("Moved 2 items to Public. Their tags are now visible there: ...") with an Undo button for about 10 seconds.
-Undo (`POST /api/items/undo-move`) moves each item back to its folder and then forgets, in the target zone, the
+Undo (`POST /api/jobs/move/undo`) moves everything back to its folder and then forgets, in the target zone, the
 tags that move had created if no file there uses them, so taking a move back leaves no tag name behind. It only
 reaches zones the session has open; a locked one answers 404 as always. A tag that was already there, or that a
 file still uses, is never removed.

@@ -88,11 +88,11 @@ fn a_clean_install_is_set_up_through_the_wizard_calls_and_then_closes() {
     assert_eq!(call(addr, "GET", "/api/tags/pending", Some(session), None).body, json!([]));
     call(addr, "POST", "/api/tags/sync-mode", Some(session), Some(&json!({ "mode": "auto" })));
     // A move answers with what moved (nothing here) and undoing one reaches only zones that are open.
-    let moved = call(addr, "POST", "/api/items/move", Some(session), Some(&json!({ "ids": ["0".repeat(32)], "folderId": "zone-public" })));
-    assert_eq!((moved.body["moved"].clone(), moved.body["items"].clone()), (json!(0), json!([])));
+    let moved = call(addr, "POST", "/api/jobs/move", Some(session), Some(&json!({ "itemIds": ["0".repeat(32)], "folderId": "zone-public" })));
+    assert_eq!((moved.body["result"]["items"].clone(), moved.body["result"]["refused"].clone()), (json!([]), json!(0)));
     let undo =
-        |zone: &str| call(addr, "POST", "/api/items/undo-move", Some(session), Some(&json!({ "moves": [], "newTags": [{ "zone": zone, "names": ["x"] }] })));
-    assert_eq!(undo("private").body["moved"], json!(0));
+        |zone: &str| call(addr, "POST", "/api/jobs/move/undo", Some(session), Some(&json!({ "items": [], "newTags": [{ "zone": zone, "names": ["x"] }] })));
+    assert_eq!(undo("private").status, 200);
     call(addr, "POST", "/api/lock", Some(session), Some(&json!({})));
     assert_eq!(undo("private").status, 404, "a locked zone's tags cannot be touched");
     assert_eq!(call(addr, "POST", "/api/trash/restore", Some(session), Some(&json!({ "zone": "private", "id": "0".repeat(32) }))).status, 404);

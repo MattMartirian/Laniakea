@@ -10,6 +10,8 @@ import {
   deleteFolder,
   deleteItems,
   importInto,
+  canChange,
+  moveFolder,
   moveItems,
   newFolder,
   editItemTitle,
@@ -136,7 +138,7 @@ export const MENU_ACTIONS: Record<MenuTarget, MenuAction[]> = {
       run: (ctx) => void exportItems(ctx.itemIds?.() ?? [], ctx.zone, ctx.itemName),
     },
     { ...plain('tag', 'tag'), run: (ctx) => (tags.editing = ctx.itemIds?.() ?? null) },
-    { ...plain('move', 'move'), run: (ctx) => moveItems(ctx.itemIds?.() ?? []) },
+    { ...plain('move', 'move'), run: (ctx) => moveItems(ctx.itemIds?.() ?? [], ctx.itemName) },
     {
       ...plain('rename', 'edit'),
       label: () => t('menu.action.title'),
@@ -154,6 +156,13 @@ export const MENU_ACTIONS: Record<MenuTarget, MenuAction[]> = {
       ...plain('rename', 'edit'),
       run: (ctx) => {
         if (ctx.folder) renameFolder(ctx.folder);
+      },
+    },
+    {
+      ...plain('move', 'move'),
+      available: (ctx) => canChange(ctx.folder ?? null) && !ctx.folder?.zoneRoot,
+      run: (ctx) => {
+        if (ctx.folder) moveFolder(ctx.folder);
       },
     },
     ...viewToggles,

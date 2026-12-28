@@ -7,7 +7,7 @@ use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use laniakea_core::{ImportMode, ZoneKind};
+use laniakea_core::{ImportMode, Library, ZoneKind};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -52,18 +52,20 @@ async fn cut_transfers(State(state): State<Shared>, headers: HeaderMap) -> ApiRe
     Ok(Json(json!(library(&state)?.take_cut_transfers(&open_zones_of(&state, &headers)))))
 }
 
-/// What an import would take before starting it: how much room it needs, how much is missing, and the files that cannot
+/// The answer about something that has not started: the room it needs, how much is missing, and the files that cannot
 /// come. Only the first few are named.
-async fn check_import(State(state): State<Shared>, headers: HeaderMap, Json(body): Json<ImportBody>) -> ApiResult<Json<Value>> {
+pub(super) fn space_and_blocked(library: &Library, needed: u64, blocked: &[String]) -> Value {
     const NAMED: usize = 20;
+    json!({ "needed": needed, "missing": library.space_missing(needed), "blockedCount": blocked.len(), "blocked": &blocked[..blocked.len().min(NAMED)] })
+}
+
+/// What an import would take before starting it.
+async fn check_import(State(state): State<Shared>, headers: HeaderMap, Json(body): Json<ImportBody>) -> ApiResult<Json<Value>> {
     let zone = allowed(&state, &headers, library(&state)?.zone_of_folder(&body.folder_id))?;
     let checked = blocking(&state, move |l| {
         let plan = l.plan_import(&body.sources());
         let needed = plan.space_needed(zone, body.mode, l.root());
-        let blocked = l.blocked_files(&plan, body.mode);
-        Ok(
-            json!({ "needed": needed, "missing": l.space_missing(needed), "blockedCount": blocked.len(), "blocked": blocked.iter().take(NAMED).collect::<Vec<_>>() }),
-        )
+        Ok(space_and_blocked(l, needed, &l.blocked_files(&plan, body.mode)))
     });
     Ok(Json(checked.await?))
 }

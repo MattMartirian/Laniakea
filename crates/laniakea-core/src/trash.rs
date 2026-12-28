@@ -20,7 +20,7 @@ pub const TRASH_DAYS: i64 = 30;
 const DAY_MS: i64 = 86_400_000;
 
 /// Ids of a folder and every folder under it, deepest last.
-fn subtree(conn: &Connection, id: &str) -> Result<Vec<String>> {
+pub(crate) fn subtree(conn: &Connection, id: &str) -> Result<Vec<String>> {
     let mut stmt = conn.prepare(
         "WITH RECURSIVE sub(id) AS (
             SELECT ?1 UNION ALL SELECT f.id FROM folders f JOIN sub ON f.parent_id = sub.id)

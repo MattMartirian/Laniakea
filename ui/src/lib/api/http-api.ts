@@ -13,7 +13,7 @@ import {
   type FolderView,
   type Job,
   type CutTransfer,
-  type ImportCheck,
+  type TransferCheck,
   type ImportMode,
   type ProtectedSettings,
   type Item,
@@ -23,6 +23,8 @@ import {
   type LibraryStatus,
   type MovedItem,
   type MoveResult,
+  type MoveSource,
+  type MoveStart,
   type PendingTagRename,
   type TagSyncMode,
   type SetupRequest,
@@ -133,7 +135,7 @@ export class HttpApi implements LibraryApi {
     await post(`/folders/${encodeURIComponent(id)}/rename`, { name });
   }
 
-  checkImport(folderId: string, paths: string[], mode: ImportMode): Promise<ImportCheck> {
+  checkImport(folderId: string, paths: string[], mode: ImportMode): Promise<TransferCheck> {
     return post('/jobs/import/check', { folderId, paths, mode });
   }
 
@@ -210,23 +212,33 @@ export class HttpApi implements LibraryApi {
     await post('/views', { changes });
   }
 
-  moveItems(ids: string[], folderId: string): Promise<MoveResult> {
-    return post<MoveResult>('/items/move', { ids, folderId });
+  checkMove(what: MoveSource, folderId: string): Promise<TransferCheck> {
+    return post('/jobs/move/check', { ...what, folderId });
   }
 
-  async undoMove(items: MovedItem[]): Promise<number> {
+  startMove(what: MoveSource, folderId: string, leaveOut: boolean): Promise<MoveStart> {
+    return post('/jobs/move', { ...what, folderId, leaveOut });
+  }
+
+  moveResult(id: string): Promise<MoveResult> {
+    return post('/jobs/move/result', { id });
+  }
+
+  async undoMove(done: MoveResult): Promise<string> {
     const byZone = new Map<ZoneKind, Set<string>>();
-    for (const item of items) {
-      if (item.newTags.length === 0) continue;
-      const names = byZone.get(item.toZone) ?? new Set<string>();
-      item.newTags.forEach((tag) => names.add(tag));
-      byZone.set(item.toZone, names);
+    for (const moved of [...done.items, ...done.folders]) {
+      if (moved.newTags.length === 0) continue;
+      const names = byZone.get(moved.toZone) ?? new Set<string>();
+      moved.newTags.forEach((tag) => names.add(tag));
+      byZone.set(moved.toZone, names);
     }
+    const back = (moved: MovedItem) => ({ id: moved.to, folderId: moved.fromFolder });
     const body = {
-      moves: items.map((item) => ({ id: item.to, folderId: item.fromFolder })),
+      items: done.items.map(back),
+      folders: done.folders.map(back),
       newTags: [...byZone].map(([zone, names]) => ({ zone, names: [...names] })),
     };
-    return (await post<{ moved: number }>('/items/undo-move', body)).moved;
+    return (await post<{ id: string }>('/jobs/move/undo', body)).id;
   }
 
   async reorderItems(folderId: string, ids: string[], before: string | null): Promise<void> {

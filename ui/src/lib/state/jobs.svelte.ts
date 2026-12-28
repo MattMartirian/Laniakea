@@ -1,5 +1,5 @@
 /**
- * Background jobs the user started (import, delete, export): what the header icon
+ * Background jobs the user started (import, delete, export, move between zones): what the header icon
  * and the jobs pop-up show. Polls the service only while a job runs, and
  * refreshes the library as their results land.
  */
@@ -26,11 +26,16 @@ export interface TrackedJob extends Job {
   zone: ZoneKind;
   /** Asks for it again without the files that cannot come, when one of them made it be called off. */
   retry?: () => void;
+  /** Called when it ends, unless it was called off. */
+  onDone?: () => void;
   /** Hidden from the pop-up (lingered long enough, or closed). */
   dismissed: boolean;
   /** Counts toward the header icon's ring (the current batch). */
   inBatch: boolean;
 }
+
+/** What the UI knows about a job and the service does not say. */
+type Details = Partial<Pick<TrackedJob, 'folderLabel' | 'zone' | 'retry' | 'onDone'>>;
 
 class Jobs {
   list = $state<TrackedJob[]>([]);
@@ -57,7 +62,7 @@ class Jobs {
   private lastRefresh = 0;
 
   /** Follows a job the service just started. */
-  track(id: string, kind: JobKind, subject: string, folderLabel = '', zone: ZoneKind = 'public', retry?: () => void): void {
+  track(id: string, kind: JobKind, subject: string, details: Details = {}): void {
     const job: TrackedJob = {
       id,
       kind,
@@ -71,9 +76,9 @@ class Jobs {
       blocked: null,
       finished: false,
       subject,
-      folderLabel,
-      zone,
-      retry,
+      folderLabel: '',
+      zone: 'public',
+      ...details,
       dismissed: false,
       inBatch: true,
     };
@@ -111,6 +116,7 @@ class Jobs {
   private ended(job: TrackedJob): void {
     job.finished = true;
     if (job.problem) this.explain(job);
+    else job.onDone?.();
     setTimeout(() => this.dismiss(job.id), LINGER_MS);
   }
 
@@ -118,9 +124,10 @@ class Jobs {
   private explain(job: TrackedJob): void {
     const vars = { name: job.subject, folder: job.folderLabel, file: job.blocked ?? '' };
     const actions: NoticeAction[] = [{ label: t('common.ok'), run: () => {} }];
-    let text = t(job.problem === 'no_space' ? 'transfer.noSpace' : 'transfer.failed', vars);
+    const what = job.kind === 'move' ? 'move' : 'transfer';
+    let text = t(job.problem === 'no_space' ? 'transfer.noSpace' : `${what}.failed`, vars);
     if (job.blocked) {
-      text = t('transfer.blocked', vars);
+      text = t(`${what}.blocked`, vars);
       if (job.retry) actions.unshift({ label: t('transfer.leaveOut'), run: job.retry });
     }
     notices.ask(text, actions, job.zone);

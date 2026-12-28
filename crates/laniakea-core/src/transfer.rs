@@ -42,7 +42,15 @@ pub(crate) struct NewFolder {
     pub parent: Option<usize>,
     pub name: String,
     /// The folder it comes from, deleted by a move once it is empty.
-    pub source: PathBuf,
+    pub source: FolderSource,
+}
+
+/// Where a folder comes from.
+pub(crate) enum FolderSource {
+    /// A folder outside the library.
+    Disk(PathBuf),
+    /// A folder of another zone.
+    Zone(ZoneKind, String),
 }
 
 /// Where a file comes from.
@@ -80,6 +88,8 @@ pub(crate) enum Step {
 pub(crate) struct Done {
     /// The new id of each file, in the order given; `None` for one that was left out.
     pub items: Vec<Option<String>>,
+    /// The id of each new folder, in the order given.
+    pub folders: Vec<String>,
     /// Originals of a move that could not be deleted. Their copies are in the library.
     pub kept: u64,
 }
@@ -191,7 +201,7 @@ pub(crate) fn copy_durably(from: &Path, to: &Path) -> Result<()> {
 }
 
 /// Renames, giving a program that is just looking at the file (an antivirus, the indexer) a moment to finish.
-fn rename(from: &Path, to: &Path) -> std::io::Result<()> {
+pub(crate) fn rename(from: &Path, to: &Path) -> std::io::Result<()> {
     for _ in 0..10 {
         match fs::rename(from, to) {
             Err(err) if cfg!(windows) && err.kind() == ErrorKind::PermissionDenied => std::thread::sleep(Duration::from_millis(100)),
@@ -268,13 +278,23 @@ fn lines(conn: &Connection, id: &str) -> Result<Vec<Line>> {
 }
 
 /// Id and source of the folders a transfer made, parents first.
-fn made_folders(conn: &Connection, id: &str) -> Result<Vec<(String, PathBuf)>> {
-    let mut stmt = conn.prepare("SELECT folder_id, source FROM transfer_folders WHERE transfer_id = ?1 ORDER BY rowid")?;
-    let rows = stmt.query_map([id], |r| Ok((r.get(0)?, PathBuf::from(r.get::<_, String>(1)?))))?;
+fn made_folders(conn: &Connection, id: &str) -> Result<Vec<(String, FolderSource)>> {
+    let mut stmt = conn.prepare("SELECT folder_id, source, from_zone FROM transfer_folders WHERE transfer_id = ?1 ORDER BY rowid")?;
+    let rows = stmt.query_map([id], |r| {
+        let source: String = r.get(1)?;
+        let zone: Option<String> = r.get(2)?;
+        Ok((
+            r.get(0)?,
+            match zone.as_deref().and_then(zone_of) {
+                Some(zone) => FolderSource::Zone(zone, source),
+                None => FolderSource::Disk(source.into()),
+            },
+        ))
+    })?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
-fn free_folder_name(conn: &Connection, parent: &str, wanted: &str, dir: Option<&Path>) -> Result<String> {
+pub(crate) fn free_folder_name(conn: &Connection, parent: &str, wanted: &str, dir: Option<&Path>) -> Result<String> {
     let mut name = wanted.to_owned();
     for n in 2..10_000 {
         let taken: Option<i32> =
@@ -307,10 +327,10 @@ impl Library {
         let copied = self.copy_all(&id, order, &items, sealer, step).and_then(|ready| {
             // From here on nothing else changes the files on disk, a scan of Public included.
             let files = self.files_lock();
-            self.with_index(order.zone, |conn| db::durably(conn, || self.commit(conn, &id, order, &ready)))?;
-            Ok((ready, files))
+            let folders = self.with_index(order.zone, |conn| db::durably(conn, || self.commit(conn, &id, order, &ready)))?;
+            Ok((ready, folders, files))
         });
-        let (ready, files) = match copied {
+        let (ready, folders, files) = match copied {
             Ok(copied) => copied,
             Err(stopped) => {
                 self.take_back(&id, order.zone, &items);
@@ -321,7 +341,7 @@ impl Library {
             }
         };
         self.unsettle();
-        let mut done = Done { items: vec![None; items.len()], kept: 0 };
+        let mut done = Done { items: vec![None; items.len()], folders, kept: 0 };
         let stuck = if order.zone == ZoneKind::Public { self.place_or_undo(&id, order, &ready)? } else { Vec::new() };
         drop(files);
         for copy in ready.iter().filter(|copy| !stuck.contains(&copy.item)) {
@@ -474,8 +494,8 @@ impl Library {
         }
     }
 
-    /// Adds every folder and file to the index, inside the caller's transaction.
-    fn commit(&self, conn: &Connection, id: &str, order: &Order, ready: &[Ready]) -> Result<()> {
+    /// Adds every folder and file to the index, inside the caller's transaction. Returns the ids of the folders.
+    fn commit(&self, conn: &Connection, id: &str, order: &Order, ready: &[Ready]) -> Result<Vec<String>> {
         Self::require_folder(conn, &order.folder_id)?;
         let public = order.zone == ZoneKind::Public;
         let mut made: Vec<String> = Vec::with_capacity(order.folders.len());
@@ -485,9 +505,13 @@ impl Library {
             let name = free_folder_name(conn, parent, &folder.name, dir.as_deref())?;
             let folder_id = ids::new_id();
             conn.execute("INSERT INTO folders (id, parent_id, name) VALUES (?1, ?2, ?3)", params![folder_id, parent, name])?;
+            let (source, zone) = match &folder.source {
+                FolderSource::Disk(path) => (path.to_string_lossy(), None),
+                FolderSource::Zone(zone, id) => (id.as_str().into(), Some(zone_name(*zone))),
+            };
             conn.execute(
-                "INSERT INTO transfer_folders (transfer_id, folder_id, source) VALUES (?1, ?2, ?3)",
-                params![id, folder_id, folder.source.to_string_lossy()],
+                "INSERT INTO transfer_folders (transfer_id, folder_id, source, from_zone) VALUES (?1, ?2, ?3, ?4)",
+                params![id, folder_id, source, zone],
             )?;
             made.push(folder_id);
         }
@@ -511,7 +535,7 @@ impl Library {
         // One that was left out has nothing to finish, and its original stays.
         conn.execute("DELETE FROM transfer_files WHERE transfer_id = ?1 AND NOT EXISTS (SELECT 1 FROM items WHERE id = item_id)", [id])?;
         conn.execute("UPDATE transfers SET state = 'committed' WHERE id = ?1", [id])?;
-        Ok(())
+        Ok(made)
     }
 
     fn public_path(&self, item: &str) -> Result<PathBuf> {
@@ -598,14 +622,23 @@ impl Library {
                 };
                 kept += u64::from(!gone);
             }
-            if files.iter().any(|line| line.from.as_ref().is_some_and(|(from, _)| *from == ZoneKind::Public)) {
-                // The journal of the Public index still holds the rows that left it; it is emptied at once.
-                self.with_index(ZoneKind::Public, db::flush)?;
-            }
             // Parents were made before their children, so backwards each one is seen once its own are gone. A folder
             // that still holds something is not removed.
             for (_, source) in folders.iter().rev() {
-                let _ = fs::remove_dir(source);
+                match source {
+                    FolderSource::Disk(path) => drop(fs::remove_dir(path)),
+                    FolderSource::Zone(from, folder) => match self.remove_emptied(*from, folder) {
+                        Err(Error::Locked) => return Err(Error::Locked),
+                        done => kept += u64::from(done.is_err()),
+                    },
+                }
+            }
+            let left_public = |from: &ZoneKind| *from == ZoneKind::Public;
+            if files.iter().any(|line| line.from.as_ref().is_some_and(|(from, _)| left_public(from)))
+                || folders.iter().any(|(_, source)| matches!(source, FolderSource::Zone(from, _) if left_public(from)))
+            {
+                // The journal of the Public index still holds the rows that left it; it is emptied at once.
+                self.with_index(ZoneKind::Public, db::flush)?;
             }
         }
         self.close_staging();
@@ -755,6 +788,14 @@ impl Library {
         Ok(())
     }
 
+    /// Runs a transfer up to the commit, as if the app was closed right after it.
+    #[cfg(test)]
+    pub(crate) fn cut_after_commit(&self, order: &Order, sealer: &dyn Sealer) {
+        let items: Vec<String> = order.files.iter().map(|_| ids::new_id()).collect();
+        let ready = self.copy_all("cut", order, &items, sealer, &mut |_| {}).unwrap();
+        self.with_index(order.zone, |conn| db::durably(conn, || self.commit(conn, "cut", order, &ready))).unwrap();
+    }
+
     fn note(&self, zone: ZoneKind, what: CutTransfer) {
         self.cut_transfers.lock().unwrap_or_else(|p| p.into_inner()).push((zone, what));
     }
@@ -819,8 +860,8 @@ mod tests {
         fn order(&self, library: &Library, zone: ZoneKind, moves: bool) -> Order {
             let mut order = Order { zone, folder_id: root_of(zone).into(), folders: Vec::new(), files: Vec::new(), moves, leave_out: false };
             assert!(library.root().is_dir());
-            order.folders.push(NewFolder { parent: None, name: "Trip".into(), source: self.trip() });
-            order.folders.push(NewFolder { parent: Some(0), name: "day".into(), source: self.trip().join("day") });
+            order.folders.push(NewFolder { parent: None, name: "Trip".into(), source: FolderSource::Disk(self.trip()) });
+            order.folders.push(NewFolder { parent: Some(0), name: "day".into(), source: FolderSource::Disk(self.trip().join("day")) });
             for (folder, name) in [(0, "a.txt"), (1, "day/b.txt"), (1, "day/c.txt")] {
                 order.files.push(Incoming { folder: Some(folder), origin: Origin::Outside(self.trip().join(name)) });
             }

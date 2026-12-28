@@ -1,4 +1,4 @@
-//! Items: listing, moving, order and titles.
+//! Items: listing, order and titles.
 
 use axum::extract::{Path, State};
 use axum::http::HeaderMap;
@@ -16,8 +16,6 @@ pub fn routes() -> Router<Shared> {
         .route("/items/list", post(list_items))
         .route("/items/ids", post(list_ids))
         .route("/items/shapes", post(list_shapes))
-        .route("/items/move", post(move_items))
-        .route("/items/undo-move", post(undo_move))
         .route("/items/reorder", post(reorder_items))
         .route("/items/{id}/title", post(set_item_title))
 }
@@ -57,65 +55,6 @@ async fn list_shapes(State(state): State<Shared>, headers: HeaderMap, Json(body)
     folder_zone(&state, &headers, &body.query.folder_id)?;
     let zones = open_zones_of(&state, &headers);
     Ok(Json(json!(blocking(&state, move |l| l.list_shapes_across(&body.query, &zones)).await?)))
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct MoveBody {
-    ids: Vec<String>,
-    folder_id: String,
-}
-
-async fn move_items(State(state): State<Shared>, headers: HeaderMap, Json(body): Json<MoveBody>) -> ApiResult<Json<Value>> {
-    let zones = open_zones_of(&state, &headers);
-    let sealer = crate::protected::GuardianSealer(state.clone());
-    let report = blocking(&state, move |l| l.move_items_traced(&body.ids, &body.folder_id, &sealer, &zones)).await?;
-    Ok(Json(json!({ "moved": report.moved.len(), "refused": report.refused, "items": report.moved })))
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct UndoMoveBody {
-    /// What the move answered: where each item is now and the folder it came from.
-    moves: Vec<UndoStep>,
-    /// Tags that move made visible in a zone; they are forgotten there if nothing uses them.
-    #[serde(default)]
-    new_tags: Vec<UndoTags>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct UndoStep {
-    id: String,
-    folder_id: String,
-}
-
-#[derive(Deserialize)]
-struct UndoTags {
-    zone: ZoneKind,
-    names: Vec<String>,
-}
-
-/// Takes a move back: each item goes to the folder it came from, then the tags the move had made visible in the
-/// target zone are forgotten when no file there uses them. A zone that is locked by now is off limits, as ever.
-async fn undo_move(State(state): State<Shared>, headers: HeaderMap, Json(body): Json<UndoMoveBody>) -> ApiResult<Json<Value>> {
-    let zones = open_zones_of(&state, &headers);
-    for tags in &body.new_tags {
-        allowed(&state, &headers, tags.zone)?;
-    }
-    let sealer = crate::protected::GuardianSealer(state.clone());
-    let restored = blocking(&state, move |l| {
-        let mut back = 0;
-        for step in &body.moves {
-            back += l.move_items_across(std::slice::from_ref(&step.id), &step.folder_id, &sealer, &zones)?;
-        }
-        for tags in &body.new_tags {
-            l.forget_new_tags(tags.zone, &tags.names)?;
-        }
-        Ok(back)
-    })
-    .await?;
-    Ok(Json(json!({ "moved": restored })))
 }
 
 #[derive(Deserialize)]

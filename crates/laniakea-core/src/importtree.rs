@@ -11,7 +11,7 @@ use crate::library::Library;
 use crate::model::{ImportMode, ImportReport, ZoneKind};
 use crate::names::{check_name, is_system_file};
 use crate::sealer::Sealer;
-use crate::transfer::{Incoming, NewFolder, Order, Origin, Step, Stopped, check_access};
+use crate::transfer::{FolderSource, Incoming, NewFolder, Order, Origin, Step, Stopped, check_access};
 
 const MAX_DEPTH: usize = 64;
 /// Left free on the library's drive after an import: the index, thumbnails and Windows need room too.
@@ -65,7 +65,7 @@ impl ImportPlan {
             self.unreadable.push(shown_name(path));
             return;
         };
-        self.folders.push(NewFolder { parent: folder, name, source: path.to_owned() });
+        self.folders.push(NewFolder { parent: folder, name, source: FolderSource::Disk(path.to_owned()) });
         let here = Some(self.folders.len() - 1);
         for entry in entries {
             match entry.and_then(|e| Ok((e.file_type()?, e))) {

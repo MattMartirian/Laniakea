@@ -1,10 +1,10 @@
 /**
  * Library changes started from menus and buttons: new folder, rename,
  * import, export, move and delete. They open the shared dialogs and refresh
- * the views; imports, exports and deletes run as background jobs.
+ * the views; imports, exports, deletes and moves between zones run as background jobs.
  */
 import { api } from './api';
-import { ApiError, type FolderNode, type ImportCheck, type ImportMode, type MoveResult, type ZoneKind } from './api/types';
+import { ApiError, type FolderNode, type TransferCheck, type ImportMode, type MoveResult, type MoveSource, type ZoneKind } from './api/types';
 import { t } from './i18n/index.svelte';
 import { hasNativeDialogs, pickFiles, pickFolder, pickFolders } from './native';
 import { deletePolicy } from './state/deletepolicy.svelte';
@@ -115,51 +115,89 @@ const VISIBILITY: Record<ZoneKind, number> = { hidden: 0, private: 1, public: 2 
 /**
  * Says what a move did. When files go to a more visible zone, their tags go with them and become visible
  * there, so the message says so and offers to take the move back (which also forgets the names it made).
- * What moved is no longer selected: it left the view, and between zones it even has a new id.
+ * What moved is no longer selected: it left the view, and between zones it even has a new id. With `told`, what the
+ * jobs pop-up has said already is not repeated.
  */
-export function announceMove(result: MoveResult, asked = 1): void {
+function announceMove(result: MoveResult, asked: number, told = false): void {
   for (const item of result.items) selection.ids.delete(item.from);
-  const refused = result.refused > 0 ? t('move.refused', { count: result.refused }) : '';
-  if (result.moved === 0) {
-    toasts.show(refused || t('move.already', { count: asked }));
+  const moved = [...result.items, ...result.folders];
+  const refused = !told && result.refused > 0 ? t('move.refused', { count: result.refused }) : '';
+  if (moved.length === 0) {
+    if (!told) toasts.show(refused || t('move.already', { count: asked }));
     return;
   }
   const say = (text: string) => (refused ? `${text} ${refused}` : text);
-  const exposed = result.items.filter((item) => VISIBILITY[item.toZone] > VISIBILITY[item.fromZone] && item.tags.length > 0);
+  const exposed = moved.filter((item) => VISIBILITY[item.toZone] > VISIBILITY[item.fromZone] && item.tags.length > 0);
   if (exposed.length === 0) {
-    toasts.show(say(t('move.done', { count: result.moved })));
+    if (!told) toasts.show(say(t('move.done', { count: moved.length })));
     return;
   }
   const tags = [...new Set(exposed.flatMap((item) => item.tags))];
   const shown = tags.slice(0, 3).join(', ') + (tags.length > 3 ? '…' : '');
   const undo = async () => {
     try {
-      await api.undoMove(result.items);
-      toasts.show(t('move.undone', { count: result.moved }));
-      await library.refresh();
+      const home = [...new Set(moved.map((m) => m.fromZone))].map((zone) => t(`zone.${zone}`)).join(', ');
+      const zone = moved.map((m) => m.fromZone).reduce((a, b) => (VISIBILITY[a] < VISIBILITY[b] ? a : b));
+      jobs.track(await api.undoMove(result), 'move', t('jobs.items', { count: moved.length }), { folderLabel: home, zone });
     } catch (err) {
       toasts.show(errorText(err));
     }
   };
-  toasts.show(say(t('move.visible', { count: result.moved, zone: t(`zone.${exposed[0].toZone}`), tags: shown })), {
+  toasts.show(say(t('move.visible', { count: moved.length, zone: t(`zone.${exposed[0].toZone}`), tags: shown })), {
     label: t('move.undo'),
     run: undo,
   });
 }
 
-/** Moves items into a folder right away (dropped on it), with a note of the result. */
-export async function moveInto(ids: string[], folderId: string): Promise<void> {
-  try {
-    announceMove(await api.moveItems(ids, folderId), ids.length);
+/** Starts a move. Inside a zone it is over at once; between zones the jobs pop-up follows it. */
+export async function startMove(what: MoveSource, folder: FolderNode, name?: string, leaveOut = false): Promise<void> {
+  const count = what.itemIds.length + what.folderIds.length;
+  const started = await api.startMove(what, folder.id, leaveOut);
+  if (started.id === null) {
+    announceMove(started.result, count);
     await library.refresh();
+    return;
+  }
+  const { id, zone } = started;
+  const again = () => void startMove(what, folder, name, true).catch((err) => toasts.show(errorText(err)));
+  jobs.track(id, 'move', name ?? t('jobs.items', { count }), {
+    folderLabel: folderLabel(folder),
+    zone,
+    retry: leaveOut ? undefined : again,
+    // The pop-up already says how it went; what it cannot say is what became visible.
+    onDone: () => void api.moveResult(id).then((result) => announceMove(result, count, settings.showJobsPopup), () => {}),
+  });
+}
+
+/** Checks a move and starts it, unless there is something to ask first. Then it answers with what that is. */
+export async function checkedMove(what: MoveSource, folder: FolderNode, name?: string): Promise<TransferCheck | null> {
+  const check = await api.checkMove(what, folder.id);
+  if (needsReview(check)) return check;
+  await startMove(what, folder, name);
+  return null;
+}
+
+/** Moves items into a folder right away (dropped on it). */
+export async function moveInto(ids: string[], folderId: string): Promise<void> {
+  const folder = library.find(folderId);
+  if (!folder) return;
+  const what = { itemIds: ids, folderIds: [] };
+  try {
+    const check = await checkedMove(what, folder);
+    if (check) dialogs.moving = { what, into: { folder, check } };
   } catch (err) {
     toasts.show(errorText(err));
   }
 }
 
-export function moveItems(ids: string[]): void {
+export function moveItems(ids: string[], name?: string): void {
   if (ids.length === 0) return;
-  dialogs.moving = { ids };
+  dialogs.moving = { what: { itemIds: ids, folderIds: [] }, name: ids.length === 1 ? name : undefined };
+}
+
+/** Moves a folder, with everything in it. */
+export function moveFolder(folder: FolderNode): void {
+  dialogs.moving = { what: { itemIds: [], folderIds: [folder.id] }, name: folder.name };
 }
 
 /** Last part of a local path, for labels only. */
@@ -167,12 +205,12 @@ function baseName(path: string): string {
   return path.split(/[\\/]/).pop() ?? path;
 }
 
-/** An import that takes more room than this says so before it starts. */
-export const BIG_IMPORT = 5_000_000_000;
+/** An import or a move that takes more room than this says so before it starts. */
+export const BIG_TRANSFER = 5_000_000_000;
 
-/** Whether the user has something to decide, or to know, before an import starts. */
-export function needsReview(check: ImportCheck): boolean {
-  return check.missing > 0 || check.blockedCount > 0 || check.needed > BIG_IMPORT;
+/** Whether the user has something to decide, or to know, before an import or a move starts. */
+export function needsReview(check: TransferCheck): boolean {
+  return check.missing > 0 || check.blockedCount > 0 || check.needed > BIG_TRANSFER;
 }
 
 /** Starts a background import; the jobs pop-up and header icon follow it. */
@@ -181,7 +219,7 @@ export async function startImport(folder: FolderNode, paths: string[], mode: Imp
   const subject = paths.length === 1 ? baseName(paths[0]) : t('jobs.files', { count: paths.length });
   const id = await api.startImport(folder.id, paths, mode, leaveOut);
   const again = () => void startImport(folder, paths, mode, true).catch((err) => toasts.show(errorText(err)));
-  jobs.track(id, 'import', subject, folderLabel(folder), folder.zone, leaveOut ? undefined : again);
+  jobs.track(id, 'import', subject, { folderLabel: folderLabel(folder), zone: folder.zone, retry: leaveOut ? undefined : again });
 }
 
 /**
@@ -200,7 +238,7 @@ export async function exportItems(ids: string[], zone: ZoneKind, name?: string):
   if (path === null) return;
   const subject = ids.length === 1 && name ? name : t('jobs.items', { count: ids.length });
   try {
-    jobs.track(await api.startExport(ids, path), 'export', subject, baseName(path) || path, zone);
+    jobs.track(await api.startExport(ids, path), 'export', subject, { folderLabel: baseName(path) || path, zone });
   } catch (err) {
     toasts.show(errorText(err));
   }

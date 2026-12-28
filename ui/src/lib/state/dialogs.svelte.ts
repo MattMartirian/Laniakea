@@ -3,7 +3,7 @@
  * once in App and shows itself while its request is set.
  */
 
-import type { ImportCheck } from '../api/types';
+import type { FolderNode, MoveSource, TransferCheck } from '../api/types';
 
 export interface NameRequest {
   title: string;
@@ -24,11 +24,15 @@ export interface ImportRequest {
   folderLabel: string;
   paths: string[];
   /** Set when the files were already checked and there is something to ask before starting. */
-  check?: ImportCheck;
+  check?: TransferCheck;
 }
 
 export interface MoveRequest {
-  ids: string[];
+  what: MoveSource;
+  /** Name of the one thing that moves, when there is only one. */
+  name?: string;
+  /** Set when the destination was already picked (dropped on it) and there is something to ask before starting. */
+  into?: { folder: FolderNode; check: TransferCheck };
 }
 
 export interface DeleteRequest {

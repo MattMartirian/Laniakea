@@ -10,7 +10,7 @@ use crate::error::{Error, Result};
 use crate::ids::PUBLIC_ROOT;
 use crate::migration;
 
-const SCHEMA_VERSION: i32 = 25;
+const SCHEMA_VERSION: i32 = 26;
 
 const SCHEMA_V1: &str = "
 CREATE TABLE folders (
@@ -417,6 +417,10 @@ fn migrate_to(conn: &Connection, root_id: &str, target: i32) -> Result<()> {
              );
              PRAGMA user_version = 25; COMMIT;",
         )?;
+    }
+    if version < 26 && 26 <= target {
+        // A transfer can bring whole folders of another zone: then `source` is the id the folder has there.
+        conn.execute_batch("BEGIN; ALTER TABLE transfer_folders ADD COLUMN from_zone TEXT; PRAGMA user_version = 26; COMMIT;")?;
     }
     Ok(())
 }

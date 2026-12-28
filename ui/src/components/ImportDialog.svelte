@@ -7,11 +7,12 @@
    * it says so before starting.
    */
   import ErrorText from './ErrorText.svelte';
+  import TransferReview from './TransferReview.svelte';
   import { api } from '../lib/api';
-  import { ApiError, type ImportCheck, type ImportMode } from '../lib/api/types';
+  import { ApiError, type TransferCheck, type ImportMode } from '../lib/api/types';
   import { t } from '../lib/i18n/index.svelte';
   import { formatSize } from '../lib/format';
-  import { BIG_IMPORT, errorText, needsReview, startImport } from '../lib/library-actions';
+  import { errorText, needsReview, startImport } from '../lib/library-actions';
   import { dialogs } from '../lib/state/dialogs.svelte';
   import { library } from '../lib/state/library.svelte';
 
@@ -20,7 +21,7 @@
   let busy = $state(false);
   let error = $state('');
   /** What has to be said before starting; null while the user is still choosing. */
-  let review = $state<ImportCheck | null>(null);
+  let review = $state<TransferCheck | null>(null);
 
   const request = $derived(dialogs.importing);
   const count = $derived(request?.paths.length ?? 0);
@@ -75,25 +76,12 @@
     <form onsubmit={submit}>
       <h2 id="import-title">{t('import.title')}</h2>
       {#if review}
-        <div class="review" role="status">
-          {#if review.missing > 0}
-            <p>{t('import.review.missing', { needed: formatSize(review.needed), missing: formatSize(review.missing) })}</p>
-          {:else}
-            {#if review.blockedCount > 0}
-              <p>{t('import.review.blocked', { count: review.blockedCount, folder: request.folderLabel })}</p>
-              <ul>
-                {#each review.blocked as name, at (at)}<li>{name}</li>{/each}
-                {#if review.blockedCount > review.blocked.length}
-                  <li class="more">{t('import.review.more', { count: review.blockedCount - review.blocked.length })}</li>
-                {/if}
-              </ul>
-              <p>{t('import.review.leaveOut')}</p>
-            {/if}
-            {#if review.needed > BIG_IMPORT}
-              <p>{t(mode === 'move' ? 'import.review.bigMove' : 'import.review.big', { needed: formatSize(review.needed) })}</p>
-            {/if}
-          {/if}
-        </div>
+        <TransferReview
+          check={review}
+          folder={request.folderLabel}
+          leaveOut={t('import.review.leaveOut')}
+          big={t(mode === 'move' ? 'import.review.bigMove' : 'import.review.big', { needed: formatSize(review.needed) })}
+        />
       {:else}
         <p>{t('import.body', { count, folder: request.folderLabel })}</p>
         <fieldset class="choices" disabled={busy}>
@@ -135,16 +123,6 @@
     margin: 0;
     padding: 0;
     border: 0;
-  }
-  .review ul {
-    max-height: 160px;
-    margin: 8px 0;
-    padding-left: 20px;
-    overflow-y: auto;
-    overflow-wrap: anywhere;
-  }
-  .review .more {
-    color: var(--text-2);
   }
   .choice {
     display: flex;

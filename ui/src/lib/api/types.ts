@@ -228,7 +228,7 @@ export interface LibraryStatus {
   defaultLibrary: string;
 }
 
-/** What a move did to one item. A move between zones makes a new item, so the id changes. */
+/** What a move did to one item, or to a folder with everything in it. Between zones the id changes. */
 export interface MovedItem {
   from: string;
   to: string;
@@ -236,17 +236,28 @@ export interface MovedItem {
   toZone: ZoneKind;
   /** The folder it was in, to put it back. */
   fromFolder: string;
+  /** A folder's are those of the files inside. */
   tags: string[];
   /** Tags the target zone did not have before: the move made these names visible there. */
   newTags: string[];
 }
 
 export interface MoveResult {
-  moved: number;
-  /** Items that could not go there and stayed where they were. */
+  /** What could not go there and stayed where it was. */
   refused: number;
+  /** Items that moved on their own. The ones inside a folder that moved are not listed. */
   items: MovedItem[];
+  folders: MovedItem[];
 }
+
+/** What is asked to move, by id. */
+export interface MoveSource {
+  itemIds: string[];
+  folderIds: string[];
+}
+
+/** Inside a zone a move is done at once and comes with its result; between zones it is a job. */
+export type MoveStart = { id: null; result: MoveResult } | { id: string; zone: ZoneKind; result: null };
 
 /** A tag that was renamed in another zone while this one was locked. */
 export interface PendingTagRename {
@@ -286,7 +297,7 @@ export type DeletePolicy = Record<ZoneKind, boolean>;
 /** What to do with the original files when importing. */
 export type ImportMode = 'copy' | 'move';
 
-export type JobKind = 'import' | 'delete' | 'export';
+export type JobKind = 'import' | 'delete' | 'export' | 'move';
 
 /** How protected zones open and lock. All on by default. */
 export interface ProtectedSettings {
@@ -298,8 +309,8 @@ export interface ProtectedSettings {
   lockOnScreenLock: boolean;
 }
 
-/** What an import would take, asked before starting it. */
-export interface ImportCheck {
+/** What an import or a move would take, asked before starting it. */
+export interface TransferCheck {
   /** Bytes it takes on the library's disk while it runs. */
   needed: number;
   /** Bytes the disk lacks for that; 0 when there is room. */
@@ -316,13 +327,13 @@ export interface ImportCheck {
 export type CutTransfer = 'cancelled' | 'cancelledByLock' | 'completed' | 'waiting';
 
 /**
- * A long task the user started on purpose (import, delete, export), running in the
+ * A long task the user started on purpose (import, delete, export, move between zones), running in the
  * background. It carries counts and ids only: the UI keeps the names.
  */
 export interface Job {
   id: string;
   kind: JobKind;
-  /** Destination folder of an import. */
+  /** Destination folder of an import or a move. */
   folderId: string | null;
   total: number;
   done: number;
@@ -412,7 +423,7 @@ export interface LibraryApi {
   createFolder(parentId: string, name: string): Promise<string>;
   renameFolder(id: string, name: string): Promise<void>;
   /** Says how much room an import needs and which files cannot come. */
-  checkImport(folderId: string, paths: string[], mode: ImportMode): Promise<ImportCheck>;
+  checkImport(folderId: string, paths: string[], mode: ImportMode): Promise<TransferCheck>;
   /**
    * Starts importing files in the background; returns the job id. All of them arrive or none does, unless `leaveOut`
    * allows going on without the ones that cannot come.
@@ -448,10 +459,13 @@ export interface LibraryApi {
   listViews(): Promise<FolderView[]>;
   /** Applies all the changes or none. Only for the root and Public folders. */
   setViews(changes: ViewChange[]): Promise<void>;
-  /** Returns how many items were moved. */
-  moveItems(ids: string[], folderId: string): Promise<MoveResult>;
-  /** Takes a move back: the items return to where they were and the tags it made visible are forgotten. */
-  undoMove(items: MovedItem[]): Promise<number>;
+  checkMove(what: MoveSource, folderId: string): Promise<TransferCheck>;
+  /** Moves items and folders. All that changes zone arrives or none does, unless `leaveOut` drops what cannot come. */
+  startMove(what: MoveSource, folderId: string, leaveOut: boolean): Promise<MoveStart>;
+  /** What a move that ran as a job did, once it ends. */
+  moveResult(jobId: string): Promise<MoveResult>;
+  /** Takes a move back: all returns to where it was and the tags it made visible are forgotten. Returns the job id. */
+  undoMove(done: MoveResult): Promise<string>;
   /** What the player saw when it opened a video. Only for videos in Public. */
   setVideoMeta(id: string, meta: { width: number; height: number; duration: number }): Promise<void>;
   /** What the player learned about a song it opened: its length in milliseconds. */

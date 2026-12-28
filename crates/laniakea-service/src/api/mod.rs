@@ -8,6 +8,7 @@ mod folders;
 mod items;
 mod jobs;
 mod library;
+mod moves;
 mod playback;
 mod tags;
 mod trash;
@@ -32,6 +33,7 @@ pub fn routes() -> Router<Shared> {
         .merge(items::routes())
         .merge(jobs::routes())
         .merge(library::routes())
+        .merge(moves::routes())
         .merge(playback::routes())
         .merge(tags::routes())
         .merge(trash::routes())

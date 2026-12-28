@@ -1,6 +1,6 @@
 # Transfers
 
-Importing (copying or moving) and moving files between zones work like a database transaction: either everything arrives
+Importing (copying or moving) and moving files and folders between zones work like a database transaction: either everything arrives
 or nothing does. The code is in `crates/laniakea-core/src/transfer.rs`.
 
 ## Stages
@@ -31,6 +31,6 @@ or because the computer sleeps, does not.
 
 ## Space
 
-Before an import starts the app compares the room it needs with the free space, and does not start if it does not fit.
+Before an import or a move between zones starts the app compares the room it needs with the free space, and does not start if it does not fit.
 Moving needs room for a second copy, because the originals stay until the end; only moving to Public from the same
 drive does not. Above 5 GB the app says how much it will take and asks first.

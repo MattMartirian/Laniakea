@@ -15,9 +15,9 @@ use crate::error::{Error, Result};
 use crate::ids;
 use crate::library::Library;
 use crate::model::ZoneKind;
+use crate::names::is_system_file;
 use crate::played::Played;
 use crate::sealer::Sealer;
-use crate::transfer::{Incoming, Order, Origin};
 use crate::wipe::wipe_file;
 use crate::zones::ZoneRegistry;
 
@@ -38,12 +38,31 @@ pub struct MovedItem {
     pub new_tags: Vec<String>,
 }
 
-/// What became of the items asked to move. One that was already in the folder is in neither count.
-#[derive(Debug, Default)]
+/// What one move did to a folder, with everything in it. Same fields as [`MovedItem`]; the tags are those of the files
+/// inside.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MovedFolder {
+    pub from: String,
+    pub to: String,
+    pub from_zone: ZoneKind,
+    pub to_zone: ZoneKind,
+    pub from_folder: String,
+    pub tags: Vec<String>,
+    pub new_tags: Vec<String>,
+}
+
+/// What became of what was asked to move. What was already in the folder is in neither count.
+#[derive(Debug, Default, Serialize)]
 pub struct MoveReport {
+    /// Items that moved on their own. The ones inside a folder that moved are not listed.
+    #[serde(rename = "items")]
     pub moved: Vec<MovedItem>,
-    /// Items that stayed where they were because they could not go there, such as one another program has open.
+    pub folders: Vec<MovedFolder>,
+    /// What stayed where it was because it could not go there, such as a file another program has open.
     pub refused: u64,
+    /// Originals that could not be deleted, though their copies arrived.
+    pub kept: u64,
 }
 
 /// Everything about an item but its bytes, on its way from one zone to another.
@@ -128,88 +147,10 @@ impl Library {
 
     /// Like [`Library::move_items_across`], but says what happened to each item that moved.
     pub fn move_items_traced(&self, item_ids: &[String], folder_id: &str, sealer: &dyn Sealer, open: &[ZoneKind]) -> Result<MoveReport> {
-        let target = self.zone_of_folder(folder_id);
-        if target != ZoneKind::Public && !open.contains(&target) {
-            return Err(Error::NotFound);
-        }
-        self.with_index(target, |conn| Self::require_folder(conn, folder_id))?;
-        let mut report = MoveReport::default();
-        // What changes zone goes together, as one transaction (`transfer.rs`).
-        let mut across: Vec<MovedItem> = Vec::new();
-        let mut known: std::collections::HashSet<String> = self.with_index(target, |conn| {
-            let mut stmt = conn.prepare("SELECT name FROM tags")?;
-            Ok(stmt.query_map([], |r| r.get::<_, String>(0).map(|name| name.to_lowercase()))?.collect::<rusqlite::Result<_>>()?)
-        })?;
-        for id in item_ids.iter().filter(|id| ids::is_valid_id(id)) {
-            let source = self.zone_of_item(id);
-            if source != ZoneKind::Public && !open.contains(&source) {
-                continue;
-            }
-            let found = self.with_index(source, |conn| {
-                let folder: String = conn.query_row("SELECT folder_id FROM items WHERE id = ?1", [id], |r| r.get(0))?;
-                Ok((folder, meta(conn, id)?.tags))
-            });
-            let Ok((from_folder, tags)) = found else { continue };
-            let item = MovedItem { from: id.clone(), to: id.clone(), from_zone: source, to_zone: target, from_folder, tags, new_tags: Vec::new() };
-            if source != target {
-                if !across.iter().any(|other| other.from == *id) {
-                    across.push(item);
-                }
-                continue;
-            }
-            let done = match target {
-                ZoneKind::Public => self.move_items(std::slice::from_ref(id), folder_id).map(|n| n > 0),
-                zone => self.move_within_zone(zone, id, folder_id),
-            };
-            match done {
-                Ok(true) => report.moved.push(item),
-                Ok(false) => {}
-                Err(_) => report.refused += 1,
-            }
-        }
-        if !across.is_empty() {
-            let order = Order {
-                zone: target,
-                folder_id: folder_id.to_owned(),
-                folders: Vec::new(),
-                files: across.iter().map(|m| Incoming { folder: None, origin: Origin::Item(m.from_zone, m.from.clone()) }).collect(),
-                moves: true,
-                leave_out: true,
-            };
-            let colors = self.tag_colors(&across);
-            let done = self.transfer_all(&order, sealer, &mut |_| {}).map_err(|stopped| stopped.error)?;
-            report.refused += done.kept;
-            for (mut item, to) in across.into_iter().zip(done.items) {
-                let Some(to) = to else {
-                    report.refused += 1;
-                    continue;
-                };
-                item.to = to;
-                item.new_tags = item.tags.iter().filter(|tag| known.insert(tag.to_lowercase())).cloned().collect();
-                for tag in &item.new_tags {
-                    if let Some(color) = colors.get(&(item.from_zone, tag.clone())) {
-                        let _ = self.with_index(target, |conn| Self::set_tag_color_in(conn, tag, color.as_deref()));
-                    }
-                }
-                report.moved.push(item);
-            }
-        }
-        self.unsettle();
+        let plan = self.plan_move(item_ids, &[], folder_id, open)?;
+        let mut report = self.move_plan(plan, true, sealer, &mut |_, _| {}).map_err(|stopped| stopped.error)?;
+        report.refused += report.kept;
         Ok(report)
-    }
-
-    /// The colours of the tags of some items, by the zone each item is in.
-    fn tag_colors(&self, items: &[MovedItem]) -> std::collections::HashMap<(ZoneKind, String), Option<String>> {
-        let mut colors = std::collections::HashMap::new();
-        for item in items {
-            for tag in &item.tags {
-                let read = || {
-                    self.with_index(item.from_zone, |conn| Ok(conn.query_row("SELECT color FROM tags WHERE name = ?1 COLLATE NOCASE", [tag], |r| r.get(0))?))
-                };
-                colors.entry((item.from_zone, tag.clone())).or_insert_with(|| read().ok().flatten());
-            }
-        }
-        colors
     }
 
     /// Removes tags a move made in `zone` and that no file there uses, so taking a move back leaves no trace of
@@ -237,7 +178,7 @@ impl Library {
         Ok(())
     }
 
-    fn move_within_zone(&self, zone: ZoneKind, id: &str, folder_id: &str) -> Result<bool> {
+    pub(crate) fn move_within_zone(&self, zone: ZoneKind, id: &str, folder_id: &str) -> Result<bool> {
         let _files = self.files_lock();
         self.with_zone(zone, |conn| {
             let (name, current): (String, String) =
@@ -294,6 +235,39 @@ impl Library {
             let _ = fs::remove_file(self.layout.zone_data(&dir, id));
             let _ = fs::remove_file(self.layout.zone_thumb(&dir, id));
             Ok(conn.execute("DELETE FROM items WHERE id = ?1", [id]).map(|_| ())?)
+        })
+    }
+
+    /// Takes a folder whose content has moved to another zone out of its own. One that still holds something stays, and
+    /// is not an error. Fails when it is empty and cannot be deleted.
+    pub(crate) fn remove_emptied(&self, zone: ZoneKind, id: &str) -> Result<()> {
+        let _files = self.files_lock();
+        self.with_index(zone, |conn| {
+            let here = conn.query_row("SELECT 1 FROM folders WHERE id = ?1", [id], |_| Ok(())).optional()?;
+            let used: bool =
+                conn.query_row("SELECT EXISTS (SELECT 1 FROM items WHERE folder_id = ?1) OR EXISTS (SELECT 1 FROM folders WHERE parent_id = ?1)", [id], |r| {
+                    r.get(0)
+                })?;
+            if here.is_none() || used {
+                return Ok(());
+            }
+            if zone == ZoneKind::Public {
+                let dir = self.folder_dir(conn, id)?;
+                // What the system leaves in a folder to draw it can hold small pictures of the files that were there.
+                for entry in fs::read_dir(&dir).into_iter().flatten().flatten() {
+                    if is_system_file(&entry.file_name().to_string_lossy()) {
+                        let _ = wipe_file(&entry.path());
+                    }
+                }
+                // The directory before its row, as with a file.
+                match fs::remove_dir(&dir) {
+                    Err(err) if err.kind() != std::io::ErrorKind::NotFound => return Err(err.into()),
+                    _ => {}
+                }
+            }
+            conn.execute("DELETE FROM folder_views WHERE folder_id = ?1", [id])?;
+            conn.execute("DELETE FROM folders WHERE id = ?1", [id])?;
+            Ok(())
         })
     }
 }

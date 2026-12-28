@@ -245,7 +245,7 @@ impl Desk {
 
 /// Which calls move, add or delete files. They would wait for the whole copy, so they are refused meanwhile.
 pub fn needs_files(path: &str) -> bool {
-    let changes = ["/items/move", "/items/undo-move", "/jobs/", "/scan", "/library", "/trash/restore", "/trash/purge", "/trash/empty"];
+    let changes = ["/jobs/", "/scan", "/library", "/trash/restore", "/trash/purge", "/trash/empty"];
     changes.iter().any(|p| path.starts_with(p)) || path == "/folders" || (path.starts_with("/folders/") && path.ends_with("/rename"))
 }
 

@@ -14,7 +14,7 @@ import {
   type FolderView,
   type Job,
   type CutTransfer,
-  type ImportCheck,
+  type TransferCheck,
   type ImportMode,
   type ProtectedSettings,
   type Item,
@@ -24,6 +24,8 @@ import {
   type LibraryStatus,
   type MovedItem,
   type MoveResult,
+  type MoveSource,
+  type MoveStart,
   type PendingTagRename,
   type TagSyncMode,
   type SetupRequest,
@@ -323,7 +325,7 @@ export class MockApi implements LibraryApi {
   }
 
   /** The mock has no files to copy: it only pretends, so progress shows. */
-  async checkImport(): Promise<ImportCheck> {
+  async checkImport(): Promise<TransferCheck> {
     return { needed: 0, missing: 0, blockedCount: 0, blocked: [] };
   }
 
@@ -447,18 +449,27 @@ export class MockApi implements LibraryApi {
     }
   }
 
-  async undoMove(items: MovedItem[]): Promise<number> {
-    let back = 0;
-    for (const item of items) back += (await this.moveItems([item.to], item.fromFolder)).moved;
-    return back;
+  async checkMove(): Promise<TransferCheck> {
+    return { needed: 0, missing: 0, blockedCount: 0, blocked: [] };
   }
 
-  async moveItems(ids: string[], folderId: string): Promise<MoveResult> {
+  async moveResult(): Promise<MoveResult> {
+    throw new ApiError('not_found');
+  }
+
+  async undoMove(done: MoveResult): Promise<string> {
+    const back = (what: 'itemIds' | 'folderIds', moved: MovedItem) => () => {
+      void this.startMove({ itemIds: [], folderIds: [], [what]: [moved.to] }, moved.fromFolder);
+      return true;
+    };
+    return this.runJob('move', null, [...done.items.map((m) => back('itemIds', m)), ...done.folders.map((m) => back('folderIds', m))]);
+  }
+
+  async startMove(what: MoveSource, folderId: string): Promise<MoveStart> {
     const dest = this.find(folderId);
     if (!dest) throw new ApiError('not_found');
-    const wanted = new Set(ids);
-    let moved = 0;
-    const traced: MovedItem[] = [];
+    const wanted = new Set(what.itemIds);
+    const moved: MoveResult = { refused: 0, items: [], folders: [] };
     for (const [from, items] of this.itemCache) {
       if (from === folderId) continue;
       const taken = items.filter((i) => wanted.has(i.id));
@@ -467,16 +478,29 @@ export class MockApi implements LibraryApi {
       const source = this.find(from);
       if (source) source.count -= taken.length;
       for (const item of taken) {
-        traced.push({ from: item.id, to: item.id, fromZone: item.zone, toZone: dest.zone, fromFolder: from, tags: [...item.tags], newTags: item.zone === dest.zone ? [] : [...item.tags] });
+        moved.items.push({ from: item.id, to: item.id, fromZone: item.zone, toZone: dest.zone, fromFolder: from, tags: [...item.tags], newTags: item.zone === dest.zone ? [] : [...item.tags] });
         item.zone = dest.zone;
         this.forget(item.id);
       }
       this.items(dest).push(...taken);
       dest.count += taken.length;
-      moved += taken.length;
+    }
+    for (const id of what.folderIds) {
+      const folder = this.find(id);
+      if (!folder || folder.zoneRoot) continue;
+      if (this.subtree(folder).includes(dest)) throw new ApiError('invalid_request');
+      const parent = this.subtree('root').find((f) => f.children.includes(folder));
+      if (!parent || parent === dest) continue;
+      moved.folders.push({ from: id, to: id, fromZone: folder.zone, toZone: dest.zone, fromFolder: parent.id, tags: [], newTags: [] });
+      parent.children.splice(parent.children.indexOf(folder), 1);
+      dest.children.push(folder);
+      for (const inside of this.subtree(folder)) {
+        inside.zone = dest.zone;
+        for (const item of this.items(inside)) item.zone = dest.zone;
+      }
     }
     this.lastQuery = null;
-    return { moved, refused: 0, items: traced };
+    return { id: null, result: moved };
   }
 
   /** Manual order: position of each placed item in its folder. */
@@ -571,6 +595,11 @@ export class MockApi implements LibraryApi {
       this.itemCache.set(folder.id, items);
     }
     return items;
+  }
+
+  private subtree(folder: FolderRecord | 'root'): FolderRecord[] {
+    const under = (list: FolderRecord[]) => list.flatMap((child) => this.subtree(child));
+    return folder === 'root' ? under(this.zones) : [folder, ...under(folder.children)];
   }
 
   private subtreeItems(folder: FolderRecord | 'root'): Item[] {

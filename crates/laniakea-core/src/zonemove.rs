@@ -24,7 +24,7 @@ use crate::zones::ZoneRegistry;
 
 /// Writes a file through a partial one, and returns once its bytes are on the disk and not only in a cache: the
 /// original is destroyed after this.
-fn write_durably(partial: &Path, dest: &Path, bytes: &[u8]) -> Result<()> {
+pub(crate) fn write_durably(partial: &Path, dest: &Path, bytes: &[u8]) -> Result<()> {
     let written = File::create(partial).and_then(|mut file| file.write_all(bytes).and_then(|()| file.sync_all())).and_then(|()| fs::rename(partial, dest));
     if let Err(err) = written {
         let _ = fs::remove_file(partial);

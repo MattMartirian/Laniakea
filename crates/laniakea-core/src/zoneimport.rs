@@ -17,6 +17,8 @@ use crate::media;
 use crate::model::{ImportMode, ImportReport, ItemKind, ZoneKind};
 use crate::names::check_name;
 use crate::sealer::{SealStream, Sealer};
+use crate::wipe::wipe_file;
+use crate::zonemove::write_durably;
 use crate::zones::ZoneRegistry;
 
 impl Library {
@@ -173,11 +175,7 @@ impl Library {
         let dest = self.layout.zone_data(&zone_dir, &id);
         fs::create_dir_all(dest.parent().ok_or(Error::Database)?)?;
         let partial = dest.with_extension("part");
-        let written = fs::write(&partial, &sealed).and_then(|()| fs::rename(&partial, &dest));
-        if let Err(err) = written {
-            let _ = fs::remove_file(&partial);
-            return Err(err.into());
-        }
+        write_durably(&partial, &dest, &sealed)?;
 
         // The sealed copy must open again and match before anything is promised (and before a move deletes).
         let verified = fs::read(&dest)
@@ -227,7 +225,9 @@ impl Library {
             return Err(err);
         }
         if mode == ImportMode::Move {
-            fs::remove_file(source)?;
+            // The new row has to survive a power cut before the original is destroyed.
+            self.with_zone(kind, crate::db::flush)?;
+            wipe_file(source)?;
         }
         Ok(())
     }

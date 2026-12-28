@@ -4,11 +4,9 @@
    * footer height must match the look the parent used for its layout.
    */
   import Icon from './Icon.svelte';
-  import type { CardVariant } from './views/look';
   import Preview from './Preview.svelte';
   import type { Item } from '../lib/api/types';
   import { t } from '../lib/i18n/index.svelte';
-  import { formatDate } from '../lib/format';
   import { library } from '../lib/state/library.svelte';
   import { settings } from '../lib/state/settings.svelte';
   import { tip } from '../lib/tooltip';
@@ -20,8 +18,7 @@
     selected,
     onToggle,
     onMenu,
-    variant = 'standard',
-    footer = 72,
+    footer,
   }: {
     item: Item | undefined;
     index: number;
@@ -29,8 +26,7 @@
     selected: boolean;
     onToggle: (event: MouseEvent) => void;
     onMenu: (button: HTMLElement) => void;
-    variant?: CardVariant;
-    footer?: number;
+    footer: number;
   } = $props();
 
   /** The padlock marks a file from a protected zone seen outside it; inside the zone's own folders it says nothing new. */
@@ -41,7 +37,7 @@
 
 <div
   id={`row-${index}`}
-  class={['card', variant, { active, selected }]}
+  class={['card', { active, selected }]}
   role="option"
   aria-selected={item ? selected : undefined}
   aria-label={item ? (showZone ? `${item.title}, ${t(`zone.${item.zone}`)}` : item.title) : t('list.loading')}
@@ -49,9 +45,6 @@
   <div class="media">
     {#if item}
       <Preview {item} iconSize={28} />
-      {#if showZone && variant === 'bare'}
-        <span class="zone bare-zone" role="img" aria-label={t(`zone.${item.zone}`)} {@attach tip(t(`zone.${item.zone}`))}><Icon name="unlock" size={20} /></span>
-      {/if}
       <!-- Mouse affordances; keyboard selection uses Space and Shift+F10. -->
       <input
         class="check"
@@ -80,27 +73,15 @@
       <span class="skeleton"></span>
     {/if}
   </div>
-  {#if variant === 'bare'}
+  <div class={['footer', { zoned: showZone }]} style:height={`${footer}px`}>
     {#if item}
-      <span class="overlay">{item.title}</span>
-    {/if}
-  {:else}
-    <div class={['footer', { zoned: showZone }]} style:height={`${footer}px`}>
-      {#if item}
-        {#if showZone}
-          <!-- Files are only listed while their zone is open, so the padlock is the open one. -->
-          <span class="zone" role="img" aria-label={t(`zone.${item.zone}`)} {@attach tip(t(`zone.${item.zone}`))}><Icon name="unlock" size={22} /></span>
-        {/if}
-        <span class="title">{item.title}</span>
-        {#if variant === 'standard'}
-          <span class="meta">
-            <Icon name={item.kind} size={12} />
-            {item.source ?? formatDate(item.modified)}
-          </span>
-        {/if}
+      {#if showZone}
+        <!-- Files are only listed while their zone is open, so the padlock is the open one. -->
+        <span class="zone" role="img" aria-label={t(`zone.${item.zone}`)} {@attach tip(t(`zone.${item.zone}`))}><Icon name="unlock" size={22} /></span>
       {/if}
-    </div>
-  {/if}
+      <span class="title">{item.title}</span>
+    {/if}
+  </div>
 </div>
 
 <style>
@@ -111,22 +92,19 @@
     flex-direction: column;
     height: 100%;
     overflow: hidden;
-    background: var(--surface-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-m);
-    transition:
-      border-color var(--m-micro) ease-out,
-      transform var(--m-micro) ease-out;
+    /* No frame: the preview sits on the page with a short caption. */
+    background: var(--surface-1);
+    border-radius: var(--radius-s);
+    transition: transform var(--m-micro) ease-out;
   }
   .card:hover {
-    border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
+    background: var(--surface-2);
   }
   :global([data-motion='full']) .card:hover {
     transform: translateY(-1px);
   }
   .card.selected {
-    border-color: var(--accent);
-    box-shadow: 0 0 0 1px var(--accent);
+    box-shadow: 0 0 0 2px var(--accent);
   }
   .card.active {
     outline: 2px solid var(--focus);
@@ -139,7 +117,7 @@
   }
   /*
    * A padlock says the file lives in a protected zone. It sits in the title strip, bottom right, clear of the
-   * extension badge that takes the thumbnail's own corner. Cards with no strip put it in the top right.
+   * extension badge that takes the thumbnail's own corner.
    */
   .zone {
     position: absolute;
@@ -150,16 +128,6 @@
     width: 24px;
     height: 24px;
     color: var(--accent);
-  }
-  .bare-zone {
-    z-index: 2;
-    top: 6px;
-    right: 6px;
-    bottom: auto;
-    width: 26px;
-    height: 26px;
-    border-radius: 50%;
-    background: color-mix(in srgb, var(--surface-1) 80%, transparent);
   }
   .skeleton {
     display: block;
@@ -201,9 +169,10 @@
     position: relative;
     display: flex;
     flex-direction: column;
+    justify-content: center;
     gap: 2px;
     flex: none;
-    padding: 8px 12px;
+    padding: 0 12px;
   }
   /* Room at the right for the padlock. */
   .footer.zoned {
@@ -213,84 +182,10 @@
     display: -webkit-box;
     overflow: hidden;
     -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    font-weight: 600;
-    line-height: 1.3;
-  }
-  /* Dense look: smaller title, flatter card. */
-  .compact {
-    border-radius: var(--radius-s);
-  }
-  .compact .footer {
-    justify-content: center;
-    padding: 6px 10px;
-  }
-  .compact .title {
-    font-size: 13px;
-    font-weight: 500;
-  }
-  /* Bare look: image only; the title appears over it on hover or focus. */
-  .bare {
-    position: relative;
-    border: 0;
-    border-radius: var(--radius-s);
-  }
-  .bare.selected {
-    box-shadow: 0 0 0 3px var(--accent);
-  }
-  .overlay {
-    position: absolute;
-    inset: auto 0 0 0;
-    padding: 24px 10px 8px;
-    background: linear-gradient(transparent, rgb(0 0 0 / 0.7));
-    color: #fff;
-    font-size: 13px;
-    font-weight: 500;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    opacity: 0;
-    transition: opacity var(--m-micro) ease-out;
-  }
-  .bare:hover .overlay,
-  .bare.active .overlay,
-  .bare.selected .overlay {
-    opacity: 1;
-  }
-  /* Flush look: no frame, the preview sits on the page with a short caption. */
-  .flush {
-    border: 0;
-    border-radius: var(--radius-s);
-    background: var(--surface-1);
-  }
-  .flush:hover {
-    background: var(--surface-2);
-  }
-  .flush .footer {
-    justify-content: center;
-    padding: 0 12px;
-  }
-  /* The padlock keeps its room in every look. */
-  .compact .footer.zoned,
-  .flush .footer.zoned {
-    padding-right: 42px;
-  }
-  .flush .title {
     -webkit-line-clamp: 1;
     line-clamp: 1;
     font-size: 14px;
     font-weight: 500;
-  }
-  .flush.selected {
-    box-shadow: 0 0 0 2px var(--accent);
-  }
-  .meta {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    margin-top: auto;
-    font-size: 12px;
-    color: var(--text-3);
+    line-height: 1.3;
   }
 </style>

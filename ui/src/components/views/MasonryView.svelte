@@ -8,7 +8,7 @@
   import type { HTMLAttributes } from 'svelte/elements';
   import FolderCard from '../FolderCard.svelte';
   import ItemCard from '../ItemCard.svelte';
-  import { LOOKS, type CardLook } from './look';
+  import type { CardLook } from './look';
   import { itemOf, type NavKey, type ViewProps } from './types';
 
   const OVERSCAN = 600;
@@ -31,13 +31,13 @@
     onToggle,
     onMenu,
     onEntryContext,
-    look = LOOKS.standard,
+    look,
     scroller = $bindable(),
     ...rest
   }: ViewProps & {
     /** Height / width per entry: from the API for items, fixed for folders. */
     shapes: Float32Array;
-    look?: CardLook;
+    look: CardLook;
     scroller?: HTMLDivElement;
   } & HTMLAttributes<HTMLDivElement> = $props();
 
@@ -202,7 +202,7 @@
         oncontextmenu={(e) => onEntryContext(e, index)}
       >
         {#if data.type === 'folder'}
-          <FolderCard folder={data.folder} {index} active={index === active} variant={look.variant} />
+          <FolderCard folder={data.folder} {index} active={index === active} />
         {:else}
           <ItemCard
             item={itemOf(data)}
@@ -211,7 +211,6 @@
             selected={isSelected(index)}
             onToggle={() => onToggle(index)}
             onMenu={(button) => onMenu(index, button)}
-            variant={look.variant}
             footer={look.footer}
           />
         {/if}

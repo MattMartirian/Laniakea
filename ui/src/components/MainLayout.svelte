@@ -18,7 +18,6 @@
   import ViewBar from './ViewBar.svelte';
   import Welcome from './Welcome.svelte';
   import WindowControls from './WindowControls.svelte';
-  import { LOOKS } from './views/look';
   import type { FolderNode } from '../lib/api/types';
   import { t } from '../lib/i18n/index.svelte';
   import { setNativeFrame } from '../lib/native';
@@ -462,7 +461,7 @@
         </div>
       {/if}
       <div class="list">
-        <ItemList look={LOOKS.flush} showSummary={false} inlineFolders framed={false} />
+        <ItemList />
       </div>
     {/if}
   </main>

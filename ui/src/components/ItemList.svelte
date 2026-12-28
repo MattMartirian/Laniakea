@@ -6,18 +6,16 @@
    */
   import { onDestroy, tick, untrack } from 'svelte';
   import EmptyState from './EmptyState.svelte';
-  import FolderStrip from './FolderStrip.svelte';
   import Galaxy from './Galaxy.svelte';
   import RootOrbit from './RootOrbit.svelte';
   import { type RowData } from './ItemRow.svelte';
   import SelectionBar from './SelectionBar.svelte';
   import Icon from './Icon.svelte';
   import UnlockPanel from './UnlockPanel.svelte';
-  import ViewBar from './ViewBar.svelte';
   import GridView from './views/GridView.svelte';
   import MasonryView from './views/MasonryView.svelte';
   import RowsView from './views/RowsView.svelte';
-  import { LOOKS, type CardLook } from './views/look';
+  import { LOOK } from './views/look';
   import type { NavKey, ViewProps } from './views/types';
   import { api } from '../lib/api';
   import type { FolderNode, FolderSlot, Item, ItemQuery } from '../lib/api/types';
@@ -35,37 +33,9 @@
   import { selection } from '../lib/state/selection.svelte';
   import { settings } from '../lib/state/settings.svelte';
   import { listing } from '../lib/state/listing.svelte';
-  import { view, type ViewMode } from '../lib/state/view.svelte';
+  import { view } from '../lib/state/view.svelte';
   import { zoom } from '../lib/state/zoom.svelte';
   import { viewer } from '../lib/state/viewer.svelte';
-
-  let {
-    look = LOOKS.standard,
-    mode: fixedMode,
-    showSummary = true,
-    showViewBar = true,
-    showFolders = true,
-    inlineFolders = false,
-    framed = true,
-    onOpenItem,
-  }: {
-    /** Card size and style for the masonry and cards views. */
-    look?: CardLook;
-    /** Forces one view and ignores the remembered choice. */
-    mode?: ViewMode;
-    /** Count, scope note and view bar above the items. */
-    showSummary?: boolean;
-    /** Sort and view switcher in the summary row (off when the header has them). */
-    showViewBar?: boolean;
-    /** Subfolder strip (grid views) or folder rows (list views). */
-    showFolders?: boolean;
-    /** Folders sit among the items in every view, where the folder's own choice puts them. */
-    inlineFolders?: boolean;
-    /** A box around the items; without it they sit on the page. */
-    framed?: boolean;
-    /** Opens an item, by its index among items; without it the shared viewer opens. */
-    onOpenItem?: (index: number) => void;
-  } = $props();
 
   const PAGE = 100;
   /** Height / width of a folder card in masonry: the preview of a card in the cards view, so a folder is as big as a file. */
@@ -96,8 +66,8 @@
   let generation = 0;
 
   /** The layout's look with the user's card size applied. */
-  const sized = $derived({ ...look, minColumn: Math.round(look.minColumn * zoom.factor) });
-  const mode = $derived(fixedMode ?? view.mode);
+  const sized = $derived({ ...LOOK, minColumn: Math.round(LOOK.minColumn * zoom.factor) });
+  const mode = $derived(view.mode);
   const rowsMode = $derived(mode === 'list' || mode === 'headlines');
   // Another view is a different set of cards, so there is nothing to glide: the whole area arrives, fading in and
   // rising a little (a fade alone when movement is off; nothing at "none").
@@ -123,7 +93,7 @@
       : (loaded.find((i) => i && i.zone !== 'public' && selection.ids.has(i.id))?.zone ?? 'public'),
   );
   const childFolders = $derived(
-    library.filtering || (inlineFolders ? view.folders === 'none' : !showFolders)
+    library.filtering || view.folders === 'none'
       ? []
       : library.current
         ? library.current.children
@@ -133,7 +103,7 @@
   /** While a folder is being dragged, the folders are laid out among the items even before the view says so. */
   let forceAmong = $state(false);
   const among = $derived(
-    (inlineFolders || rowsMode) && view.ordering === 'manual' && (view.folders === 'among' || forceAmong) && !!library.current,
+    view.ordering === 'manual' && (view.folders === 'among' || forceAmong) && !!library.current,
   );
   /** Where each subfolder sits among the items, in sequence order; only read in `among`. */
   let slots = $state.raw<FolderSlot[]>([]);
@@ -151,9 +121,8 @@
   const hasSubfolders = $derived(
     (library.current ? library.current.children : library.tree).length > 0,
   );
-  /** Otherwise folders are entries only in the list views; grid views show them in a strip. */
-  const folderEntries = $derived(inlineFolders || rowsMode ? folders.length : 0);
-  const foldersLast = $derived(inlineFolders && view.folders === 'last' && !among);
+  const folderEntries = $derived(folders.length);
+  const foldersLast = $derived(view.folders === 'last' && !among);
   /** The galaxy view, or the example galaxy, takes the place of the list. */
   const galaxyOn = $derived(mode === 'galaxy' || (DEVTOOLS && galaxy.demo));
   /** The root with only its folders showing gets a screen of its own in the card views. */
@@ -339,7 +308,7 @@
     const column = Math.max(MIN_CARD, (inner + gap) / wanted - gap - 1);
     // Already as small as it goes: stay put.
     if (direction === -1 && Math.floor((inner + gap) / (column + gap)) <= cols) return;
-    zoom.set(column / look.minColumn);
+    zoom.set(column / LOOK.minColumn);
   }
 
   $effect(() => {
@@ -413,7 +382,6 @@
   function open(index: number): void {
     const data = entry(index);
     if (data.type === 'folder') library.navigate(data.folder.id);
-    else if (data.type === 'item' && onOpenItem) onOpenItem(itemIndex(index));
     else if (data.type === 'item') viewer.index = itemIndex(index);
   }
 
@@ -1344,7 +1312,7 @@
     const id = idAt(index);
     const plain = !event.shiftKey && !event.ctrlKey && !event.metaKey;
     // A folder opens with one click, like in the sidebar.
-    if (inlineFolders && plain && entry(index).type === 'folder') return open(index);
+    if (plain && entry(index).type === 'folder') return open(index);
     if (id && event.shiftKey) {
       if (selection.anchor === null) selection.anchor = active;
       selection.extendTo(index, idAt);
@@ -1384,7 +1352,7 @@
   function onBackgroundClick(event: MouseEvent): void {
     if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey) return;
     const target = event.target as Element;
-    if (target.closest('[id^="row-"], button, input, a, select, textarea, .summary')) return;
+    if (target.closest('[id^="row-"], button, input, a, select, textarea')) return;
     if (selection.size > 0) selection.clear();
     // Nothing stays highlighted either; the arrow keys start again from the top.
     active = -1;
@@ -1405,37 +1373,12 @@
   <div class="middle"><UnlockPanel folder={library.current} /></div>
 {:else}
   <div class="content" role="presentation" oncontextmenu={onBackgroundContext} onclick={onBackgroundClick}>
-    {#if showSummary}
-      <div class="summary">
-        <span role="status">
-          {#if ready && (library.filtering || total > 0 || !hasSubfolders)}
-            {library.filtering
-              ? t('list.results', { count: total })
-              : t('list.itemCount', { count: total })}
-          {/if}
-        </span>
-        {#if library.filtering}
-          <span class="scope">{t('list.scope')}</span>
-        {/if}
-        {#if showViewBar}<ViewBar />{/if}
-      </div>
-    {/if}
-
     <SelectionBar zone={selectionZone} />
 
     {#if galaxyOn}
       <Galaxy demo={galaxy.demo} />
     {:else if orbit}
       <RootOrbit
-        {folders}
-        onOpen={(f) => library.navigate(f.id)}
-        onContext={(e, f) => {
-          e.preventDefault();
-          contextMenu.open(e.clientX, e.clientY, 'folder', folderContext(f));
-        }}
-      />
-    {:else if !rowsMode && !inlineFolders && !rootPending}
-      <FolderStrip
         {folders}
         onOpen={(f) => library.navigate(f.id)}
         onContext={(e, f) => {
@@ -1470,7 +1413,7 @@
         {/if}
       </div>
     {:else if count > 0}
-      <div class={['listbox', { framed }]} bind:this={listboxEl}>
+      <div class="listbox" bind:this={listboxEl}>
         {#if mode === 'masonry'}
           <MasonryView
             bind:this={viewRef}
@@ -1550,18 +1493,6 @@
   .content > .middle {
     height: auto;
   }
-  .summary {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    align-items: center;
-    min-height: 32px;
-    font-size: 13px;
-    color: var(--text-2);
-  }
-  .scope {
-    color: var(--text-3);
-  }
   .listbox {
     flex: 1;
     min-height: 0;
@@ -1605,11 +1536,6 @@
   .span {
     margin-left: 10px;
     color: var(--text-3);
-  }
-  .framed {
-    background: var(--surface-1);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-l);
   }
   /* The area takes the keyboard (arrows, Space, Enter) but is not itself outlined: the focus shows on the item. */
   .listbox :global([tabindex='0']:focus-visible) {

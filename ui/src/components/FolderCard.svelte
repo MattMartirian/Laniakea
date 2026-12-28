@@ -1,7 +1,6 @@
 <script lang="ts">
   /** A subfolder among the cards of the masonry and cards views. */
   import Icon from './Icon.svelte';
-  import type { CardVariant } from './views/look';
   import type { FolderNode } from '../lib/api/types';
   import { formatCount } from '../lib/format';
   import { t } from '../lib/i18n/index.svelte';
@@ -10,12 +9,10 @@
     folder,
     index,
     active,
-    variant = 'standard',
   }: {
     folder: FolderNode;
     index: number;
     active: boolean;
-    variant?: CardVariant;
   } = $props();
 
   const name = $derived(folder.zoneRoot ? t(`zone.${folder.zone}`) : folder.name);
@@ -23,7 +20,7 @@
 
 <div
   id={`row-${index}`}
-  class={['folder', variant, { active }]}
+  class={['folder', { active }]}
   role="option"
   aria-selected="false"
   aria-label={`${t('list.folder')}: ${name}${folder.locked ? `, ${t('tree.locked')}` : ''}`}
@@ -49,8 +46,7 @@
     height: 100%;
     padding: 8px 12px;
     background: var(--surface-1);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-m);
+    border-radius: var(--radius-s);
     color: var(--text);
     cursor: pointer;
     transition: background-color var(--m-micro) ease-out;
@@ -61,11 +57,6 @@
   .folder.active {
     outline: 2px solid var(--focus);
     outline-offset: 1px;
-  }
-  .flush,
-  .bare {
-    border: 0;
-    border-radius: var(--radius-s);
   }
   .icon {
     display: inline-flex;

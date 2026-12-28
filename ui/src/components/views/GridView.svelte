@@ -4,7 +4,7 @@
   import FolderCard from '../FolderCard.svelte';
   import ItemCard from '../ItemCard.svelte';
   import VirtualList from '../VirtualList.svelte';
-  import { LOOKS, type CardLook } from './look';
+  import type { CardLook } from './look';
   import { itemOf, type NavKey, type ViewProps } from './types';
 
   /** Preview area keeps a 16:10 frame in this view. */
@@ -21,11 +21,11 @@
     onToggle,
     onMenu,
     onEntryContext,
-    look = LOOKS.standard,
+    look,
     scroller = $bindable(),
     ...rest
   }: ViewProps & {
-    look?: CardLook;
+    look: CardLook;
     scroller?: HTMLDivElement;
   } & HTMLAttributes<HTMLDivElement> = $props();
 
@@ -87,7 +87,7 @@
               oncontextmenu={(e) => onEntryContext(e, index)}
             >
               {#if data.type === 'folder'}
-                <FolderCard folder={data.folder} {index} active={index === active} variant={look.variant} />
+                <FolderCard folder={data.folder} {index} active={index === active} />
               {:else}
                 <ItemCard
                   item={itemOf(data)}
@@ -96,7 +96,6 @@
                   selected={isSelected(index)}
                   onToggle={() => onToggle(index)}
                   onMenu={(button) => onMenu(index, button)}
-                  variant={look.variant}
                   footer={look.footer}
                 />
               {/if}

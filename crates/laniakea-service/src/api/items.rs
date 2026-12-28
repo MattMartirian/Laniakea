@@ -69,8 +69,8 @@ struct MoveBody {
 async fn move_items(State(state): State<Shared>, headers: HeaderMap, Json(body): Json<MoveBody>) -> ApiResult<Json<Value>> {
     let zones = open_zones_of(&state, &headers);
     let sealer = crate::protected::GuardianSealer(state.clone());
-    let moved = blocking(&state, move |l| l.move_items_traced(&body.ids, &body.folder_id, &sealer, &zones)).await?;
-    Ok(Json(json!({ "moved": moved.len(), "items": moved })))
+    let report = blocking(&state, move |l| l.move_items_traced(&body.ids, &body.folder_id, &sealer, &zones)).await?;
+    Ok(Json(json!({ "moved": report.moved.len(), "refused": report.refused, "items": report.moved })))
 }
 
 #[derive(Deserialize)]

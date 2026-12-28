@@ -66,5 +66,5 @@ pub use tagsync::PendingRename;
 pub use trash::TRASH_DAYS;
 pub use trashbin::TrashEntry;
 pub use views::{FolderView, ViewChange, ViewField};
-pub use zonemove::MovedItem;
+pub use zonemove::{MoveReport, MovedItem};
 pub use zones::{ZoneEntry, ZoneRegistry};

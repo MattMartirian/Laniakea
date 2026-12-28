@@ -243,6 +243,8 @@ export interface MovedItem {
 
 export interface MoveResult {
   moved: number;
+  /** Items that could not go there and stayed where they were. */
+  refused: number;
   items: MovedItem[];
 }
 

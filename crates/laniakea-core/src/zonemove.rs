@@ -50,6 +50,14 @@ pub struct MovedItem {
     pub new_tags: Vec<String>,
 }
 
+/// What became of the items asked to move. One that was already in the folder is in neither count.
+#[derive(Debug, Default)]
+pub struct MoveReport {
+    pub moved: Vec<MovedItem>,
+    /// Items that stayed where they were because they could not go there, such as a video into a protected zone.
+    pub refused: u64,
+}
+
 /// An item with its bytes in the clear, in memory only, on its way from one zone to another.
 pub(crate) struct Carried {
     file_name: String,
@@ -125,17 +133,17 @@ impl Library {
     /// Moves items to a folder of any zone. `open` lists the protected zones the caller may touch; an item or
     /// folder of another zone is skipped as if it did not exist. Returns how many were moved.
     pub fn move_items_across(&self, item_ids: &[String], folder_id: &str, sealer: &dyn Sealer, open: &[ZoneKind]) -> Result<u64> {
-        Ok(self.move_items_traced(item_ids, folder_id, sealer, open)?.len() as u64)
+        Ok(self.move_items_traced(item_ids, folder_id, sealer, open)?.moved.len() as u64)
     }
 
     /// Like [`Library::move_items_across`], but says what happened to each item that moved.
-    pub fn move_items_traced(&self, item_ids: &[String], folder_id: &str, sealer: &dyn Sealer, open: &[ZoneKind]) -> Result<Vec<MovedItem>> {
+    pub fn move_items_traced(&self, item_ids: &[String], folder_id: &str, sealer: &dyn Sealer, open: &[ZoneKind]) -> Result<MoveReport> {
         let target = self.zone_of_folder(folder_id);
         if target != ZoneKind::Public && !open.contains(&target) {
             return Err(Error::NotFound);
         }
         self.with_index(target, |conn| Self::require_folder(conn, folder_id))?;
-        let mut moved = Vec::new();
+        let mut report = MoveReport::default();
         for id in item_ids.iter().filter(|id| ids::is_valid_id(id)) {
             let source = self.zone_of_item(id);
             if source != ZoneKind::Public && !open.contains(&source) {
@@ -155,16 +163,18 @@ impl Library {
                     Err(err) => (Err(err), String::new(), Vec::new()),
                 },
             };
-            if done.unwrap_or(false) {
-                moved.push(MovedItem { from: id.clone(), to, from_zone: source, to_zone: target, from_folder, tags, new_tags });
+            match done {
+                Ok(true) => report.moved.push(MovedItem { from: id.clone(), to, from_zone: source, to_zone: target, from_folder, tags, new_tags }),
+                Ok(false) => {}
+                Err(_) => report.refused += 1,
             }
         }
         self.unsettle();
         // The journal of the Public index still holds the rows that left it; it is emptied at once.
-        if moved.iter().any(|m| m.from_zone == ZoneKind::Public && m.to_zone != ZoneKind::Public) {
+        if report.moved.iter().any(|m| m.from_zone == ZoneKind::Public && m.to_zone != ZoneKind::Public) {
             self.with_index(ZoneKind::Public, crate::db::flush)?;
         }
-        Ok(moved)
+        Ok(report)
     }
 
     /// Removes tags a move made in `zone` and that no file there uses, so taking a move back leaves no trace of
@@ -389,7 +399,11 @@ mod tests {
         library.import(crate::PUBLIC_ROOT, &[&clip], crate::model::ImportMode::Copy).unwrap();
         let id: String = library.db().query_row("SELECT id FROM items WHERE kind = 'video'", [], |r| r.get(0)).unwrap();
 
-        assert_eq!(library.move_items_across(&[id], root_of(ZoneKind::Private), &sealer, &BOTH).unwrap(), 0);
+        let report = library.move_items_traced(std::slice::from_ref(&id), root_of(ZoneKind::Private), &sealer, &BOTH).unwrap();
+        assert_eq!((report.moved.len(), report.refused), (0, 1));
+        // Already there is not the same as refused.
+        let report = library.move_items_traced(&[id], crate::PUBLIC_ROOT, &sealer, &BOTH).unwrap();
+        assert_eq!((report.moved.len(), report.refused), (0, 0));
         assert!(dir.path().join("Public/clip.mp4").is_file());
         assert!(names(&library, ZoneKind::Private).is_empty());
     }
@@ -450,7 +464,7 @@ mod tests {
         let sealer = FakeSealer(Mutex::new(0));
         let private = root_of(ZoneKind::Private);
         // Public -> Private: a less visible zone, the tags are new there but nothing becomes more visible.
-        let first = library.move_items_traced(std::slice::from_ref(&id), private, &sealer, &BOTH).unwrap();
+        let first = library.move_items_traced(std::slice::from_ref(&id), private, &sealer, &BOTH).unwrap().moved;
         assert_eq!(first.len(), 1);
         assert_eq!((first[0].from_zone, first[0].to_zone), (ZoneKind::Public, ZoneKind::Private));
         assert_eq!(first[0].from_folder, crate::PUBLIC_ROOT);
@@ -458,11 +472,11 @@ mod tests {
         assert_eq!(first[0].tags, ["holiday", "sun"]);
         assert_eq!(first[0].new_tags, ["holiday", "sun"]);
         // Public forgot both names with the file, so moving back makes them visible there again, and says so.
-        let back = library.move_items_traced(&[first[0].to.clone()], crate::PUBLIC_ROOT, &sealer, &BOTH).unwrap();
+        let back = library.move_items_traced(&[first[0].to.clone()], crate::PUBLIC_ROOT, &sealer, &BOTH).unwrap().moved;
         assert_eq!(back[0].new_tags, ["holiday", "sun"]);
         library.tag_items(&[back[0].to.clone()], &["secret".into()]).unwrap();
-        let again = library.move_items_traced(&[back[0].to.clone()], private, &sealer, &BOTH).unwrap();
-        let there = library.move_items_traced(&[again[0].to.clone()], crate::PUBLIC_ROOT, &sealer, &BOTH).unwrap();
+        let again = library.move_items_traced(&[back[0].to.clone()], private, &sealer, &BOTH).unwrap().moved;
+        let there = library.move_items_traced(&[again[0].to.clone()], crate::PUBLIC_ROOT, &sealer, &BOTH).unwrap().moved;
         assert_eq!(there[0].new_tags, ["holiday", "sun", "secret"]);
         let tag_names = |zone| -> Vec<String> {
             library
@@ -478,7 +492,7 @@ mod tests {
         };
         assert!(tag_names(ZoneKind::Public).contains(&"secret".to_owned()));
         // Moving the file out of Public takes the names with it; there is nothing left to forget.
-        let gone = library.move_items_traced(&[there[0].to.clone()], root_of(ZoneKind::Hidden), &sealer, &BOTH).unwrap();
+        let gone = library.move_items_traced(&[there[0].to.clone()], root_of(ZoneKind::Hidden), &sealer, &BOTH).unwrap().moved;
         assert_eq!(library.forget_new_tags(ZoneKind::Public, &["secret".into(), "nonexistent".into()]).unwrap(), 0);
         assert!(!tag_names(ZoneKind::Public).contains(&"secret".to_owned()));
         assert_eq!(gone[0].new_tags, ["holiday", "sun", "secret"]);

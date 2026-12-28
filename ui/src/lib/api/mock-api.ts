@@ -458,7 +458,7 @@ export class MockApi implements LibraryApi {
       moved += taken.length;
     }
     this.lastQuery = null;
-    return { moved, items: traced };
+    return { moved, refused: 0, items: traced };
   }
 
   /** Manual order: position of each placed item in its folder. */

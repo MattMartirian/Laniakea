@@ -1,5 +1,5 @@
 <script lang="ts">
-  /** Picks the destination folder for moving items. Public folders only. */
+  /** Picks the destination folder for moving items: Public, or any zone that is open. */
   import ErrorText from './ErrorText.svelte';
   import { api } from '../lib/api';
   import type { FolderNode } from '../lib/api/types';
@@ -50,7 +50,7 @@
       const result = await api.moveItems(request.ids, target);
       busy = false;
       dialog?.close();
-      announceMove(result);
+      announceMove(result, request.ids.length);
       await library.refresh();
     } catch (err) {
       busy = false;

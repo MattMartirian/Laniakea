@@ -279,6 +279,8 @@
   "move.already.other": "These items are already in this folder.",
   "move.visible.one": "Moved {count} item to {zone}. Its tags are now visible there: {tags}.",
   "move.visible.other": "Moved {count} items to {zone}. Their tags are now visible there: {tags}.",
+  "move.refused.one": "{count} item could not be moved. Videos and audio cannot go into protected zones yet.",
+  "move.refused.other": "{count} items could not be moved. Videos and audio cannot go into protected zones yet.",
   "move.undo": "Undo",
   "move.undone.one": "Put {count} item back.",
   "move.undone.other": "Put {count} items back.",

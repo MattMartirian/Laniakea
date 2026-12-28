@@ -115,15 +115,19 @@ const VISIBILITY: Record<ZoneKind, number> = { hidden: 0, private: 1, public: 2 
 /**
  * Says what a move did. When files go to a more visible zone, their tags go with them and become visible
  * there, so the message says so and offers to take the move back (which also forgets the names it made).
+ * What moved is no longer selected: it left the view, and between zones it even has a new id.
  */
 export function announceMove(result: MoveResult, asked = 1): void {
+  for (const item of result.items) selection.ids.delete(item.from);
+  const refused = result.refused > 0 ? t('move.refused', { count: result.refused }) : '';
   if (result.moved === 0) {
-    toasts.show(t('move.already', { count: asked }));
+    toasts.show(refused || t('move.already', { count: asked }));
     return;
   }
+  const say = (text: string) => (refused ? `${text} ${refused}` : text);
   const exposed = result.items.filter((item) => VISIBILITY[item.toZone] > VISIBILITY[item.fromZone] && item.tags.length > 0);
   if (exposed.length === 0) {
-    toasts.show(t('move.done', { count: result.moved }));
+    toasts.show(say(t('move.done', { count: result.moved })));
     return;
   }
   const tags = [...new Set(exposed.flatMap((item) => item.tags))];
@@ -137,7 +141,7 @@ export function announceMove(result: MoveResult, asked = 1): void {
       toasts.show(errorText(err));
     }
   };
-  toasts.show(t('move.visible', { count: result.moved, zone: t(`zone.${exposed[0].toZone}`), tags: shown }), {
+  toasts.show(say(t('move.visible', { count: result.moved, zone: t(`zone.${exposed[0].toZone}`), tags: shown })), {
     label: t('move.undo'),
     run: undo,
   });

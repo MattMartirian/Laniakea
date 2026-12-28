@@ -2,6 +2,7 @@
   import Icon, { type IconName } from './Icon.svelte';
   import type { ZoneKind } from '../lib/api/types';
   import { actionLabel, runAction, type ItemAction } from '../lib/actions';
+  import { moveItems } from '../lib/library-actions';
   import { t } from '../lib/i18n/index.svelte';
   import { selection } from '../lib/state/selection.svelte';
   import { tags } from '../lib/state/tags.svelte';
@@ -18,6 +19,7 @@
 
   function run(action: ItemAction): void {
     if (action === 'tag') tags.bulkOpen = true;
+    else if (action === 'move') moveItems([...selection.ids]);
     else if (action === 'delete') onDelete();
     else runAction(action, selection.size, zone);
   }

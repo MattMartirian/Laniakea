@@ -279,6 +279,8 @@
   "move.already.other": "Los elementos ya se encuentran en esta carpeta.",
   "move.visible.one": "Se movió {count} elemento a {zone}. Sus etiquetas ahora se ven ahí: {tags}.",
   "move.visible.other": "Se movieron {count} elementos a {zone}. Sus etiquetas ahora se ven ahí: {tags}.",
+  "move.refused.one": "{count} elemento no se pudo mover. Los videos y audios todavía no van a zonas protegidas.",
+  "move.refused.other": "{count} elementos no se pudieron mover. Los videos y audios todavía no van a zonas protegidas.",
   "move.undo": "Deshacer",
   "move.undone.one": "Se devolvió {count} elemento.",
   "move.undone.other": "Se devolvieron {count} elementos.",

@@ -137,7 +137,7 @@ fn a_zone_that_was_left_out_comes_back_empty_and_the_master_opens_it() {
 fn what_cannot_be_done_is_refused_before_touching_anything() {
     let tmp = tempfile::tempdir().unwrap();
     let app = with_library(&tmp.path().join("old"));
-    let library = tmp.path().join("old/library");
+    let library = tmp.path().join("old").join("library");
     let ask = |path: &Path, parts: Value| app.post("/api/backup", json!({ "path": path, "password": "throwaway", "parts": parts })).body["error"].clone();
     assert_eq!(ask(&library.join("Public").join("x.lkbackup"), whole()), "backup_inside_library");
     assert_eq!(ask(Path::new("relative.lkbackup"), whole()), "invalid_path");

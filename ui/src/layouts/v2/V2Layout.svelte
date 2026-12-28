@@ -44,6 +44,8 @@
   let width = $state(clamp(Number(localStorage.getItem(WIDTH_KEY)) || 260));
   let railed = $state(localStorage.getItem(RAIL_KEY) === '1');
   let dragging = $state(false);
+  let folding = $state(false);
+  let foldTimer: ReturnType<typeof setTimeout> | undefined;
   let tagsOpen = $state(false);
 
   // How much room the bar has decides which of its controls fold into a button with a small panel.
@@ -162,8 +164,15 @@
   const centre = (r: DOMRect) => ({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
   const unit = (v: number) => Math.min(1, Math.max(0, v));
 
+  /** The slot's width is a function of the same progress, so its edge (and the bar to drag on it) glides along. */
+  const slotWidth = (p: number): string => `${RAIL_WIDTH + (width - RAIL_WIDTH) * (1 - p)}px`;
+  let shown = $state(untrack(() => progress));
+
   function render(p: number): void {
+    shown = p;
     if (!slot) return;
+    // At once and not with the next update: what follows measures where things are now.
+    slot.style.setProperty('--slot-width', slotWidth(p));
     const full = slot.querySelector<HTMLElement>('.layer.full');
     if (full) full.style.opacity = String(unit(1 - p * 4));
     slot.style.setProperty('--rail-in', String(unit((p - 0.55) * 2.2)));
@@ -267,6 +276,10 @@
       return;
     }
     folded = !folded;
+    // Only folding eases the width in CSS; the rest of the time it must follow the progress and the pointer exactly.
+    folding = true;
+    clearTimeout(foldTimer);
+    foldTimer = setTimeout(() => (folding = false), motion.duration('view'));
     localStorage.setItem(FOLDED_KEY, folded ? '1' : '0');
   }
 
@@ -320,9 +333,9 @@
 <div class={['v2', { dragging }]}>
   <div
     bind:this={slot}
-    class={['sidebar-slot', { open: drawerOpen, folded }]}
+    class={['sidebar-slot', { open: drawerOpen, folded, folding }]}
     data-phase={phase}
-    style:--slot-width="{rail ? RAIL_WIDTH : width}px"
+    style:--slot-width={slotWidth(shown)}
     style:--full-width="{width}px"
     inert={folded && !drawerOpen ? true : undefined}
   >
@@ -470,6 +483,8 @@
     overflow: hidden;
     background: var(--surface-1);
     border-right: 1px solid var(--border);
+  }
+  .sidebar-slot.folding {
     transition: width var(--m-view) ease-out;
   }
   .layer {
@@ -513,9 +528,6 @@
   .sidebar-slot.folded {
     width: 0;
     border-right: 0;
-  }
-  .dragging .sidebar-slot {
-    transition: none;
   }
   .dragging {
     cursor: col-resize;

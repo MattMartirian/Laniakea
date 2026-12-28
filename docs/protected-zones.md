@@ -181,13 +181,12 @@ Other changes that came with it:
 - The development auto-setup with the password `master` is gone. A development build can run against a
   throwaway home to try a clean first run: `$env:LANIAKEA_HOME = 'C:\temp\lk-test'; npm run desktop`
   (release builds ignore the variable).
-- `POST /api/library` (Settings, Library, change folder) now only switches to a library that already exists
-  and is set up, so a folder can no longer become a library nobody can unlock. A new library comes only from
-  the wizard.
-- A configured library that fails to open (moved drive) leaves the app on the wizard, which would create a new
-  library elsewhere; the old one is untouched on disk. A way to point the app at a moved library from there is
-  not built from there. In Settings, "Use another folder" does it for a moved library: it accepts the library's
-  own folder or the folder that holds a `Library` or `Laniakea` subfolder.
+- `POST /api/library` only opens a library that already exists and is set up, so a folder can no longer become a
+  library nobody can unlock. A new library comes only from the wizard. It takes the library's own folder or the one
+  that holds a `Library` or `Laniakea` subfolder. Settings ("Use another folder") and the wizard use it.
+- When the configured library is not where it was (it moved, or its drive is not connected) nothing is made in its
+  place. The status call says where it was (`lost`) and the wizard starts by asking for its new folder, or to try again.
+  The same page is one click from the welcome, for a library brought from another computer.
 
 Tests: `setup.rs` (folder checks, creation, a second setup refused, cleanup on failure, an unfinished library
 finished, empty passwords refused) and `tests/first_run.rs`, a clean install over HTTP: no settings, the check,

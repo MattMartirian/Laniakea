@@ -26,12 +26,14 @@
   import { settings } from '../../lib/state/settings.svelte';
   import { THEMES } from '../../lib/themes';
 
-  let { onClose, preview = false, suggested = '' }: { onClose: () => void; preview?: boolean; suggested?: string } = $props();
+  let { onClose, preview = false, suggested = '', lost = '' }: { onClose: () => void; preview?: boolean; suggested?: string; lost?: string } = $props();
 
   const STEPS = ['welcome', 'location', 'zones', 'master', 'confirm', 'zonepw', 'prefs', 'summary'] as const;
-  type Step = (typeof STEPS)[number] | 'creating' | 'done' | 'extras' | 'restore';
+  type Step = (typeof STEPS)[number] | 'creating' | 'done' | 'extras' | 'restore' | 'find';
 
-  let step = $state<Step>('welcome');
+  // A library that is not where it was is the first thing to solve, before making another.
+  const first: Step = untrack(() => lost) ? 'find' : 'welcome';
+  let step = $state<Step>(first);
   let dir = $state(1);
 
   // What the user chooses. Nothing leaves this component until "Crear" (and never in the preview).
@@ -91,13 +93,33 @@
     if (picked) chosen = picked;
   }
 
+  /** Opens a library that already exists: one that moved, or that was brought from another computer. */
+  let opening = $state(false);
+  let notFound = $state('');
+  async function openLibrary(path: string): Promise<void> {
+    opening = true;
+    notFound = '';
+    try {
+      await api.chooseLibrary(path);
+      onClose();
+    } catch (err) {
+      notFound = errorText(err);
+    } finally {
+      opening = false;
+    }
+  }
+  async function find(): Promise<void> {
+    const picked = await pickFolder(t('settings.library.pickTitle'), lost || undefined);
+    if (picked) await openLibrary(picked);
+  }
+
   const index = $derived((STEPS as readonly string[]).indexOf(step));
   const inFlow = $derived(index >= 0);
   /**
    * The step the card's frame (panel, header, footer) is drawn for. It trails `step` by the time the leaving
    * page needs to fade out, so the frame never changes under a page that is still on screen.
    */
-  let settled = $state<Step>('welcome');
+  let settled = $state<Step>(first);
   const settling = $derived(step !== settled && (step === 'welcome' || settled === 'welcome'));
   $effect(() => {
     if (step === settled) return;
@@ -430,6 +452,17 @@
             <h2 id="wizard-title">{t('backup.restore.title')}</h2>
             <p class="lead">{t('wizard.restore.body')}</p>
             <RestoreBackup />
+          {:else if step === 'find'}
+            <h2 id="wizard-title">{t(lost ? 'wizard.find.lost.title' : 'wizard.find.title')}</h2>
+            <p class="lead">{t(lost ? 'wizard.find.lost.body' : 'wizard.find.body')}</p>
+            {#if lost}
+              <span class="field-label">{t('wizard.find.lost.field')}</span>
+              <div class="path">
+                <code title={lost}>{lost}</code>
+                <button class="btn" type="button" disabled={opening} onclick={() => void openLibrary(lost)}>{t('wizard.find.retry')}</button>
+              </div>
+            {/if}
+            <ErrorText text={notFound} small reserve />
           {:else if step === 'creating'}
             <h2 id="wizard-title">{t('wizard.creating.title')}</h2>
             <div class="making" aria-live="polite">
@@ -480,6 +513,7 @@
         <div class="entry">
           <button class="btn primary start" type="button" onclick={next}>{t('wizard.start')}</button>
           {#if !preview && hasNativeDialogs()}
+            <button class="btn ghost" type="button" onclick={() => go('find', 1)}>{t('wizard.find')}</button>
             <button class="btn ghost" type="button" onclick={() => go('restore', 1)}>{t('wizard.restore')}</button>
           {/if}
         </div>
@@ -491,6 +525,13 @@
       {:else if step === 'restore'}
         <button class="btn" type="button" disabled={backup.running} onclick={() => go('welcome', -1)}>{t('wizard.back')}</button>
         <span></span>
+      {:else if step === 'find'}
+        <button class="btn" type="button" disabled={opening} onclick={() => go('welcome', -1)}>{t(lost ? 'wizard.find.new' : 'wizard.back')}</button>
+        {#if hasNativeDialogs()}
+          <button class="btn primary" type="button" disabled={opening} onclick={() => void find()}>{opening ? t('setup.busy') : t('wizard.find.pick')}</button>
+        {:else}
+          <span></span>
+        {/if}
       {:else if step === 'done'}
         <button class="btn ghost" type="button" onclick={() => go('extras', 1)}>{t('wizard.done.more')}</button>
         <button class="btn primary" type="button" onclick={onClose}>{t('wizard.done.enter')}</button>

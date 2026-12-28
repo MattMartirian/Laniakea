@@ -244,6 +244,8 @@ export interface BackupProgress {
 
 export interface LibraryStatus {
   library: string | null;
+  /** Where the library was, when it could not be opened from there: it moved, or its drive is not connected. */
+  lost?: string | null;
   /** The library has its master password: first-run setup is done. */
   setUp: boolean;
   defaultLibrary: string;

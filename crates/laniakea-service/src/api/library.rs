@@ -26,14 +26,18 @@ pub fn routes() -> Router<Shared> {
 
 async fn status(State(state): State<Shared>) -> Json<Value> {
     let current = state.library().map(|l| l.root().to_owned());
+    let config = crate::config::Config::load(&state.config_path);
+    // One that is not where it was: it moved, or its drive is not connected.
+    let lost = if current.is_none() { config.library } else { None };
     Json(json!({
         "library": current,
+        "lost": lost,
         "setUp": state.is_set_up(),
         "defaultLibrary": state.default_library,
         "format": laniakea_core::FORMAT,
         "masterUnlocksSingle": state.master_unlocks_single.load(std::sync::atomic::Ordering::Relaxed),
-        "permanentDelete": crate::config::Config::load(&state.config_path).permanent_delete,
-        "tagSync": crate::config::Config::load(&state.config_path).tag_sync,
+        "permanentDelete": config.permanent_delete,
+        "tagSync": config.tag_sync,
     }))
 }
 
@@ -44,9 +48,13 @@ struct ChooseLibrary {
 
 /// Switches to a library that already exists in the chosen folder (or its `Laniakea` subfolder) and
 /// remembers it. A new library is made by the first-run setup, with its master password; this never
-/// makes one, so a folder cannot end up as a library nobody can unlock.
+/// makes one, so a folder cannot end up as a library nobody can unlock. The wizard uses it too, for a library
+/// that moved or that came from another computer.
 async fn choose_library(State(state): State<Shared>, Json(body): Json<ChooseLibrary>) -> ApiResult<Json<Value>> {
-    require_set_up(&state)?;
+    // Not while the wizard is making one, which would end up open in its place.
+    if state.setup_busy.load(std::sync::atomic::Ordering::SeqCst) {
+        return Err(ApiError(StatusCode::CONFLICT, "setup_busy"));
+    }
     let config_path = state.config_path.clone();
     let opened = tokio::task::spawn_blocking(move || {
         let root = library_location(&body.path).map_err(|err| match err.kind() {
@@ -95,14 +103,6 @@ fn setup_error(failure: crate::setup::Failure) -> ApiError {
 fn require_first_run(state: &Shared) -> ApiResult<()> {
     if state.is_set_up() {
         return Err(ApiError(StatusCode::CONFLICT, "already_set_up"));
-    }
-    Ok(())
-}
-
-/// Switching libraries needs a library that is already set up: before that, the wizard is the way in.
-fn require_set_up(state: &Shared) -> ApiResult<()> {
-    if !state.is_set_up() {
-        return Err(ApiError(StatusCode::CONFLICT, "setup_required"));
     }
     Ok(())
 }

@@ -106,8 +106,9 @@ pub async fn start(options: Options) -> io::Result<Running> {
     let opening = state.clone();
     tokio::spawn(async move {
         if let Some(root) = Config::load(&config_path).library {
-            let opened = tokio::task::spawn_blocking(move || laniakea_core::Library::open(&root)).await;
-            if let Ok(Ok(library)) = opened {
+            // One that is gone is not opened: that would make an empty one in its place.
+            let open = move || laniakea_core::Layout::exists(&root).then(|| laniakea_core::Library::open(&root));
+            if let Ok(Some(Ok(library))) = tokio::task::spawn_blocking(open).await {
                 opening.set_library(library);
             }
         }

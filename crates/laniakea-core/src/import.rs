@@ -73,7 +73,7 @@ fn copy_file(from: &Path, to: &Path) -> Result<()> {
 
 /// Moves a file: rename when possible, else copy, verify and delete.
 /// Returns the hash of the file at its new place.
-fn move_file(from: &Path, to: &Path) -> Result<String> {
+pub(crate) fn move_file(from: &Path, to: &Path) -> Result<String> {
     if fs::rename(from, to).is_ok() {
         return hash_file(to);
     }

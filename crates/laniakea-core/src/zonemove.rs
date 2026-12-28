@@ -51,24 +51,24 @@ pub struct MovedItem {
 }
 
 /// An item with its bytes in the clear, in memory only, on its way from one zone to another.
-struct Carried {
+pub(crate) struct Carried {
     file_name: String,
     title: String,
     kind: String,
-    size: i64,
-    modified: i64,
+    pub(crate) size: i64,
+    pub(crate) modified: i64,
     added: i64,
     width: i64,
     height: i64,
-    hash: String,
+    pub(crate) hash: String,
     /// In the order they were given.
     tags: Vec<String>,
-    plain: Zeroizing<Vec<u8>>,
+    pub(crate) plain: Zeroizing<Vec<u8>>,
 }
 
 const META: &str = "SELECT file_name, title, kind, size, modified, added, width, height, hash FROM items WHERE id = ?1";
 
-fn meta(conn: &Connection, id: &str) -> Result<Carried> {
+pub(crate) fn meta(conn: &Connection, id: &str) -> Result<Carried> {
     let mut carried = conn.query_row(META, [id], |r| {
         Ok(Carried {
             file_name: r.get(0)?,
@@ -89,7 +89,7 @@ fn meta(conn: &Connection, id: &str) -> Result<Carried> {
     Ok(carried)
 }
 
-fn insert(conn: &Connection, id: &str, folder: &str, name: &str, c: &Carried, wrapped: Option<&[u8]>) -> Result<()> {
+pub(crate) fn insert(conn: &Connection, id: &str, folder: &str, name: &str, c: &Carried, wrapped: Option<&[u8]>) -> Result<()> {
     conn.execute(
         "INSERT INTO items (id, folder_id, file_name, title, kind, size, modified, added, width, height, hash, wrapped_key)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
@@ -230,7 +230,7 @@ impl Library {
 
     /// Writes `c` into `folder_id` of `zone` and returns once it has been read back and matched.
     /// Returns the new id and where it went, so a failed later step can undo it.
-    fn write_carried(&self, zone: ZoneKind, folder_id: &str, c: &Carried, sealer: &dyn Sealer) -> Result<(String, std::path::PathBuf)> {
+    pub(crate) fn write_carried(&self, zone: ZoneKind, folder_id: &str, c: &Carried, sealer: &dyn Sealer) -> Result<(String, std::path::PathBuf)> {
         let _files = self.files_lock();
         let wanted = c.file_name.clone();
         if zone == ZoneKind::Public {

@@ -1,6 +1,6 @@
 # Encryption prototype report (Q-01, Q-02, Q-03, Q-06, Q-41)
 
-Date: 2026-12-20. Code: `crates/laniakea-crypto` (the encryption core) and `crates/laniakea-prototype` (tests and benchmarks that will not ship). Format details: [crypto-format.md](crypto-format.md).
+Date: 2026-12-20. Code: `crates/laniakea-crypto` (the encryption core) and `crates/laniakea-prototype` (tests and benchmarks that did not ship; removed once 0.1 was closing, last present in commit `0dd930a`). Format details: [crypto-format.md](crypto-format.md).
 
 ## Summary
 
@@ -129,7 +129,7 @@ Setup: one SQLCipher database, 1,000,000 items in 10 folders, 10,000 tags, 4 tag
 ## Open risks and follow-ups
 
 1. **Tags and the FTS tokenizer.** The default `unicode61` tokenizer splits `pelo_azul` and `autor:ana` at `_` and `:`. Since tags use underscores and namespaces, tag search should either use exact lookups in the tag tables (recommended) or an FTS table with `tokenchars '_:'`.
-2. **Calibration is from a faster machine.** Re-run `cargo run -p laniakea-prototype --release -- argon2 4` on a real 4-core, 8 GB machine before fixing the default.
+2. **Calibration is from a faster machine.** From a checkout of `0dd930a`, re-run `cargo run -p laniakea-prototype --release -- argon2 4` on a real 4-core, 8 GB machine before fixing the default.
 3. **Concurrent unlocks.** Each unlock takes 256 MiB for about a second. The service should allow only a couple at once (this also limits brute force, Q-23).
 4. **Hidden zone.** Since the hidden zone always exists (random key when unused), "Show hidden folder" always runs a real Argon2id, so timing matches. Its `zone.hdr` must have the same slots and sizes as a private zone so they look the same on disk.
 5. **Key copies in memory.** Keys are zeroed on drop, but the AEAD crates keep expanded keys in their own structs, and nothing is locked against paging yet (`VirtualLock`, ARQ-11, Q-60).
@@ -141,7 +141,7 @@ Setup: one SQLCipher database, 1,000,000 items in 10 folders, 10,000 tags, 4 tag
 
 ## How to run it
 
-From PowerShell in the repository folder (not Git Bash, because of the perl issue above):
+From PowerShell in a checkout of commit `0dd930a`, the last one with the prototype (not Git Bash, because of the perl issue above):
 
 ```powershell
 cargo test --workspace --release

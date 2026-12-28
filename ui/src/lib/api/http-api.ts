@@ -31,6 +31,9 @@ import {
   type ZoneKind,
   type ExifEntry,
   type AudioInfo,
+  type BackupInfo,
+  type BackupParts,
+  type BackupProgress,
   type VideoMark,
 } from './types';
 
@@ -73,6 +76,30 @@ export class HttpApi implements LibraryApi {
 
   async setupLibrary(request: SetupRequest): Promise<string> {
     return (await post<{ library: string }>('/setup', request)).library;
+  }
+
+  createBackup(path: string, password: string, parts: BackupParts, window: string): Promise<boolean> {
+    return post<{ ok: boolean }>('/backup', { path, password, parts, window }).then((r) => r.ok);
+  }
+
+  inspectBackup(path: string, password: string): Promise<BackupInfo | null> {
+    return post<{ info: BackupInfo | null }>('/backup/inspect', { path, password }).then((r) => r.info);
+  }
+
+  restoreBackup(path: string, password: string, folder: string | null): Promise<boolean> {
+    return post<{ ok: boolean }>('/backup/restore', { path, password, folder }).then((r) => r.ok);
+  }
+
+  backupProgress(): Promise<BackupProgress | null> {
+    return get('/backup');
+  }
+
+  async cancelBackup(): Promise<void> {
+    await post('/backup/cancel');
+  }
+
+  async dismissBackup(): Promise<void> {
+    await post('/backup/dismiss');
   }
 
   async scan(): Promise<void> {

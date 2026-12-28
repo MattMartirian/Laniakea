@@ -170,6 +170,27 @@ export class MockApi implements LibraryApi {
     return request.path;
   }
 
+  // There is no disk to copy here: Settings only offers backups when the real service is there.
+  async createBackup(): Promise<boolean> {
+    return false;
+  }
+
+  async inspectBackup(): Promise<null> {
+    return null;
+  }
+
+  async restoreBackup(): Promise<boolean> {
+    return false;
+  }
+
+  async backupProgress(): Promise<null> {
+    return null;
+  }
+
+  async cancelBackup(): Promise<void> {}
+
+  async dismissBackup(): Promise<void> {}
+
   async scan(): Promise<void> {}
 
   /** The mock has no files: cards keep their generated placeholders. */

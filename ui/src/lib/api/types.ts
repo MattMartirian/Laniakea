@@ -166,6 +166,43 @@ export interface SetupRequest {
   masterUnlocksSingle: boolean;
 }
 
+/** What a zone gives to a backup. Its files need its structure. */
+export interface BackupZone {
+  structure: boolean;
+  files: boolean;
+}
+
+export interface BackupParts {
+  settings: boolean;
+  public: BackupZone;
+  private: BackupZone;
+  hidden: BackupZone;
+}
+
+/** What a backup says it holds. */
+export interface BackupInfo {
+  parts: BackupParts;
+  /** Milliseconds since 1970. */
+  created: number;
+  files: number;
+  bytes: number;
+}
+
+/** A backup or a restore under way, or how the last one ended. */
+export interface BackupProgress {
+  restore: boolean;
+  step: 'copying' | 'checking' | 'restoring';
+  total: number;
+  done: number;
+  finished: boolean;
+  /** Error code when it ended without doing it. */
+  error: string | null;
+  /** Files that could not be read. */
+  unread: string[];
+  /** The window's settings a restore brought back, as they were saved. */
+  window: string | null;
+}
+
 export interface LibraryStatus {
   library: string | null;
   /** The library has its master password: first-run setup is done. */
@@ -303,6 +340,16 @@ export interface LibraryApi {
   setupCheck(path: string): Promise<FolderCheck>;
   /** First run: creates the library in a folder, with its master password and the protected zones. */
   setupLibrary(request: SetupRequest): Promise<string>;
+  /** Starts a backup. Resolves to false when the master password is wrong. `window` is the window's own settings. */
+  createBackup(path: string, password: string, parts: BackupParts, window: string): Promise<boolean>;
+  /** What a backup holds, or null when the password does not open it. */
+  inspectBackup(path: string, password: string): Promise<BackupInfo | null>;
+  /** Starts a restore into an empty folder (null when the backup has no library in it). False on a wrong password. */
+  restoreBackup(path: string, password: string, folder: string | null): Promise<boolean>;
+  backupProgress(): Promise<BackupProgress | null>;
+  cancelBackup(): Promise<void>;
+  /** Forgets how the last one ended. */
+  dismissBackup(): Promise<void>;
   /** Picks up folders and files added or removed outside the app. */
   scan(): Promise<void>;
   /** Thumbnail address, or null when the item has none (placeholder). */

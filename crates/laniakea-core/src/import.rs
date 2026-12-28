@@ -47,12 +47,20 @@ pub(crate) fn title_of(file_name: &str) -> String {
     }
 }
 
+/// Gives the copy the date of its original. Windows does it on its own when it copies; other systems do not.
+fn keep_modified(from: &Path, copy: &Path) -> std::io::Result<()> {
+    if cfg!(windows) {
+        return Ok(());
+    }
+    fs::File::options().write(true).open(copy)?.set_modified(fs::metadata(from)?.modified()?)
+}
+
 /// Copies `from` to `to` through a temporary name in the same folder, so a
 /// half-written file never looks like a real one.
 fn copy_file(from: &Path, to: &Path) -> Result<()> {
     let name = to.file_name().ok_or(Error::InvalidName)?.to_string_lossy();
     let partial = to.with_file_name(format!(".{name}.part"));
-    if let Err(err) = fs::copy(from, &partial) {
+    if let Err(err) = fs::copy(from, &partial).and_then(|_| keep_modified(from, &partial)) {
         let _ = fs::remove_file(&partial);
         return Err(err.into());
     }

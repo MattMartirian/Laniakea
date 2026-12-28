@@ -800,7 +800,7 @@ fn real_wav(path: &Path) -> PathBuf {
 
 #[test]
 fn a_song_is_described_once_kept_beside_the_thumbnails_and_read_again_when_it_changes() {
-    let (tmp, library, outside) = setup();
+    let (_tmp, library, outside) = setup();
     library.import(PUBLIC_ROOT, &[real_wav(&outside.join("tone.wav"))], ImportMode::Copy).unwrap();
     let item = library.list_items(&query(PUBLIC_ROOT, ""), 0, 10).unwrap().items.remove(0);
 
@@ -821,7 +821,6 @@ fn a_song_is_described_once_kept_beside_the_thumbnails_and_read_again_when_it_ch
     assert!(matches!(library.thumbnail(&item.id), Err(Error::NotFound)));
     fs::remove_file(&path).unwrap();
     assert!(matches!(library.thumbnail(&item.id), Err(Error::NotFound)), "the second answer comes from the kept note, not the file");
-    drop(tmp);
 
     // Only songs have this.
     library.import(PUBLIC_ROOT, &[png(&outside.join("still.png"), 8, 8)], ImportMode::Copy).unwrap();

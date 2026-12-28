@@ -198,6 +198,12 @@ Restore and Delete for good (the second asks once more on the line). "Empty tras
 
 ## 3c. Moving to a more visible zone
 
+Moving a file out of Public leaves nothing readable of it: the sealed copy and its row reach the disk first, then
+the original and its thumbnail are overwritten and deleted, and Public's index drops the name (`secure_delete`, and
+its log is emptied at once). A tag that only the moved files used goes from Public too, unless the user keeps it in
+the tag manager. A drive that remaps blocks (an SSD) may still hold old ones that no program can reach. No API answer
+may be cached by the window. Changing library closes every zone for every session and wipes the guardian first.
+
 A move between zones makes a new item, so `POST /api/items/move` answers `{moved, items}` with, for each item, its
 old and new id, both zones, the folder it came from, its tags and the tags the target zone did not have before
 (`newTags`). When something with tags goes to a more visible zone (Hidden, then Private, then Public), the app says

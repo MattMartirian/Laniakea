@@ -27,8 +27,7 @@
     error = '';
     try {
       path = await api.chooseLibrary(picked);
-      library.navigate('root');
-      await library.refresh();
+      await library.switched();
       await api.scan();
       await library.refresh();
     } catch (err) {

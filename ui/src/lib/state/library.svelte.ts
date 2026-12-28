@@ -5,6 +5,7 @@ import type { FolderNode, TagFilter, ZoneKind } from '../api/types';
 import { jobs } from './jobs.svelte';
 import { selection } from './selection.svelte';
 import { settings } from './settings.svelte';
+import { toasts } from './toasts.svelte';
 import { viewer } from './viewer.svelte';
 
 export const ROOT_ID = 'root';
@@ -206,7 +207,19 @@ class Library {
     viewer.index = null;
     // Nothing of a locked zone stays selected, open in the viewer or listed.
     selection.clear();
+    // A message may name a file of the zone, or offer to undo a move out of it.
+    toasts.clear();
     this.version++;
+  }
+
+  /** Another library is open now, with every zone locked: nothing of the last one stays on screen or can be undone. */
+  async switched(): Promise<void> {
+    this.forgetListed();
+    this.navigate(ROOT_ID);
+    this.history = [];
+    this.expanded.clear();
+    this.expanded.add('zone-public');
+    await this.refresh();
   }
 
   async lockZone(zone: ZoneKind): Promise<void> {

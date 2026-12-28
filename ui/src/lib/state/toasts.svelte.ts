@@ -21,6 +21,10 @@ class Toasts {
     setTimeout(() => this.dismiss(toast.id), action ? ACTION_LIFETIME_MS : LIFETIME_MS);
   }
 
+  clear(): void {
+    this.list = [];
+  }
+
   dismiss(id: number): void {
     this.list = this.list.filter((t) => t.id !== id);
   }

@@ -72,7 +72,8 @@ async fn bind() -> io::Result<TcpListener> {
     }
 }
 
-/// Binds, opens the configured library (if any) and serves in the background.
+/// Binds and serves in the background. It returns at once, so the window can show its start screen, while the configured
+/// library (if any) opens behind: with a big one, or one to migrate, that takes a while. The API waits for it.
 pub async fn start(options: Options) -> io::Result<Running> {
     let listener = bind().await?;
     let addr = listener.local_addr()?;
@@ -83,12 +84,16 @@ pub async fn start(options: Options) -> io::Result<Running> {
 
     // A library that fails to open (moved drive, newer format) leaves the
     // service running without one; the UI then asks where it is.
-    if let Some(root) = Config::load(&config_path).library {
-        let opened = tokio::task::spawn_blocking(move || laniakea_core::Library::open(&root)).await;
-        if let Ok(Ok(library)) = opened {
-            state.set_library(library);
+    let opening = state.clone();
+    tokio::spawn(async move {
+        if let Some(root) = Config::load(&config_path).library {
+            let opened = tokio::task::spawn_blocking(move || laniakea_core::Library::open(&root)).await;
+            if let Ok(Ok(library)) = opened {
+                opening.set_library(library);
+            }
         }
-    }
+        opening.set_ready();
+    });
 
     let api = api::routes().route_layer(from_fn_with_state(state.clone(), guard::api));
     let app = Router::new()

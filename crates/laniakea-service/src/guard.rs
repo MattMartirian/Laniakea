@@ -73,6 +73,7 @@ pub async fn api(State(state): State<Shared>, request: Request, next: Next) -> R
             return forbidden();
         }
     }
+    state.wait_ready().await;
     if state.backup.holds_files() && crate::backup::needs_files(request.uri().path()) {
         return (StatusCode::CONFLICT, axum::Json(serde_json::json!({ "error": "backup_running" }))).into_response();
     }

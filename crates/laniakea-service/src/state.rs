@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex, RwLock};
 
 use laniakea_core::{Layout, Library, ZoneKind};
 use laniakea_guardian::client::GuardianClient;
-use tokio::sync::Semaphore;
+use tokio::sync::{Semaphore, watch};
 
 use crate::config::Config;
 use crate::jobs::Jobs;
@@ -45,6 +45,8 @@ pub struct State {
     pub setup_busy: AtomicBool,
     /// The backup or restore under way, or how the last one ended.
     pub backup: crate::backup::Desk,
+    /// True once the configured library is open, or known not to open. The API waits for it.
+    ready: watch::Sender<bool>,
 }
 
 pub type Shared = Arc<State>;
@@ -70,7 +72,19 @@ impl State {
             zone_gate: Default::default(),
             setup_busy: AtomicBool::new(false),
             backup: Default::default(),
+            ready: watch::Sender::new(false),
         }
+    }
+
+    /// Lets the API answer: the start is over.
+    pub fn set_ready(&self) {
+        self.ready.send_replace(true);
+    }
+
+    /// Waits for the start to be over.
+    pub async fn wait_ready(&self) {
+        // It cannot fail: the sender lives in this same state.
+        let _ = self.ready.subscribe().wait_for(|ready| *ready).await;
     }
 
     pub fn library(&self) -> Option<Arc<Library>> {

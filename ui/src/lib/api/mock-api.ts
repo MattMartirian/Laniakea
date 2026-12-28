@@ -60,6 +60,13 @@ interface FolderRecord {
   children: FolderRecord[];
 }
 
+/** What a file with a password of its own keeps to itself while it is locked. */
+interface FileLock {
+  password: string;
+  nameHidden: boolean;
+  tagsHidden: boolean;
+}
+
 const UNLOCK_DELAY_MS = 700;
 /** Pretend work per file or folder, so job progress can be seen in dev. */
 const JOB_STEP_MS = 350;
@@ -122,6 +129,8 @@ export class MockApi implements LibraryApi {
   private zones = (['public', 'private', 'hidden'] as const).map(zoneRecord);
   private open = new Set<ZoneRef>(['public']);
   private openFolders = new Set<string>();
+  /** Files with a password of their own, open while their id is in `openFolders`. */
+  private fileLocks = new Map<string, FileLock>();
   private itemCache = new Map<string, Item[]>();
   /**
    * Mock only: kept in memory and lost on reload. The real service stores an
@@ -577,7 +586,7 @@ export class MockApi implements LibraryApi {
     return walk(this.zones);
   }
 
-  /** Finds a folder with its own lock whose zone is open (for unlockFolder). */
+  /** Finds a folder with its own lock whose zone is open (for unlockVault). */
   private findLockedFolder(id: string): FolderRecord | undefined {
     const walk = (list: FolderRecord[]): FolderRecord | undefined => {
       for (const folder of list) {
@@ -599,6 +608,26 @@ export class MockApi implements LibraryApi {
     }
     return items;
   }
+
+  /** The file, if it is in a folder that is open. */
+  private findItem(id: string): Item | undefined {
+    return this.subtreeItems('root').find((item) => item.id === id);
+  }
+
+  private isClosed(item: Item): boolean {
+    return this.fileLocks.has(item.id) && !this.openFolders.has(item.id);
+  }
+
+  /** A file as it is listed: one that is locked says only what it may. */
+  private listed = (item: Item): Item => {
+    const lock = this.fileLocks.get(item.id);
+    if (!lock) return item;
+    const marks = { vault: true, sealed: true, nameHidden: lock.nameHidden, tagsHidden: lock.tagsHidden };
+    if (this.openFolders.has(item.id)) return { ...item, ...marks };
+    const { id, folderId, zone } = item;
+    const [title, name] = lock.nameHidden ? ['', ''] : [item.title, item.name];
+    return { id, folderId, zone, title, name, ...marks, kind: 'file', size: 0, modified: 0, tags: lock.tagsHidden ? [] : item.tags, width: 0, height: 0, locked: true };
+  };
 
   private subtree(folder: FolderRecord | 'root'): FolderRecord[] {
     const under = (list: FolderRecord[]) => list.flatMap((child) => this.subtree(child));
@@ -677,6 +706,7 @@ export class MockApi implements LibraryApi {
         nameHidden: f.nameHidden ?? false,
         count: enter ? f.count : undefined,
         locked: !enter,
+        openFiles: enter && this.items(f).some((item) => this.fileLocks.has(item.id) && !this.isClosed(item)),
         children: enter ? f.children.map((child) => toNode(child, sealed)) : [],
       };
     };
@@ -689,7 +719,7 @@ export class MockApi implements LibraryApi {
   async listItems(query: ItemQuery, offset: number, limit: number): Promise<ItemPage> {
     await wait(LIST_DELAY_MS);
     const all = this.query(query);
-    return { items: all.slice(offset, offset + limit), total: all.length };
+    return { items: all.slice(offset, offset + limit).map(this.listed), total: all.length };
   }
 
   async listItemIds(query: ItemQuery): Promise<string[]> {
@@ -701,7 +731,7 @@ export class MockApi implements LibraryApi {
     await wait(LIST_DELAY_MS);
     const items = this.query(query);
     const shapes = new Float32Array(items.length);
-    items.forEach((item, i) => (shapes[i] = item.height / item.width));
+    items.forEach((item, i) => (shapes[i] = this.isClosed(item) ? 1 : item.height / item.width));
     return shapes;
   }
 
@@ -863,18 +893,18 @@ export class MockApi implements LibraryApi {
     });
   }
 
-  unlockFolder(folderId: string, password: string): Promise<boolean> {
+  unlockVault(id: string, password: string): Promise<boolean> {
     return constantTime(() => {
-      const folder = this.findLockedFolder(folderId);
-      const ok = folder !== undefined && (folder.password === password || this.masterOpensSingle(password));
-      if (ok) this.openFolders.add(folderId);
+      const own = this.findLockedFolder(id)?.password ?? (this.findItem(id) && this.fileLocks.get(id)?.password);
+      const ok = own !== undefined && (own === password || this.masterOpensSingle(password));
+      if (ok) this.openFolders.add(id);
       if (ok) this.lastQuery = null;
       return ok;
     });
   }
 
-  async lockFolder(folderId: string): Promise<void> {
-    this.openFolders.delete(folderId);
+  async lockVault(id: string): Promise<void> {
+    this.openFolders.delete(id);
     this.lastQuery = null;
   }
 
@@ -882,33 +912,42 @@ export class MockApi implements LibraryApi {
     return { needed: 0, missing: 0, blockedCount: 0, blocked: [] };
   }
 
-  protectFolder({ folderId, password, master, hideName }: ProtectRequest): Promise<string | null> {
+  protect({ id, password, master, hideName, hideTags }: ProtectRequest): Promise<string | null> {
     return constantTime(() => {
-      const folder = this.find(folderId);
-      if (!folder || folder.zoneRoot || folder.password) throw new ApiError('invalid_request');
+      const folder = this.find(id);
+      if (folder ? folder.zoneRoot || folder.password : !this.findItem(id) || this.fileLocks.has(id)) throw new ApiError('invalid_request');
       if (master !== this.masterPassword) return null;
-      return this.runJob('protect', folderId, [
+      return this.runJob('protect', id, [
         () => {
-          Object.assign(folder, { password, nameHidden: hideName });
-          this.openFolders.add(folderId);
-          this.sealItems(folder);
+          this.openFolders.add(id);
+          if (folder) {
+            Object.assign(folder, { password, nameHidden: hideName });
+            this.sealItems(folder);
+          } else this.fileLocks.set(id, { password, nameHidden: hideName, tagsHidden: hideTags });
           return true;
         },
       ]);
     });
   }
 
-  async unprotectFolder(folderId: string): Promise<string> {
-    const folder = this.find(folderId);
-    if (!folder?.password) throw new ApiError('not_found');
-    return this.runJob('unprotect', folderId, [
+  async unprotect(id: string): Promise<string> {
+    const folder = this.find(id);
+    if (!folder?.password && !this.openLock(id)) throw new ApiError('not_found');
+    return this.runJob('unprotect', id, [
       () => {
+        this.fileLocks.delete(id);
+        if (!folder) return true;
         folder.password = undefined;
         folder.nameHidden = false;
         this.sealItems(folder);
         return true;
       },
     ]);
+  }
+
+  /** What a file with a password keeps to itself; nothing while it is closed. */
+  private openLock(id: string): FileLock | undefined {
+    return this.openFolders.has(id) && this.findItem(id) ? this.fileLocks.get(id) : undefined;
   }
 
   /** Files are encrypted by the zone they are in or by any folder around them with a password. */
@@ -920,17 +959,20 @@ export class MockApi implements LibraryApi {
     this.lastQuery = null;
   }
 
-  async setFolderNameHidden(folderId: string, hidden: boolean): Promise<void> {
-    const folder = this.find(folderId);
-    if (!folder?.password) throw new ApiError('not_found');
-    folder.nameHidden = hidden;
+  async setHidden(id: string, { name, tags }: { name?: boolean; tags?: boolean }): Promise<void> {
+    const folder = this.find(id);
+    const lock = folder?.password ? folder : this.openLock(id);
+    if (!lock) throw new ApiError('not_found');
+    if (name !== undefined) lock.nameHidden = name;
+    if (tags !== undefined && 'tagsHidden' in lock) lock.tagsHidden = tags;
   }
 
-  changeFolderPassword(folderId: string, current: string, next: string): Promise<boolean> {
+  changeVaultPassword(id: string, current: string, next: string): Promise<boolean> {
     return constantTime(() => {
-      const folder = this.find(folderId);
-      const ok = folder?.password !== undefined && (current === folder.password || current === this.masterPassword);
-      if (ok) folder.password = next;
+      const folder = this.find(id);
+      const lock = folder?.password ? folder : this.openLock(id);
+      const ok = lock?.password !== undefined && (current === lock.password || current === this.masterPassword);
+      if (ok) lock.password = next;
       return ok;
     });
   }
@@ -988,7 +1030,8 @@ export class MockApi implements LibraryApi {
     this.itemCache.clear();
     this.lastQuery = null;
     for (const id of this.openFolders) {
-      if (this.zones.find((z) => z.zone === zone && this.contains(z, id))) this.openFolders.delete(id);
+      const isFile = [...this.itemCache.values()].some((items) => items.some((item) => item.id === id && item.zone === zone));
+      if (isFile || this.zones.find((z) => z.zone === zone && this.contains(z, id))) this.openFolders.delete(id);
     }
   }
 

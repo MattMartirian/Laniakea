@@ -1,6 +1,6 @@
 # Transfers
 
-Importing (copying or moving), moving files and folders between zones, and giving a folder a password of its own or taking
+Importing (copying or moving), moving files and folders between zones, and giving a folder or a file a password of its own or taking
 it away work like a database transaction: either
 everything arrives or nothing does. The code is in `crates/laniakea-core/src/transfer.rs`.
 

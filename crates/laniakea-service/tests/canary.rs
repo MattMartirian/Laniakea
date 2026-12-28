@@ -319,10 +319,23 @@ fn text_marked_in_the_protected_zones_is_nowhere_on_disk_once_they_are_locked() 
     assert_eq!(fetch(s.addr, &format!("/api/items/{}/thumb", item.as_str().unwrap()), s.cookie, "").0, 200);
     let protect = json!({ "id": folder, "password": "throwaway-own", "master": "throwaway-master", "hideName": true });
     let job = s.post("/api/vaults/protect", protect).body["id"].clone();
-    let ended = |job: &Value| s.get("/api/jobs").body.as_array().unwrap().iter().find(|j| j["id"] == *job && j["finished"] == json!(true)).cloned();
-    let vault = (0..100).find_map(|_| ended(&job).or_else(|| (std::thread::sleep(Duration::from_millis(100)), None).1)).expect("the job ends");
+    let ended = |job: &Value| {
+        let find = || s.get("/api/jobs").body.as_array().unwrap().iter().find(|j| j["id"] == *job && j["finished"] == json!(true)).cloned();
+        (0..100).find_map(|_| find().or_else(|| (std::thread::sleep(Duration::from_millis(100)), None).1)).expect("the job ends")
+    };
+    let vault = ended(&job);
     assert_eq!(vault["problem"], Value::Null);
     fill_zone(&s, "public", vault["folderId"].as_str().unwrap(), &own, &source);
+
+    // Nor a single file that gets one, with its name and its tags hidden.
+    let path = source.join(format!("{own}-alone.png"));
+    fs::write(&path, png_with(&own)).unwrap();
+    s.post("/api/jobs/import", json!({ "folderId": "zone-public", "paths": [path], "mode": "move" }));
+    let item = s.items("zone-public", 1)[0]["id"].clone();
+    assert_eq!(fetch(s.addr, &format!("/api/items/{}/thumb", item.as_str().unwrap()), s.cookie, "").0, 200);
+    s.post("/api/tags/assign", json!({ "ids": [item], "tags": [format!("{own}-alone")] }));
+    let protect = json!({ "id": item, "password": "throwaway-own", "master": "throwaway-master", "hideName": true, "hideTags": true });
+    assert_eq!(ended(&s.post("/api/vaults/protect", protect).body["id"])["problem"], Value::Null);
 
     // Locked, with the service still running.
     assert_eq!(s.post("/api/lock", json!({})).status, 200);

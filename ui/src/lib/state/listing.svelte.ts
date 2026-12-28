@@ -11,6 +11,8 @@ export interface ItemSource {
   at(index: number): Item | undefined;
   /** Asks the list to load the page holding this index. */
   load(index: number): void;
+  /** Where an item is in the list as it is now, or -1. */
+  find(id: string): Promise<number>;
 }
 
 class Listing {

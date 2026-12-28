@@ -181,8 +181,8 @@ class Library {
     return ok;
   }
 
-  async unlockFolder(id: string, password: string, settled?: () => Promise<void>): Promise<boolean> {
-    const ok = await api.unlockFolder(id, password);
+  async unlockVault(id: string, password: string, settled?: () => Promise<void>): Promise<boolean> {
+    const ok = await api.unlockVault(id, password);
     if (ok) {
       await settled?.();
       await this.opened();
@@ -227,7 +227,7 @@ class Library {
     // A message may name a file of the zone, or offer to undo a move out of it.
     toasts.clear();
     dialogs.draggingOut = null;
-    dialogs.folderPassword = null;
+    dialogs.vault = null;
     this.version++;
   }
 
@@ -247,8 +247,8 @@ class Library {
     await this.refresh();
   }
 
-  async lockFolder(id: string): Promise<void> {
-    await api.lockFolder(id);
+  async lockVault(id: string): Promise<void> {
+    await api.lockVault(id);
     // Whatever was protected goes from the screen: some of it may be from this folder.
     this.forgetListed();
     await this.refresh();

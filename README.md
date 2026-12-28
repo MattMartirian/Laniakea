@@ -42,7 +42,7 @@ Every library has all three, so finding a Hidden zone says nothing about whether
 **Protect**
 
 - One master password, and optionally separate ones for Private and Hidden.
-- Give any folder a password of its own, in Public too. Its files are encrypted and leave the File Explorer, and its name can be hidden as well.
+- Give any folder or single file a password of its own, in Public too. It is encrypted and leaves the File Explorer, and its name (and a file's tags) can be hidden as well.
 - Lock everything with a shortcut (`Ctrl + Shift + L`) or after a time without activity.
 - Save copies of files to any folder outside the library. Copies taken out of Private or Hidden are decrypted, and the app says so.
 - Back up everything, or only some zones or the settings, into one encrypted file. Restore it into an empty folder, add it to your current library or replace the library with it.
@@ -125,7 +125,7 @@ Most of the code is written with AI assistance, and that is worth knowing before
 
 ## Where it is going
 
-Version 0.1.0 is the base library. Planned next, with no dates: passwords for single files, saving links and notes, use from a phone on your own network, and an installer.
+Version 0.1.0 is the base library. Planned next, with no dates: saving links and notes, use from a phone on your own network, and an installer.
 
 ## License
 

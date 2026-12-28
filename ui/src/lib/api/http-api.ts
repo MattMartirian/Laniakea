@@ -67,7 +67,7 @@ const post = <T>(path: string, body: unknown = {}) => call<T>('POST', path, body
 const unlock = (zone: ZoneRef, password: string) =>
   post<{ ok: boolean }>('/unlock', { zone, password }).then((r) => r.ok);
 /** How the service names the zone of a folder with a password of its own. */
-const vault = (folderId: string): ZoneRef => `vault:${folderId}`;
+const vault = (id: string): ZoneRef => `vault:${id}`;
 
 export class HttpApi implements LibraryApi {
   status(): Promise<LibraryStatus> {
@@ -162,7 +162,7 @@ export class HttpApi implements LibraryApi {
   }
 
   trashThumbUrl(entry: TrashEntry): string | null {
-    return entry.kind === 'item' ? `/api/trash/thumb?zone=${entry.zone}&id=${encodeURIComponent(entry.id)}` : null;
+    return entry.kind === 'item' && !entry.vault ? `/api/trash/thumb?zone=${entry.zone}&id=${encodeURIComponent(entry.id)}` : null;
   }
 
   async restoreTrash(zone: ZoneKind, id: string): Promise<void> {
@@ -447,33 +447,33 @@ export class HttpApi implements LibraryApi {
     return unlock('hidden', password);
   }
 
-  unlockFolder(folderId: string, password: string): Promise<boolean> {
-    return unlock(vault(folderId), password);
+  unlockVault(id: string, password: string): Promise<boolean> {
+    return unlock(vault(id), password);
   }
 
-  async lockFolder(folderId: string): Promise<void> {
-    await post('/lock', { zone: vault(folderId) });
+  async lockVault(id: string): Promise<void> {
+    await post('/lock', { zone: vault(id) });
   }
 
-  checkProtect(folderId: string): Promise<TransferCheck> {
-    return post('/vaults/check', { id: folderId });
+  checkProtect(id: string): Promise<TransferCheck> {
+    return post('/vaults/check', { id });
   }
 
-  async protectFolder({ folderId, ...request }: ProtectRequest): Promise<string | null> {
-    const reply = await post<{ ok: true; id: string } | { ok: false }>('/vaults/protect', { id: folderId, ...request });
+  async protect(request: ProtectRequest): Promise<string | null> {
+    const reply = await post<{ ok: true; id: string } | { ok: false }>('/vaults/protect', request);
     return reply.ok ? reply.id : null;
   }
 
-  async unprotectFolder(folderId: string, leaveOut: boolean): Promise<string> {
-    return (await post<{ id: string }>('/vaults/unprotect', { id: folderId, leaveOut })).id;
+  async unprotect(id: string, leaveOut: boolean): Promise<string> {
+    return (await post<{ id: string }>('/vaults/unprotect', { id, leaveOut })).id;
   }
 
-  async setFolderNameHidden(folderId: string, hidden: boolean): Promise<void> {
-    await post('/vaults/hide', { id: folderId, name: hidden });
+  async setHidden(id: string, what: { name?: boolean; tags?: boolean }): Promise<void> {
+    await post('/vaults/hide', { id, ...what });
   }
 
-  changeFolderPassword(folderId: string, current: string, next: string): Promise<boolean> {
-    return post<{ ok: boolean }>('/protected/zone-password', { zone: vault(folderId), current, new: next }).then((r) => r.ok);
+  changeVaultPassword(id: string, current: string, next: string): Promise<boolean> {
+    return post<{ ok: boolean }>('/protected/zone-password', { zone: vault(id), current, new: next }).then((r) => r.ok);
   }
 
   async lockZone(zone: ZoneKind): Promise<void> {

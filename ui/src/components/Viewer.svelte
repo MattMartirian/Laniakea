@@ -7,6 +7,7 @@
   import { onDestroy, onMount, untrack } from 'svelte';
   import Icon from './Icon.svelte';
   import FileView from './FileView.svelte';
+  import UnlockPanel from './UnlockPanel.svelte';
   import ImageView, { stepZoom } from './ImageView.svelte';
   import AudioView from './AudioView.svelte';
   import ItemDetails from './ItemDetails.svelte';
@@ -26,7 +27,7 @@
   import MenuButton, { type MenuGroup } from './MenuButton.svelte';
   import { t } from '../lib/i18n/index.svelte';
   import { api } from '../lib/api';
-  import { errorText } from '../lib/library-actions';
+  import { errorText, itemLabel } from '../lib/library-actions';
   import { library } from '../lib/state/library.svelte';
   import { AUDIO_VIEWS, settings } from '../lib/state/settings.svelte';
   import { hint, shortcuts } from '../lib/state/shortcuts.svelte';
@@ -108,7 +109,7 @@
   let editing = $state(false);
   let draft = $state('');
   let titleError = $state('');
-  const shownTitle = $derived(item && edited?.id === item.id ? edited.title : (item?.title ?? ''));
+  const shownTitle = $derived(item && edited?.id === item.id ? edited.title : (item ? itemLabel(item) : ''));
 
   function startEdit(): void {
     draft = shownTitle;
@@ -155,8 +156,9 @@
 
   onMount(() => {
     returnTo = document.activeElement;
-    // The dialog itself holds the focus, not a button: Space must play or pause, not press "close".
-    dialog?.focus();
+    // The dialog itself holds the focus, not a button: Space must play or pause, not press "close". A locked file that was
+    // opened asks for its password at once; one that is only stepped over leaves the arrow keys working.
+    ((item?.locked && dialog?.querySelector<HTMLElement>('input[type="password"]')) || dialog)?.focus();
     // The wheel belongs to the viewer: only the details panel scrolls (the image uses it to zoom), so nothing
     // reaches the list behind. A listener set here, because Svelte's own wheel handlers are passive.
     const keepWheel = (event: WheelEvent) => {
@@ -185,6 +187,16 @@
     // Same place, other file: the one that slid in becomes the open one.
     if (next === index && fresh) chosen = { index, item: fresh };
     index = next;
+  }
+
+  /** The locked file on screen has opened. What it is places it elsewhere in the list, so it is followed there. */
+  async function unlocked(file: Item): Promise<void> {
+    dialog?.focus();
+    const at = (await source?.find(file.id)) ?? -1;
+    if (item?.id !== file.id) return;
+    if (at < 0) return onClose();
+    chosen = { index: at, item: file };
+    index = at;
   }
 
   // Every item starts fitted and upright.
@@ -663,6 +675,7 @@
         <Icon name="chart" />
       </button>
     {/if}
+    {#if !item?.locked}
     <button
       class="btn icon ghost"
       type="button"
@@ -672,6 +685,7 @@
     >
       <Icon name="note" />
     </button>
+    {/if}
     <button
       class="btn icon ghost"
       type="button"
@@ -707,6 +721,8 @@
               <div class="frame" in:mFade={{ kind: 'micro' }}>
                 {#if isAudio}
                 <AudioView {item} info={audioInfo} view={settings.audioView} {controls} bind:video bind:failed={mediaFailed} ontap={() => controls.togglePlay()} />
+                {:else if item.locked}
+                <div class="locked"><UnlockPanel what={{ file: item }} onopen={() => void unlocked(item)} /></div>
                 {:else if isFile}
                 <FileView {item} />
                 {:else}
@@ -773,7 +789,7 @@
         <Icon name="chevron" size={28} />
       </button>
     </div>
-    {#if showInfo && item}
+    {#if showInfo && item && !item.locked}
       <aside class="info" aria-label={t('detail.label')} transition:mSidePanel>
         {#if editing}
           <div class="title-edit">
@@ -839,6 +855,12 @@
 </div>
 
 <style>
+  .locked {
+    display: flex;
+    height: 100%;
+    padding: 24px;
+    color: var(--text);
+  }
   .viewer {
     /* One width for the song's panel, the equaliser and the player bar, so they line up. */
     --player-w: min(100%, 880px);

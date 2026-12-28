@@ -31,8 +31,14 @@ fn locked(id: &str, zone: ZoneKind) -> FolderNode {
         name_hidden: false,
         count: None,
         locked: true,
+        open_files: false,
         children: Vec::new(),
     }
+}
+
+/// Finds a folder in a tree that is shown.
+fn find_node<'a>(nodes: &'a mut [FolderNode], id: &str) -> Option<&'a mut FolderNode> {
+    nodes.iter_mut().find_map(|node| if node.id == id { Some(node) } else { find_node(&mut node.children, id) })
 }
 
 impl Library {
@@ -51,6 +57,12 @@ impl Library {
                 Some(node) => tree.push(node),
                 None if zone == ZoneKind::Private => tree.push(locked(PRIVATE_ROOT, zone)),
                 None => {}
+            }
+        }
+        for zone in open {
+            let ZoneKind::Vault(id) = zone else { continue };
+            if let Some(node) = self.file_vault(*id).and_then(|(_, file)| find_node(&mut tree, &file.parent)) {
+                node.open_files = true;
             }
         }
         Ok(tree)
@@ -121,6 +133,7 @@ impl Library {
                 name_hidden,
                 count: if vault { None } else { Some(entry.count) },
                 locked: vault,
+                open_files: false,
                 children: kids.into_iter().flatten().map(|kid| build(zone, kid, children, depth + 1)).collect(),
             }
         }

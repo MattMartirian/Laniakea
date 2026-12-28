@@ -4,6 +4,7 @@
    * unlock looks and behaves the same (V-07). The field is cleared after each
    * attempt so the password does not linger in the DOM.
    */
+  import { tick } from 'svelte';
   import ErrorText from './ErrorText.svelte';
   import { t } from '../lib/i18n/index.svelte';
 
@@ -41,6 +42,8 @@
     busy = false;
     if (!ok) {
       failed = true;
+      // It takes the focus again only once it is no longer disabled.
+      await tick();
       input?.focus();
     }
   }

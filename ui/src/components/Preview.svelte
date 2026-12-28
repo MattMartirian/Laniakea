@@ -24,7 +24,7 @@
 
   /** The file's extension, when Settings say to show it (not on the smallest thumbnails). */
   const extension = $derived(
-    badge && iconSize >= 22 && !item.missing
+    badge && iconSize >= 22 && !item.missing && !item.locked
       ? badgeFor(item.name, { all: settings.extensionsAll, rare: settings.extensionsRare, on: new Set(settings.extensionsOn) })
       : null,
   );
@@ -107,7 +107,7 @@
   style:--angle={`${angle}deg`}
 >
   {#if !loaded && ((item.kind !== 'video' && !isSong) || item.missing || failed)}
-    <Icon name={item.missing ? 'close' : item.kind} size={iconSize} />
+    <Icon name={item.missing ? 'close' : item.locked ? 'lock' : item.kind} size={iconSize} />
   {/if}
   {#if src && !failed}
     <img

@@ -4,6 +4,7 @@
    * line. A protected zone's trash only has a tab while that zone is open. Deleting for good asks a second
    * time on the line itself, because it cannot be undone.
    */
+  import { SvelteSet } from 'svelte/reactivity';
   import Icon from './Icon.svelte';
   import Thumb from './Thumb.svelte';
   import { api } from '../lib/api';
@@ -29,7 +30,7 @@
   /** The line (or `all`) waiting for the second click that deletes it for good. */
   let confirming = $state<string | null>(null);
   let busy = $state(false);
-  const broken = $state(new Set<string>());
+  const broken = new SvelteSet<string>();
 
   /** Public, and each protected zone while it is open. Hidden never shows a tab until it is open. */
   const zones = $derived(ZONES.filter((z) => z === 'public' || library.tree.some((node) => node.zone === z && !node.locked)));
@@ -82,8 +83,8 @@
     return t('trash.was', { path: [t(`zone.${entry.zone}`), ...parent.split('/')].join(' / ') });
   }
 
-  /** A folder that hid its name still does. */
-  const nameOf = (entry: TrashEntry): string => entry.name || t('vault.unnamed');
+  /** What hid its name still does. */
+  const nameOf = (entry: TrashEntry): string => entry.name || t(entry.kind === 'folder' ? 'vault.unnamed' : 'vault.file.unnamed');
 
   /** The data line of a row: where it was, what it is, and when it goes. */
   function metaText(entry: TrashEntry): string {
@@ -91,7 +92,7 @@
   }
 
   function infoText(entry: TrashEntry): string {
-    if (entry.vault) return t('trash.vault');
+    if (entry.vault) return t(entry.kind === 'folder' ? 'vault.badge' : 'vault.file.badge');
     if (entry.kind === 'folder') return entry.items === 0 ? t('trash.folder.none') : t('trash.folder', { count: entry.items });
     const parts = [formatSize(entry.size)];
     if (entry.width > 0) parts.push(`${entry.width} × ${entry.height}`);
@@ -202,7 +203,7 @@
               {#if url && !broken.has(entry.id)}
                 <img src={url} alt="" loading="lazy" onerror={() => broken.add(entry.id)} />
               {:else}
-                <Thumb kind={entry.kind === 'folder' ? 'folder' : 'image'} />
+                <Thumb kind={entry.kind === 'folder' ? 'folder' : entry.vault ? 'file' : 'image'} />
               {/if}
             </span>
             <span class="text">

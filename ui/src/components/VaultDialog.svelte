@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
-   * Gives a folder a password of its own, changes it or takes it away. Giving it and taking it away move what the folder
-   * holds, in the background: when that does not fit, or has files that cannot go, this says so before starting.
+   * Gives a folder or a file a password of its own, changes it or takes it away. Giving it and taking it away move the
+   * files, in the background: when that does not fit, or some cannot go, this says so before starting.
    */
   import { tick } from 'svelte';
   import ErrorText from './ErrorText.svelte';
@@ -12,7 +12,7 @@
   import type { TransferCheck } from '../lib/api/types';
   import { formatSize } from '../lib/format';
   import { t } from '../lib/i18n/index.svelte';
-  import { errorText, folderLabel, needsReview, protectFolder, unprotectFolder } from '../lib/library-actions';
+  import { errorText, needsReview, protect, unprotect, vaultText } from '../lib/library-actions';
   import { dialogs } from '../lib/state/dialogs.svelte';
   import { toasts } from '../lib/state/toasts.svelte';
 
@@ -24,14 +24,15 @@
   let repeat = $state('');
   let master = $state('');
   let hideName = $state(false);
+  let hideTags = $state(false);
   let busy = $state(false);
   let error = $state('');
   /** What has to be said before starting; null while there is nothing to say. */
   let review = $state.raw<TransferCheck | null>(null);
 
-  const request = $derived(dialogs.folderPassword);
+  const request = $derived(dialogs.vault);
   const mode = $derived(request?.mode ?? 'set');
-  const name = $derived(request ? folderLabel(request.folder) : '');
+  const name = $derived(request?.target.name ?? '');
   const filled = $derived(mode === 'remove' || (next !== '' && repeat !== '' && (mode === 'set' ? master : current) !== ''));
 
   function clear(): void {
@@ -48,7 +49,7 @@
       return;
     }
     clear();
-    hideName = false;
+    hideName = hideTags = false;
     if (!dialog.open) dialog.showModal();
     queueMicrotask(() => first?.focus());
   });
@@ -56,15 +57,15 @@
   /** No password stays behind in the page once this closes. */
   function closed(): void {
     clear();
-    dialogs.folderPassword = null;
+    dialogs.vault = null;
   }
 
   /** True when it started or is done; false when there is something to read or correct first. */
   async function act(): Promise<boolean> {
     if (!request) return false;
-    const { folder } = request;
+    const { target } = request;
     if (mode === 'change') {
-      if (await api.changeFolderPassword(folder.id, current, next)) {
+      if (await api.changeVaultPassword(target.id, current, next)) {
         toasts.show(t('vault.changed', { name }));
         return true;
       }
@@ -73,7 +74,7 @@
       return false;
     }
     if (!review) {
-      const check = await api.checkProtect(folder.id);
+      const check = await api.checkProtect(target.id);
       if (needsReview(check)) {
         review = check;
         return false;
@@ -81,10 +82,10 @@
     }
     const leaveOut = (review?.blockedCount ?? 0) > 0;
     if (mode === 'remove') {
-      await unprotectFolder(folder, leaveOut);
+      await unprotect(target, leaveOut);
       return true;
     }
-    if (await protectFolder(folder, { password: next, master, hideName, leaveOut })) return true;
+    if (await protect(target, { password: next, master, hideName, hideTags, leaveOut })) return true;
     master = '';
     review = null;
     error = t('vault.wrongMaster');
@@ -136,41 +137,47 @@
 <dialog
   bind:this={dialog}
   class="panel-dialog"
-  aria-labelledby="folder-password-title"
+  aria-labelledby="vault-title"
   oncancel={(e) => busy && e.preventDefault()}
   onclose={closed}
 >
   {#if request}
+    {const target = $derived(request.target)}
+    {const say = $derived((key: string) => vaultText(target, key))}
     <form onsubmit={submit}>
-      <h2 id="folder-password-title">{t(`vault.${mode}.title`, { name })}</h2>
+      <h2 id="vault-title">{t(`vault.${mode}.title`, { name })}</h2>
       {#if review}
         <TransferReview
           check={review}
           folder={name}
-          leaveOut={t(`vault.${mode}.leaveOut`)}
+          leaveOut={target.file ? t('vault.file.inUse') : t(`vault.${mode}.leaveOut`)}
           big={t('import.review.bigMove', { needed: formatSize(review.needed) })}
         />
       {:else}
-        <p>{t(`vault.${mode}.body`)}</p>
-        {#if mode === 'set' && !request.folder.sealed}<p>{t('vault.set.public')}</p>{/if}
+        <p>{say(`${mode}.body`)}</p>
+        {#if mode === 'set' && !target.sealed}<p>{say('set.public')}</p>{/if}
         {#if mode === 'change'}
           {@render field(t('vault.current'), () => current, (v) => (current = v), 'first')}
         {/if}
         {#if mode !== 'remove'}
-          {@render field(t('vault.new'), () => next, (v) => (next = v), mode === 'set' ? 'first' : '', true)}
+          {@render field(say('new'), () => next, (v) => (next = v), mode === 'set' ? 'first' : '', true)}
           <StrengthMeter password={next} />
           {@render field(t('master.confirm'), () => repeat, (v) => (repeat = v), '', true)}
         {/if}
         {#if mode === 'set'}
-          <Switch bind:checked={hideName} label={t('vault.hideName')} hint={t('vault.hideName.hint')} disabled={busy} />
+          <Switch bind:checked={hideName} label={say('hideName')} hint={say('hideName.hint')} disabled={busy} />
+          {#if target.file}
+            <Switch bind:checked={hideTags} label={say('hideTags')} hint={say('hideTags.hint')} disabled={busy} />
+          {/if}
           {@render field(t('master.password'), () => master, (v) => (master = v), 'last')}
-          <small class="hint">{t('vault.masterWhy')}</small>
+          <small class="hint">{say('masterWhy')}</small>
         {/if}
       {/if}
       <ErrorText text={error} reserve />
       <div class="footer">
         <button class="btn" type="button" disabled={busy} onclick={() => dialog?.close()}>{t('common.cancel')}</button>
-        {#if !review || review.missing === 0}
+        <!-- A file that cannot go leaves nothing to do without it. -->
+        {#if !review || (review.missing === 0 && !(target.file && review.blockedCount > 0))}
           <button class="btn primary" type="submit" disabled={busy || !filled}>
             {t(review?.blockedCount ? `vault.${mode}.without` : `vault.${mode}.submit`)}
           </button>

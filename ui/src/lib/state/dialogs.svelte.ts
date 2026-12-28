@@ -3,7 +3,7 @@
  * once in App and shows itself while its request is set.
  */
 
-import type { FolderNode, MoveSource, TransferCheck } from '../api/types';
+import type { FolderNode, MoveSource, TransferCheck, ZoneKind } from '../api/types';
 
 export interface NameRequest {
   title: string;
@@ -47,8 +47,20 @@ export interface DragOutRequest {
   confirm: () => void;
 }
 
-export interface FolderPasswordRequest {
-  folder: FolderNode;
+/** A folder or a file that has, or could have, a password of its own. */
+export interface VaultTarget {
+  id: string;
+  file: boolean;
+  /** As it is called on screen. */
+  name: string;
+  zone: ZoneKind;
+  sealed: boolean;
+  nameHidden: boolean;
+  tagsHidden: boolean;
+}
+
+export interface VaultRequest {
+  target: VaultTarget;
   /** Give it a password, change the one it has or take it away. */
   mode: 'set' | 'change' | 'remove';
 }
@@ -58,7 +70,7 @@ class Dialogs {
   importing = $state.raw<ImportRequest | null>(null);
   moving = $state.raw<MoveRequest | null>(null);
   deleting = $state.raw<DeleteRequest | null>(null);
-  folderPassword = $state.raw<FolderPasswordRequest | null>(null);
+  vault = $state.raw<VaultRequest | null>(null);
   draggingOut = $state.raw<DragOutRequest | null>(null);
   /** The trash screen is open. */
   trashOpen = $state(false);

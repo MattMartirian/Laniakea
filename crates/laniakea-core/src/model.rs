@@ -159,6 +159,9 @@ pub struct FolderNode {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub count: Option<u64>,
     pub locked: bool,
+    /// One of the files it lists has a password of its own and is open, so not all it lists is as readable as the rest.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub open_files: bool,
     pub children: Vec<FolderNode>,
 }
 

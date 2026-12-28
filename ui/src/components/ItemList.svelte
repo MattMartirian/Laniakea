@@ -15,6 +15,7 @@
   import MasonryView from './views/MasonryView.svelte';
   import RowsView from './views/RowsView.svelte';
   import type { NavKey, ViewProps } from './views/types';
+  import { api } from '../lib/api';
   import { t } from '../lib/i18n/index.svelte';
   import { listDrag } from '../lib/list/drag';
   import { followQuery } from '../lib/list/loading.svelte';
@@ -59,7 +60,11 @@
       return list.total;
     },
     at: (index) => list.loaded[index],
-    load: (index) => list.loadPage(Math.floor(index / PAGE)),
+    // While a new list is on its way a page of it would be dropped; whoever asked asks again when it arrives.
+    load: (index) => {
+      if (!list.reloading) list.loadPage(Math.floor(index / PAGE));
+    },
+    find: async (id) => (await api.listItemIds(list.query)).indexOf(id),
   };
 
   onDestroy(() => {
@@ -202,7 +207,7 @@
 </script>
 
 {#if list.locked && library.current}
-  <div class="middle"><UnlockPanel folder={library.current} /></div>
+  <div class="middle"><UnlockPanel what={{ folder: library.current }} /></div>
 {:else}
   <div class="content" role="presentation" oncontextmenu={menus.onBackgroundContext} onclick={onBackgroundClick}>
     <SelectionBar zone={list.selectionZone} onDelete={menus.deleteSelection} />

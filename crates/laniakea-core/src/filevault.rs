@@ -389,6 +389,7 @@ mod tests {
                 let tree = bench.library.tree_across(&bench.open()).unwrap();
                 let node = tree.iter().find(|node| node.zone == zone).unwrap();
                 assert_eq!((node.count, node.children.len()), (Some(2), 0), "it is a file and not a folder");
+                assert!(node.open_files);
 
                 let bench = bench.restart();
                 let locked = find(&bench);
@@ -396,6 +397,7 @@ mod tests {
                 assert_eq!((locked.title.as_str(), locked.name.as_str()), if hide_name { ("", "") } else { ("canary-a", "canary-a.txt") });
                 assert_eq!(locked.tags.len(), usize::from(!hide_tags));
                 assert_eq!(bench.library.zone_of_item(&locked.id), ZoneKind::Public, "nobody can read it");
+                assert!(bench.library.tree_across(&bench.open()).unwrap().iter().all(|node| !node.open_files));
                 assert!(bench.library.item_file(&locked.id).is_err());
 
                 let by_text = ItemQuery { text: "canary".into(), ..query(root) };

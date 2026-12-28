@@ -3,7 +3,7 @@
  * decide which ones appear and in what order (see state/menus).
  */
 import type { IconName } from '../components/Icon.svelte';
-import type { FolderNode, ZoneKind } from './api/types';
+import type { FolderNode, Item, ZoneKind } from './api/types';
 import { t } from './i18n/index.svelte';
 import {
   currentTarget,
@@ -18,9 +18,11 @@ import {
   editItemTitle,
   exportItems,
   renameFolder,
-  setFolderNameHidden,
+  fileTarget,
+  folderTarget,
+  setHidden,
 } from './library-actions';
-import { dialogs, type FolderPasswordRequest } from './state/dialogs.svelte';
+import { dialogs, type VaultRequest, type VaultTarget } from './state/dialogs.svelte';
 import { library } from './state/library.svelte';
 import { tags } from './state/tags.svelte';
 import { view } from './state/view.svelte';
@@ -52,6 +54,8 @@ export interface MenuContext {
   itemFile?: string;
   /** Its id when exactly one item is meant. */
   itemId?: string;
+  /** That item, once it is loaded. */
+  item?: Item;
   /** The ways to pick items in bulk, for the selection submenu. */
   selection?: SelectionTools;
 }
@@ -139,26 +143,57 @@ function selectionMenu(): MenuAction {
   };
 }
 
-function askPassword(ctx: MenuContext, mode: FolderPasswordRequest['mode']): void {
-  if (ctx.folder) dialogs.folderPassword = { folder: ctx.folder, mode };
+/** What has, or could get, a password of its own: the one item meant, or the folder. */
+function vaultOf(ctx: MenuContext): VaultTarget | null {
+  if (ctx.item) return fileTarget(ctx.item);
+  return ctx.folder ? folderTarget(ctx.folder) : null;
+}
+
+function askPassword(ctx: MenuContext, mode: VaultRequest['mode']): void {
+  const target = vaultOf(ctx);
+  if (target) dialogs.vault = { target, mode };
 }
 
 function isOpenVault(ctx: MenuContext): boolean {
-  return ctx.folder?.vault === true && !ctx.folder.locked;
+  const what = ctx.item ?? ctx.folder;
+  return what?.vault === true && !what.locked;
 }
 
-/** What can be done with the password a folder has. */
+/** Hides one of the things that can be told while it is locked, or shows it again. */
+function hider(what: 'name' | 'tags', hide: string, show: string): Omit<MenuAction, 'id' | 'icon'> {
+  const hidden = (target: VaultTarget | null): boolean => (what === 'name' ? target?.nameHidden : target?.tagsHidden) ?? false;
+  return {
+    label: (ctx) => t(`menu.action.${hidden(vaultOf(ctx)) ? show : hide}${ctx.item ? '.file' : ''}`),
+    run: (ctx) => {
+      const target = vaultOf(ctx);
+      if (target) void setHidden(target, what, !hidden(target));
+    },
+  };
+}
+
+/** What can be done with the password a folder or a file has. */
 const vaultMenu: MenuAction[] = [
   { ...plain('changePassword', 'edit'), run: (ctx) => askPassword(ctx, 'change') },
-  {
-    ...plain('hideName', 'hidden'),
-    label: (ctx) => t(ctx.folder?.nameHidden ? 'menu.action.showName' : 'menu.action.hideName'),
-    run: (ctx) => {
-      if (ctx.folder) void setFolderNameHidden(ctx.folder, !ctx.folder.nameHidden);
-    },
-  },
+  { id: 'hideName', icon: 'hidden', ...hider('name', 'hideName', 'showName') },
+  { id: 'hideTags', icon: 'tag', available: (ctx) => ctx.item !== undefined, ...hider('tags', 'hideTags', 'showTags') },
   { ...plain('removePassword', 'unlock'), run: (ctx) => askPassword(ctx, 'remove') },
 ];
+
+/** Lock it, give it a password, or change the one it has: the same for a folder and for a file. */
+function passwordActions(lock: 'lockFolder' | 'lockFile', canGet: (ctx: MenuContext) => boolean): MenuAction[] {
+  return [
+    {
+      ...plain(lock, 'lock'),
+      available: isOpenVault,
+      run: (ctx) => {
+        const target = vaultOf(ctx);
+        if (target) void library.lockVault(target.id);
+      },
+    },
+    { ...plain('setPassword', 'lock'), available: canGet, run: (ctx) => askPassword(ctx, 'set') },
+    { ...plain('password', 'lock'), available: isOpenVault, submenu: () => vaultMenu, run: () => undefined },
+  ];
+}
 
 export const MENU_ACTIONS: Record<MenuTarget, MenuAction[]> = {
   item: [
@@ -168,18 +203,20 @@ export const MENU_ACTIONS: Record<MenuTarget, MenuAction[]> = {
       ...plain('download', 'download'),
       // In protected zones a download is an export of a decrypted copy.
       label: (ctx) => t(ctx.zone === 'public' ? 'menu.action.download' : 'actions.export'),
+      available: (ctx) => !ctx.item?.locked,
       run: (ctx) => void exportItems(ctx.itemIds?.() ?? [], ctx.zone, ctx.itemName),
     },
-    { ...plain('tag', 'tag'), run: (ctx) => (tags.editing = ctx.itemIds?.() ?? null) },
+    { ...plain('tag', 'tag'), available: (ctx) => !ctx.item?.locked, run: (ctx) => (tags.editing = ctx.itemIds?.() ?? null) },
     { ...plain('move', 'move'), run: (ctx) => moveItems(ctx.itemIds?.() ?? [], ctx.itemName) },
     {
       ...plain('rename', 'edit'),
       label: () => t('menu.action.title'),
-      available: (ctx) => ctx.itemId !== undefined,
+      available: (ctx) => ctx.itemId !== undefined && !ctx.item?.locked,
       run: (ctx) => {
         if (ctx.itemId) editItemTitle(ctx.itemId, ctx.itemName ?? '', ctx.itemFile ?? '');
       },
     },
+    ...passwordActions('lockFile', ({ item }) => !!item && !item.vault && !item.missing),
     { ...plain('delete', 'trash', true), run: (ctx) => deleteItems(ctx.itemIds?.() ?? [], ctx.itemName) },
   ],
   folder: [
@@ -205,19 +242,7 @@ export const MENU_ACTIONS: Record<MenuTarget, MenuAction[]> = {
       available: (ctx) => ctx.lockZone !== undefined,
       run: (ctx) => ctx.lockZone?.(),
     },
-    {
-      ...plain('lockFolder', 'lock'),
-      available: isOpenVault,
-      run: (ctx) => {
-        if (ctx.folder) void library.lockFolder(ctx.folder.id);
-      },
-    },
-    {
-      ...plain('setPassword', 'lock'),
-      available: (ctx) => !!ctx.folder && !ctx.folder.zoneRoot && !ctx.folder.vault && !ctx.folder.locked,
-      run: (ctx) => askPassword(ctx, 'set'),
-    },
-    { ...plain('password', 'lock'), available: isOpenVault, submenu: () => vaultMenu, run: () => undefined },
+    ...passwordActions('lockFolder', ({ folder }) => !!folder && !folder.zoneRoot && !folder.vault && !folder.locked),
     {
       ...plain('delete', 'trash', true),
       available: (ctx) => canChange(ctx.folder ?? null),

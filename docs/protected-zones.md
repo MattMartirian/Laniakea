@@ -8,7 +8,7 @@ to zone passes through the service's memory, a piece at a time, because the guar
 own per zone, renaming and titling, tags in each zone's index (listed together, renamed, deleted and recoloured
 across the zones a session has open, colours caught up after an unlock), changing the master password, giving a
 zone its own password or taking it away, and a test that scans the whole library after a lock for any trace.
-Folders with a password of their own are section 5. Everything listed in this document is now built except what section 4
+Folders and files with a password of their own are sections 5 and 6. Everything listed in this document is now built except what section 4
 names.
 Sources: the GDD (sections 5.1 to 5.5, invariants INV-S1 to S15 and INV-D4, D6), `docs/crypto-format.md`,
 `docs/process-isolation.md`, `docs/tags.md`. What exists: the crypto crate (zone header, wrapping, file
@@ -250,7 +250,6 @@ hold one), so that zone keeps its old name; the user can rename it there.
 ## 4. Still open
 
 - There is no recovery, on purpose.
-- Passwords for single files.
 
 ## 5. Folders with a password of their own
 
@@ -289,7 +288,28 @@ readable is left behind.
 
 Folders change id both times. The job's `folderId` is the new one when it ends.
 
-Endpoints: `POST /api/vaults/check {folderId}` tells the room it takes and what cannot come, `/protect {folderId,
-password, master, hideName, leaveOut}`, `/unprotect {folderId, leaveOut}` and `/name {folderId, hidden}`. Unlocking,
-locking and changing the password are those of a zone, with `vault:<folderId>` as the zone. A vault in a zone the session
-has not opened answers as one that does not exist.
+Endpoints, for a folder or a file: `POST /api/vaults/check {id}` tells the room it takes and what cannot come, `/protect
+{id, password, master, hideName, hideTags, leaveOut}`, `/unprotect {id, leaveOut}` and `/hide {id, name, tags}`. Unlocking,
+locking and changing the password are those of a zone, with `vault:<id>` as the zone. A vault in a zone the session has
+not opened answers as one that does not exist.
+
+## 6. Files with a password of their own
+
+A file with a password is a vault that holds only that file, so all of section 5 is true of it: its own directory, header
+and key, its password or the master one, one file at a time. The password of the folder it is in does not open it, but that
+folder has to be open to see it. What differs:
+
+- **What is seen while it is locked.** It is listed where it was, with a padlock in place of its thumbnail. Two switches,
+  both off unless the user turns them on, hide its name ("Locked file" is shown) and its tags. What is told is kept in the
+  row the zone around it has, so for a file of Public it can be read on the disk; what is hidden is only inside the vault.
+  Its kind, size, date and dimensions are never told.
+- **Search and filters** find it while it is locked by what it tells and nothing else. A hidden tag matches no filter, not
+  even one that leaves the tag out, because the answer would tell.
+- **Order.** Its real date and size are only known while it is open, so with some orders it changes place when it is opened
+  or locked. In the manual order files with a password always come last: they cannot be placed by hand.
+- **Its id.** The vault has the id of the file inside. A file of a protected zone keeps the one it had; one of Public gets
+  a new one, both when the password is given and when it is taken away.
+- **Moving and deleting** it can be done while it is locked, and the trash shows it as a file, with no more than it told.
+  Selected among others, it is the one left out of an export or of a change of tags while it is locked.
+- **On screen,** opening it asks for the password in the viewer. Locking it closes the viewer.
+

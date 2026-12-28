@@ -8,7 +8,7 @@ import { ApiError, type FolderNode, type TransferCheck, type ImportMode, type It
 import { t } from './i18n/index.svelte';
 import { hasNativeDialogs, pickFiles, pickFolder, pickFolders } from './native';
 import { deletePolicy } from './state/deletepolicy.svelte';
-import { dialogs } from './state/dialogs.svelte';
+import { dialogs, type VaultTarget } from './state/dialogs.svelte';
 import { jobs } from './state/jobs.svelte';
 import { library } from './state/library.svelte';
 import { selection } from './state/selection.svelte';
@@ -32,6 +32,11 @@ export function folderLabel(folder: FolderNode): string {
   return folder.name || t('vault.unnamed');
 }
 
+/** A file's title. The only one without is a locked file that hides it. */
+export function itemLabel(item: Item): string {
+  return item.title || t('vault.file.unnamed');
+}
+
 /**
  * Moving and deleting work in Public and in any open zone. A folder with a password of its own needs no opening for it:
  * nothing inside is touched or shown.
@@ -49,6 +54,7 @@ export function canRename(folder: FolderNode | null): boolean {
 export function protectionBadge(item: Item): string | null {
   const here = library.current;
   if (!settings.showZoneBadge || guardOf(item) === 'public') return null;
+  if (item.vault) return t(item.locked ? 'vault.file.unnamed' : 'vault.file.badge');
   if (item.zone !== 'public') return here?.zone === item.zone ? null : t(`zone.${item.zone}`);
   return here?.sealed ? null : t('vault.badge');
 }
@@ -330,40 +336,54 @@ export function deleteFolder(folder: FolderNode): void {
   });
 }
 
+export function folderTarget(folder: FolderNode): VaultTarget {
+  const { id, zone, sealed, nameHidden } = folder;
+  return { id, file: false, name: folderLabel(folder), zone, sealed, nameHidden, tagsHidden: false };
+}
+
+export function fileTarget(item: Item): VaultTarget {
+  const { id, zone, sealed, nameHidden = false, tagsHidden = false } = item;
+  return { id, file: true, name: itemLabel(item), zone, sealed, nameHidden, tagsHidden };
+}
+
 /**
- * Gives a folder a password of its own. False when the master password is wrong; otherwise the jobs pop-up follows it.
- * The folder has another id when it ends, so whoever is in it is taken along.
+ * Gives a folder or a file a password of its own. False when the master password is wrong; otherwise the jobs pop-up
+ * follows it. It may have another id when it ends, so whoever is in the folder is taken along.
  */
-export async function protectFolder(folder: FolderNode, request: Omit<ProtectRequest, 'folderId'>): Promise<boolean> {
-  const id = await api.protectFolder({ folderId: folder.id, ...request });
+export async function protect(target: VaultTarget, request: Omit<ProtectRequest, 'id'>): Promise<boolean> {
+  const id = await api.protect({ id: target.id, ...request });
   if (id === null) return false;
-  trackProtection(id, 'protect', folder);
+  trackProtection(id, 'protect', target);
   return true;
 }
 
-/** Takes the password of an open folder away. */
-export async function unprotectFolder(folder: FolderNode, leaveOut: boolean): Promise<void> {
-  trackProtection(await api.unprotectFolder(folder.id, leaveOut), 'unprotect', folder);
+/** Takes the password of an open folder or file away. */
+export async function unprotect(target: VaultTarget, leaveOut: boolean): Promise<void> {
+  trackProtection(await api.unprotect(target.id, leaveOut), 'unprotect', target);
 }
 
-function trackProtection(id: string, kind: 'protect' | 'unprotect', folder: FolderNode): void {
-  const name = folderLabel(folder);
-  jobs.track(id, kind, name, {
-    folderLabel: name,
-    zone: guardOf({ zone: folder.zone, sealed: true }),
+function trackProtection(id: string, kind: 'protect' | 'unprotect', target: VaultTarget): void {
+  jobs.track(id, kind, target.name, {
+    folderLabel: target.name,
+    zone: guardOf({ zone: target.zone, sealed: true }),
     // Nothing keeps the passwords, so it is asked again from the start.
-    retry: () => (dialogs.folderPassword = { folder, mode: kind === 'protect' ? 'set' : 'remove' }),
+    retry: () => (dialogs.vault = { target, mode: kind === 'protect' ? 'set' : 'remove' }),
     onDone: (job) => {
-      if (job.folderId) library.replaced(folder.id, job.folderId);
+      if (job.folderId) library.replaced(target.id, job.folderId);
     },
   });
 }
 
-/** Hides the name of an open folder with a password while it is locked, or shows it again. */
-export async function setFolderNameHidden(folder: FolderNode, hidden: boolean): Promise<void> {
+/** The text for a folder, or for a file where that one says something else. */
+export function vaultText(target: VaultTarget, key: string, vars: Record<string, string | number> = {}): string {
+  return t(target.file ? `vault.file.${key}` : `vault.${key}`, vars);
+}
+
+/** Hides the name of what has a password while it is locked, or the tags of a file, or shows them again. */
+export async function setHidden(target: VaultTarget, what: 'name' | 'tags', hidden: boolean): Promise<void> {
   try {
-    await api.setFolderNameHidden(folder.id, hidden);
-    toasts.show(t(hidden ? 'vault.nameHidden' : 'vault.nameShown'));
+    await api.setHidden(target.id, { [what]: hidden });
+    toasts.show(vaultText(target, `${what}${hidden ? 'Hidden' : 'Shown'}`));
     await library.refresh();
   } catch (err) {
     toasts.show(errorText(err));

@@ -14,7 +14,7 @@
   import ContextMenu from './components/ContextMenu.svelte';
   import DeleteDialog from './components/DeleteDialog.svelte';
   import DragOutDialog from './components/DragOutDialog.svelte';
-  import FolderPasswordDialog from './components/FolderPasswordDialog.svelte';
+  import VaultDialog from './components/VaultDialog.svelte';
   import TrashDialog from './components/TrashDialog.svelte';
   import TagSyncDialog from './components/TagSyncDialog.svelte';
   import { tagSync } from './lib/state/tagsync.svelte';
@@ -207,7 +207,7 @@
 <MoveDialog />
 <DeleteDialog />
 <DragOutDialog />
-<FolderPasswordDialog />
+<VaultDialog />
 <TrashDialog />
 {#if phase === 'ready'}<TagSyncDialog />{/if}
 <ContextMenu />

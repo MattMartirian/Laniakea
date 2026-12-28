@@ -1,7 +1,7 @@
 /** Shapes the UI expects from the service. The mock implements the same contract. */
 
 export type ZoneKind = 'public' | 'private' | 'hidden';
-/** A zone, or a folder with a password of its own, which is one too for the service. */
+/** A zone, or a folder or a file with a password of its own, which is one too for the service. */
 export type ZoneRef = ZoneKind | `vault:${string}`;
 export type ItemKind = 'image' | 'video' | 'audio' | 'link' | 'note' | 'pdf' | 'file';
 
@@ -23,6 +23,8 @@ export interface FolderNode {
   count?: number;
   /** A protected zone, or a folder with its own password, still closed in this session. */
   locked: boolean;
+  /** One of the files it lists has a password of its own and is open. */
+  openFiles?: boolean;
   children: FolderNode[];
 }
 
@@ -86,8 +88,15 @@ export interface Item {
   folderId: string;
   /** The root lists items of several zones together. */
   zone: ZoneKind;
-  /** It is encrypted. In Public that means it is in a folder with a password of its own. */
+  /** It is encrypted. In Public that means it has a password of its own, or is in a folder that does. */
   sealed: boolean;
+  /** It has a password of its own. */
+  vault?: boolean;
+  /** It does, and it is closed in this session: of the rest only the name and the tags are told, unless they are hidden. */
+  locked?: boolean;
+  /** Its name, and its tags, are only shown while it is unlocked. */
+  nameHidden?: boolean;
+  tagsHidden?: boolean;
   /** Display title (what cards show). */
   title: string;
   /** File name with extension. */
@@ -288,7 +297,7 @@ export interface TrashEntry {
   id: string;
   kind: 'item' | 'folder';
   zone: ZoneKind;
-  /** A folder with a password of its own: what it holds is not told, nor its name when it is hidden. */
+  /** It has a password of its own: what it holds is not told, nor its name when it is hidden. */
   vault: boolean;
   /** File or folder name. */
   name: string;
@@ -323,14 +332,16 @@ export interface ProtectedSettings {
   lockOnScreenLock: boolean;
 }
 
-/** What it takes to give a folder a password of its own. */
+/** What it takes to give a folder or a file a password of its own. */
 export interface ProtectRequest {
-  folderId: string;
-  /** The folder's own. */
+  id: string;
+  /** Its own. */
   password: string;
   /** The master password, which will open it too. */
   master: string;
   hideName: boolean;
+  /** Only for a file. */
+  hideTags: boolean;
   leaveOut: boolean;
 }
 
@@ -559,19 +570,19 @@ export interface LibraryApi {
   unlockZone(zone: 'private', password: string): Promise<boolean>;
   /** Same work and same answer shape whether or not a hidden zone exists (INV-S6). */
   revealHidden(password: string): Promise<boolean>;
-  /** Opens a folder with a password of its own. */
-  unlockFolder(folderId: string, password: string): Promise<boolean>;
-  lockFolder(folderId: string): Promise<void>;
-  /** What giving a folder a password, or taking away the one it has, would need. */
-  checkProtect(folderId: string): Promise<TransferCheck>;
-  /** Gives a folder a password of its own, in the background. The job id, or null when the master password is wrong. */
-  protectFolder(request: ProtectRequest): Promise<string | null>;
-  /** Takes the password of an open folder away; returns the job id. */
-  unprotectFolder(folderId: string, leaveOut: boolean): Promise<string>;
-  /** Hides the name of an open folder with a password while it is locked, or shows it. */
-  setFolderNameHidden(folderId: string, hidden: boolean): Promise<void>;
-  /** `current` is the folder's own password or the master one. True when it was right. */
-  changeFolderPassword(folderId: string, current: string, next: string): Promise<boolean>;
+  /** Opens a folder or a file with a password of its own. */
+  unlockVault(id: string, password: string): Promise<boolean>;
+  lockVault(id: string): Promise<void>;
+  /** What giving a folder or a file a password, or taking away the one it has, would need. */
+  checkProtect(id: string): Promise<TransferCheck>;
+  /** Gives a folder or a file a password of its own, in the background. The job id, or null when the master password is wrong. */
+  protect(request: ProtectRequest): Promise<string | null>;
+  /** Takes the password of an open folder or file away; returns the job id. */
+  unprotect(id: string, leaveOut: boolean): Promise<string>;
+  /** Chooses whether the name of an open folder or file with a password, and the tags of a file, are hidden while it is locked. */
+  setHidden(id: string, what: { name?: boolean; tags?: boolean }): Promise<void>;
+  /** `current` is its own password or the master one. True when it was right. */
+  changeVaultPassword(id: string, current: string, next: string): Promise<boolean>;
   lockZone(zone: ZoneKind): Promise<void>;
   /** Changes the master password (GDD 5.3). Every zone keeps opening; true when the old one was right. */
   changeMasterPassword(oldPassword: string, newPassword: string): Promise<boolean>;

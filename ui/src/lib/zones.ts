@@ -11,7 +11,7 @@ export function guardOf(what: { zone: ZoneKind; sealed: boolean }): ZoneKind {
 
 /** Whether what is listed in these folders, and under them, can include something protected that is open. */
 export function holdsProtected(folders: FolderNode[]): boolean {
-  return folders.some((f) => !f.locked && (guardOf(f) !== 'public' || holdsProtected(f.children)));
+  return folders.some((f) => !f.locked && (guardOf(f) !== 'public' || f.openFiles === true || holdsProtected(f.children)));
 }
 
 const VISIBILITY: Record<ZoneKind, number> = { hidden: 1, private: 2, public: 3 };

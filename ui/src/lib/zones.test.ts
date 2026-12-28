@@ -18,6 +18,7 @@ test('an open folder with a password is found under the ones around it, and a lo
   assert.equal(holdsProtected([folder({ children: [folder({})] })]), false);
   assert.equal(holdsProtected([folder({ children: [folder({ children: [vault] })] })]), true);
   assert.equal(holdsProtected([folder({ children: [{ ...vault, locked: true }] })]), false);
+  assert.equal(holdsProtected([folder({ children: [folder({ openFiles: true })] })]), true);
 });
 
 test('leaving a folder with a password always makes things more visible', () => {

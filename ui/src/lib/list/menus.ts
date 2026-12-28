@@ -1,7 +1,7 @@
 /** The context menus of the list, and what the keyboard does to the selection or the focused entry. */
 import { api } from '../api';
 import type { FolderNode, ZoneKind } from '../api/types';
-import { deleteFolder, deleteItems, editItemTitle } from '../library-actions';
+import { deleteFolder, deleteItems, editItemTitle, itemLabel } from '../library-actions';
 import { folderMenu, type MenuContext, type SelectionTarget, type SelectionTools } from '../menu-actions';
 import { contextMenu, wantsNativeMenu } from '../state/contextmenu.svelte';
 import { library } from '../state/library.svelte';
@@ -46,13 +46,16 @@ export function listMenus(list: ListModel) {
   function itemContext(index: number, tools: SelectionTools): MenuContext {
     const id = list.idAt(index);
     const inSelection = id !== undefined && selection.ids.has(id);
+    const single = !inSelection || selection.size === 1;
+    const item = list.itemAt(index);
     return {
       zone: inSelection ? list.selectionZone : zoneAt(index),
       count: inSelection ? selection.size : 1,
       itemIds: () => (inSelection ? [...selection.ids] : id ? [id] : []),
-      itemName: !inSelection || selection.size === 1 ? list.itemAt(index)?.title : undefined,
-      itemFile: list.itemAt(index)?.name,
-      itemId: !inSelection || selection.size === 1 ? id : undefined,
+      itemName: single && item ? itemLabel(item) : undefined,
+      itemFile: item?.name,
+      itemId: single ? id : undefined,
+      item: single ? item : undefined,
       open: () => list.open(index),
       toggleSelect: () => list.toggle(index),
       selection: tools,
@@ -68,21 +71,21 @@ export function listMenus(list: ListModel) {
             const data = list.entry(list.active);
             return data.type === 'item' ? data.item : undefined;
           })();
-    if (target) editItemTitle(target.id, target.title, target.name);
+    if (target && !target.locked) editItemTitle(target.id, target.title, target.name);
   }
 
   /** The delete button of the selection bar: what is selected, named when it is one item. */
   function deleteSelection(): void {
     const ids = [...selection.ids];
-    const only = ids.length === 1 ? list.loaded.find((item) => item?.id === ids[0])?.title : undefined;
-    deleteItems(ids, only);
+    const only = ids.length === 1 ? list.loaded.find((item) => item?.id === ids[0]) : undefined;
+    deleteItems(ids, only && itemLabel(only));
   }
 
   /** Delete key: the selection, or else the focused item or folder. */
   function deleteFocused(): void {
     if (selection.size > 0) return deleteSelection();
     const data = list.entry(list.active);
-    if (data.type === 'item') deleteItems([data.item.id], data.item.title);
+    if (data.type === 'item') deleteItems([data.item.id], itemLabel(data.item));
     else if (data.type === 'folder') deleteFolder(data.folder);
   }
 

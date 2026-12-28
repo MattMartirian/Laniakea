@@ -2,7 +2,7 @@
 import { DEVTOOLS } from '../devtools';
 import { clearMarks, dragDebug, drawMarks, listenForDragDebug } from '../devtools/drag-debug';
 import { t } from '../i18n/index.svelte';
-import { dragOut, mayListProtected, moveInto } from '../library-actions';
+import { dragOut, itemLabel, mayListProtected, moveInto } from '../library-actions';
 import { motion } from '../motion/index.svelte';
 import { library } from '../state/library.svelte';
 import { selection } from '../state/selection.svelte';
@@ -310,7 +310,7 @@ export function listDrag(list: ListModel, moves: ListMotion, order: ListReorder,
         const items = ids.map((id) => list.loaded.find((item) => item?.id === id));
         // The least visible zone among them. One that is not loaded counts as protected where there can be some.
         const zones = items.map((item) => (item ? guardOf(item) : mayListProtected() ? 'private' : 'public'));
-        dragOut(ids, zones.find((z) => z === 'hidden') ?? zones.find((z) => z !== 'public') ?? 'public', items.length === 1 ? items[0]?.title : undefined);
+        dragOut(ids, zones.find((z) => z === 'hidden') ?? zones.find((z) => z !== 'public') ?? 'public', items.length === 1 && items[0] ? itemLabel(items[0]) : undefined);
         return;
       }
       const folder = folderEl?.getAttribute('data-drop-folder');

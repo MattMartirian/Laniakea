@@ -4,7 +4,7 @@
   import Thumb from './Thumb.svelte';
   import type { FolderNode, Item } from '../lib/api/types';
   import { t } from '../lib/i18n/index.svelte';
-  import { folderLabel, protectionBadge } from '../lib/library-actions';
+  import { folderLabel, itemLabel, protectionBadge } from '../lib/library-actions';
   import { library } from '../lib/state/library.svelte';
   import { settings } from '../lib/state/settings.svelte';
   import { tip } from '../lib/tooltip';
@@ -82,7 +82,7 @@
         type="checkbox"
         tabindex="-1"
         checked={selected}
-        aria-label={t('list.select', { name: item.title })}
+        aria-label={t('list.select', { name: itemLabel(item) })}
         onclick={(e) => {
           e.stopPropagation();
           onToggle(e);
@@ -91,17 +91,26 @@
     </div>
     <div class="cell main" role="gridcell">
       {#if compact}
-        <Icon name={item.kind} size={16} />
+        <Icon name={item.locked ? 'lock' : item.kind} size={16} />
       {:else}
         <span class="thumb"><Preview {item} iconSize={16} /></span>
       {/if}
       <span class="text">
-        <span class="name">{item.title}</span>
         {const badge = $derived(protectionBadge(item))}
-        {#if badge}
-          <span class="zone" role="img" aria-label={badge} {@attach tip(badge)}><Icon name="unlock" size={15} /></span>
-        {/if}
-        <span class="meta">{itemMeta(item)}</span>
+        <span class="name">
+          {itemLabel(item)}
+          {#if badge && !item.locked}
+            <span class="zone" role="img" aria-label={badge} {@attach tip(badge)}><Icon name="unlock" size={15} /></span>
+          {/if}
+        </span>
+        <span class="meta">
+          {#if item.locked}
+            <Icon name="lock" size={12} />
+            {t('vault.file.locked')}
+          {:else}
+            {itemMeta(item)}
+          {/if}
+        </span>
       </span>
     </div>
     <div class="cell tags" role="gridcell">
@@ -118,7 +127,7 @@
         class="btn icon ghost"
         tabindex="-1"
         aria-haspopup="menu"
-        aria-label={t('list.actionsFor', { name: item.title })}
+        aria-label={t('list.actionsFor', { name: itemLabel(item) })}
         onclick={(e) => {
           e.stopPropagation();
           onMenu(e.currentTarget);

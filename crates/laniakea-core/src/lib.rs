@@ -4,6 +4,7 @@
 //! `Public/`, indexed in SQLite. Encrypted zones come in 0.2.
 
 mod audio;
+mod backup;
 mod db;
 mod decoder;
 mod eq;
@@ -43,6 +44,7 @@ mod zones;
 mod zonetags;
 mod zonetrash;
 
+pub use backup::{Backup, BackupInfo, BackupParts, Settings, ZoneParts, can_restore_into, check_backup, restore_backup};
 pub use decoder::Decoder;
 #[cfg(feature = "test-decoder")]
 pub use decoder::InProcessDecoder;

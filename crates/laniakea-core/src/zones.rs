@@ -90,9 +90,14 @@ impl ZoneRegistry {
         Ok(self.entries.last().expect("just pushed"))
     }
 
+    /// The content of a list with just these zones.
+    pub(crate) fn file_of(zones: &[ZoneEntry]) -> Vec<u8> {
+        serde_json::to_vec_pretty(&File { version: VERSION, zones: zones.to_vec() }).expect("plain structs")
+    }
+
     /// Writes the file to a temporary name and renames it, so a crash leaves the old one or the new one.
     fn save(&self, layout: &Layout) -> Result<()> {
-        let json = serde_json::to_vec_pretty(&File { version: VERSION, zones: self.entries.clone() }).expect("plain structs");
+        let json = Self::file_of(&self.entries);
         let target = layout.zones_file();
         let temp = target.with_extension("json.tmp");
         fs::write(&temp, json)?;

@@ -68,6 +68,7 @@ impl From<Error> for ApiError {
             Error::HeaderDamaged => "header_damaged",
             Error::Locked => "locked",
             Error::NoSpace => "no_space",
+            Error::Cancelled => "cancelled",
         };
         ApiError(status, code)
     }

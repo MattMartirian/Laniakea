@@ -198,6 +198,7 @@ fn finish_open(conn: Connection, path: &Path, root_id: &str) -> Result<Connectio
          PRAGMA secure_delete = ON;",
     )?;
     let version: i32 = conn.query_row("PRAGMA user_version", [], |row| row.get(0))?;
+    crate::backup::remove_snapshot(path);
     // A new index has nothing to lose, and one from a newer version is refused before anything is written.
     if version > 0 && version < SCHEMA_VERSION {
         return migration::with_copy(conn, path, |conn| migrate(conn, root_id));

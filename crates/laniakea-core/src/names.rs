@@ -27,7 +27,7 @@ pub fn check_name(name: &str) -> Result<String> {
 }
 
 /// Our own half-written copies are named `.<file name>.part` until they are whole.
-fn is_partial(name: &str) -> bool {
+pub(crate) fn is_partial(name: &str) -> bool {
     name.starts_with('.') && name.to_ascii_lowercase().ends_with(".part")
 }
 

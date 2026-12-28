@@ -46,6 +46,9 @@ pub enum Error {
     /// The library's drive has no room for what was asked.
     #[error("no_space")]
     NoSpace,
+    /// The user stopped the work.
+    #[error("cancelled")]
+    Cancelled,
 }
 
 impl From<std::io::Error> for Error {

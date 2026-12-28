@@ -90,6 +90,7 @@
     <label>
       <span>{t('backup.restore.password')}</span>
       <input class="input" type="password" autocomplete="off" spellcheck="false" disabled={locked} bind:value={password} />
+      <small>{t('backup.restore.password.hint')}</small>
     </label>
   {/if}
   {#if error}<p class="error" role="alert">{error}</p>{/if}
@@ -112,6 +113,10 @@
     flex-direction: column;
     gap: 6px;
     font-weight: 600;
+  }
+  small {
+    color: var(--text-3);
+    font-weight: 400;
   }
   .info {
     display: flex;

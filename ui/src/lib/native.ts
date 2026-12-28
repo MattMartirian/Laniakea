@@ -65,16 +65,6 @@ export async function onFileDrop(handlers: FileDropHandlers): Promise<() => void
   });
 }
 
-/**
- * Shows or hides the native title bar. Layouts that draw their own bar hide
- * it while they are on screen. Does nothing outside the desktop window.
- */
-export async function setNativeFrame(visible: boolean): Promise<void> {
-  if (!hasNativeDialogs()) return;
-  const { getCurrentWindow } = await import('@tauri-apps/api/window');
-  await getCurrentWindow().setDecorations(visible);
-}
-
 export type WindowCommand = 'minimize' | 'toggleMaximize' | 'close' | 'startDragging';
 
 /** Minimizes, maximizes or restores, closes, or starts moving the window. */

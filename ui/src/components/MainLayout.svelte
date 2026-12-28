@@ -20,7 +20,6 @@
   import WindowControls from './WindowControls.svelte';
   import type { FolderNode } from '../lib/api/types';
   import { t } from '../lib/i18n/index.svelte';
-  import { setNativeFrame } from '../lib/native';
   import { motion } from '../lib/motion/index.svelte';
   import { mRise } from '../lib/motion/transitions';
   import { library, ROOT_ID } from '../lib/state/library.svelte';
@@ -135,12 +134,6 @@
       if (glideFrame) cancelAnimationFrame(glideFrame);
       glideFrame = 0;
     };
-  });
-
-  // The app draws its own title bar; the native one comes back on leaving.
-  onMount(() => {
-    void setNativeFrame(false);
-    return () => void setNativeFrame(true);
   });
 
   /** The narrow-window drawer always shows the full sidebar. */

@@ -9,12 +9,21 @@
 // No console window behind the app in release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use std::time::Duration;
+
 use tauri::ipc::CapabilityBuilder;
+use tauri::window::Color;
 use tauri::{Manager, Url, WebviewUrl, WebviewWindowBuilder};
 
 /// In debug builds, `npm run desktop` sets this to the Vite dev server, which
 /// serves the UI with hot reload and passes API calls on to the service.
 const DEV_URL: &str = "LANIAKEA_DEV_URL";
+
+/// The default theme's background, until the page says which one is in use.
+const START_BACKGROUND: Color = Color(0x11, 0x13, 0x18, 0xff);
+
+/// How long the window waits for its page before it shows whatever there is.
+const SHOW_ANYWAY: Duration = Duration::from_secs(6);
 
 /// Where the window opens: the service's launch URL, or the same path on the
 /// dev server in debug builds started by `npm run desktop`.
@@ -54,9 +63,13 @@ fn main() {
                     // Files dropped on the window arrive as events.
                     .permission("core:event:allow-listen")
                     .permission("core:event:allow-unlisten")
-                    // Layouts that draw their own title bar hide the native one
-                    // and drive the window from their buttons.
-                    .permission("core:window:allow-set-decorations")
+                    // The page shows the window once its start screen is there,
+                    // on the background of the theme.
+                    .permission("core:window:allow-show")
+                    .permission("core:window:allow-set-background-color")
+                    .permission("core:webview:allow-set-webview-background-color")
+                    // The app draws its own title bar and drives the window from
+                    // its buttons.
                     // The window icon follows the theme.
                     .permission("core:window:allow-set-icon")
                     .permission("core:window:allow-start-dragging")
@@ -69,14 +82,25 @@ fn main() {
             )?;
 
             let allowed = launch.origin();
-            WebviewWindowBuilder::new(app, "main", WebviewUrl::External(launch))
+            let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(launch))
                 .title("Laniakea")
                 .inner_size(1280.0, 820.0)
                 .min_inner_size(720.0, 480.0)
                 .center()
+                // The page draws the title bar, from the very first frame.
+                .decorations(false)
+                // Hidden until the start screen asks for it (ui/public/start.js), so nothing
+                // half made is ever seen.
+                .visible(false)
+                .background_color(START_BACKGROUND)
                 // Links elsewhere never open inside the app window.
                 .on_navigation(move |url| url.origin() == allowed)
                 .build()?;
+            // A page that never gets that far must not leave the app running unseen.
+            std::thread::spawn(move || {
+                std::thread::sleep(SHOW_ANYWAY);
+                let _ = window.show();
+            });
             Ok(())
         })
         .run(tauri::generate_context!())

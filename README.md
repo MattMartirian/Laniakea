@@ -3,7 +3,7 @@
 A private library for your files, on your own computer. Images, GIFs, videos, music and any other file, organized with folders and booru-style tags, with encrypted zones for what nobody else should see.
 
 > [!WARNING]
-> **Early development, not audited.** The storage format may still change and there is no installer yet. Don't trust it with the only copy of anything you can't afford to lose.
+> **Version 0.1.0: early development, not audited.** The storage format may still change and there is no installer yet. Don't trust it with the only copy of anything you can't afford to lose.
 
 ## The idea
 
@@ -126,7 +126,7 @@ Most of the code is written with AI assistance, and that is worth knowing before
 
 ## Where it is going
 
-Work is now on closing 0.1, the base library. Planned after that, with no dates: video and music in protected zones, saving links and notes, use from a phone on your own network, and an installer.
+Version 0.1.0 is the base library. Planned next, with no dates: video and music in protected zones, saving links and notes, use from a phone on your own network, and an installer.
 
 ## License
 

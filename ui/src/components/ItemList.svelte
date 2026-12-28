@@ -205,7 +205,7 @@
   <div class="middle"><UnlockPanel folder={library.current} /></div>
 {:else}
   <div class="content" role="presentation" oncontextmenu={menus.onBackgroundContext} onclick={onBackgroundClick}>
-    <SelectionBar zone={list.selectionZone} />
+    <SelectionBar zone={list.selectionZone} onDelete={menus.deleteSelection} />
 
     {#if list.galaxyOn}
       <Galaxy demo={galaxy.demo} />

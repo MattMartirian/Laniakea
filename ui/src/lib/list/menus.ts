@@ -71,14 +71,16 @@ export function listMenus(list: ListModel) {
     if (target) editItemTitle(target.id, target.title, target.name);
   }
 
+  /** The delete button of the selection bar: what is selected, named when it is one item. */
+  function deleteSelection(): void {
+    const ids = [...selection.ids];
+    const only = ids.length === 1 ? list.loaded.find((item) => item?.id === ids[0])?.title : undefined;
+    deleteItems(ids, only);
+  }
+
   /** Delete key: the selection, or else the focused item or folder. */
   function deleteFocused(): void {
-    if (selection.size > 0) {
-      const ids = [...selection.ids];
-      const only = ids.length === 1 ? list.loaded.find((item) => item?.id === ids[0])?.title : undefined;
-      deleteItems(ids, only);
-      return;
-    }
+    if (selection.size > 0) return deleteSelection();
     const data = list.entry(list.active);
     if (data.type === 'item') deleteItems([data.item.id], data.item.title);
     else if (data.type === 'folder') deleteFolder(data.folder);
@@ -129,5 +131,5 @@ export function listMenus(list: ListModel) {
     void selectionTools().then((tools) => contextMenu.open(x, y, 'background', backgroundContext(tools)));
   }
 
-  return { selectAll, folderContext, retitleFocused, deleteFocused, onEntryContext, onMenu, openActiveMenu, onBackgroundContext };
+  return { selectAll, folderContext, retitleFocused, deleteSelection, deleteFocused, onEntryContext, onMenu, openActiveMenu, onBackgroundContext };
 }

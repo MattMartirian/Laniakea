@@ -7,7 +7,7 @@
   import { tags } from '../lib/state/tags.svelte';
   import { mCollapse } from '../lib/motion/transitions';
 
-  let { zone }: { zone: ZoneKind } = $props();
+  let { zone, onDelete }: { zone: ZoneKind; onDelete: () => void } = $props();
 
   const ACTIONS: { action: ItemAction; icon: IconName }[] = [
     { action: 'tag', icon: 'tag' },
@@ -15,6 +15,12 @@
     { action: 'download', icon: 'download' },
     { action: 'delete', icon: 'trash' },
   ];
+
+  function run(action: ItemAction): void {
+    if (action === 'tag') tags.bulkOpen = true;
+    else if (action === 'delete') onDelete();
+    else runAction(action, selection.size, zone);
+  }
 </script>
 
 {#if selection.size > 0}
@@ -24,7 +30,7 @@
       <button
         class={['btn', { danger: action === 'delete' }]}
         type="button"
-        onclick={() => (action === 'tag' ? (tags.bulkOpen = true) : runAction(action, selection.size, zone))}
+        onclick={() => run(action)}
       >
         <Icon name={icon} size={16} />
         {actionLabel(action, zone)}

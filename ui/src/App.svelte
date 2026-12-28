@@ -26,6 +26,7 @@
   import Viewer from './components/Viewer.svelte';
   import Wizard from './components/wizard/Wizard.svelte';
   import { DEVTOOLS } from './lib/devtools';
+  import { listenForStartPreview } from './lib/devtools/start-preview';
   import { listenForWizardPreview, wizardPreview } from './lib/devtools/wizard-preview.svelte';
   import { api } from './lib/api';
   import { contextMenu, wantsNativeMenu } from './lib/state/contextmenu.svelte';
@@ -41,7 +42,10 @@
   import { view } from './lib/state/view.svelte';
   import { viewer } from './lib/state/viewer.svelte';
 
-  if (DEVTOOLS) listenForWizardPreview();
+  if (DEVTOOLS) {
+    listenForWizardPreview();
+    listenForStartPreview();
+  }
 
   let hiddenDialog = $state<HiddenDialog>();
   let settingsDialog = $state<SettingsDialog>();

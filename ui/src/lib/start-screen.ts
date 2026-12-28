@@ -26,4 +26,9 @@ export function leaveStartScreen(): void {
 /** Keeps the theme's colours where the next start can read them before the themes themselves have loaded. */
 export function rememberStartColors(background: string, accent: string, scheme: 'light' | 'dark'): void {
   localStorage.setItem(COLORS_KEY, JSON.stringify({ background, accent, scheme }));
+  // The one of this page too, which the devtool may show again. Same values as public/start.js.
+  const { style } = document.documentElement;
+  style.setProperty('--start-bg', background);
+  style.setProperty('--start-accent', accent);
+  style.setProperty('--start-text', scheme === 'light' ? '#20242e' : '#e8eaf0');
 }

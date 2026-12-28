@@ -83,6 +83,8 @@ impl Algorithm {
 pub enum StreamKind {
     Content = 1,
     Thumbnail = 2,
+    /// The whole content of a backup (see `backup`).
+    Backup = 3,
 }
 
 impl StreamKind {
@@ -90,6 +92,7 @@ impl StreamKind {
         match v {
             1 => Ok(StreamKind::Content),
             2 => Ok(StreamKind::Thumbnail),
+            3 => Ok(StreamKind::Backup),
             _ => Err(Error::Format("unknown stream kind")),
         }
     }
@@ -98,6 +101,7 @@ impl StreamKind {
         match self {
             StreamKind::Content => SubkeyPurpose::FileContent,
             StreamKind::Thumbnail => SubkeyPurpose::FileThumbnail,
+            StreamKind::Backup => SubkeyPurpose::Backup,
         }
     }
 }

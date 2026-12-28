@@ -31,12 +31,13 @@ password --Argon2id--> master KEK --wrap(password-slot)--> master key (master.hd
 | Content hash key | `laniakea/v1/subkey/content-hash` | zone id (16) |
 | Content stream | `laniakea/v1/subkey/file-content` | algorithm id (1) ‖ file id (16) |
 | Thumbnail stream | `laniakea/v1/subkey/file-thumbnail` | algorithm id (1) ‖ file id (16) |
+| Backup stream | `laniakea/v1/subkey/backup` | algorithm id (1) ‖ backup id (16) |
 
 ### 1.2 Wrapping
 
 A wrapped key is 72 bytes: `nonce (24) || XChaCha20-Poly1305(wrapping key, nonce, key) (32 + 16)`.
 
-- `wrapping key = HKDF-SHA256(ikm = KEK, info = len(label) || label)`, with one of the labels `laniakea/v1/wrap/{password-slot, recovery-slot, master-slot, folder-key, file-key}`.
+- `wrapping key = HKDF-SHA256(ikm = KEK, info = len(label) || label)`, with one of the labels `laniakea/v1/wrap/{password-slot, recovery-slot, master-slot, folder-key, file-key, backup-slot}`.
 - `nonce` is 24 random bytes per wrap.
 - Associated data: `"LNKW" || format version (u16) || len(label) || label || context`. The context holds the ids of the parent and the child (and, for password slots, the KDF parameters and salt), so a wrapped key does not open in another place.
 
@@ -52,7 +53,7 @@ offset size
 4      2   format version (1)
 6      1   algorithm: 1 = XChaCha20-Poly1305, 2 = AES-256-GCM
 7      1   block size as log2, 14..=22 (default 16 = 64 KiB)
-8      1   stream kind: 1 = content, 2 = thumbnail
+8      1   stream kind: 1 = content, 2 = thumbnail, 3 = backup
 9      16  file id
 25     19  nonce prefix (XChaCha: 19 random bytes; AES-GCM: 7 random bytes then 12 zero bytes)
 44     4   reserved, zero
@@ -107,6 +108,14 @@ PRAGMA journal_mode = WAL;
 PRAGMA secure_delete = ON;
 ```
 
-## 5. Versioning
+## 5. Backup file
+
+```text
+"LNKB" | version u16 | backup id [16] | m_kib u32 | t u32 | p u32 | salt [16] | wrapped backup key [72] | container
+```
+
+`KEK = Argon2id v1.3(password, salt, ...)`, label `backup-slot`, context `backup id || m_kib || t || p || salt`. The backup key is 32 random bytes made for that one file. The container (section 2) is of kind 3, its file id is the backup id, and its offsets count from the end of this header. The limits on `m`, `t` and `p` are those of section 3. What the stream holds is described in [backup.md](backup.md).
+
+## 6. Versioning
 
 Every format starts with a magic and a version, and the version is inside the associated data of everything that format protects. A reader that finds a newer version stops and reports it (INV-D3).

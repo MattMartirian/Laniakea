@@ -8,10 +8,12 @@
 //! Modules:
 //! - [`keys`]: 256-bit secret keys, HKDF subkeys with domain labels, key wrapping.
 //! - [`container`]: block-encrypted file container (STREAM construction) with random access.
+//! - [`backup`]: the password slot and the stream of a backup file.
 //! - [`password`]: Argon2id parameters, limits and calibration.
 //! - [`zone`]: zone header with independent keyslots (password, recovery, master).
 //! - [`master`]: the master header, holding the master key wrapped by the user's master password.
 
+pub mod backup;
 pub mod container;
 pub mod error;
 pub mod keys;

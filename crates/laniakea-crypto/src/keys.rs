@@ -59,6 +59,8 @@ pub enum SubkeyPurpose {
     FileContent,
     /// Key of a file's thumbnail stream. Context: algorithm id || file id.
     FileThumbnail,
+    /// Key of a backup's stream. Context: algorithm id || backup id.
+    Backup,
 }
 
 impl SubkeyPurpose {
@@ -68,6 +70,7 @@ impl SubkeyPurpose {
             SubkeyPurpose::ContentHash => b"laniakea/v1/subkey/content-hash",
             SubkeyPurpose::FileContent => b"laniakea/v1/subkey/file-content",
             SubkeyPurpose::FileThumbnail => b"laniakea/v1/subkey/file-thumbnail",
+            SubkeyPurpose::Backup => b"laniakea/v1/subkey/backup",
         }
     }
 }
@@ -86,6 +89,8 @@ pub enum WrapPurpose {
     FolderKey,
     /// File key wrapped by its folder key (or by its own password slot).
     FileKey,
+    /// Backup key wrapped by the Argon2id output of the password that opens the backup.
+    BackupSlot,
 }
 
 impl WrapPurpose {
@@ -96,6 +101,7 @@ impl WrapPurpose {
             WrapPurpose::MasterSlot => b"laniakea/v1/wrap/master-slot",
             WrapPurpose::FolderKey => b"laniakea/v1/wrap/folder-key",
             WrapPurpose::FileKey => b"laniakea/v1/wrap/file-key",
+            WrapPurpose::BackupSlot => b"laniakea/v1/wrap/backup-slot",
         }
     }
 }

@@ -13,7 +13,7 @@ pub enum Error {
     /// A folder with the same name already exists next to it.
     #[error("name_taken")]
     NameTaken,
-    /// The file is not a supported image.
+    /// The file is not of a kind this can be done with.
     #[error("unsupported")]
     Unsupported,
     /// The request does not make sense (moving a zone root, for example).
@@ -43,6 +43,9 @@ pub enum Error {
     /// The file made the media worker fail or hang, so it is not tried again.
     #[error("not_processable")]
     NotProcessable,
+    /// The library's drive has no room for what was asked.
+    #[error("no_space")]
+    NoSpace,
 }
 
 impl From<std::io::Error> for Error {

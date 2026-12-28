@@ -12,6 +12,7 @@ mod folders;
 mod headers;
 mod ids;
 mod import;
+mod importtree;
 mod layout;
 mod library;
 #[cfg(test)]
@@ -47,6 +48,7 @@ pub use decoder::InProcessDecoder;
 pub use error::{Error, Result};
 pub use headers::{load_header, store_header};
 pub use ids::{HIDDEN_ROOT, PRIVATE_ROOT, PUBLIC_ROOT};
+pub use importtree::ImportPlan;
 pub use laniakea_worker::AudioInfo;
 pub use layout::{FORMAT, Layout};
 pub use library::{Library, ROOT};

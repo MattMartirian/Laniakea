@@ -106,7 +106,7 @@ impl From<Error> for ApiError {
         let status = match err {
             Error::NotFound => StatusCode::NOT_FOUND,
             Error::InvalidName | Error::Unsupported | Error::InvalidRequest => StatusCode::BAD_REQUEST,
-            Error::NameTaken | Error::FormatTooNew => StatusCode::CONFLICT,
+            Error::NameTaken | Error::FormatTooNew | Error::NoSpace => StatusCode::CONFLICT,
             _ => StatusCode::INTERNAL_SERVER_ERROR,
         };
         let code = match err {
@@ -124,6 +124,7 @@ impl From<Error> for ApiError {
             Error::NotProcessable => "not_processable",
             Error::HeaderDamaged => "header_damaged",
             Error::Locked => "locked",
+            Error::NoSpace => "no_space",
         };
         ApiError(status, code)
     }
@@ -958,29 +959,25 @@ async fn jobs(State(state): State<Shared>) -> Json<Value> {
     Json(json!(state.jobs.list()))
 }
 
-/// Starts importing files picked in the file dialog or dropped on the window.
+/// Starts importing files and whole folders picked in a dialog or dropped on the window. What they hold is listed
+/// first, and nothing starts when the drive has no room for it.
 /// Paths are local, which is fine: only the local desktop window holds a
-/// session today. Returns at once with the job id.
+/// session today. Returns the job id once the import is under way.
 async fn import_job(State(state): State<Shared>, headers: HeaderMap, Json(body): Json<ImportBody>) -> ApiResult<Json<Value>> {
-    let library = library(&state)?;
-    let zone = library.zone_of_folder(&body.folder_id);
-    if zone != ZoneKind::Public && !state.open_zones.is_open(&session(&headers), zone) {
-        return Err(ApiError(StatusCode::NOT_FOUND, "not_found"));
-    }
+    let zone = allowed(&state, &headers, library(&state)?.zone_of_folder(&body.folder_id))?;
     let paths: Vec<PathBuf> = body.paths.into_iter().filter(|p| p.is_absolute()).collect();
-    let id = state.jobs.add(JobKind::Import, Some(body.folder_id.clone()), zone, paths.len() as u64);
+    let library = library(&state)?;
+    let plan = blocking(&state, move |l| {
+        let plan = l.plan_import(&paths);
+        l.check_space(&plan, zone, body.mode)?;
+        Ok(plan)
+    })
+    .await?;
+    let id = state.jobs.add(JobKind::Import, Some(body.folder_id.clone()), zone, plan.total());
     let (job, jobs) = (id.clone(), state.clone());
     tokio::task::spawn_blocking(move || {
-        for path in &paths {
-            let imported = match zone {
-                ZoneKind::Public => library.import(&body.folder_id, std::slice::from_ref(path), body.mode),
-                zone => library.import_to_zone(zone, &body.folder_id, std::slice::from_ref(path), body.mode, &crate::protected::GuardianSealer(jobs.clone())),
-            };
-            match imported {
-                Ok(r) => jobs.jobs.step(&job, r.imported, r.skipped, r.failed),
-                Err(_) => jobs.jobs.step(&job, 0, 0, 1),
-            }
-        }
+        let sealer = crate::protected::GuardianSealer(jobs.clone());
+        library.import_plan(zone, &body.folder_id, &plan, body.mode, &sealer, &mut |r| jobs.jobs.step(&job, r.imported, r.skipped, r.failed));
         jobs.jobs.finish(&job);
     });
     Ok(Json(json!({ "id": id })))

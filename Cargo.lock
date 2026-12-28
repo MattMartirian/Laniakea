@@ -2144,6 +2144,7 @@ name = "laniakea-core"
 version = "0.0.0"
 dependencies = [
  "blake3",
+ "fs4",
  "getrandom 0.4.4",
  "image",
  "laniakea-core",

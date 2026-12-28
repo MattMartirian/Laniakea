@@ -4,6 +4,10 @@ use std::collections::HashSet;
 use std::fs::{self, File};
 use std::io::{self, BufWriter, Read, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
+use std::sync::{Arc, Mutex};
+use std::thread;
 use std::time::{Duration, UNIX_EPOCH};
 
 use super::Watch;
@@ -50,10 +54,80 @@ pub fn check_backup(input: &mut dyn Read, watch: &mut Watch) -> Result<(BackupIn
     Ok((info, found.0))
 }
 
+/// Files finished at a time. Each one waits for the drive, which takes many of those waits together as well as one.
+const FINISHERS: usize = 16;
+
+/// A file whose bytes are all written, and what they have to be.
+struct Written {
+    target: PathBuf,
+    modified: i64,
+    hash: blake3::Hash,
+}
+
+impl Written {
+    /// Gives the file its time, makes sure it is on the drive, and reads it back.
+    fn finish(&self) -> Result<()> {
+        let file = File::options().write(true).open(&self.target)?;
+        if let Some(time) = u64::try_from(self.modified).ok().and_then(|ms| UNIX_EPOCH.checked_add(Duration::from_millis(ms))) {
+            // The scan tells a changed file by its time, so it has to be the one the index knows.
+            file.set_modified(time)?;
+        }
+        file.sync_data()?;
+        drop(file);
+        if hash_file(&self.target)? != self.hash.to_hex().as_str() {
+            return Err(Error::VerifyFailed);
+        }
+        Ok(())
+    }
+}
+
+/// Finishes files until there are no more, or until one fails here or in another thread.
+fn finish_all(files: Arc<Mutex<Receiver<Written>>>, failed: &AtomicBool) -> Result<()> {
+    while !failed.load(Ordering::Relaxed) {
+        // The lock is only held while waiting for the next one, not while finishing it.
+        let next = files.lock().expect("nothing panics while holding it").recv();
+        let Ok(file) = next else { break };
+        file.finish().inspect_err(|_| failed.store(true, Ordering::Relaxed))?;
+    }
+    Ok(())
+}
+
+/// Reads the files of a backup into `base` while other threads finish them. When it returns every file is on the drive
+/// and is what it was, or it failed; either way nothing is still being written.
+fn restore_files(input: &mut dyn Read, base: &Path, watch: &mut Watch) -> Result<Settings> {
+    let failed = AtomicBool::new(false);
+    thread::scope(|scope| {
+        let (written, files) = sync_channel(FINISHERS);
+        let files = Arc::new(Mutex::new(files));
+        let finishers: Vec<_> = (0..FINISHERS)
+            .map(|_| {
+                scope.spawn({
+                    let files = files.clone();
+                    let failed = &failed;
+                    move || finish_all(files, failed)
+                })
+            })
+            .collect();
+        // Only they hold it, so once they have all stopped a file sent is an error and not a wait without end.
+        drop(files);
+        let mut restore = Restore { base: base.to_owned(), settings: Vec::new(), seen: HashSet::new(), written };
+        let read = read_rest(input, &mut restore, watch);
+        let Restore { settings, written, .. } = restore;
+        drop(written);
+        // Their failure comes first: it is the reason why the reading stopped.
+        for finisher in finishers {
+            finisher.join().unwrap_or(Err(Error::VerifyFailed))?;
+        }
+        read?;
+        Ok(settings)
+    })
+}
+
 struct Restore {
     base: PathBuf,
     settings: Settings,
     seen: HashSet<PathBuf>,
+    written: SyncSender<Written>,
 }
 
 impl Sink for Restore {
@@ -78,18 +152,8 @@ impl Sink for Restore {
     }
 
     fn done(&mut self, path: &Path, modified: i64, hash: &blake3::Hash) -> Result<()> {
-        let target = self.base.join(path);
-        let file = File::options().write(true).open(&target)?;
-        if let Some(time) = u64::try_from(modified).ok().and_then(|ms| UNIX_EPOCH.checked_add(Duration::from_millis(ms))) {
-            // The scan tells a changed file by its time, so it has to be the one the index knows.
-            file.set_modified(time)?;
-        }
-        file.sync_data()?;
-        drop(file);
-        if hash_file(&target)? != hash.to_hex().as_str() {
-            return Err(Error::VerifyFailed);
-        }
-        Ok(())
+        let file = Written { target: self.base.join(path), modified, hash: *hash };
+        self.written.send(file).map_err(|_| Error::VerifyFailed)
     }
 }
 
@@ -120,13 +184,12 @@ pub fn restore_backup(input: &mut dyn Read, dest: &Path, watch: &mut Watch) -> R
         if !info.parts.has_library() {
             return Err(Error::InvalidRequest);
         }
-        let mut restore = Restore { base: base.clone(), settings: Vec::new(), seen: HashSet::new() };
-        read_rest(input, &mut restore, watch)?;
+        let settings = restore_files(input, &base, watch)?;
         if !base.join(MARKER).is_file() {
             return Err(Error::VerifyFailed);
         }
         put_in_place(&base, dest)?;
-        Ok((info, restore.settings))
+        Ok((info, settings))
     })();
     if done.is_err() {
         let _ = fs::remove_dir_all(&base);
@@ -155,4 +218,27 @@ fn put_in_place(base: &Path, dest: &Path) -> Result<()> {
     }
     let _ = fs::remove_dir(base);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn one_file_that_is_not_what_it_was_stops_them_all() {
+        let tmp = tempfile::tempdir().unwrap();
+        let failed = AtomicBool::new(false);
+        let (written, files) = sync_channel(100);
+        for n in 0..100 {
+            let target = tmp.path().join(n.to_string());
+            fs::write(&target, b"bytes").unwrap();
+            let hash = blake3::hash(if n == 40 { b"other" } else { b"bytes" });
+            written.send(Written { target, modified: 1_700_000_000_000, hash }).unwrap();
+        }
+        let files = Arc::new(Mutex::new(files));
+        assert!(matches!(finish_all(files.clone(), &failed), Err(Error::VerifyFailed)));
+        // The sender is still there: without the flag this would wait for more files for ever.
+        assert!(finish_all(files, &failed).is_ok());
+        assert!(written.send(Written { target: PathBuf::new(), modified: 0, hash: blake3::hash(b"") }).is_err());
+    }
 }

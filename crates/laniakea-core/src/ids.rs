@@ -1,6 +1,8 @@
 //! Opaque ids for folders and items (INV-S11): random, so they say nothing
 //! about names, order or how many things exist.
 
+use crate::model::ZoneKind;
+
 /// Id of the Public zone's root folder. The UI knows zone roots by these ids.
 pub const PUBLIC_ROOT: &str = "zone-public";
 /// Id the UI uses for the Private zone root.
@@ -8,14 +10,19 @@ pub const PRIVATE_ROOT: &str = "zone-private";
 /// Root of the Hidden zone. It only ever appears inside that zone's encrypted index and while it is open.
 pub const HIDDEN_ROOT: &str = "zone-hidden";
 
-/// The root folder id of a zone.
-pub fn root_of(kind: crate::model::ZoneKind) -> &'static str {
-    use crate::model::ZoneKind;
+/// The root folder id of a zone. That of a folder with a password of its own is the id the folder has where it is.
+pub fn root_id(kind: ZoneKind) -> String {
     match kind {
-        ZoneKind::Public => PUBLIC_ROOT,
-        ZoneKind::Private => PRIVATE_ROOT,
-        ZoneKind::Hidden => HIDDEN_ROOT,
+        ZoneKind::Public => PUBLIC_ROOT.to_owned(),
+        ZoneKind::Private => PRIVATE_ROOT.to_owned(),
+        ZoneKind::Hidden => HIDDEN_ROOT.to_owned(),
+        ZoneKind::Vault(id) => id.to_string(),
     }
+}
+
+#[cfg(test)]
+pub(crate) fn root_of(kind: ZoneKind) -> &'static str {
+    root_id(kind).leak()
 }
 
 /// A new random id: 16 bytes as lowercase hex.

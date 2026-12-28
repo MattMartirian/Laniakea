@@ -162,6 +162,7 @@ fn item_from_row(row: &Row<'_>) -> rusqlite::Result<Item> {
         folder_id: row.get(10)?,
         // The caller says which zone the row came from.
         zone: ZoneKind::Public,
+        sealed: false,
         title: row.get(1)?,
         name: row.get(2)?,
         kind: ItemKind::parse(&kind).unwrap_or(ItemKind::Image),
@@ -180,7 +181,8 @@ impl Library {
     pub fn list_items(&self, query: &ItemQuery, offset: u64, limit: u64) -> Result<ItemPage> {
         let zone = self.zone_of_folder(&query.folder_id);
         let mut page = Self::not_there(self.with_index(zone, |conn| Self::list_items_in(conn, self, query, offset, limit.min(1000))))?;
-        page.items.iter_mut().for_each(|item| item.zone = zone);
+        let shown = self.shown_zone(zone);
+        page.items.iter_mut().for_each(|item| (item.zone, item.sealed) = (shown, zone != ZoneKind::Public));
         Ok(page)
     }
 

@@ -9,8 +9,9 @@ use rusqlite::{Connection, OptionalExtension, params};
 use crate::error::{Error, Result};
 use crate::ids::{self, PRIVATE_ROOT, PUBLIC_ROOT};
 use crate::library::Library;
-use crate::model::{FolderNode, ZoneKind};
+use crate::model::{FolderNode, VaultId, ZoneKind};
 use crate::names::check_name;
+use crate::vault::NAME_HIDDEN;
 
 fn name_taken(conn: &Connection, parent: &str, name: &str, except: Option<&str>) -> Result<bool> {
     let found: Option<String> =
@@ -18,23 +19,41 @@ fn name_taken(conn: &Connection, parent: &str, name: &str, except: Option<&str>)
     Ok(found.is_some_and(|id| Some(id.as_str()) != except))
 }
 
+/// A zone as it is shown while it is locked.
+fn locked(id: &str, zone: ZoneKind) -> FolderNode {
+    FolderNode {
+        id: id.to_owned(),
+        name: String::new(),
+        zone,
+        zone_root: true,
+        sealed: true,
+        vault: false,
+        name_hidden: false,
+        count: None,
+        locked: true,
+        children: Vec::new(),
+    }
+}
+
 impl Library {
-    /// The zones this session can see. Public is always open. Private is
-    /// listed locked until 0.2 brings encrypted zones. Hidden is never
-    /// listed (INV-S6).
+    /// The folders of Public, and Private as it is shown while it is locked. Hidden is never listed (INV-S6).
     pub fn tree(&self) -> Result<Vec<FolderNode>> {
-        let conn = self.db();
-        let public = Self::folder_tree(&conn, PUBLIC_ROOT, ZoneKind::Public)?;
-        let private = FolderNode {
-            id: PRIVATE_ROOT.to_owned(),
-            name: String::new(),
-            zone: ZoneKind::Private,
-            zone_root: true,
-            count: None,
-            locked: true,
-            children: Vec::new(),
-        };
-        Ok(vec![public, private])
+        self.tree_across(&[])
+    }
+
+    /// The zones a session can see and their folders. `open` lists what it has open: a protected zone or a folder with a
+    /// password of its own that is not there shows locked and says nothing of what it holds, and Hidden does not show.
+    pub fn tree_across(&self, open: &[ZoneKind]) -> Result<Vec<FolderNode>> {
+        let mut tree = vec![self.zone_folders(ZoneKind::Public, open)?];
+        for zone in [ZoneKind::Private, ZoneKind::Hidden] {
+            let node = if open.contains(&zone) { self.zone_folders(zone, open).ok() } else { None };
+            match node {
+                Some(node) => tree.push(node),
+                None if zone == ZoneKind::Private => tree.push(locked(PRIVATE_ROOT, zone)),
+                None => {}
+            }
+        }
+        Ok(tree)
     }
 
     /// The folders of an open protected zone, from its encrypted index. A closed zone is [`Error::Locked`].
@@ -42,46 +61,70 @@ impl Library {
         if kind == ZoneKind::Public {
             return Err(Error::InvalidRequest);
         }
-        self.with_zone(kind, |conn| Self::folder_tree(conn, crate::ids::root_of(kind), kind))
+        self.zone_folders(kind, &[])
     }
 
-    /// One zone's folder tree, rooted at `root`, with how many items each folder holds directly.
+    fn zone_folders(&self, kind: ZoneKind, open: &[ZoneKind]) -> Result<FolderNode> {
+        let mut tree = self.with_index(kind, |conn| Self::folder_tree(conn, &ids::root_id(kind), kind))?;
+        self.fill_vaults_in(&mut tree, kind, open, 0);
+        Ok(tree)
+    }
+
+    /// Puts what is in the vaults that are open under their folders. `shown` is the zone the user sees all this in.
+    fn fill_vaults_in(&self, node: &mut FolderNode, shown: ZoneKind, open: &[ZoneKind], depth: usize) {
+        if let Some(own) = VaultId::parse(&node.id).filter(|_| node.vault && depth < 256) {
+            let zone = ZoneKind::Vault(own);
+            let inner = if open.contains(&zone) { self.with_zone(zone, |conn| Self::folder_tree(conn, &node.id, zone)).ok() } else { None };
+            if let Some(inner) = inner {
+                (node.count, node.children, node.locked) = (inner.count, inner.children, false);
+                if node.name_hidden {
+                    node.name = self.vault_name(own).unwrap_or_default();
+                }
+            }
+        }
+        node.zone = shown;
+        node.children.iter_mut().for_each(|child| self.fill_vaults_in(child, shown, open, depth + 1));
+    }
+
+    /// One index's folder tree, rooted at `root`, with how many items each folder holds directly.
     fn folder_tree(conn: &Connection, root: &str, zone: ZoneKind) -> Result<FolderNode> {
+        struct Entry {
+            id: String,
+            name: String,
+            count: u64,
+            vault: i64,
+        }
         let mut stmt = conn.prepare(
-            "SELECT f.id, f.parent_id, f.name,
-                    (SELECT COUNT(*) FROM items i WHERE i.folder_id = f.id)
+            "SELECT f.parent_id, f.id, f.name, (SELECT COUNT(*) FROM items i WHERE i.folder_id = f.id), f.vault
              FROM folders f ORDER BY f.name COLLATE NOCASE",
         )?;
-        let mut children: HashMap<Option<String>, Vec<(String, String, u64)>> = HashMap::new();
-        let rows = stmt.query_map([], |r| Ok((r.get::<_, Option<String>>(1)?, (r.get(0)?, r.get(2)?, r.get::<_, i64>(3)?.max(0) as u64))))?;
+        let mut children: HashMap<Option<String>, Vec<Entry>> = HashMap::new();
+        let rows =
+            stmt.query_map([], |r| Ok((r.get(0)?, Entry { id: r.get(1)?, name: r.get(2)?, count: r.get::<_, i64>(3)?.max(0) as u64, vault: r.get(4)? })))?;
         for row in rows {
             let (parent, entry) = row?;
             children.entry(parent).or_default().push(entry);
         }
 
-        fn build(
-            zone: ZoneKind,
-            root: &str,
-            id: &str,
-            name: &str,
-            count: u64,
-            children: &HashMap<Option<String>, Vec<(String, String, u64)>>,
-            depth: usize,
-        ) -> FolderNode {
-            let kids = if depth > 256 { None } else { children.get(&Some(id.to_owned())) };
+        fn build(zone: ZoneKind, entry: &Entry, children: &HashMap<Option<String>, Vec<Entry>>, depth: usize) -> FolderNode {
+            let kids = if depth > 256 { None } else { children.get(&Some(entry.id.clone())) };
+            let (vault, name_hidden) = (entry.vault > 0, entry.vault == NAME_HIDDEN);
             FolderNode {
-                id: id.to_owned(),
-                name: name.to_owned(),
+                id: entry.id.clone(),
+                name: if name_hidden || depth == 0 { String::new() } else { entry.name.clone() },
                 zone,
-                zone_root: id == root,
-                count: Some(count),
-                locked: false,
-                children: kids.into_iter().flatten().map(|(cid, cname, ccount)| build(zone, root, cid, cname, *ccount, children, depth + 1)).collect(),
+                zone_root: depth == 0,
+                sealed: vault || zone != ZoneKind::Public,
+                vault,
+                name_hidden,
+                count: if vault { None } else { Some(entry.count) },
+                locked: vault,
+                children: kids.into_iter().flatten().map(|kid| build(zone, kid, children, depth + 1)).collect(),
             }
         }
 
-        let root_count = children.get(&None).and_then(|roots| roots.iter().find(|(id, _, _)| id == root)).map_or(0, |(_, _, count)| *count);
-        Ok(build(zone, root, root, "", root_count, &children, 0))
+        let top = children.get(&None).and_then(|roots| roots.iter().find(|entry| entry.id == root)).ok_or(Error::Database)?;
+        Ok(build(zone, top, &children, 0))
     }
 
     /// Creates a folder inside `parent_id` and returns its id.
@@ -108,6 +151,9 @@ impl Library {
             return Err(Error::InvalidRequest);
         }
         let _files = self.files_lock();
+        if let ZoneKind::Vault(own) = self.zone_of_folder(id) {
+            return self.rename_vault(own, &name);
+        }
         let conn = self.db();
         Self::require_folder(&conn, id)?;
         let parent: String = conn.query_row("SELECT parent_id FROM folders WHERE id = ?1", [id], |r| r.get(0))?;

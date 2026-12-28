@@ -128,7 +128,7 @@ async fn delete_job(State(state): State<Shared>, headers: HeaderMap, Json(body):
                 z if !reachable(z) => Err(laniakea_core::Error::NotFound),
                 ZoneKind::Public if policy.public => library.delete_item_forever(item),
                 ZoneKind::Public => library.delete_item(item),
-                z if policy.of(z) => library.delete_zone_item_forever(z, item),
+                z if policy.of(library.shown_zone(z)) => library.delete_zone_item_forever(z, item),
                 z => library.delete_zone_item(z, item),
             };
             match done {
@@ -137,12 +137,12 @@ async fn delete_job(State(state): State<Shared>, headers: HeaderMap, Json(body):
             }
         }
         for folder in &body.folder_ids {
-            let zone = library.zone_of_folder(folder);
+            let zone = library.zone_holding_folder(folder);
             let done = match zone {
                 z if !reachable(z) => Err(laniakea_core::Error::NotFound),
                 ZoneKind::Public if policy.public => library.delete_folder_forever(folder),
                 ZoneKind::Public => library.delete_folder(folder),
-                z if policy.of(z) => library.delete_zone_folder_forever(z, folder),
+                z if policy.of(library.shown_zone(z)) => library.delete_zone_folder_forever(z, folder),
                 z => library.delete_zone_folder(z, folder),
             };
             match done {
@@ -150,6 +150,8 @@ async fn delete_job(State(state): State<Shared>, headers: HeaderMap, Json(body):
                 Err(_) => jobs.jobs.step(&job, 0, 0, 1),
             }
         }
+        // A folder with a password is locked in the trash.
+        crate::protected::lock_gone_vaults(&jobs, &library);
         jobs.jobs.finish(&job);
     });
     Ok(Json(json!({ "id": id })))

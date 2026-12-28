@@ -25,6 +25,8 @@ impl PermanentDelete {
             ZoneKind::Public => self.public,
             ZoneKind::Private => self.private,
             ZoneKind::Hidden => self.hidden,
+            // Decided by the zone it is in.
+            ZoneKind::Vault(_) => false,
         }
     }
 
@@ -33,6 +35,7 @@ impl PermanentDelete {
             ZoneKind::Public => self.public = on,
             ZoneKind::Private => self.private = on,
             ZoneKind::Hidden => self.hidden = on,
+            ZoneKind::Vault(_) => {}
         }
     }
 }

@@ -11,10 +11,10 @@ use std::path::Path;
 use rusqlite::{Connection, OptionalExtension, params};
 
 use crate::error::{Error, Result};
-use crate::ids::{self, root_of};
+use crate::ids;
 use crate::library::Library;
 use crate::media;
-use crate::model::{ImportMode, ImportReport, ItemKind, ZoneKind};
+use crate::model::{ImportMode, ImportReport, ItemKind, VaultId, ZoneKind};
 use crate::names::check_name;
 use crate::sealed::SealedReader;
 use crate::sealer::{SealStream, Sealer};
@@ -28,15 +28,45 @@ impl Library {
         f(&conn)
     }
 
-    /// The zone a folder belongs to: a zone root, or a folder found in an open zone's index. Anything else is
-    /// Public (an id from a zone that is not open is not found, which is the same as not existing).
+    /// The protected zones that are open, in a fixed order.
+    pub fn open_kinds(&self) -> Vec<ZoneKind> {
+        let mut open: Vec<ZoneKind> = self.zones.read().unwrap_or_else(|p| p.into_inner()).keys().copied().collect();
+        open.sort_unstable();
+        open
+    }
+
+    /// The zone of what a folder holds: that of a zone root, or of a folder found in an open zone's index. A folder with
+    /// a password of its own is a zone apart, open or not. Anything else is Public (an id from a zone that is not
+    /// open is not found, which is the same as not existing).
     pub fn zone_of_folder(&self, id: &str) -> ZoneKind {
+        self.find_folder(id).map_or(ZoneKind::Public, |(zone, vault)| match VaultId::parse(id) {
+            Some(own) if vault => ZoneKind::Vault(own),
+            _ => zone,
+        })
+    }
+
+    /// The zone a folder itself is in: where its name is, and from where it is moved or deleted. It only differs from
+    /// [`Library::zone_of_folder`] for one with a password of its own.
+    pub fn zone_holding_folder(&self, id: &str) -> ZoneKind {
+        self.find_folder(id).map_or(ZoneKind::Public, |(zone, _)| zone)
+    }
+
+    /// The index that has a folder among others, and whether the folder has a password of its own.
+    fn find_folder(&self, id: &str) -> Option<(ZoneKind, bool)> {
         for kind in [ZoneKind::Private, ZoneKind::Hidden] {
-            if id == root_of(kind) || self.with_zone(kind, |c| Self::zone_folder_exists(c, id)).unwrap_or(false) {
-                return kind;
+            if id == ids::root_id(kind) {
+                return Some((kind, false));
             }
         }
-        ZoneKind::Public
+        let own = VaultId::parse(id)?;
+        let sources = self.open_kinds().into_iter().chain([ZoneKind::Public]).filter(|zone| *zone != ZoneKind::Vault(own));
+        for zone in sources {
+            let found = self.with_index(zone, |c| Ok(c.query_row("SELECT vault > 0 FROM folders WHERE id = ?1", [id], |r| r.get(0)).optional()?));
+            if let Ok(Some(vault)) = found {
+                return Some((zone, vault));
+            }
+        }
+        None
     }
 
     /// A closed zone reads as a folder that is not there: asking about it never confirms it exists.
@@ -59,7 +89,7 @@ impl Library {
 
     /// The open zone that holds item `id`, or Public when none does.
     pub fn zone_of_item(&self, id: &str) -> ZoneKind {
-        for kind in [ZoneKind::Private, ZoneKind::Hidden] {
+        for kind in self.open_kinds() {
             if ids::is_valid_id(id) && self.with_zone(kind, |c| Ok(Self::item_wrapped_key(c, id).is_ok())).unwrap_or(false) {
                 return kind;
             }
@@ -73,6 +103,9 @@ impl Library {
     }
 
     pub(crate) fn zone_dir_name(&self, kind: ZoneKind) -> Result<String> {
+        if let ZoneKind::Vault(id) = kind {
+            return Ok(id.to_string());
+        }
         Ok(ZoneRegistry::load(&self.layout)?.find(kind).ok_or(Error::NotFound)?.dir.clone())
     }
 
@@ -187,6 +220,7 @@ impl Library {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ids::root_of;
     use crate::layout::Layout;
     use crate::sealer::testing::{BrokenSealer, FakeSealer};
     use std::sync::Mutex;

@@ -8,7 +8,7 @@ use laniakea_core::{ViewChange, ViewField, ZoneKind};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{ApiResult, blocking, folder_zone, session};
+use super::{ApiResult, allowed, blocking, library, open_zones_of, session, vault_of};
 use crate::state::Shared;
 
 pub fn routes() -> Router<Shared> {
@@ -20,25 +20,11 @@ pub fn routes() -> Router<Shared> {
         .route("/views", get(views).post(set_views))
 }
 
-/// Public, and each protected zone this session has open (Hidden is only ever listed once it is open).
+/// Public, and each protected zone and folder with a password that this session has open. Hidden is only ever listed once
+/// it is open.
 async fn tree(State(state): State<Shared>, headers: HeaderMap) -> ApiResult<Json<Value>> {
-    let session = session(&headers);
-    let open = state.clone();
-    let tree = blocking(&state, move |l| {
-        let mut tree = l.tree()?;
-        for kind in [ZoneKind::Private, ZoneKind::Hidden] {
-            if !open.open_zones.is_open(&session, kind) {
-                continue;
-            }
-            let Ok(node) = l.zone_tree(kind) else { continue };
-            match tree.iter_mut().find(|n| n.zone == kind) {
-                Some(slot) => *slot = node,
-                None => tree.push(node),
-            }
-        }
-        Ok(tree)
-    })
-    .await?;
+    let open = open_zones_of(&state, &headers);
+    let tree = blocking(&state, move |l| l.tree_across(&open)).await?;
     Ok(Json(json!(tree)))
 }
 
@@ -83,7 +69,12 @@ struct Rename {
 }
 
 async fn rename_folder(State(state): State<Shared>, headers: HeaderMap, Path(id): Path<String>, Json(body): Json<Rename>) -> ApiResult<Json<Value>> {
-    let zone = folder_zone(&state, &headers, &id)?;
+    let l = library(&state)?;
+    let zone = allowed(&state, &headers, l.zone_holding_folder(&id))?;
+    if let Some(vault) = vault_of(&l, &id).filter(|vault| l.is_vault_name_hidden(*vault)) {
+        // Its name is one more thing of what it keeps.
+        allowed(&state, &headers, ZoneKind::Vault(vault))?;
+    }
     blocking(&state, move |l| match zone {
         ZoneKind::Public => l.rename_folder(&id, &body.name),
         zone => l.rename_zone_folder(zone, &id, &body.name),

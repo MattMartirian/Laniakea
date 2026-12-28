@@ -17,6 +17,7 @@ use crate::library::Library;
 use crate::media;
 use crate::model::ItemKind;
 use crate::names::{check_name, is_system_file};
+use crate::transfer::free_folder_name;
 
 const MAX_DEPTH: usize = 64;
 
@@ -29,8 +30,19 @@ pub struct ScanReport {
     pub missing: u64,
 }
 
-fn child_folder(conn: &Connection, parent: &str, name: &str) -> Result<Option<String>> {
-    Ok(conn.query_row("SELECT id FROM folders WHERE parent_id = ?1 AND name = ?2 COLLATE NOCASE", params![parent, name], |r| r.get(0)).optional()?)
+/// The folder with that name, which is about to be the directory `dir`. One with a password of its own has none, so it
+/// gives its name up: a file put there from the Explorer must not look like it is protected.
+fn child_folder(conn: &Connection, parent: &str, name: &str, dir: &Path) -> Result<Option<String>> {
+    let sql = "SELECT id, vault FROM folders WHERE parent_id = ?1 AND name = ?2 COLLATE NOCASE";
+    let found: Option<(String, i64)> = conn.query_row(sql, params![parent, name], |r| Ok((r.get(0)?, r.get(1)?))).optional()?;
+    match found {
+        Some((id, vault)) if vault > 0 => {
+            let free = free_folder_name(conn, parent, name, dir.parent())?;
+            conn.execute("UPDATE folders SET name = ?2 WHERE id = ?1", params![id, free])?;
+            Ok(None)
+        }
+        found => Ok(found.map(|(id, _)| id)),
+    }
 }
 
 /// What the index remembers of a file already in it: its id, kind, size and modification time.
@@ -114,7 +126,7 @@ impl Library {
                 }
                 let child = {
                     let conn = self.db();
-                    match child_folder(&conn, folder_id, &name)? {
+                    match child_folder(&conn, folder_id, &name, &path)? {
                         Some(id) => id,
                         None => {
                             let id = ids::new_id();

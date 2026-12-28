@@ -14,12 +14,11 @@ use serde::Serialize;
 use crate::error::{Error, Result};
 use crate::ids;
 use crate::library::Library;
-use crate::model::ZoneKind;
+use crate::model::{VaultId, ZoneKind};
 use crate::names::is_system_file;
 use crate::played::Played;
 use crate::sealer::Sealer;
 use crate::wipe::wipe_file;
-use crate::zones::ZoneRegistry;
 
 /// What one move did, so the app can say it and take it back.
 #[derive(Debug, Clone, Serialize)]
@@ -230,7 +229,7 @@ impl Library {
             }
             return Ok(());
         }
-        let dir = ZoneRegistry::load(&self.layout)?.find(zone).ok_or(Error::NotFound)?.dir.clone();
+        let dir = self.zone_dir_name(zone)?;
         self.with_zone(zone, |conn| {
             let _ = fs::remove_file(self.layout.zone_data(&dir, id));
             let _ = fs::remove_file(self.layout.zone_thumb(&dir, id));
@@ -242,8 +241,15 @@ impl Library {
     /// is not an error. Fails when it is empty and cannot be deleted.
     pub(crate) fn remove_emptied(&self, zone: ZoneKind, id: &str) -> Result<()> {
         let _files = self.files_lock();
+        if let Some(own) = VaultId::parse(id).filter(|own| zone == ZoneKind::Vault(*own)) {
+            // All that had a password of its own is out, so there is nothing left to protect.
+            let sql = "SELECT EXISTS (SELECT 1 FROM items) OR EXISTS (SELECT 1 FROM folders WHERE parent_id IS NOT NULL)
+                       OR EXISTS (SELECT 1 FROM trash) OR EXISTS (SELECT 1 FROM transfers)";
+            let used: bool = self.with_zone(zone, |conn| Ok(conn.query_row(sql, [], |r| r.get(0))?))?;
+            return if used { Ok(()) } else { self.drop_vault(own) };
+        }
         self.with_index(zone, |conn| {
-            let here = conn.query_row("SELECT 1 FROM folders WHERE id = ?1", [id], |_| Ok(())).optional()?;
+            let here: Option<bool> = conn.query_row("SELECT vault > 0 FROM folders WHERE id = ?1", [id], |r| r.get(0)).optional()?;
             let used: bool =
                 conn.query_row("SELECT EXISTS (SELECT 1 FROM items WHERE folder_id = ?1) OR EXISTS (SELECT 1 FROM folders WHERE parent_id = ?1)", [id], |r| {
                     r.get(0)
@@ -251,7 +257,7 @@ impl Library {
             if here.is_none() || used {
                 return Ok(());
             }
-            if zone == ZoneKind::Public {
+            if zone == ZoneKind::Public && here == Some(false) {
                 let dir = self.folder_dir(conn, id)?;
                 // What the system leaves in a folder to draw it can hold small pictures of the files that were there.
                 for entry in fs::read_dir(&dir).into_iter().flatten().flatten() {
@@ -278,6 +284,7 @@ mod tests {
     use crate::ids::root_of;
     use crate::layout::Layout;
     use crate::sealer::testing::{BrokenSealer, FakeSealer};
+    use crate::zones::ZoneRegistry;
     use std::sync::Mutex;
 
     fn png() -> Vec<u8> {
@@ -293,7 +300,7 @@ mod tests {
         let layout = Layout::new(dir.path());
         for kind in [ZoneKind::Private, ZoneKind::Hidden] {
             ZoneRegistry::load(&layout).unwrap().add(&layout, kind).unwrap();
-            library.open_zone(kind, &[kind as u8 + 1; 32]).unwrap();
+            library.open_zone(kind, &[kind.number() + 1; 32]).unwrap();
         }
         let source = dir.path().join("pic.png");
         fs::write(&source, png()).unwrap();

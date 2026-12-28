@@ -118,8 +118,8 @@ fn backward(root: &Path, swap: &Swap) -> Result<()> {
 fn names_of(root: &Path, new: &[String]) -> Result<Vec<String>> {
     let registry = ZoneRegistry::load(&Layout::new(root))?;
     let fixed = ["laniakea.json", "master.hdr", "master.hdr.bak", "zones.json", "index", "Public", "trash"];
-    let zones = registry.entries().iter().map(|zone| zone.dir.as_str());
-    let mut names: Vec<String> = fixed.into_iter().chain(zones).chain(new.iter().map(String::as_str)).map(str::to_owned).collect();
+    let zones = registry.entries().iter().map(|zone| zone.dir.clone()).chain(registry.vaults().map(|id| id.to_string()));
+    let mut names: Vec<String> = fixed.into_iter().map(str::to_owned).chain(zones).chain(new.iter().cloned()).collect();
     names.sort();
     names.dedup();
     names.retain(|name| root.join(name).exists());

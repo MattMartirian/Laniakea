@@ -14,10 +14,9 @@ use crate::error::{Error, Result};
 use crate::ids;
 use crate::import::now_millis;
 use crate::library::Library;
-use crate::model::ZoneKind;
+use crate::model::{VaultId, ZoneKind};
 use crate::names::check_name;
 use crate::trash::TRASH_DAYS;
-use crate::zones::ZoneRegistry;
 
 const DAY_MS: i64 = 86_400_000;
 
@@ -57,11 +56,24 @@ pub(crate) fn item_note(conn: &Connection, id: &str) -> Result<(Value, String, S
     Ok((value, note.1, note.2))
 }
 
-impl Library {
-    fn zone_dir_of(&self, kind: ZoneKind) -> Result<String> {
-        Ok(ZoneRegistry::load(&self.layout)?.find(kind).ok_or(Error::NotFound)?.dir.clone())
-    }
+/// The folders with a password of their own that an entry of the trash holds.
+pub(crate) fn vaults_in(note: &Value) -> Vec<VaultId> {
+    let folders = note.get("folders").and_then(Value::as_array).into_iter().flatten();
+    let own = folders.filter(|folder| folder.get("vault").and_then(Value::as_i64).unwrap_or(0) > 0);
+    own.filter_map(|folder| folder.get("id").and_then(Value::as_str).and_then(VaultId::parse)).collect()
+}
 
+/// The entries deleted before a moment, each with what [`vaults_in`] finds in it.
+pub(crate) fn entries_before(conn: &Connection, cutoff: i64) -> Result<Vec<(String, Vec<VaultId>)>> {
+    let mut stmt = conn.prepare("SELECT id, payload FROM trash WHERE deleted < ?1")?;
+    let rows = stmt.query_map([cutoff], |r| {
+        let note = r.get::<_, Option<String>>(1)?.and_then(|text| serde_json::from_str(&text).ok()).unwrap_or(Value::Null);
+        Ok((r.get(0)?, vaults_in(&note)))
+    })?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+impl Library {
     /// Sends one item of an open zone to that zone's trash. An unknown id is ignored.
     pub fn delete_zone_item(&self, kind: ZoneKind, id: &str) -> Result<()> {
         self.delete_zone_item_entry(kind, id).map(|_| ())
@@ -72,7 +84,7 @@ impl Library {
         if !ids::is_valid_id(id) {
             return Ok(None);
         }
-        let dir = self.zone_dir_of(kind)?;
+        let dir = self.zone_dir_name(kind)?;
         let _files = self.files_lock();
         let entry = self.with_zone(kind, |conn| Self::trash_item(&self.layout, conn, &dir, id, None))?;
         self.unsettle();
@@ -122,19 +134,20 @@ impl Library {
         if ids::is_zone_root(id) {
             return Err(Error::InvalidRequest);
         }
-        let dir = self.zone_dir_of(kind)?;
+        let dir = self.zone_dir_name(kind)?;
         let _files = self.files_lock();
         let folder_entry = ids::new_id();
+        let vaults = self.vaults_under(kind, id);
         let count = self.with_zone(kind, |conn| {
             Self::require_folder(conn, id)?;
             let mut stmt = conn.prepare(
                 "WITH RECURSIVE sub(id) AS (SELECT ?1 UNION ALL SELECT f.id FROM folders f JOIN sub ON f.parent_id = sub.id)
-                 SELECT f.id, f.parent_id, f.name FROM folders f JOIN sub ON sub.id = f.id",
+                 SELECT f.id, f.parent_id, f.name, f.vault FROM folders f JOIN sub ON sub.id = f.id",
             )?;
-            let folders: Vec<(String, Option<String>, String)> =
-                stmt.query_map([id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<rusqlite::Result<_>>()?;
+            let folders: Vec<(String, Option<String>, String, i64)> =
+                stmt.query_map([id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?.collect::<rusqlite::Result<_>>()?;
             let mut items: Vec<String> = Vec::new();
-            for (folder, _, _) in &folders {
+            for (folder, ..) in &folders {
                 let mut stmt = conn.prepare("SELECT id FROM items WHERE folder_id = ?1")?;
                 items.extend(stmt.query_map([folder], |r| r.get::<_, String>(0))?.collect::<rusqlite::Result<Vec<_>>>()?);
             }
@@ -147,7 +160,7 @@ impl Library {
             path.push(name.clone());
             let note = json!({
                 "root": id, "path": path.join("/"),
-                "folders": folders.iter().map(|(i, p, n)| json!({"id": i, "parent": p, "name": n})).collect::<Vec<_>>(),
+                "folders": folders.iter().map(|(i, p, n, v)| json!({"id": i, "parent": p, "name": n, "vault": v})).collect::<Vec<_>>(),
             });
             let tx = conn.unchecked_transaction()?;
             tx.execute(
@@ -155,18 +168,25 @@ impl Library {
                 params![folder_entry, name, parent, now_millis(), note.to_string()],
             )?;
             // Deepest first, so no row points at a deleted parent.
-            for (folder, _, _) in folders.iter().rev() {
+            for (folder, ..) in folders.iter().rev() {
                 tx.execute("DELETE FROM folders WHERE id = ?1", [folder])?;
             }
             tx.commit()?;
             Ok(items.len() as u64)
         })?;
+        // In the trash they stay locked.
+        vaults.into_iter().for_each(|vault| self.close_zone(ZoneKind::Vault(vault)));
         self.unsettle();
         Ok((count, folder_entry))
     }
 
     /// Renames a folder of an open zone. It only changes the index: the zone has no directory to rename.
     pub fn rename_zone_folder(&self, kind: ZoneKind, id: &str, name: &str) -> Result<()> {
+        if let ZoneKind::Vault(own) = self.zone_of_folder(id)
+            && own.to_string() == id
+        {
+            return self.rename_vault(own, name);
+        }
         let name = check_name(name)?;
         if ids::is_zone_root(id) {
             return Err(Error::InvalidRequest);
@@ -192,18 +212,15 @@ impl Library {
 
     /// Removes the entries of a zone's trash older than `TRASH_DAYS`, sealed files included.
     pub fn purge_zone_trash(&self, kind: ZoneKind) -> Result<u64> {
-        let dir = self.zone_dir_of(kind)?;
+        let dir = self.zone_dir_name(kind)?;
         let _files = self.files_lock();
         self.with_zone(kind, |conn| {
             let cutoff = now_millis() - TRASH_DAYS * DAY_MS;
-            let old: Vec<String> = {
-                let mut stmt = conn.prepare("SELECT id FROM trash WHERE deleted < ?1")?;
-                stmt.query_map([cutoff], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?
-            };
+            let old = entries_before(conn, cutoff)?;
             let mut purged = 0;
-            for entry in old {
+            for (entry, vaults) in old {
                 let waiting = self.layout.zone_trash(&dir, &entry);
-                if waiting.exists() && fs::remove_dir_all(&waiting).is_err() {
+                if (waiting.exists() && fs::remove_dir_all(&waiting).is_err()) || self.destroy_vaults(&vaults).is_err() {
                     continue;
                 }
                 conn.execute("DELETE FROM trash WHERE id = ?1", [&entry])?;
@@ -221,6 +238,7 @@ mod tests {
     use crate::layout::Layout;
     use crate::model::ImportMode;
     use crate::sealer::testing::FakeSealer;
+    use crate::zones::ZoneRegistry;
     use std::sync::Mutex;
 
     fn png() -> Vec<u8> {

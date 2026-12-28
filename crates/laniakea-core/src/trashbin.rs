@@ -13,12 +13,13 @@ use serde::Serialize;
 use serde_json::Value;
 
 use crate::error::{Error, Result};
-use crate::ids::{self, PUBLIC_ROOT, root_of};
+use crate::ids::{self, PUBLIC_ROOT, root_id};
 use crate::library::Library;
 use crate::media;
 use crate::model::{ItemKind, ZoneKind};
 use crate::sealed::SealedReader;
 use crate::sealer::{SealStream, Sealer};
+use crate::zonetrash::vaults_in;
 
 /// One line of the trash screen.
 #[derive(Debug, Clone, Serialize)]
@@ -39,6 +40,9 @@ pub struct TrashEntry {
     /// How many items a folder held.
     pub items: u64,
     pub zone: ZoneKind,
+    /// A folder with a password of its own. Then `items` is 0, because what it holds cannot be known, and `name` is empty
+    /// if that is hidden.
+    pub vault: bool,
 }
 
 struct Row {
@@ -201,21 +205,21 @@ fn insert_item(conn: &Connection, note: &Value, id: &str, folder: &str, file_nam
 /// Puts a deleted folder's folders back, parents first. The top one takes `top_parent` and `top_name`.
 fn insert_folders(conn: &Connection, note: &Value, top_parent: &str, top_name: &str) -> Result<()> {
     let root = text(note, "root");
-    let mut pending: Vec<(String, String, String)> = note
+    let mut pending: Vec<(String, String, String, i64)> = note
         .get("folders")
         .and_then(Value::as_array)
-        .map(|list| list.iter().map(|f| (text(f, "id"), f.get("parent").and_then(Value::as_str).unwrap_or_default().to_owned(), text(f, "name"))).collect())
+        .map(|list| list.iter().map(|f| (text(f, "id"), text(f, "parent"), text(f, "name"), number(f, "vault"))).collect())
         .unwrap_or_default();
     while !pending.is_empty() {
         let before = pending.len();
         let mut later = Vec::new();
-        for (id, parent, name) in pending {
+        for (id, parent, name, vault) in pending {
             let (parent, name) = if id == root { (top_parent.to_owned(), top_name.to_owned()) } else { (parent, name) };
             if !folder_exists(conn, &parent)? {
-                later.push((id, parent, name));
+                later.push((id, parent, name, vault));
                 continue;
             }
-            conn.execute("INSERT OR IGNORE INTO folders (id, parent_id, name) VALUES (?1, ?2, ?3)", params![id, parent, name])?;
+            conn.execute("INSERT OR IGNORE INTO folders (id, parent_id, name, vault) VALUES (?1, ?2, ?3, ?4)", params![id, parent, name, vault])?;
         }
         if later.len() == before {
             break;
@@ -248,6 +252,10 @@ impl Library {
                 let (id, kind, name, deleted, payload, children) = row?;
                 let note: Value = payload.and_then(|p| serde_json::from_str(&p).ok()).unwrap_or(Value::Null);
                 let folder = kind == "folder";
+                let root = note.get("folders").and_then(Value::as_array).and_then(|all| all.iter().find(|f| text(f, "id") == text(&note, "root")));
+                let vault = root.map_or(0, |root| number(root, "vault"));
+                let hidden = vault == crate::vault::NAME_HIDDEN;
+                let path = if hidden { [parent_names(&note, true).join("/"), String::new()].join("/") } else { text(&note, "path") };
                 let items = if !folder {
                     0
                 } else if zone == ZoneKind::Public {
@@ -258,8 +266,8 @@ impl Library {
                 entries.push(TrashEntry {
                     id,
                     kind,
-                    name,
-                    path: text(&note, "path"),
+                    name: if hidden { String::new() } else { name },
+                    path,
                     deleted,
                     size: number(&note, "size"),
                     modified: number(&note, "modified"),
@@ -272,10 +280,44 @@ impl Library {
                         .unwrap_or_default(),
                     items,
                     zone,
+                    vault: vault > 0,
                 });
             }
             Ok(entries)
         })
+    }
+
+    /// A zone and the folders with a password that are in it and in `open`. Together they show one trash.
+    fn trashes(&self, zone: ZoneKind, open: &[ZoneKind]) -> Vec<ZoneKind> {
+        [zone].into_iter().chain(self.open_vaults_in(zone).into_iter().filter(|vault| open.contains(vault))).collect()
+    }
+
+    /// The trash of a zone with what was deleted inside the folders with a password that the caller has open there.
+    pub fn list_trash_across(&self, zone: ZoneKind, open: &[ZoneKind]) -> Result<Vec<TrashEntry>> {
+        let mut all = self.list_trash(zone)?;
+        for vault in self.trashes(zone, open).into_iter().skip(1) {
+            // One that closed since adds nothing.
+            let (Ok(entries), Ok(above)) = (self.list_trash(vault), self.vault_path(vault)) else { continue };
+            all.extend(entries.into_iter().map(|entry| TrashEntry {
+                zone,
+                path: [above.as_str(), &entry.path].join("/").trim_end_matches('/').to_owned(),
+                ..entry
+            }));
+        }
+        all.sort_by(|a, b| b.deleted.cmp(&a.deleted).then_with(|| a.id.cmp(&b.id)));
+        Ok(all)
+    }
+
+    /// Of the zones in [`Library::list_trash_across`], the one an entry is in.
+    pub fn zone_of_trash(&self, zone: ZoneKind, entry: &str, open: &[ZoneKind]) -> ZoneKind {
+        let has = |zone: &ZoneKind| self.with_index(*zone, |conn| read_row(conn, entry).map(drop)).is_ok();
+        // A zone that is locked says so when it is asked.
+        self.trashes(zone, open).into_iter().find(has).unwrap_or(zone)
+    }
+
+    /// Empties everything [`Library::list_trash_across`] lists.
+    pub fn empty_trash_across(&self, zone: ZoneKind, open: &[ZoneKind]) -> Result<u64> {
+        self.trashes(zone, open).into_iter().try_fold(0, |count, zone| Ok(count + self.empty_trash(zone)?))
     }
 
     /// Brings an entry (and, for a folder, everything it held) back where it was. If the folder it came from
@@ -306,17 +348,21 @@ impl Library {
     fn restore_public(&self, conn: &Connection, entry: &str) -> Result<()> {
         let row = read_row(conn, entry)?;
         let source = self.layout.trash_dir(&row.id).join(&row.name);
-        if !source.exists() {
+        let folder = row.kind == "folder";
+        // One with a password of its own never had a directory in Public.
+        let locked = vaults_in(&row.note).iter().any(|own| own.to_string() == text(&row.note, "root"));
+        if !locked && !source.exists() {
             return Err(Error::NotFound);
         }
-        let folder = row.kind == "folder";
         let names = parent_names(&row.note, folder);
         let parent = ensure_folder(conn, row.folder_id.as_deref(), &names, PUBLIC_ROOT)?;
         let parent_dir = self.folder_dir(conn, &parent)?;
         fs::create_dir_all(&parent_dir)?;
         if folder {
             let name = free_folder_name(conn, &parent, Some(&parent_dir), &row.name)?;
-            fs::rename(&source, parent_dir.join(&name))?;
+            if !locked {
+                fs::rename(&source, parent_dir.join(&name))?;
+            }
             insert_folders(conn, &row.note, &parent, &name)?;
             if let Some(items) = row.note.get("items").and_then(Value::as_array) {
                 for note in items {
@@ -340,7 +386,7 @@ impl Library {
 
     fn restore_zone(&self, conn: &Connection, dir: &str, zone: ZoneKind, entry: &str) -> Result<()> {
         let row = read_row(conn, entry)?;
-        let root = root_of(zone);
+        let root = &*root_id(zone);
         if row.kind == "folder" {
             let names = parent_names(&row.note, true);
             let parent = ensure_folder(conn, row.folder_id.as_deref(), &names, root)?;
@@ -403,7 +449,7 @@ impl Library {
         let _files = self.files_lock();
         let dir = if zone == ZoneKind::Public { String::new() } else { self.zone_dir_name(zone)? };
         self.with_index(zone, |conn| {
-            read_row(conn, entry)?;
+            self.destroy_vaults(&vaults_in(&read_row(conn, entry)?.note))?;
             let mut all: Vec<String> = {
                 let mut stmt = conn.prepare("SELECT id FROM trash WHERE parent_entry = ?1")?;
                 stmt.query_map([entry], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?
@@ -515,6 +561,7 @@ impl Library {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ids::root_of;
     use crate::layout::Layout;
     use crate::model::{ImportMode, ItemQuery, SortKey};
     use crate::sealer::testing::FakeSealer;

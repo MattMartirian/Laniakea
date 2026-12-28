@@ -54,6 +54,9 @@ pub enum Request {
     CreateZone { own_password: Option<Kdf> },
     /// Opens a zone with the master key (it must be unlocked). `header` is the encoded zone header, in hex.
     UnlockWithMaster { header: String },
+    /// Makes the master key that is unlocked the one that opens a zone, which must be unlocked too: the zone came from
+    /// another library. Its own password stays. The reply payload is the new zone header.
+    AdoptZone { header: String },
     /// Forget the master key only. Zones that are open stay open.
     LockMaster,
     /// Forget one zone's key.

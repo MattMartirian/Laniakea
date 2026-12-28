@@ -27,6 +27,26 @@ impl OpenZones {
         self.map().values().any(|open| open.contains(&zone))
     }
 
+    /// Everything a session has open, zones first.
+    pub fn of(&self, session: &str) -> Vec<ZoneKind> {
+        let mut open: Vec<ZoneKind> = self.map().get(session).into_iter().flatten().copied().collect();
+        open.sort_by_key(|zone| match zone {
+            ZoneKind::Public | ZoneKind::Private => (0, String::new()),
+            ZoneKind::Hidden => (1, String::new()),
+            ZoneKind::Vault(id) => (2, id.to_string()),
+        });
+        open
+    }
+
+    pub fn any(&self) -> bool {
+        self.map().values().any(|open| !open.is_empty())
+    }
+
+    /// Forgets one that is not open any more, in every session.
+    pub fn forget(&self, zone: ZoneKind) {
+        self.map().values_mut().for_each(|open| open.retain(|other| *other != zone));
+    }
+
     /// Closes one zone, or every zone when `zone` is None.
     pub fn lock(&self, session: &str, zone: Option<ZoneKind>) {
         let mut map = self.map();

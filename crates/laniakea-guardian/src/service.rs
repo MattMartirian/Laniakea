@@ -115,6 +115,13 @@ impl Guardian {
                 self.zones.insert(header.zone_id, key);
                 Ok((Reply::Unlocked { zone: to_hex(&header.zone_id) }, Vec::new()))
             }
+            Request::AdoptZone { header } => {
+                let (_, master) = self.master.as_ref().ok_or(Failure::Locked)?;
+                let mut header = ZoneHeader::decode(&from_hex(&header).ok_or(Failure::BadRequest)?).map_err(|_| Failure::BadRequest)?;
+                let key = self.zones.get(&header.zone_id).ok_or(Failure::Locked)?;
+                header.set_master(key, master);
+                done(header.encode())
+            }
             Request::Lock { zone } => {
                 let zone = id_from_hex(&zone).ok_or(Failure::BadRequest)?;
                 self.zones.remove(&zone);

@@ -12,6 +12,7 @@ mod moves;
 mod playback;
 mod tags;
 mod trash;
+mod vaults;
 mod zones;
 
 use std::sync::Arc;
@@ -19,7 +20,7 @@ use std::sync::Arc;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::{Json, Router};
-use laniakea_core::{Error, Library, ZoneKind};
+use laniakea_core::{Error, Library, VaultId, ZoneKind};
 use serde_json::json;
 
 use crate::guard::session_of;
@@ -37,6 +38,7 @@ pub fn routes() -> Router<Shared> {
         .merge(playback::routes())
         .merge(tags::routes())
         .merge(trash::routes())
+        .merge(vaults::routes())
         .merge(zones::routes())
 }
 
@@ -53,7 +55,7 @@ impl From<Error> for ApiError {
         let status = match err {
             Error::NotFound => StatusCode::NOT_FOUND,
             Error::InvalidName | Error::Unsupported | Error::InvalidRequest => StatusCode::BAD_REQUEST,
-            Error::NameTaken | Error::FormatTooNew | Error::NoSpace => StatusCode::CONFLICT,
+            Error::NameTaken | Error::FormatTooNew | Error::NoSpace | Error::TrashNotEmpty => StatusCode::CONFLICT,
             _ => StatusCode::INTERNAL_SERVER_ERROR,
         };
         ApiError(status, code_of(&err))
@@ -79,6 +81,7 @@ fn code_of(err: &Error) -> &'static str {
         Error::Locked => "locked",
         Error::NoSpace => "no_space",
         Error::Cancelled => "cancelled",
+        Error::TrashNotEmpty => "trash_not_empty",
     }
 }
 
@@ -110,10 +113,23 @@ fn allowed(state: &Shared, headers: &HeaderMap, zone: ZoneKind) -> ApiResult<Zon
     if zone == ZoneKind::Public || state.open_zones.is_open(&session(headers), zone) { Ok(zone) } else { Err(ApiError(StatusCode::NOT_FOUND, "not_found")) }
 }
 
-/// The protected zones this session has open: what the root view adds to Public.
+/// The protected zones and the folders with a password of their own this session has open.
 fn open_zones_of(state: &Shared, headers: &HeaderMap) -> Vec<ZoneKind> {
-    let session = session(headers);
-    [ZoneKind::Private, ZoneKind::Hidden].into_iter().filter(|z| state.open_zones.is_open(&session, *z)).collect()
+    state.open_zones.of(&session(headers))
+}
+
+/// What a folder with a password of its own is, if this is one.
+fn vault_of(library: &Library, folder: &str) -> Option<VaultId> {
+    VaultId::parse(folder).filter(|id| library.zone_of_folder(folder) == ZoneKind::Vault(*id))
+}
+
+/// The zone the window is told that a job belongs to. What is in a folder with a password is as protected in Public as
+/// anywhere, so there it is not Public.
+fn told_zone(library: &Library, zone: ZoneKind) -> ZoneKind {
+    match library.shown_zone(zone) {
+        ZoneKind::Public if zone != ZoneKind::Public => ZoneKind::Private,
+        shown => shown,
+    }
 }
 
 /// Refuses an item this session may not use, like one that is not there.

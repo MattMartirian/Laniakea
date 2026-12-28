@@ -271,12 +271,14 @@ impl Library {
         for zone in sources {
             let Ok(tags) = self.with_index(zone, Self::all_tags_in) else { continue };
             for mut tag in tags {
-                tag.zones = vec![zone];
+                tag.zones = vec![self.shown_zone(zone)];
                 let key = tag.name.to_lowercase();
                 match merged.get_mut(&key) {
                     Some(have) => {
                         have.count += tag.count;
-                        have.zones.push(zone);
+                        if !have.zones.contains(&tag.zones[0]) {
+                            have.zones.push(tag.zones[0]);
+                        }
                         if have.color.is_none() {
                             have.color = tag.color;
                         }

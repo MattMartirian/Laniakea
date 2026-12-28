@@ -48,7 +48,7 @@ struct Note {
 
 impl Library {
     fn protected_kinds(&self) -> Vec<ZoneKind> {
-        ZoneRegistry::load(&self.layout).map(|r| r.entries().iter().map(|e| e.kind).collect()).unwrap_or_default()
+        ZoneRegistry::load(&self.layout).map(|r| r.protected().collect()).unwrap_or_default()
     }
 
     /// The open protected zones whose index has this tag.
@@ -173,7 +173,7 @@ mod tests {
         let layout = Layout::new(dir.path());
         for kind in [ZoneKind::Private, ZoneKind::Hidden] {
             ZoneRegistry::load(&layout).unwrap().add(&layout, kind).unwrap();
-            library.open_zone(kind, &[kind as u8 + 1; 32]).unwrap();
+            library.open_zone(kind, &[kind.number() + 1; 32]).unwrap();
         }
         // "contracts" exists in both protected zones, and in Public.
         for zone in [ZoneKind::Public, ZoneKind::Private, ZoneKind::Hidden] {
@@ -210,7 +210,7 @@ mod tests {
         assert_eq!(rows(&library, ZoneKind::Private), 1, "the open zone that had the tag keeps a note");
         assert_eq!(rows(&library, ZoneKind::Public), 0, "the Public index never gets one");
 
-        library.open_zone(ZoneKind::Hidden, &[ZoneKind::Hidden as u8 + 1; 32]).unwrap();
+        library.open_zone(ZoneKind::Hidden, &[ZoneKind::Hidden.number() + 1; 32]).unwrap();
         let both = [ZoneKind::Private, ZoneKind::Hidden];
         let pending = library.pending_tag_renames_across(&both);
         assert_eq!(pending, [PendingRename { id: pending[0].id.clone(), old: "contracts".into(), new: "agreements".into(), zone: ZoneKind::Hidden }]);
@@ -225,7 +225,7 @@ mod tests {
         let (_dir, library) = setup();
         library.close_zone(ZoneKind::Hidden);
         library.rename_tag_across("contracts", "agreements", &[ZoneKind::Private]).unwrap();
-        library.open_zone(ZoneKind::Hidden, &[ZoneKind::Hidden as u8 + 1; 32]).unwrap();
+        library.open_zone(ZoneKind::Hidden, &[ZoneKind::Hidden.number() + 1; 32]).unwrap();
         let both = [ZoneKind::Private, ZoneKind::Hidden];
         let id = library.pending_tag_renames_across(&both)[0].id.clone();
         library.settle_tag_rename(ZoneKind::Hidden, &id, false, &both).unwrap();
@@ -244,7 +244,7 @@ mod tests {
         library.with_index(ZoneKind::Hidden, |c| Library::rename_tag_in(c, "agreements", "other")).unwrap();
         library.close_zone(ZoneKind::Hidden);
         library.rename_tag_across("agreements", "deals", &[ZoneKind::Private]).unwrap();
-        library.open_zone(ZoneKind::Hidden, &[ZoneKind::Hidden as u8 + 1; 32]).unwrap();
+        library.open_zone(ZoneKind::Hidden, &[ZoneKind::Hidden.number() + 1; 32]).unwrap();
         assert!(library.pending_tag_renames_across(&[ZoneKind::Private, ZoneKind::Hidden]).is_empty());
         assert_eq!(names(&library, ZoneKind::Hidden), ["other"]);
     }

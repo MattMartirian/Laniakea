@@ -46,6 +46,9 @@ pub enum Error {
     /// The library's drive has no room for what was asked.
     #[error("no_space")]
     NoSpace,
+    /// The folder's own trash has something in it, which would be lost with its password.
+    #[error("trash_not_empty")]
+    TrashNotEmpty,
     /// The user stopped the work.
     #[error("cancelled")]
     Cancelled,

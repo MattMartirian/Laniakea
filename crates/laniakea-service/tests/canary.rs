@@ -266,7 +266,7 @@ fn text_marked_in_the_protected_zones_is_nowhere_on_disk_once_they_are_locked() 
     let tmp = tempfile::tempdir().unwrap();
     let (config, library, source) = (tmp.path().join("service"), tmp.path().join("files"), tmp.path().join("source"));
     fs::create_dir(&source).unwrap();
-    let (private, hidden) = (random_marker("priv"), random_marker("hidn"));
+    let (private, hidden, own) = (random_marker("priv"), random_marker("hidn"), random_marker("ownp"));
 
     // The scanner has to find a planted marker in each encoding, in a name and in a content, or it proves nothing.
     let control = tmp.path().join("control");
@@ -310,9 +310,23 @@ fn text_marked_in_the_protected_zones_is_nowhere_on_disk_once_they_are_locked() 
     let result = s.post("/api/jobs/move/result", json!({ "id": moved })).body;
     assert_eq!((result["folders"].as_array().unwrap().len(), result["kept"].clone()), (1, json!(0)));
 
+    // Nor does one of Public that gets a password of its own, with its name hidden, or what is put in it later.
+    let folder = s.post("/api/folders", json!({ "parentId": "zone-public", "name": format!("moved-{own}") })).body["id"].clone();
+    let path = source.join(format!("{own}-moved.png"));
+    fs::write(&path, png_with(&own)).unwrap();
+    s.post("/api/jobs/import", json!({ "folderId": folder, "paths": [path], "mode": "move" }));
+    let item = s.items(folder.as_str().unwrap(), 1)[0]["id"].clone();
+    assert_eq!(fetch(s.addr, &format!("/api/items/{}/thumb", item.as_str().unwrap()), s.cookie, "").0, 200);
+    let protect = json!({ "folderId": folder, "password": "throwaway-own", "master": "throwaway-master", "hideName": true });
+    let job = s.post("/api/vaults/protect", protect).body["id"].clone();
+    let ended = |job: &Value| s.get("/api/jobs").body.as_array().unwrap().iter().find(|j| j["id"] == *job && j["finished"] == json!(true)).cloned();
+    let vault = (0..100).find_map(|_| ended(&job).or_else(|| (std::thread::sleep(Duration::from_millis(100)), None).1)).expect("the job ends");
+    assert_eq!(vault["problem"], Value::Null);
+    fill_zone(&s, "public", vault["folderId"].as_str().unwrap(), &own, &source);
+
     // Locked, with the service still running.
     assert_eq!(s.post("/api/lock", json!({})).status, 200);
-    let locked = find(&[&private, &hidden], tmp.path(), started);
+    let locked = find(&[&private, &hidden, &own], tmp.path(), started);
     assert!(locked.is_empty(), "text from a protected zone is on disk after locking:\n{}", locked.join("\n"));
 
     for what in ["file", "marks", "eq", "resume", "thumb"] {
@@ -321,10 +335,10 @@ fn text_marked_in_the_protected_zones_is_nowhere_on_disk_once_they_are_locked() 
 
     // A locked zone does not list its folders either.
     let tree = s.get("/api/tree").body.to_string();
-    assert!(!tree.contains(&private) && !tree.contains(&hidden), "a locked zone's folders must not be listed");
+    assert!(!tree.contains(&private) && !tree.contains(&hidden) && !tree.contains(&own), "a locked zone's folders must not be listed");
 
     // And with the service stopped.
     drop(runtime);
-    let stopped = find(&[&private, &hidden], tmp.path(), started);
+    let stopped = find(&[&private, &hidden, &own], tmp.path(), started);
     assert!(stopped.is_empty(), "text from a protected zone is on disk after the service stopped:\n{}", stopped.join("\n"));
 }

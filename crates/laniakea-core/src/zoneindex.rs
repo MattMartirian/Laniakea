@@ -5,10 +5,9 @@
 
 use crate::db;
 use crate::error::{Error, Result};
-use crate::ids::root_of;
+use crate::ids::root_id;
 use crate::library::Library;
 use crate::model::ZoneKind;
-use crate::zones::ZoneRegistry;
 
 impl Library {
     /// Opens the encrypted index of a protected zone with its raw index key. Opening a zone that is
@@ -20,11 +19,14 @@ impl Library {
         if self.is_zone_open(kind) {
             return Ok(());
         }
-        let registry = ZoneRegistry::load(&self.layout)?;
-        let entry = registry.find(kind).ok_or(Error::NotFound)?;
-        let conn = db::open_zone(&self.layout.zone_index(&entry.dir), index_key, root_of(kind))?;
+        if let ZoneKind::Vault(id) = kind {
+            // Only from the folder it belongs to, whose own zone has to be open.
+            self.vault_home(id).ok_or(Error::NotFound)?;
+        }
+        let conn = db::open_zone(&self.layout.zone_index(&self.zone_dir_name(kind)?), index_key, &root_id(kind))?;
         self.zones.write().unwrap_or_else(|p| p.into_inner()).entry(kind).or_insert(std::sync::Mutex::new(conn));
         let _ = self.recover_transfers(kind);
+        let _ = self.settle_vaults(kind);
         // Whatever has waited out its 30 days in this zone's trash goes now that it can be reached.
         // Not while a backup holds the files still: opening would wait for all of it, and the next opening does it.
         if self.files_are_free() {
@@ -33,9 +35,11 @@ impl Library {
         Ok(())
     }
 
-    /// Closes a zone's index: the connection is dropped, so nothing of the zone stays readable here.
+    /// Closes a zone's index, and those of the folders in it that have a password of their own. The connections are
+    /// dropped, so nothing of the zone stays readable here.
     pub fn close_zone(&self, kind: ZoneKind) {
-        self.zones.write().unwrap_or_else(|p| p.into_inner()).remove(&kind);
+        let inner = self.open_vaults_in(kind);
+        self.zones.write().unwrap_or_else(|p| p.into_inner()).retain(|zone, _| *zone != kind && !inner.contains(zone));
         self.unsettle();
     }
 
@@ -48,6 +52,7 @@ impl Library {
 mod tests {
     use super::*;
     use crate::layout::Layout;
+    use crate::zones::ZoneRegistry;
 
     const KEY: [u8; 32] = [3; 32];
 

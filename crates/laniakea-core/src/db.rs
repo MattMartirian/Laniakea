@@ -10,7 +10,7 @@ use crate::error::{Error, Result};
 use crate::ids::PUBLIC_ROOT;
 use crate::migration;
 
-const SCHEMA_VERSION: i32 = 26;
+const SCHEMA_VERSION: i32 = 27;
 
 const SCHEMA_V1: &str = "
 CREATE TABLE folders (
@@ -421,6 +421,11 @@ fn migrate_to(conn: &Connection, root_id: &str, target: i32) -> Result<()> {
     if version < 26 && 26 <= target {
         // A transfer can bring whole folders of another zone: then `source` is the id the folder has there.
         conn.execute_batch("BEGIN; ALTER TABLE transfer_folders ADD COLUMN from_zone TEXT; PRAGMA user_version = 26; COMMIT;")?;
+    }
+    if version < 27 && 27 <= target {
+        // Folders with a password of their own: 1 for one whose name shows while it is locked, 2 for one whose name does
+        // not (then `name` is its id). What is in them has an index apart, so here they are always empty (`vault.rs`).
+        conn.execute_batch("BEGIN; ALTER TABLE folders ADD COLUMN vault INTEGER NOT NULL DEFAULT 0; PRAGMA user_version = 27; COMMIT;")?;
     }
     Ok(())
 }

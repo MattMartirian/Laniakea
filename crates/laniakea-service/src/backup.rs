@@ -10,19 +10,17 @@ use std::time::{Duration, Instant};
 
 use laniakea_core::{
     BackupInfo, BackupParts, Error as CoreError, Layout, Library, Merged, Settings, check_backup, discard_incoming, incoming_dir, load_header, replace_library,
-    restore_backup,
+    restore_backup, store_header,
 };
 use laniakea_crypto::backup::{self as sealed, BackupHeader};
 use laniakea_crypto::keys::SecretKey;
 use laniakea_guardian::client::ClientError;
-use laniakea_guardian::{Failure, is_master_header};
+use laniakea_guardian::{Failure, is_master_header, is_zone_header};
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
 use crate::config::Config;
-use crate::protected::{
-    DEFAULT_KDF, JobSealer, SetupError, UnlockError, add_missing_zones, close_every_zone, is_master_password, open_index, switch_library, unlock_all,
-};
+use crate::protected::{DEFAULT_KDF, JobSealer, SetupError, UnlockError, add_missing_zones, close_every_zone, is_master_password, switch_library, unlock_all};
 use crate::state::{Shared, State};
 
 /// The two settings files a backup carries: the service's, and the window's own (view, theme, shortcuts).
@@ -246,12 +244,15 @@ impl Desk {
 /// Which calls move, add or delete files. They would wait for the whole copy, so they are refused meanwhile.
 pub fn needs_files(path: &str) -> bool {
     let changes = ["/jobs/", "/scan", "/library", "/trash/restore", "/trash/purge", "/trash/empty"];
-    changes.iter().any(|p| path.starts_with(p)) || path == "/folders" || (path.starts_with("/folders/") && path.ends_with("/rename"))
+    changes.iter().any(|p| path.starts_with(p))
+        || path == "/folders"
+        || path.starts_with("/vaults/")
+        || (path.starts_with("/folders/") && path.ends_with("/rename"))
 }
 
 /// Which calls open a protected zone or change its password.
 pub fn needs_zones(path: &str) -> bool {
-    path.starts_with("/unlock") || (path.starts_with("/protected/") && path.ends_with("-password"))
+    path.starts_with("/unlock") || path.starts_with("/vaults/") || (path.starts_with("/protected/") && path.ends_with("-password"))
 }
 
 /// Whether the drive that holds `path` has `bytes` to spare. One that does not say counts as having them.
@@ -538,13 +539,11 @@ fn replace(state: &State, root: &Path) -> Result<(), Problem> {
 
 /// Opens every protected zone of a library for the length of a job.
 fn open_zones<'a>(state: &'a State, library: &Library, password: &[u8]) -> Result<JobSealer<'a>, Problem> {
-    let zones = match unlock_all(&state.guardian, &Layout::new(library.root()), password) {
-        Err(UnlockError::WrongPassword) => return Err(Problem::WrongPassword),
-        opened => opened.map_err(|_| Problem::Failed)?,
-    };
-    if !zones.iter().all(|(zone, id)| open_index(&state.guardian, library, *zone, id)) {
-        return Err(Problem::Failed);
-    }
+    let mut zones = Vec::new();
+    unlock_all(&state.guardian, library, password, &mut zones).map_err(|err| match err {
+        UnlockError::WrongPassword => Problem::WrongPassword,
+        _ => Problem::Failed,
+    })?;
     Ok(JobSealer { guardian: &state.guardian, zones })
 }
 
@@ -561,7 +560,14 @@ fn merge(state: &State, request: &Restore, current: &Library, other: &Library) -
         let from = open_zones(state, other, &request.password)?;
         let plan = current.plan_merge(other)?;
         state.backup.step(Step::Merging, plan.bytes);
-        Ok(current.merge(other, plan, &from, &to, &mut state.backup.watch())?)
+        // A folder with a password that comes whole keeps it, and the master password of this library opens it from now on.
+        let master = load_header(&Layout::new(current.root()).master_header(), is_master_header)?;
+        state.guardian.unlock_master(&master, request.current())?;
+        let rekey = |path: &Path| {
+            let header = state.guardian.adopt_zone(&load_header(path, is_zone_header)?).map_err(|_| CoreError::VerifyFailed)?;
+            store_header(path, &header)
+        };
+        Ok(current.merge(other, plan, (&from, &to), &rekey, &mut state.backup.watch())?)
     })();
     close_every_zone(state, Some(current));
     done

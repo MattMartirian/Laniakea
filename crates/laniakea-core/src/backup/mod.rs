@@ -47,6 +47,9 @@ pub struct Backup<'a> {
     /// A transfer would be copied half done, with the note that says how to finish it.
     _turn: MutexGuard<'a, ()>,
     parts: BackupParts,
+    registry: ZoneRegistry,
+    /// Private and Hidden if they were picked, and every folder with a password of its own: while they are locked nobody
+    /// can say which zone one is in, so they always go. Without its zone one is of no use, and shows nothing.
     zones: Vec<ZoneEntry>,
     /// Copies of the indexes as they were at the start. Wiped when this is dropped: the Public one has readable names.
     snapshots: Vec<Source>,
@@ -86,11 +89,18 @@ impl Library {
         let registry = ZoneRegistry::load(&self.layout)?;
         let picked = |kind| match kind {
             ZoneKind::Public => false,
+            ZoneKind::Vault(_) => parts.has_library(),
             ZoneKind::Private => parts.private.structure,
             ZoneKind::Hidden => parts.hidden.structure,
         };
-        let zones: Vec<ZoneEntry> = registry.entries().iter().filter(|z| picked(z.kind)).cloned().collect();
-        let mut backup = Backup { library: self, _turn: turn, _files: files, parts, zones: zones.clone(), snapshots: Vec::new() };
+        let zones: Vec<ZoneEntry> = registry
+            .entries()
+            .iter()
+            .cloned()
+            .chain(registry.vaults().map(|id| ZoneEntry { kind: ZoneKind::Vault(id), dir: id.to_string() }))
+            .filter(|z| picked(z.kind))
+            .collect();
+        let mut backup = Backup { library: self, _turn: turn, _files: files, parts, registry, zones: zones.clone(), snapshots: Vec::new() };
         if parts.public.structure {
             backup.snapshot(ZoneKind::Public, &self.layout.public_db(), "index/public.db")?;
         }
@@ -150,7 +160,11 @@ impl Backup<'_> {
         }
         for zone in &self.zones {
             let dir = layout.zone_dir(&zone.dir);
-            let files = if zone.kind == ZoneKind::Private { self.parts.private.files } else { self.parts.hidden.files };
+            let files = match zone.kind {
+                ZoneKind::Private => self.parts.private.files,
+                ZoneKind::Hidden => self.parts.hidden.files,
+                _ => self.parts.public.files || self.parts.private.files || self.parts.hidden.files,
+            };
             visit(&zone.dir, None)?;
             for name in ["zone.hdr", "zone.hdr.bak"] {
                 let file = dir.join(name);
@@ -198,7 +212,8 @@ impl Backup<'_> {
         let (mut files, mut bytes, mut failed) = (0u64, 0u64, Vec::new());
         if self.parts.has_library() {
             // Only the zones that are in the backup, so a restored library does not look for the others.
-            let list = ZoneRegistry::file_of(&self.zones);
+            let zones: Vec<ZoneEntry> = self.zones.iter().filter(|zone| !matches!(zone.kind, ZoneKind::Vault(_))).cloned().collect();
+            let list = self.registry.file_of(&zones, true);
             bytes += list.len() as u64;
             files += 1;
             out.file("zones.json", info.created, &mut list.as_slice(), watch)?;

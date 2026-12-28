@@ -5,6 +5,7 @@
 //! the headers the guardian hands back, and the zone list.
 
 use std::fs;
+use std::path::PathBuf;
 
 use laniakea_core::{Error as CoreError, Layout, Library, ZoneKind, ZoneRegistry, load_header, store_header};
 use laniakea_guardian::client::{ClientError, GuardianClient};
@@ -45,10 +46,37 @@ pub enum UnlockError {
     Core(String),
 }
 
+impl From<CoreError> for UnlockError {
+    fn from(err: CoreError) -> Self {
+        UnlockError::Core(err.to_string())
+    }
+}
+
 impl From<ClientError> for UnlockError {
     fn from(err: ClientError) -> Self {
         UnlockError::Guardian(err)
     }
+}
+
+/// The header of a zone, or of a folder with a password of its own, and where it is.
+fn zone_header(layout: &Layout, kind: ZoneKind) -> Result<(PathBuf, Vec<u8>), UnlockError> {
+    let dir = ZoneRegistry::load(layout)?.dir_of(kind).ok_or(UnlockError::NoZone)?;
+    let path = layout.zone_header(&dir);
+    let header = load_header(&path, is_zone_header)?;
+    Ok((path, header))
+}
+
+/// Runs `work` with the master key open in the guardian, and forgets it again whatever happens.
+fn with_master<T>(guardian: &GuardianClient, layout: &Layout, password: &[u8], work: impl FnOnce() -> Result<T, UnlockError>) -> Result<T, UnlockError> {
+    let header = load_header(&layout.master_header(), is_master_header)?;
+    match guardian.unlock_master(&header, password) {
+        Ok(_) => {}
+        Err(ClientError::Refused(Failure::WrongPassword)) => return Err(UnlockError::WrongPassword),
+        Err(other) => return Err(other.into()),
+    }
+    let done = work();
+    let _ = guardian.lock_master();
+    done
 }
 
 /// Opens a protected zone with a password, in the guardian. The password may be the zone's own (when it has
@@ -58,9 +86,7 @@ impl From<ClientError> for UnlockError {
 ///
 /// The master key is forgotten again as soon as the zone is open: only the zone's key stays in memory.
 pub fn unlock_zone(guardian: &GuardianClient, layout: &Layout, kind: ZoneKind, password: &[u8], master_allowed: bool) -> Result<String, UnlockError> {
-    let registry = ZoneRegistry::load(layout).map_err(|e| UnlockError::Core(e.to_string()))?;
-    let entry = registry.find(kind).ok_or(UnlockError::NoZone)?;
-    let zone_header = load_header(&layout.zone_header(&entry.dir), is_zone_header).map_err(|e| UnlockError::Core(e.to_string()))?;
+    let (_, zone_header) = zone_header(layout, kind)?;
     match guardian.unlock(&zone_header, password) {
         Ok(zone) => return Ok(zone),
         Err(ClientError::Refused(Failure::WrongPassword)) => {}
@@ -69,15 +95,7 @@ pub fn unlock_zone(guardian: &GuardianClient, layout: &Layout, kind: ZoneKind, p
     if !master_allowed {
         return Err(UnlockError::WrongPassword);
     }
-    let master_header = load_header(&layout.master_header(), is_master_header).map_err(|e| UnlockError::Core(e.to_string()))?;
-    match guardian.unlock_master(&master_header, password) {
-        Ok(_) => {}
-        Err(ClientError::Refused(Failure::WrongPassword)) => return Err(UnlockError::WrongPassword),
-        Err(other) => return Err(other.into()),
-    }
-    let opened = guardian.unlock_with_master(&zone_header);
-    let _ = guardian.lock_master();
-    Ok(opened?)
+    with_master(guardian, layout, password, || Ok(guardian.unlock_with_master(&zone_header)?))
 }
 
 /// Seals and opens a zone's files with the key guardian. The zone's guardian id comes from the unlock that
@@ -194,41 +212,67 @@ pub fn open_index(guardian: &GuardianClient, library: &laniakea_core::Library, k
     opened
 }
 
-/// "Unlock all": the master password opens every protected zone. Returns each zone's kind and guardian id.
+/// "Unlock all": the master password opens every protected zone and every folder with a password of its own, with their
+/// indexes. `opened` gets the guardian id of each as it opens, so whoever called can undo it if a zone fails.
+///
+/// A folder that does not open is left locked and the rest goes on: one that is damaged must not keep the others away.
 /// The master key is forgotten again right after.
-pub fn unlock_all(guardian: &GuardianClient, layout: &Layout, password: &[u8]) -> Result<Vec<(ZoneKind, String)>, UnlockError> {
-    let registry = ZoneRegistry::load(layout).map_err(|e| UnlockError::Core(e.to_string()))?;
+pub fn unlock_all(guardian: &GuardianClient, library: &Library, password: &[u8], opened: &mut Vec<(ZoneKind, String)>) -> Result<(), UnlockError> {
+    let layout = Layout::new(library.root());
+    let registry = ZoneRegistry::load(&layout)?;
     if registry.entries().is_empty() {
         return Err(UnlockError::NoZone);
     }
-    let master_header = load_header(&layout.master_header(), is_master_header).map_err(|e| UnlockError::Core(e.to_string()))?;
-    match guardian.unlock_master(&master_header, password) {
-        Ok(_) => {}
-        Err(ClientError::Refused(Failure::WrongPassword)) => return Err(UnlockError::WrongPassword),
-        Err(other) => return Err(other.into()),
-    }
-    let opened = (|| {
-        let mut opened = Vec::new();
+    with_master(guardian, &layout, password, || {
+        let open = |kind| {
+            let id = guardian.unlock_with_master(&zone_header(&layout, kind)?.1)?;
+            if open_index(guardian, library, kind, &id) { Ok((kind, id)) } else { Err(UnlockError::Core("database".to_owned())) }
+        };
         for entry in registry.entries() {
-            let header = load_header(&layout.zone_header(&entry.dir), is_zone_header).map_err(|e| UnlockError::Core(e.to_string()))?;
-            opened.push((entry.kind, guardian.unlock_with_master(&header)?));
+            opened.push(open(entry.kind)?);
         }
-        Ok(opened)
-    })();
-    let _ = guardian.lock_master();
-    opened
+        // Those inside others wait for theirs. What is in the trash, or whose zone did not open, has no place and stays.
+        let mut waiting: Vec<_> = registry.vaults().collect();
+        loop {
+            let (ready, later): (Vec<_>, Vec<_>) = waiting.into_iter().partition(|id| library.has_vault(*id));
+            if ready.is_empty() {
+                return Ok(());
+            }
+            opened.extend(ready.into_iter().filter_map(|id| open(ZoneKind::Vault(id)).ok()));
+            waiting = later;
+        }
+    })
+}
+
+/// The first step to give a folder a password of its own: its key, wrapped by that password and by the master one, which
+/// is checked. Returns the id the guardian knows it by, open there, and its header.
+pub fn create_vault(guardian: &GuardianClient, layout: &Layout, master_password: &[u8], own: &[u8], kdf: Kdf) -> Result<(String, Vec<u8>), UnlockError> {
+    with_master(guardian, layout, master_password, || Ok(guardian.create_zone(Some((own, kdf)))?))
+}
+
+/// Locks in the guardian, and in every session, the folders with a password that are not open in the library any more:
+/// they were deleted, or are folders like any other now.
+pub fn lock_gone_vaults(state: &State, library: &Library) {
+    let gone: Vec<(ZoneKind, String)> = {
+        let mut ids = state.zone_ids.lock().unwrap_or_else(|p| p.into_inner());
+        ids.extract_if(|kind, _| matches!(kind, ZoneKind::Vault(_)) && !library.is_zone_open(*kind)).collect()
+    };
+    for (zone, id) in gone {
+        state.open_zones.forget(zone);
+        let _ = state.guardian.lock(&id);
+    }
 }
 
 /// Changes the master password. The old one is checked by the guardian; only the master header is rewritten,
 /// so no zone is touched (INV-D6). Anything already open stays open.
 pub fn change_master_password(guardian: &GuardianClient, layout: &Layout, old: &[u8], new: &[u8], kdf: Kdf) -> Result<(), UnlockError> {
-    let header = load_header(&layout.master_header(), is_master_header).map_err(|e| UnlockError::Core(e.to_string()))?;
+    let header = load_header(&layout.master_header(), is_master_header)?;
     let changed = match guardian.change_master_password(&header, old, new, kdf) {
         Ok(bytes) => bytes,
         Err(ClientError::Refused(Failure::WrongPassword)) => return Err(UnlockError::WrongPassword),
         Err(other) => return Err(other.into()),
     };
-    store_header(&layout.master_header(), &changed).map_err(|e| UnlockError::Core(e.to_string()))
+    Ok(store_header(&layout.master_header(), &changed)?)
 }
 
 /// Gives a zone its own password (`Some`) or takes it away (`None`, so only the master opens it). `current` is
@@ -241,17 +285,18 @@ pub fn change_zone_password(
     new: Option<&[u8]>,
     kdf: Kdf,
 ) -> Result<(), UnlockError> {
-    let registry = ZoneRegistry::load(layout).map_err(|e| UnlockError::Core(e.to_string()))?;
-    let entry = registry.find(kind).ok_or(UnlockError::NoZone)?;
-    let path = layout.zone_header(&entry.dir);
-    let zone_header = load_header(&path, is_zone_header).map_err(|e| UnlockError::Core(e.to_string()))?;
-    let master_header = load_header(&layout.master_header(), is_master_header).map_err(|e| UnlockError::Core(e.to_string()))?;
+    if new.is_none() && matches!(kind, ZoneKind::Vault(_)) {
+        // It would still be locked, with no password of its own. Taking it away is another thing (`Library::open_up`).
+        return Err(UnlockError::NoZone);
+    }
+    let (path, zone_header) = zone_header(layout, kind)?;
+    let master_header = load_header(&layout.master_header(), is_master_header)?;
     let changed = match guardian.change_zone_password(&zone_header, Some(&master_header), current, new.unwrap_or(&[]), new.map(|_| kdf)) {
         Ok(bytes) => bytes,
         Err(ClientError::Refused(Failure::WrongPassword)) => return Err(UnlockError::WrongPassword),
         Err(other) => return Err(other.into()),
     };
-    store_header(&path, &changed).map_err(|e| UnlockError::Core(e.to_string()))
+    Ok(store_header(&path, &changed)?)
 }
 
 /// Closes the protected zones of the library being left, for every session, and wipes every key from the
@@ -259,11 +304,9 @@ pub fn change_zone_password(
 pub fn close_every_zone(state: &State, old: Option<&Library>) {
     state.open_zones.close_all();
     state.zone_ids.lock().unwrap_or_else(|p| p.into_inner()).clear();
-    for zone in [ZoneKind::Private, ZoneKind::Hidden] {
-        state.jobs.forget_zone(zone);
-        if let Some(library) = old {
-            library.close_zone(zone);
-        }
+    state.jobs.forget_protected();
+    if let Some(library) = old {
+        library.open_kinds().into_iter().for_each(|zone| library.close_zone(zone));
     }
     let _ = state.guardian.lock_all();
 }
@@ -470,8 +513,10 @@ mod tests {
         let layout = Layout::new(dir.path());
         let guardian = guardian();
         setup(&guardian, &layout, b"master", None, Some(b"own"), FLOOR).unwrap();
-        assert_eq!(unlock_all(&guardian, &layout, b"own"), Err(UnlockError::WrongPassword));
-        let opened = unlock_all(&guardian, &layout, b"master").unwrap();
+        let library = Library::open(dir.path()).unwrap();
+        let mut opened = Vec::new();
+        assert_eq!(unlock_all(&guardian, &library, b"own", &mut opened), Err(UnlockError::WrongPassword));
+        unlock_all(&guardian, &library, b"master", &mut opened).unwrap();
         let kinds: Vec<ZoneKind> = opened.iter().map(|(k, _)| *k).collect();
         assert_eq!(kinds, [ZoneKind::Private, ZoneKind::Hidden]);
         for (_, id) in &opened {
@@ -601,10 +646,13 @@ mod tests {
 
     #[test]
     fn the_master_password_changes_and_each_zone_still_opens_with_the_new_one() {
-        let (_dir, layout, guardian) = ready();
+        let (dir, layout, guardian) = ready();
         change_master_password(&guardian, &layout, b"master pw", b"brand new", FLOOR).unwrap();
-        assert_eq!(unlock_all(&guardian, &layout, b"master pw").unwrap_err(), UnlockError::WrongPassword);
-        assert_eq!(unlock_all(&guardian, &layout, b"brand new").unwrap().len(), 2);
+        let library = Library::open(dir.path()).unwrap();
+        let mut opened = Vec::new();
+        assert_eq!(unlock_all(&guardian, &library, b"master pw", &mut opened).unwrap_err(), UnlockError::WrongPassword);
+        unlock_all(&guardian, &library, b"brand new", &mut opened).unwrap();
+        assert_eq!(opened.len(), 2);
         assert_eq!(change_master_password(&guardian, &layout, b"master pw", b"x", FLOOR).unwrap_err(), UnlockError::WrongPassword);
     }
 

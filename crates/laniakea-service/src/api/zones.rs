@@ -54,16 +54,20 @@ async fn unlock(State(state): State<Shared>, headers: HeaderMap, Json(body): Jso
     let started = std::time::Instant::now();
     let session = session(&headers);
     let gate = state.zone_gate.lock().await;
-    let root = state.library().map(|l| l.root().to_owned());
+    let open = open_zones_of(&state, &headers);
     let password = zeroize::Zeroizing::new(body.password.into_bytes());
     let zone = body.zone;
     let worker = state.clone();
     let library = state.library();
     let opened = tokio::task::spawn_blocking(move || {
-        let layout = laniakea_core::Layout::new(root?);
+        let library = library?;
+        // A folder in a zone this session has not opened does not exist for it.
+        let layout = laniakea_core::Layout::new(library.root());
+        if !library.zones_around(zone)[1..].iter().all(|around| *around == ZoneKind::Public || open.contains(around)) {
+            return None;
+        }
         let allowed = worker.master_unlocks_single.load(std::sync::atomic::Ordering::Relaxed);
         let id = crate::protected::unlock_zone(&worker.guardian, &layout, zone, &password, allowed).ok()?;
-        let library = library?;
         if !crate::protected::open_index(&worker.guardian, &library, zone, &id) {
             crate::protected::abandon_unlock(&worker, &library, &[(zone, id)]);
             return None;
@@ -98,15 +102,13 @@ async fn unlock_all(State(state): State<Shared>, headers: HeaderMap, Json(body):
     let started = std::time::Instant::now();
     let session = session(&headers);
     let gate = state.zone_gate.lock().await;
-    let root = state.library().map(|l| l.root().to_owned());
     let password = zeroize::Zeroizing::new(body.password.into_bytes());
     let worker = state.clone();
     let library = state.library();
     let opened = tokio::task::spawn_blocking(move || {
-        let layout = laniakea_core::Layout::new(root?);
-        let zones = crate::protected::unlock_all(&worker.guardian, &layout, &password).ok()?;
         let library = library?;
-        if !zones.iter().all(|(zone, id)| crate::protected::open_index(&worker.guardian, &library, *zone, id)) {
+        let mut zones = Vec::new();
+        if crate::protected::unlock_all(&worker.guardian, &library, &password, &mut zones).is_err() {
             crate::protected::abandon_unlock(&worker, &library, &zones);
             return None;
         }
@@ -166,11 +168,15 @@ struct ZonePasswordBody {
     new: Option<String>,
 }
 
-/// Gives a protected zone its own password, changes it, or takes it away. `current` is the zone's own
+/// Gives a protected zone its own password, changes it, or takes it away. That of a folder can only be changed here, and
+/// while it is open. `current` is the zone's own
 /// password or the master password.
-async fn change_zone_password(State(state): State<Shared>, Json(body): Json<ZonePasswordBody>) -> ApiResult<Json<Value>> {
+async fn change_zone_password(State(state): State<Shared>, headers: HeaderMap, Json(body): Json<ZonePasswordBody>) -> ApiResult<Json<Value>> {
     if body.zone == ZoneKind::Public {
         return Err(ApiError(StatusCode::BAD_REQUEST, "invalid_request"));
+    }
+    if matches!(body.zone, ZoneKind::Vault(_)) {
+        super::allowed(&state, &headers, body.zone)?;
     }
     let started = std::time::Instant::now();
     let root = state.library().map(|l| l.root().to_owned());
@@ -225,10 +231,14 @@ struct LockBody {
     zone: Option<ZoneKind>,
 }
 
-/// Locks one zone, or all of them when no zone is given.
+/// Locks one zone with the folders in it that have a password, just one of those, or everything when no zone is given.
 async fn lock(State(state): State<Shared>, headers: HeaderMap, Json(body): Json<LockBody>) -> Json<Value> {
     let _gate = state.zone_gate.lock().await;
-    state.open_zones.lock(&session(&headers), body.zone);
+    let session = session(&headers);
+    if let (Some(zone), Some(library)) = (body.zone, state.library()) {
+        library.open_vaults_in(zone).into_iter().for_each(|vault| state.open_zones.lock(&session, Some(vault)));
+    }
+    state.open_zones.lock(&session, body.zone);
     // A key leaves the guardian as soon as no session has its zone open (INV-S10).
     let idle: Vec<(ZoneKind, String)> = {
         let mut ids = state.zone_ids.lock().unwrap_or_else(|p| p.into_inner());

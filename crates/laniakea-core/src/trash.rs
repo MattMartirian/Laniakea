@@ -13,7 +13,8 @@ use crate::error::{Error, Result};
 use crate::ids::{self, PUBLIC_ROOT};
 use crate::import::now_millis;
 use crate::library::Library;
-use crate::zonetrash::item_note;
+use crate::model::{VaultId, ZoneKind};
+use crate::zonetrash::{entries_before, item_note};
 
 /// Days a deleted entry waits in the trash before it is purged for good.
 pub const TRASH_DAYS: i64 = 30;
@@ -45,11 +46,16 @@ impl Library {
             let _ = fs::remove_dir(&dir);
             return Err(err.into());
         }
+        Self::write_entry(conn, &entry, kind, &name, folder_id, note)?;
+        Ok(Some(entry))
+    }
+
+    fn write_entry(conn: &Connection, entry: &str, kind: &str, name: &str, folder_id: &str, note: &Value) -> Result<()> {
         conn.execute(
             "INSERT INTO trash (id, kind, name, folder_id, deleted, payload) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
             params![entry, kind, name, folder_id, now_millis(), note.to_string()],
         )?;
-        Ok(Some(entry))
+        Ok(())
     }
 
     fn forget_thumbnail(&self, item_id: &str) {
@@ -99,6 +105,7 @@ impl Library {
         let dir = self.folder_dir(&conn, id)?;
         let parent: String = conn.query_row("SELECT parent_id FROM folders WHERE id = ?1", [id], |r| r.get(0))?;
         let folders = subtree(&conn, id)?;
+        let mut vaults = Vec::new();
         let mut items = Vec::new();
         for folder in &folders {
             let mut stmt = conn.prepare("SELECT id FROM items WHERE folder_id = ?1")?;
@@ -109,9 +116,10 @@ impl Library {
         path.push(Self::folder_names(&conn, id)?.pop().unwrap_or_default());
         let mut folder_notes = Vec::new();
         for folder in &folders {
-            let (parent_id, name): (Option<String>, String) =
-                conn.query_row("SELECT parent_id, name FROM folders WHERE id = ?1", [folder], |r| Ok((r.get(0)?, r.get(1)?)))?;
-            folder_notes.push(json!({"id": folder, "parent": parent_id, "name": name}));
+            let (parent_id, name, vault): (Option<String>, String, i64) =
+                conn.query_row("SELECT parent_id, name, vault FROM folders WHERE id = ?1", [folder], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+            folder_notes.push(json!({"id": folder, "parent": parent_id, "name": name, "vault": vault}));
+            vaults.extend(VaultId::parse(folder).filter(|_| vault > 0));
         }
         let mut item_notes = Vec::new();
         for item in &items {
@@ -120,7 +128,15 @@ impl Library {
             item_notes.push(note);
         }
         let note = json!({ "root": id, "path": path.join("/"), "folders": folder_notes, "items": item_notes });
-        let entry = self.to_trash(&conn, &dir, "folder", &parent, &note)?;
+        // One with a password of its own has no directory in Public, so there is only its row to keep.
+        let locked = vaults.iter().any(|own| own.to_string() == id);
+        let entry = if locked {
+            let entry = ids::new_id();
+            Self::write_entry(&conn, &entry, "folder", &path.pop().unwrap_or_default(), &parent, &note)?;
+            Some(entry)
+        } else {
+            self.to_trash(&conn, &dir, "folder", &parent, &note)?
+        };
         let tx = conn.transaction()?;
         for item in &items {
             tx.execute("DELETE FROM items WHERE id = ?1", [item])?;
@@ -130,9 +146,12 @@ impl Library {
             tx.execute("DELETE FROM folders WHERE id = ?1", [folder])?;
         }
         tx.commit()?;
+        drop(conn);
         for item in &items {
             self.forget_thumbnail(item);
         }
+        // In the trash they stay locked.
+        vaults.into_iter().for_each(|vault| self.close_zone(ZoneKind::Vault(vault)));
         Ok((items.len() as u64, entry))
     }
 
@@ -141,14 +160,11 @@ impl Library {
         let _files = self.files_lock();
         let conn = self.db();
         let cutoff = now_millis() - TRASH_DAYS * DAY_MS;
-        let old: Vec<String> = {
-            let mut stmt = conn.prepare("SELECT id FROM trash WHERE deleted < ?1")?;
-            stmt.query_map([cutoff], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?
-        };
+        let old = entries_before(&conn, cutoff)?;
         let mut purged = 0;
-        for entry in old {
+        for (entry, vaults) in old {
             let dir = self.layout.trash_dir(&entry);
-            if dir.exists() && fs::remove_dir_all(&dir).is_err() {
+            if (dir.exists() && fs::remove_dir_all(&dir).is_err()) || self.destroy_vaults(&vaults).is_err() {
                 continue;
             }
             let _ = fs::remove_file(self.layout.trash_thumb(&entry));

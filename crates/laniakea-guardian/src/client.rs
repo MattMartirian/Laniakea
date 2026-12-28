@@ -135,6 +135,11 @@ impl GuardianClient {
         }
     }
 
+    /// The header of a zone from another library, which is unlocked, made to open with the master key that is unlocked.
+    pub fn adopt_zone(&self, zone_header: &[u8]) -> Result<Vec<u8>, ClientError> {
+        self.call(Request::AdoptZone { header: to_hex(zone_header) }, &[]).map(|(_, bytes)| bytes)
+    }
+
     /// Changes the master password. Checks the old one; returns the new master header to store.
     pub fn change_master_password(&self, master_header: &[u8], old: &[u8], new: &[u8], kdf: Kdf) -> Result<Vec<u8>, ClientError> {
         let payload = crate::pack(old, new);

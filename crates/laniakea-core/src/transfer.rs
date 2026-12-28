@@ -25,7 +25,7 @@ use crate::ids;
 use crate::import::{hash_file, keep_modified, millis, now_millis, title_of};
 use crate::library::Library;
 use crate::media;
-use crate::model::{ItemKind, ZoneKind};
+use crate::model::{ItemKind, VaultId, ZoneKind};
 use crate::names::{check_name, numbered};
 use crate::sealed::{pump, write_durably};
 use crate::sealer::Sealer;
@@ -41,8 +41,20 @@ pub(crate) struct NewFolder {
     /// Position of its parent among the new folders; `None` is the folder the transfer goes to.
     pub parent: Option<usize>,
     pub name: String,
+    pub place: Place,
     /// The folder it comes from, deleted by a move once it is empty.
     pub source: FolderSource,
+}
+
+/// What a folder becomes where it goes.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Place {
+    New,
+    /// The folder the transfer goes to takes its place: only what is in it goes.
+    Target,
+    /// One with a password of its own goes as it is, and what is in it is not touched. The number is what the index says
+    /// of it (`folders.vault`).
+    Vault(VaultId, i64),
 }
 
 /// Where a folder comes from.
@@ -83,6 +95,12 @@ impl Order {
     /// wrapped again (INV-D6). The key and the file are bound to its id, so it keeps that too.
     fn keeps_sealed(&self, file: &Incoming) -> bool {
         self.zone != ZoneKind::Public && matches!(file.origin, Origin::Item(zone, _) if zone != ZoneKind::Public)
+    }
+
+    /// The folders with a password of their own that go along.
+    fn vaults(&self) -> Vec<VaultId> {
+        let id = |folder: &NewFolder| if let Place::Vault(id, _) = folder.place { Some(id) } else { None };
+        self.folders.iter().filter_map(id).collect()
     }
 
     /// The id each file will have.
@@ -160,18 +178,6 @@ struct Line {
     staged: bool,
     size: i64,
     modified: i64,
-}
-
-fn zone_name(zone: ZoneKind) -> &'static str {
-    match zone {
-        ZoneKind::Public => "public",
-        ZoneKind::Private => "private",
-        ZoneKind::Hidden => "hidden",
-    }
-}
-
-fn zone_of(name: &str) -> Option<ZoneKind> {
-    [ZoneKind::Public, ZoneKind::Private, ZoneKind::Hidden].into_iter().find(|zone| zone_name(*zone) == name)
 }
 
 /// Errors that say something about the library and not about the file at hand: the rest would fail as well.
@@ -280,7 +286,7 @@ fn write_down(conn: &Connection, id: &str, order: &Order, items: &[String]) -> R
     for (file, item) in order.files.iter().zip(items) {
         let (source, zone, from) = match &file.origin {
             Origin::Outside(path) => (Some(path.to_string_lossy()), None, None),
-            Origin::Item(zone, from) => (None, Some(zone_name(*zone)), Some(from)),
+            Origin::Item(zone, from) => (None, Some(zone.name()), Some(from)),
         };
         line.execute(params![id, item, source, zone, from])?;
     }
@@ -304,7 +310,7 @@ fn lines(conn: &Connection, id: &str) -> Result<Vec<Line>> {
         Ok(Line {
             item: r.get(0)?,
             source: r.get::<_, Option<String>>(1)?.map(PathBuf::from),
-            from: zone.as_deref().and_then(zone_of).zip(from),
+            from: zone.as_deref().and_then(ZoneKind::parse).zip(from),
             staged: r.get(4)?,
             size: r.get(5)?,
             modified: r.get(6)?,
@@ -321,7 +327,7 @@ fn made_folders(conn: &Connection, id: &str) -> Result<Vec<(String, FolderSource
         let zone: Option<String> = r.get(2)?;
         Ok((
             r.get(0)?,
-            match zone.as_deref().and_then(zone_of) {
+            match zone.as_deref().and_then(ZoneKind::parse) {
                 Some(zone) => FolderSource::Zone(zone, source),
                 None => FolderSource::Disk(source.into()),
             },
@@ -363,13 +369,19 @@ impl Library {
         let copied = self.copy_all(&id, order, &items, sealer, step).and_then(|ready| {
             // From here on nothing else changes the files on disk, a scan of Public included.
             let files = self.files_lock();
+            // While they are on their way they are inside none, so none takes them along if it is deleted.
+            ZoneRegistry::load(&self.layout)?.place_vaults(&self.layout, &order.vaults(), None)?;
             let folders = self.with_index(order.zone, |conn| db::durably(conn, || self.commit(conn, &id, order, &ready)))?;
+            if let ZoneKind::Vault(vault) = order.zone {
+                self.vault_is_made(vault)?;
+            }
             Ok((ready, folders, files))
         });
         let (ready, folders, files) = match copied {
             Ok(copied) => copied,
             Err(stopped) => {
                 self.take_back(&id, order.zone, &items);
+                self.write_down_places(&order.vaults());
                 if matches!(stopped.error, Error::Locked) {
                     self.locked_transfers.lock().unwrap_or_else(|p| p.into_inner()).push(id);
                 }
@@ -386,6 +398,7 @@ impl Library {
         self.carry_thumbs(order.zone, &ready, sealer);
         // The files have arrived, whatever happens from here on: what is left is finished at the next opening.
         done.kept = self.finish(&id, order.zone).unwrap_or(0);
+        self.write_down_places(&order.vaults());
         self.unsettle();
         Ok(done)
     }
@@ -552,13 +565,26 @@ impl Library {
         let mut made: Vec<String> = Vec::with_capacity(order.folders.len());
         for folder in &order.folders {
             let parent = folder.parent.map_or(order.folder_id.as_str(), |at| made[at].as_str());
-            let dir = if public { Some(self.folder_dir(conn, parent)?) } else { None };
-            let name = free_folder_name(conn, parent, &folder.name, dir.as_deref())?;
-            let folder_id = ids::new_id();
-            conn.execute("INSERT INTO folders (id, parent_id, name) VALUES (?1, ?2, ?3)", params![folder_id, parent, name])?;
+            let folder_id = match folder.place {
+                Place::New => ids::new_id(),
+                Place::Target => order.folder_id.clone(),
+                Place::Vault(id, _) => id.to_string(),
+            };
+            if folder.place != Place::Target {
+                if let FolderSource::Zone(ZoneKind::Vault(own), root) = &folder.source
+                    && *root == own.to_string()
+                {
+                    // Its password goes away, and the folder that is made here takes the name of the one it had.
+                    conn.execute("UPDATE folders SET name = id WHERE id = ?1 AND vault > 0", [root])?;
+                }
+                let dir = if public { Some(self.folder_dir(conn, parent)?) } else { None };
+                let name = free_folder_name(conn, parent, &folder.name, dir.as_deref())?;
+                let vault = if let Place::Vault(_, flag) = folder.place { flag } else { 0 };
+                conn.execute("INSERT INTO folders (id, parent_id, name, vault) VALUES (?1, ?2, ?3, ?4)", params![folder_id, parent, name, vault])?;
+            }
             let (source, zone) = match &folder.source {
                 FolderSource::Disk(path) => (path.to_string_lossy(), None),
-                FolderSource::Zone(zone, id) => (id.as_str().into(), Some(zone_name(*zone))),
+                FolderSource::Zone(zone, id) => (id.as_str().into(), Some(zone.name())),
             };
             conn.execute(
                 "INSERT INTO transfer_folders (transfer_id, folder_id, source, from_zone) VALUES (?1, ?2, ?3, ?4)",
@@ -597,8 +623,11 @@ impl Library {
     fn place(&self, id: &str) -> Result<Vec<String>> {
         let (folders, files) = self.with_index(ZoneKind::Public, |conn| Ok((made_folders(conn, id)?, lines(conn, id)?)))?;
         for (folder, _) in &folders {
-            let dir = self.folder_dir(&self.db(), folder)?;
-            fs::create_dir_all(dir)?;
+            let conn = self.db();
+            // One with a password of its own has no directory in Public.
+            if !conn.query_row("SELECT vault > 0 FROM folders WHERE id = ?1", [folder], |r| r.get(0))? {
+                fs::create_dir_all(self.folder_dir(&conn, folder)?)?;
+            }
         }
         let mut stuck = Vec::new();
         for line in &files {
@@ -784,7 +813,7 @@ impl Library {
     pub(crate) fn recover_transfers(&self, zone: ZoneKind) -> Result<()> {
         // A backup or another transfer is under way: the next opening does it.
         let Ok(_turn) = self.transfers.try_lock() else { return Ok(()) };
-        for zone in [ZoneKind::Public, ZoneKind::Private, ZoneKind::Hidden].into_iter().filter(|z| *z == ZoneKind::Public || self.is_zone_open(*z)) {
+        for zone in [ZoneKind::Public].into_iter().chain(self.open_kinds()) {
             self.recover_zone(zone)?;
         }
         if zone == ZoneKind::Public {
@@ -792,7 +821,7 @@ impl Library {
             if self.staging().is_dir() {
                 self.note(ZoneKind::Public, CutTransfer::Waiting);
             }
-        } else if ZoneRegistry::load(&self.layout)?.entries().iter().all(|z| self.is_zone_open(z.kind)) {
+        } else if ZoneRegistry::load(&self.layout)?.protected().all(|zone| self.is_zone_open(zone)) {
             // Every zone has been asked, so nothing is waiting any more.
             self.close_staging();
         }
@@ -845,6 +874,12 @@ impl Library {
         let items = order.new_ids();
         let ready = self.copy_all("cut", order, &items, sealer, &mut |_| {}).unwrap();
         self.with_index(order.zone, |conn| db::durably(conn, || self.commit(conn, "cut", order, &ready))).unwrap();
+    }
+
+    /// One that was making a folder with a password was cut, and what it had made is gone.
+    pub(crate) fn transfer_was_cancelled(&self) {
+        self.close_staging();
+        self.note(ZoneKind::Public, CutTransfer::Cancelled);
     }
 
     fn note(&self, zone: ZoneKind, what: CutTransfer) {
@@ -911,8 +946,8 @@ mod tests {
         fn order(&self, library: &Library, zone: ZoneKind, moves: bool) -> Order {
             let mut order = Order { zone, folder_id: root_of(zone).into(), folders: Vec::new(), files: Vec::new(), moves, leave_out: false };
             assert!(library.root().is_dir());
-            order.folders.push(NewFolder { parent: None, name: "Trip".into(), source: FolderSource::Disk(self.trip()) });
-            order.folders.push(NewFolder { parent: Some(0), name: "day".into(), source: FolderSource::Disk(self.trip().join("day")) });
+            order.folders.push(NewFolder { parent: None, name: "Trip".into(), source: FolderSource::Disk(self.trip()), place: Place::New });
+            order.folders.push(NewFolder { parent: Some(0), name: "day".into(), source: FolderSource::Disk(self.trip().join("day")), place: Place::New });
             for (folder, name) in [(0, "a.txt"), (1, "day/b.txt"), (1, "day/c.txt")] {
                 order.files.push(Incoming { folder: Some(folder), origin: Origin::Outside(self.trip().join(name)) });
             }

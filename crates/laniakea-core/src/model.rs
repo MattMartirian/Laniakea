@@ -1,20 +1,102 @@
 //! Shapes shared with the service API. Field names follow the UI contract
 //! (`ui/src/lib/api/types.ts`), so they serialize in camelCase.
 
-use serde::{Deserialize, Serialize};
+use std::fmt;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+/// The id of a folder with a password of its own, which is also the name of the directory that holds what is in it.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct VaultId([u8; 16]);
+
+impl VaultId {
+    pub(crate) fn new() -> Self {
+        Self::parse(&crate::ids::new_id()).expect("a new id is valid")
+    }
+
+    pub fn parse(text: &str) -> Option<Self> {
+        let digits = text.len() == 32 && text.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b));
+        let byte = |n: usize| u8::from_str_radix(&text[2 * n..2 * n + 2], 16).expect("two digits");
+        digits.then(|| Self(std::array::from_fn(byte)))
+    }
+}
+
+impl fmt::Display for VaultId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&crate::ids::hex(&self.0))
+    }
+}
+
+impl fmt::Debug for VaultId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{self}")
+    }
+}
+
+/// A part of the library with an index of its own. All but Public are encrypted and opened with a password.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum ZoneKind {
     Public,
     Private,
     Hidden,
+    /// What is in a folder with a password of its own, wherever that folder is (`vault.rs`).
+    Vault(VaultId),
 }
 
 impl ZoneKind {
-    /// Public shows its content to anyone, Private that it exists, Hidden neither.
+    /// Public shows its content to anyone, Private that it exists, Hidden neither. What has a password of its own is
+    /// seen by fewer people than anything around it.
     pub fn is_more_visible_than(self, other: ZoneKind) -> bool {
-        (self as u8) < other as u8
+        let rank = |zone| match zone {
+            ZoneKind::Public => 0,
+            ZoneKind::Private => 1,
+            ZoneKind::Hidden => 2,
+            ZoneKind::Vault(_) => 3,
+        };
+        rank(self) < rank(other)
+    }
+
+    /// One for each kind, for tests to make keys from.
+    #[cfg(test)]
+    pub(crate) fn number(self) -> u8 {
+        match self {
+            ZoneKind::Public => 0,
+            ZoneKind::Private => 1,
+            ZoneKind::Hidden => 2,
+            ZoneKind::Vault(id) => 100 + id.to_string().bytes().fold(0, |sum: u8, byte| sum.wrapping_add(byte)) % 100,
+        }
+    }
+
+    /// How a zone is written down.
+    pub(crate) fn name(self) -> String {
+        match self {
+            ZoneKind::Public => "public".to_owned(),
+            ZoneKind::Private => "private".to_owned(),
+            ZoneKind::Hidden => "hidden".to_owned(),
+            ZoneKind::Vault(id) => format!("vault:{id}"),
+        }
+    }
+
+    pub(crate) fn parse(name: &str) -> Option<Self> {
+        match name {
+            "public" => Some(ZoneKind::Public),
+            "private" => Some(ZoneKind::Private),
+            "hidden" => Some(ZoneKind::Hidden),
+            _ => name.strip_prefix("vault:").and_then(VaultId::parse).map(ZoneKind::Vault),
+        }
+    }
+}
+
+impl Serialize for ZoneKind {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&self.name())
+    }
+}
+
+impl<'de> Deserialize<'de> for ZoneKind {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let name = String::deserialize(deserializer)?;
+        ZoneKind::parse(&name).ok_or_else(|| serde::de::Error::custom("unknown zone"))
     }
 }
 
@@ -64,8 +146,15 @@ pub struct FolderNode {
     pub id: String,
     /// Empty for zone roots: the UI labels them from its translations.
     pub name: String,
+    /// The zone it is seen in: Public, Private or Hidden.
     pub zone: ZoneKind,
     pub zone_root: bool,
+    /// What it holds is encrypted: it is in a protected zone, or in a folder with a password of its own.
+    pub sealed: bool,
+    /// It has a password of its own.
+    pub vault: bool,
+    /// Its name is only told while it is unlocked; until then `name` is empty.
+    pub name_hidden: bool,
     /// Direct items. Absent while the folder is locked (never leak counts).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub count: Option<u64>,
@@ -79,8 +168,10 @@ pub struct Item {
     pub id: String,
     /// The folder that holds it, so the app can show where it is.
     pub folder_id: String,
-    /// The root lists items of several zones together.
+    /// The root lists items of several zones together. As in [`FolderNode`], one of the three the user knows.
     pub zone: ZoneKind,
+    /// It is encrypted.
+    pub sealed: bool,
     pub title: String,
     pub name: String,
     pub kind: ItemKind,

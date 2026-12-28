@@ -23,6 +23,9 @@ pub enum JobKind {
     Delete,
     Export,
     Move,
+    /// A folder is given a password of its own, or loses it.
+    Protect,
+    Unprotect,
 }
 
 #[derive(Clone, Serialize)]
@@ -79,6 +82,11 @@ impl Jobs {
         self.entries().retain(|e| e.zone != zone);
     }
 
+    /// Drops the jobs of everything but Public: it all locked.
+    pub fn forget_protected(&self) {
+        self.entries().retain(|e| e.zone == ZoneKind::Public);
+    }
+
     /// Whether files are going to, or coming from, a protected zone right now.
     pub fn protected_running(&self) -> bool {
         self.entries().iter().any(|e| e.zone != ZoneKind::Public && !e.view.finished)
@@ -97,6 +105,13 @@ impl Jobs {
     pub fn keep(&self, id: &str, kept: u64) {
         if let Some(entry) = self.entries().iter_mut().find(|e| e.view.id == id) {
             entry.view.kept = kept;
+        }
+    }
+
+    /// The folder has another id now.
+    pub fn set_folder(&self, id: &str, folder: String) {
+        if let Some(entry) = self.entries().iter_mut().find(|e| e.view.id == id) {
+            entry.view.folder_id = Some(folder);
         }
     }
 

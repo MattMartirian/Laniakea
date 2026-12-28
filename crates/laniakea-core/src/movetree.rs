@@ -12,9 +12,9 @@ use rusqlite::{Connection, params};
 use crate::error::{Error, Result};
 use crate::ids;
 use crate::library::Library;
-use crate::model::ZoneKind;
+use crate::model::{VaultId, ZoneKind};
 use crate::sealer::Sealer;
-use crate::transfer::{FolderSource, Incoming, NewFolder, Order, Origin, Step, Stopped, check_access, free_folder_name, rename};
+use crate::transfer::{Done, FolderSource, Incoming, NewFolder, Order, Origin, Place, Step, Stopped, check_access, free_folder_name, rename};
 use crate::trash::subtree;
 use crate::zonemove::{MoveReport, MovedFolder, MovedItem, meta};
 
@@ -86,7 +86,7 @@ impl Library {
 
         let mut trees = Vec::new();
         for id in folder_ids.iter().filter(|id| ids::is_valid_id(id) && !ids::is_zone_root(id)) {
-            let zone = self.zone_of_folder(id);
+            let zone = self.zone_holding_folder(id);
             if reachable(zone) && self.with_index(zone, |conn| Self::require_folder(conn, id)).is_ok() {
                 trees.push((zone, id.clone()));
             }
@@ -95,11 +95,13 @@ impl Library {
             // What was added from the Explorer goes too: the folder disappears from there.
             self.scan()?;
         }
+        let around = self.zones_around(target);
         let mut inside = HashSet::new();
         let mut roots = Vec::new();
         for (zone, id) in trees {
             let mut tree = self.with_index(zone, |conn| subtree(conn, &id))?;
-            if tree.iter().any(|folder| folder == folder_id) {
+            let holds_target = |folder: &String| folder == folder_id || VaultId::parse(folder).is_some_and(|own| around.contains(&ZoneKind::Vault(own)));
+            if tree.iter().any(holds_target) {
                 return Err(Error::InvalidRequest);
             }
             inside.extend(tree.drain(1..));
@@ -109,14 +111,7 @@ impl Library {
         roots.retain(|(_, id)| !inside.contains(id) && seen.insert(id.clone()));
         inside.extend(seen);
 
-        let mut plan = MovePlan {
-            order: Order { zone: target, folder_id: folder_id.to_owned(), folders: Vec::new(), files: Vec::new(), moves: true, leave_out: false },
-            near: Vec::new(),
-            far: Vec::new(),
-            near_folders: Vec::new(),
-            far_folders: Vec::new(),
-            size: 0,
-        };
+        let mut plan = MovePlan::to(target, folder_id);
         let mut asked = HashSet::new();
         for id in item_ids.iter().filter(|id| ids::is_valid_id(id) && asked.insert(*id)) {
             let zone = self.zone_of_item(id);
@@ -207,10 +202,7 @@ impl Library {
             Ok(stmt.query_map([], |r| r.get::<_, String>(0).map(|name| name.to_lowercase()))?.collect::<rusqlite::Result<_>>()?)
         })?;
         let colors = self.tag_colors(plan);
-        let done = self.transfer_all(&plan.order, sealer, &mut |what| match what {
-            Step::Ready => step(1, 0),
-            Step::LeftOut(_) => step(0, 1),
-        })?;
+        let done = self.transfer_plan(plan, sealer, step)?;
         report.kept = done.kept;
         report.refused = done.items.iter().filter(|to| to.is_none()).count() as u64;
         let mut arrive = |zone: ZoneKind, tags: &[String]| {
@@ -234,6 +226,14 @@ impl Library {
         Ok(())
     }
 
+    /// Carries out the part of a plan that changes zone, and tells nothing about tags.
+    pub(crate) fn transfer_plan(&self, plan: &MovePlan, sealer: &dyn Sealer, step: &mut dyn FnMut(u64, u64)) -> std::result::Result<Done, Stopped> {
+        self.transfer_all(&plan.order, sealer, &mut |what| match what {
+            Step::Ready => step(1, 0),
+            Step::LeftOut(_) => step(0, 1),
+        })
+    }
+
     /// The colours of the tags that change zone, by the zone they come from.
     fn tag_colors(&self, plan: &MovePlan) -> HashMap<(ZoneKind, String), Option<String>> {
         let mut colors = HashMap::new();
@@ -253,7 +253,8 @@ impl Library {
         let _files = self.files_lock();
         self.with_index(zone, |conn| {
             Self::require_folder(conn, to)?;
-            let (parent, name): (String, String) = conn.query_row("SELECT parent_id, name FROM folders WHERE id = ?1", [id], |r| Ok((r.get(0)?, r.get(1)?)))?;
+            let sql = "SELECT parent_id, name, vault > 0 FROM folders WHERE id = ?1";
+            let (parent, name, vault): (String, String, bool) = conn.query_row(sql, [id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
             if parent == to {
                 return Ok(false);
             }
@@ -261,9 +262,10 @@ impl Library {
             if tree.iter().any(|folder| folder == to) {
                 return Err(Error::InvalidRequest);
             }
-            let dirs = if zone == ZoneKind::Public { Some((self.folder_dir(conn, id)?, self.folder_dir(conn, to)?)) } else { None };
-            let name = free_folder_name(conn, to, &name, dirs.as_ref().map(|(_, to)| to.as_path()))?;
-            let dirs = dirs.map(|(from, to)| (from, to.join(&name)));
+            let dir = if zone == ZoneKind::Public { Some(self.folder_dir(conn, to)?) } else { None };
+            let name = free_folder_name(conn, to, &name, dir.as_deref())?;
+            // One with a password of its own has no directory there.
+            let dirs = if let (Some(dir), false) = (dir, vault) { Some((self.folder_dir(conn, id)?, dir.join(&name))) } else { None };
             if let Some((from, to)) = &dirs {
                 fs::create_dir_all(to.parent().unwrap_or(to))?;
                 rename(from, to)?;
@@ -295,6 +297,21 @@ fn forget_places(conn: &Connection, folder: &str) -> Result<()> {
 }
 
 impl MovePlan {
+    pub(crate) fn to(zone: ZoneKind, folder_id: &str) -> MovePlan {
+        MovePlan {
+            order: Order { zone, folder_id: folder_id.to_owned(), folders: Vec::new(), files: Vec::new(), moves: true, leave_out: false },
+            near: Vec::new(),
+            far: Vec::new(),
+            near_folders: Vec::new(),
+            far_folders: Vec::new(),
+            size: 0,
+        }
+    }
+
+    pub(crate) fn leave_out(&mut self, allowed: bool) {
+        self.order.leave_out = allowed;
+    }
+
     /// The room a file takes while it moves: none from one protected zone to another, where it goes as it is.
     fn takes(&self, from: ZoneKind, size: i64) -> u64 {
         if from == ZoneKind::Public || self.order.zone == ZoneKind::Public { size.max(0) as u64 } else { 0 }
@@ -318,13 +335,34 @@ impl MovePlan {
             return Ok(());
         }
         self.far_folders.push((self.order.folders.len(), moved));
+        self.add_tree(conn, zone, tree, None)
+    }
+
+    /// Adds what is in a folder, and not the folder, which goes away: the one everything goes to takes its place.
+    pub(crate) fn add_contents(&mut self, conn: &Connection, zone: ZoneKind, id: &str) -> Result<()> {
+        self.add_tree(conn, zone, subtree(conn, id)?, Some(Place::Target))
+    }
+
+    /// Adds everything in the root folder of a zone, as a new folder called `name`.
+    pub(crate) fn add_whole(&mut self, conn: &Connection, zone: ZoneKind, root: &str, name: &str) -> Result<()> {
+        let at = self.order.folders.len();
+        self.add_tree(conn, zone, subtree(conn, root)?, Some(Place::New))?;
+        self.order.folders[at].name = name.to_owned();
+        Ok(())
+    }
+
+    /// Adds folders, parents first, and the files in them. `top` says what the first one becomes when that is not what
+    /// the index says of it.
+    fn add_tree(&mut self, conn: &Connection, zone: ZoneKind, tree: Vec<String>, mut top: Option<Place>) -> Result<()> {
         let mut places: HashMap<String, usize> = HashMap::new();
         let mut items = conn.prepare("SELECT id, size FROM items WHERE folder_id = ?1")?;
         for folder in tree {
-            let (parent, name): (String, String) =
-                conn.query_row("SELECT parent_id, name FROM folders WHERE id = ?1", [&folder], |r| Ok((r.get(0)?, r.get(1)?)))?;
+            let (parent, name, vault): (Option<String>, String, i64) =
+                conn.query_row("SELECT parent_id, name, vault FROM folders WHERE id = ?1", [&folder], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+            let own = VaultId::parse(&folder).filter(|_| vault > 0).map_or(Place::New, |id| Place::Vault(id, vault));
             let here = self.order.folders.len();
-            self.order.folders.push(NewFolder { parent: places.get(&parent).copied(), name, source: FolderSource::Zone(zone, folder.clone()) });
+            let parent = parent.and_then(|parent| places.get(&parent).copied());
+            self.order.folders.push(NewFolder { parent, name, place: top.take().unwrap_or(own), source: FolderSource::Zone(zone, folder.clone()) });
             for item in items.query_map([&folder], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))? {
                 let (item, size) = item?;
                 self.size += self.takes(zone, size);
@@ -366,7 +404,7 @@ mod tests {
             let library = open(dir.path());
             for zone in OPEN {
                 ZoneRegistry::load(&library.layout).unwrap().add(&library.layout, zone).unwrap();
-                library.open_zone(zone, &[zone as u8 + 1; 32]).unwrap();
+                library.open_zone(zone, &[zone.number() + 1; 32]).unwrap();
             }
             let trip = dir.path().join("canary-trip");
             for folder in ["day/raw", "empty"] {
@@ -562,7 +600,7 @@ mod tests {
 
         let bench = Bench { library: open(dir.path()), dir, sealer };
         assert_eq!(bench.held(ZoneKind::Public), TREE);
-        bench.library.open_zone(ZoneKind::Private, &[ZoneKind::Private as u8 + 1; 32]).unwrap();
+        bench.library.open_zone(ZoneKind::Private, &[ZoneKind::Private.number() + 1; 32]).unwrap();
         assert!(bench.held(ZoneKind::Private).is_empty(), "{:?}", bench.held(ZoneKind::Private));
         assert_eq!(bench.held(ZoneKind::Public), TREE);
         assert!(bench.library.take_cut_transfers(&OPEN).contains(&CutTransfer::Completed));

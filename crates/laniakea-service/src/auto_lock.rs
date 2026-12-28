@@ -5,8 +5,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::Duration;
 
-use laniakea_core::ZoneKind;
-
 use crate::config::Config;
 use crate::protected::close_every_zone;
 use crate::state::Shared;
@@ -71,7 +69,7 @@ impl AutoLock {
         let _gate = self.state.zone_gate.blocking_lock();
         let known = !self.state.zone_ids.lock().unwrap_or_else(|p| p.into_inner()).is_empty();
         // With nothing open there is no key to wipe, and a guardian must not start just to be told so.
-        let open = known || [ZoneKind::Private, ZoneKind::Hidden].into_iter().any(|zone| self.state.open_zones.any_open(zone));
+        let open = known || self.state.open_zones.any();
         if open {
             close_every_zone(&self.state, self.state.library().as_deref());
         }
@@ -82,6 +80,8 @@ impl AutoLock {
 #[cfg(test)]
 mod tests {
     use std::sync::Arc;
+
+    use laniakea_core::ZoneKind;
 
     use super::*;
     use crate::jobs::JobKind;

@@ -51,6 +51,9 @@ impl Library {
     pub fn open_with(root: &Path, decoder: Box<dyn Decoder>) -> Result<Self> {
         crate::backup::recover(root)?;
         let library = Self::open_as_is(root, decoder)?;
+        if library.discard_unmade_vaults().unwrap_or(false) {
+            library.transfer_was_cancelled();
+        }
         // One that cannot be finished now does not keep the library closed: it is tried again next time.
         let _ = library.recover_transfers(crate::model::ZoneKind::Public);
         Ok(library)

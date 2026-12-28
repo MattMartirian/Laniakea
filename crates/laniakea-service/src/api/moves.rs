@@ -12,7 +12,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::jobs::space_and_blocked;
-use super::{ApiError, ApiResult, allowed, blocking, library, open_zones_of};
+use super::{ApiError, ApiResult, allowed, blocking, library, open_zones_of, told_zone};
 use crate::jobs::JobKind;
 use crate::protected::GuardianSealer;
 use crate::state::Shared;
@@ -78,6 +78,7 @@ async fn start_move(State(state): State<Shared>, headers: HeaderMap, Json(body):
     let zone = plan.most_private_zone();
     let id = state.jobs.add(JobKind::Move, Some(folder), zone, plan.total());
     let (job, library) = (id.clone(), library(&state)?);
+    let told = told_zone(&library, zone);
     tokio::task::spawn_blocking(move || {
         let done = library.move_plan(plan, leave_out, &GuardianSealer(state.clone()), &mut |done, failed| state.jobs.step(&job, done, 0, failed));
         match done {
@@ -89,7 +90,7 @@ async fn start_move(State(state): State<Shared>, headers: HeaderMap, Json(body):
             Err(stopped) => state.jobs.call_off(&job, super::code_of(&stopped.error), stopped.file),
         }
     });
-    Ok(Json(json!({ "id": id, "zone": zone, "result": null })))
+    Ok(Json(json!({ "id": id, "zone": told, "result": null })))
 }
 
 #[derive(Deserialize)]

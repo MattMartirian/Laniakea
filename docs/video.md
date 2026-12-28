@@ -4,7 +4,7 @@ What the app does with video files, and what it deliberately does not.
 
 ## Import and scan (Public only)
 
-A file is taken as a video when its extension is `mp4`, `m4v`, `mov`, `webm` or `ogv` **and** its first bytes match
+A file is taken as a video when its extension is `mp4`, `m4v`, `mov`, `webm`, `ogv`, `mkv` or `3gp` **and** its first bytes match
 a container signature (`ftyp` box, EBML header, `OggS`). Nothing inside the container is parsed by the service:
 untrusted video is only ever opened by the window's own player. Until the player has seen a video its size is
 a placeholder (1280x720) and its length is unknown.
@@ -44,7 +44,7 @@ tested with `npm test` (Node's own runner, no extra dependency).
 | Control | What it does |
 | --- | --- |
 | Volume | The amplitude is the square of the slider (80% is 0.64, half is a quarter, -12 dB), a gentle fit of the decibel curve; a cube like VLC's leaves the lower third nearly silent. The percentage shown is the slider's, and the presets 25, 50, 75 and 100% sit on it. It stops at 100%. Going above would need Web Audio, which for a cross-origin file only works if the service sends CORS headers; they are left off on purpose. |
-| Speed | 0.2x to 5x from the panel, kept with or without pitch correction (`preservesPitch`). A click on the button goes 0.5x, 0.75x, 1x, 1.25x, 1.5x, 2x and back to 0.5x. Every video opens at 1x; only the pitch choice is remembered. Playing backwards is not offered: a browser cannot play a video in reverse. |
+| Speed | 0.2x to 5x from the panel, kept with or without pitch correction (`preservesPitch`). A click on the button goes 0.5x, 0.75x, 1x, 1.25x, 1.5x, 2x and back to 0.5x. Every video opens at 1x; only the pitch choice is remembered. A browser cannot play a video in reverse, so playing backwards pauses it and moves it back frame by frame, without sound. |
 | Repeat a section | The button marks the start, then the end, then moves the nearest mark to where the video is (a time outside the section moves the mark on that side). Both marks can be dragged on the timeline: holding one moves it and does not seek. The panel clears the section and can **confine the player** to it: a click on the timeline outside the section is refused, and skips and frame steps stop at its ends. "Repeat the whole video" is separate. |
 | Skip | 2, 5 or 10 seconds, back and forward; the last amount chosen is kept. |
 | Frame by frame | Pauses and moves one frame. The frame length is measured from the frames shown (30 per second until it is). |

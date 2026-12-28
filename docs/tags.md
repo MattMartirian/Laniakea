@@ -1,7 +1,7 @@
 # Tags
 
-Status: design. Part 1 (the Public zone) is built; part 2 (protected zones) waits for them to exist in
-the service. Decisions are Matt's, from 2026-12-22.
+Status: built, for Public and for the protected zones. How renames reach a locked zone and what happens when a file
+moves to a more visible one is in `docs/protected-zones.md` (3c and 3d). Decisions are Matt's, from 2026-12-22.
 
 ## Principles
 
@@ -32,17 +32,15 @@ the service. Decisions are Matt's, from 2026-12-22.
 - **Filters.** Include (all of them), exclude, and "any of" groups: `A and C`, `A or B`, `not C`.
   Namespaces (`person/ana`) are not in this version.
 
-## Part 2: protected zones (not built)
+## Part 2: protected zones (built)
 
 - Each zone stores its tags in its own encrypted index and is read through the key guardian.
 - **On unlock**, a background pass, never blocking the app, compares the tags of every unlocked zone:
   same name, one tag. It never writes to a locked zone: what changed while a zone was locked is applied
   the next time it opens (a pending list kept inside the zone being changed).
-- **Renames across zones.** Renaming "Contratos" in one zone, while another unlocked zone has its own
-  "Contratos", asks once: join the two or keep them apart. If the other zone is locked, the question
-  waits for its unlock. Setting: always keep names in step across zones, never, or ask.
+- **Renames across zones.** Renaming "Contratos" renames it in every open zone that has it. A zone that is locked
+  follows when it opens. Setting: by itself (the default) or ask.
 - **Moving a file to a more visible zone** makes its tags visible there; a notice with Undo says so.
-  Setting: always tell me, or not.
 - Several protected zones are independent: only the unlocked ones contribute tags.
 - **Choosing the zones of a tag.** In the tag editor each tag lists the zones it is in. Ticking a zone makes the
   tag in that zone's own index, empty and with its colour; unticking takes it out, but only where it has no

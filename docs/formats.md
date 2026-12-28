@@ -1,6 +1,7 @@
 # File formats
 
-What the app imports, what it can show, and why some common formats are not there. A file is accepted when its
+What the app can show, and why some common formats are not there. Any file can be imported: one that is not on these
+lists is kept as it is, and the viewer says that it cannot be shown. A file is taken for one of these formats when its
 extension is on the list **and** its first bytes match (the name alone is never trusted). Nothing in an image is decoded
 in the service: the media worker does it, without keys (process-isolation.md). Videos are not decoded by the app at all:
 the player of the window plays them. Songs are played by the window too; the worker only reads their tags and draws

@@ -1,4 +1,4 @@
-# Protected zones (Private and Hidden): implementation plan
+# Protected zones (Private and Hidden)
 
 Status: built and tested, including the first-run wizard (see "First-run setup" below). There is no recovery
 key and there will not be one (decided 2026-12-22). Built: the registry, the master key and zone headers with copies, the
@@ -26,8 +26,8 @@ and the service that ties them together (`protected.rs`, `open_zones.rs`).
 
 ## 2. Steps
 
-Each step is a few small commits, builds on the previous one, has its own tests and keeps the invariants
-listed. After each one I report and you can stop or redirect.
+The order it was built in, kept for its reasons. Not built: anything about a recovery key (dropped, see "No recovery")
+and locking when the screen locks or the computer sleeps.
 
 1. **Registry of zones, no secrets.** `zones.json` at the library root lists each protected zone's kind
    and its random folder name, so the service finds them. The Hidden zone is in every library, so naming it
@@ -74,8 +74,9 @@ listed. After each one I report and you can stop or redirect.
    Private and for Hidden. A zone with no password of its own opens with the master. The Hidden zone
    **exists in every library from the first run** (this answers OD-16: its existence is not a secret,
    only its contents are). Later there will also be an app-access password, which guards the app and
-   encrypts nothing. The test passwords (`private`, `hidden`) go away in step 13; the wizard now makes the master password (see "First-run setup").
-5. **Auto-lock:** none. A zone locks when the user locks it, with the panic action, and when the app closes.
+   encrypts nothing. The master password is made in the wizard (see "First-run setup"); there are no test passwords left.
+5. **Auto-lock:** only after a time without activity, and only if the user turns it on. Otherwise a zone locks when the
+   user locks it, with the panic action, and when the app closes.
 6. **Weak passwords:** a warning only. Even one letter is accepted.
 7. **Recovery key:** none. See "No recovery" below.
 8. **Decrypt temporarily:** not before 0.1 is closed.
@@ -234,4 +235,6 @@ hold one), so that zone keeps its old name; the user can rename it there.
 
 ## 4. Still open
 
-- Nothing about recovery: there is none.
+- Locking when the screen locks, the computer sleeps or the Windows session ends.
+- Videos and songs in a protected zone, which need files to be sealed and opened by blocks through the guardian.
+- There is no recovery, on purpose.

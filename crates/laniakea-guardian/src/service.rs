@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 
+use laniakea_crypto::backup::BackupHeader;
 use laniakea_crypto::container::{Params, StreamKind, decrypt_from_slice, encrypt_to_vec};
 use laniakea_crypto::keys::{self, Id, SecretKey, SubkeyPurpose, WRAPPED_LEN, WrapPurpose, WrappedKey};
 use laniakea_crypto::master::MasterHeader;
@@ -127,6 +128,17 @@ impl Guardian {
             Request::Open { zone, file, stream, key } => {
                 let (file_id, file_key) = self.file_key(&zone, &file, &key)?;
                 done(decrypt_from_slice(&file_key, &file_id, kind(stream), payload).map_err(|_| Failure::Corrupt)?)
+            }
+            Request::CreateBackup { master_header, kdf } => {
+                let master = MasterHeader::decode(&from_hex(&master_header).ok_or(Failure::BadRequest)?).map_err(|_| Failure::BadRequest)?;
+                master.unlock(payload).map_err(|_| Failure::WrongPassword)?;
+                let (header, key) = BackupHeader::create(payload, params(kdf)).map_err(|_| Failure::BadRequest)?;
+                done([&header.encode()[..], key.expose()].concat())
+            }
+            Request::OpenBackup { header } => {
+                let header = from_hex(&header).and_then(|h| h.try_into().ok()).ok_or(Failure::BadRequest)?;
+                let header = BackupHeader::decode(&header).map_err(|_| Failure::BadRequest)?;
+                done(header.unlock(payload).map_err(|_| Failure::WrongPassword)?.expose().to_vec())
             }
             Request::ChangeMasterPassword { header, kdf } => {
                 let (old, new) = unpack(payload).ok_or(Failure::BadRequest)?;

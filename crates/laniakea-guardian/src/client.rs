@@ -12,6 +12,8 @@ use std::sync::{Mutex, MutexGuard};
 use std::thread;
 use std::time::Duration;
 
+use laniakea_crypto::backup::{BackupHeader, HEADER_LEN};
+use laniakea_crypto::keys::SecretKey;
 use laniakea_worker::sandbox::{Confinement, confine};
 use zeroize::Zeroizing;
 
@@ -69,6 +71,10 @@ pub fn find_guardian() -> PathBuf {
         return found;
     }
     beside
+}
+
+fn secret_key(bytes: &[u8]) -> Result<SecretKey, ClientError> {
+    bytes.try_into().map(SecretKey::from_bytes).map_err(|_| ClientError::Crashed)
 }
 
 fn kill(child: &mut Child) {
@@ -147,6 +153,21 @@ impl GuardianClient {
         let payload = crate::pack(current, new);
         let request = Request::ChangeZonePassword { header: to_hex(zone_header), master_header: master_header.map(to_hex), kdf };
         self.call(request, &payload).map(|(_, bytes)| bytes)
+    }
+
+    /// The header and key of a new backup, once `password` is known to be the master password. It will also open the backup.
+    pub fn create_backup(&self, master_header: &[u8], password: &[u8], kdf: Kdf) -> Result<(BackupHeader, SecretKey), ClientError> {
+        let (_, bytes) = self.call(Request::CreateBackup { master_header: to_hex(master_header), kdf }, password)?;
+        let bytes = Zeroizing::new(bytes);
+        let (header, key) = bytes.split_at_checked(HEADER_LEN).ok_or(ClientError::Crashed)?;
+        let header = header.try_into().ok().and_then(|h| BackupHeader::decode(h).ok()).ok_or(ClientError::Crashed)?;
+        Ok((header, secret_key(key)?))
+    }
+
+    /// The key of an existing backup.
+    pub fn open_backup(&self, header: &BackupHeader, password: &[u8]) -> Result<SecretKey, ClientError> {
+        let (_, bytes) = self.call(Request::OpenBackup { header: to_hex(&header.encode()) }, password)?;
+        secret_key(&Zeroizing::new(bytes))
     }
 
     pub fn lock(&self, zone: &str) -> Result<(), ClientError> {

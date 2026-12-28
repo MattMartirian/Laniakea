@@ -68,6 +68,12 @@ pub enum Request {
     Open { zone: String, file: String, stream: Stream, key: String },
     /// The zone's SQLCipher raw key, as the reply payload.
     IndexKey { zone: String },
+    /// Payload: the master password, checked against `master_header` (hex). Makes the key of a new backup, which that same
+    /// password opens. The reply payload is the encoded backup header, then the key: the service encrypts the backup
+    /// itself, and the zones in it are still under keys of their own.
+    CreateBackup { master_header: String, kdf: Kdf },
+    /// Payload: the password of a backup. `header` is the encoded backup header, in hex. The reply payload is its key.
+    OpenBackup { header: String },
     /// Payload: `pack(old password, new password)`. Checks the old master password against `header` (the encoded
     /// master header, in hex), rewraps the master key under the new one, and replies with the new header. No
     /// zone is touched: each keeps its master slot.

@@ -16,6 +16,7 @@ use crate::model::{VaultId, ZoneKind};
 use crate::sealer::Sealer;
 use crate::transfer::{Done, FolderSource, Incoming, NewFolder, Order, Origin, Place, Step, Stopped, check_access, free_folder_name, rename};
 use crate::trash::subtree;
+use crate::watch::{Told, Watch};
 use crate::zonemove::{MoveReport, MovedFolder, MovedItem, meta};
 
 /// What a move will do.
@@ -159,19 +160,22 @@ impl Library {
     }
 
     /// Carries out a plan. What changes zone goes whole, or not at all when a file cannot come and `leave_out` does not
-    /// allow going on without it; then nothing else is moved either. `step` is told how many files went and how many did
+    /// allow going on without it; then nothing else is moved either. `watch` is told how many files went and how many did
     /// not, as they are dealt with.
     pub fn move_plan(
         &self,
         mut plan: MovePlan,
         leave_out: bool,
         sealer: &dyn Sealer,
-        step: &mut dyn FnMut(u64, u64),
+        watch: &mut dyn Watch<(u64, u64)>,
     ) -> std::result::Result<MoveReport, Stopped> {
         let mut report = MoveReport::default();
         if plan.crosses() {
             plan.order.leave_out = leave_out;
-            self.move_far(&plan, sealer, step, &mut report)?;
+            self.move_far(&plan, sealer, watch, &mut report)?;
+        } else {
+            // It takes no time, so it is not stopped halfway.
+            watch.settle()?;
         }
         for item in plan.near {
             let done = match plan.order.zone {
@@ -183,7 +187,7 @@ impl Library {
                 Ok(false) if item.from_folder == plan.order.folder_id => {}
                 _ => report.refused += 1,
             }
-            step(1, 0);
+            watch.step((1, 0));
         }
         for folder in plan.near_folders {
             match self.move_folder_within(plan.order.zone, &folder.from, &plan.order.folder_id) {
@@ -191,7 +195,7 @@ impl Library {
                 Ok(false) => {}
                 Err(_) => report.refused += 1,
             }
-            step(1, 0);
+            watch.step((1, 0));
         }
         self.unsettle();
         // Whoever asked knows a file with a password of its own as a file.
@@ -214,13 +218,13 @@ impl Library {
     }
 
     /// The part of a plan that changes zone.
-    fn move_far(&self, plan: &MovePlan, sealer: &dyn Sealer, step: &mut dyn FnMut(u64, u64), report: &mut MoveReport) -> std::result::Result<(), Stopped> {
+    fn move_far(&self, plan: &MovePlan, sealer: &dyn Sealer, watch: &mut dyn Watch<(u64, u64)>, report: &mut MoveReport) -> std::result::Result<(), Stopped> {
         let mut known: HashSet<String> = self.with_index(plan.order.zone, |conn| {
             let mut stmt = conn.prepare("SELECT name FROM tags")?;
             Ok(stmt.query_map([], |r| r.get::<_, String>(0).map(|name| name.to_lowercase()))?.collect::<rusqlite::Result<_>>()?)
         })?;
         let colors = self.tag_colors(plan);
-        let done = self.transfer_plan(plan, sealer, step)?;
+        let done = self.transfer_plan(plan, sealer, watch)?;
         report.kept = done.kept;
         report.refused = done.items.iter().filter(|to| to.is_none()).count() as u64;
         let mut arrive = |zone: ZoneKind, tags: &[String]| {
@@ -245,11 +249,12 @@ impl Library {
     }
 
     /// Carries out the part of a plan that changes zone, and tells nothing about tags.
-    pub(crate) fn transfer_plan(&self, plan: &MovePlan, sealer: &dyn Sealer, step: &mut dyn FnMut(u64, u64)) -> std::result::Result<Done, Stopped> {
-        self.transfer_all(&plan.order, sealer, &mut |what| match what {
-            Step::Ready => step(1, 0),
-            Step::LeftOut(_) => step(0, 1),
-        })
+    pub(crate) fn transfer_plan(&self, plan: &MovePlan, sealer: &dyn Sealer, watch: &mut dyn Watch<(u64, u64)>) -> std::result::Result<Done, Stopped> {
+        let how = |what| match what {
+            Step::Ready => (1, 0),
+            Step::LeftOut(_) => (0, 1),
+        };
+        self.transfer_all(&plan.order, sealer, &mut Told { to: watch, how })
     }
 
     /// The colours of the tags that change zone, by the zone they come from.
@@ -465,7 +470,7 @@ mod tests {
             let plan = self.library.plan_move(items, folders, to, &OPEN)?;
             let total = plan.total();
             let mut seen = 0;
-            let done = self.library.move_plan(plan, false, &self.sealer, &mut |ok, not| seen += ok + not)?;
+            let done = self.library.move_plan(plan, false, &self.sealer, &mut |(ok, not)| seen += ok + not)?;
             assert_eq!(seen, total, "everything is accounted for");
             Ok(done)
         }
@@ -604,7 +609,7 @@ mod tests {
         let plan = bench.library.plan_move(&[], &[trip], private, &OPEN).unwrap();
         assert_eq!((plan.crosses(), plan.space_needed(), plan.most_private_zone()), (true, 11, ZoneKind::Private));
         assert_eq!(bench.library.blocked_moves(&plan), ["b.txt"]);
-        let report = bench.library.move_plan(plan, true, &bench.sealer, &mut |_, _| {}).unwrap();
+        let report = bench.library.move_plan(plan, true, &bench.sealer, &mut |_| {}).unwrap();
         assert_eq!((report.folders.len(), report.refused), (1, 1));
         assert!(bench.held(ZoneKind::Private).contains(&"canary-trip/a.txt=first".to_owned()));
         assert!(bench.public().join("canary-trip/day").exists() && !bench.public().join("canary-trip/empty").exists());

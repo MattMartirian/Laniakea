@@ -146,7 +146,7 @@ async fn protect(State(state): State<Shared>, headers: HeaderMap, Json(body): Js
     let job = state.jobs.add(JobKind::Protect, Some(body.id.clone()), zone, total);
     let (answer, library) = (job.clone(), library(&state)?);
     tokio::task::spawn_blocking(move || {
-        let done = library.fill_vault(id, &body.id, body.leave_out, &GuardianSealer(state.clone()), &mut |done, failed| state.jobs.step(&job, done, 0, failed));
+        let done = library.fill_vault(id, &body.id, body.leave_out, &GuardianSealer(state.clone()), &mut state.jobs.work(&job));
         lock_gone_vaults(&state, &library);
         end(&state, &job, done);
     });
@@ -165,7 +165,7 @@ async fn unprotect(State(state): State<Shared>, headers: HeaderMap, Json(body): 
     let job = state.jobs.add(JobKind::Unprotect, Some(body.id), ZoneKind::Vault(id), total);
     let (answer, library) = (job.clone(), library(&state)?);
     tokio::task::spawn_blocking(move || {
-        let done = library.open_up(id, body.leave_out, &GuardianSealer(state.clone()), &mut |done, failed| state.jobs.step(&job, done, 0, failed));
+        let done = library.open_up(id, body.leave_out, &GuardianSealer(state.clone()), &mut state.jobs.work(&job));
         lock_gone_vaults(&state, &library);
         end(&state, &job, done);
     });

@@ -24,6 +24,7 @@ use crate::movetree::MovePlan;
 use crate::names::check_name;
 use crate::sealer::Sealer;
 use crate::transfer::{Stopped, free_folder_name};
+use crate::watch::Watch;
 use crate::zones::ZoneRegistry;
 
 /// There, and not empty, while what goes into a new vault has not all arrived.
@@ -181,18 +182,18 @@ impl Library {
         folder: &str,
         leave_out: bool,
         sealer: &dyn Sealer,
-        step: &mut dyn FnMut(u64, u64),
+        watch: &mut dyn Watch<(u64, u64)>,
     ) -> std::result::Result<Protected, Stopped> {
         let file = self.file_vault(id).is_some();
         let done = (|| {
             if file {
                 let zone = self.zone_of_plain_item(folder).ok_or(Error::NotFound)?;
-                return self.carry_out(self.plan_file_vault(zone, folder, id)?, leave_out, sealer, step);
+                return self.carry_out(self.plan_file_vault(zone, folder, id)?, leave_out, sealer, watch);
             }
             let zone = self.zone_holding_folder(folder);
             let name: String = self.with_index(zone, |conn| Ok(conn.query_row("SELECT name FROM folders WHERE id = ?1", [folder], |r| r.get(0))?))?;
             self.with_zone(ZoneKind::Vault(id), |conn| set_inner_name(conn, id, &name))?;
-            self.carry_out(self.plan_contents(zone, folder, ZoneKind::Vault(id))?, leave_out, sealer, step)
+            self.carry_out(self.plan_contents(zone, folder, ZoneKind::Vault(id))?, leave_out, sealer, watch)
         })();
         match done {
             Ok(done) => {
@@ -236,14 +237,14 @@ impl Library {
 
     /// Takes the password of a folder away: what is in it goes back to the zone around it, all or nothing. Returns the id
     /// of the folder it is now.
-    pub fn open_up(&self, id: VaultId, leave_out: bool, sealer: &dyn Sealer, step: &mut dyn FnMut(u64, u64)) -> std::result::Result<Protected, Stopped> {
+    pub fn open_up(&self, id: VaultId, leave_out: bool, sealer: &dyn Sealer, watch: &mut dyn Watch<(u64, u64)>) -> std::result::Result<Protected, Stopped> {
         let plan = self.plan_open_up(id)?;
         if self.file_vault(id).is_none() {
             // Should it stop halfway, this is what gives the folder its name back.
             let name = self.vault_name(id)?;
             self.with_zone(ZoneKind::Vault(id), |conn| set_inner_name(conn, id, &name))?;
         }
-        let done = self.carry_out(plan, leave_out, sealer, step);
+        let done = self.carry_out(plan, leave_out, sealer, watch);
         // Still there if something stayed in it.
         let _ = self.settle_vault(id);
         self.unsettle();
@@ -260,10 +261,16 @@ impl Library {
         Ok(plan)
     }
 
-    fn carry_out(&self, mut plan: MovePlan, leave_out: bool, sealer: &dyn Sealer, step: &mut dyn FnMut(u64, u64)) -> std::result::Result<Protected, Stopped> {
+    fn carry_out(
+        &self,
+        mut plan: MovePlan,
+        leave_out: bool,
+        sealer: &dyn Sealer,
+        watch: &mut dyn Watch<(u64, u64)>,
+    ) -> std::result::Result<Protected, Stopped> {
         plan.leave_out(leave_out);
         let file = plan.is_file();
-        let done = self.transfer_plan(&plan, sealer, step)?;
+        let done = self.transfer_plan(&plan, sealer, watch)?;
         let refused = done.items.iter().filter(|to| to.is_none()).count() as u64;
         let now = if file { done.items.first().cloned().flatten() } else { done.folders.first().cloned() };
         Ok(Protected { folder: now.unwrap_or_default(), refused, kept: done.kept })
@@ -507,7 +514,7 @@ mod tests {
 
         fn protect(&self, folder: &str, hide: bool) -> VaultId {
             let id = self.begin(folder, hide);
-            let done = self.library.fill_vault(id, folder, false, &self.sealer, &mut |_, _| {}).unwrap();
+            let done = self.library.fill_vault(id, folder, false, &self.sealer, &mut |_| {}).unwrap();
             assert_eq!((done.refused, done.kept), (0, 0));
             id
         }
@@ -560,7 +567,7 @@ mod tests {
         fn move_to(&self, folder: &str, to: &str) {
             let open = self.library.open_kinds();
             let plan = self.library.plan_move(&[], &[folder.to_owned()], to, &open).unwrap();
-            self.library.move_plan(plan, false, &self.sealer, &mut |_, _| {}).unwrap();
+            self.library.move_plan(plan, false, &self.sealer, &mut |_| {}).unwrap();
         }
 
         /// The app closed and opened again, and every zone unlocked but no folder with a password of its own.
@@ -662,7 +669,7 @@ mod tests {
             for hide in [false, true] {
                 let (bench, folder) = Bench::new(zone);
                 let id = bench.protect(&folder, hide);
-                let done = bench.library.open_up(id, false, &bench.sealer, &mut |_, _| {}).unwrap();
+                let done = bench.library.open_up(id, false, &bench.sealer, &mut |_| {}).unwrap();
                 assert_eq!(bench.held(zone), TREE);
                 assert!(!bench.node(&done.folder).vault);
                 assert!(bench.vaults().is_empty());
@@ -678,10 +685,10 @@ mod tests {
         let id = bench.protect(&folder, false);
         let day = bench.folder(ZoneKind::Vault(id), "day");
         bench.library.delete_zone_folder(ZoneKind::Vault(id), &day).unwrap();
-        let refused = bench.library.open_up(id, false, &bench.sealer, &mut |_, _| {});
+        let refused = bench.library.open_up(id, false, &bench.sealer, &mut |_| {});
         assert!(matches!(refused, Err(Stopped { error: Error::TrashNotEmpty, .. })));
         bench.library.empty_trash(ZoneKind::Vault(id)).unwrap();
-        bench.library.open_up(id, false, &bench.sealer, &mut |_, _| {}).unwrap();
+        bench.library.open_up(id, false, &bench.sealer, &mut |_| {}).unwrap();
         assert_eq!(bench.held(ZoneKind::Private), ["canary-trip", "canary-trip/a.txt=first", "canary-trip/empty"]);
     }
 
@@ -706,7 +713,7 @@ mod tests {
         for zone in ZONES {
             let (bench, folder) = Bench::new(zone);
             let id = bench.begin(&folder, false);
-            let stopped = bench.library.fill_vault(id, &folder, false, &crate::sealer::NoSealer, &mut |_, _| {});
+            let stopped = bench.library.fill_vault(id, &folder, false, &crate::sealer::NoSealer, &mut |_| {});
             assert!(stopped.is_err());
             assert_eq!(bench.held(zone), TREE);
             assert!(bench.vaults().is_empty());
@@ -730,7 +737,7 @@ mod tests {
         bench.unlock(inner);
         assert_eq!(bench.held(ZoneKind::Private), TREE);
 
-        bench.library.open_up(outer, false, &bench.sealer, &mut |_, _| {}).unwrap();
+        bench.library.open_up(outer, false, &bench.sealer, &mut |_| {}).unwrap();
         assert_eq!(bench.vaults(), [inner]);
         assert_eq!(bench.held(ZoneKind::Private), TREE);
     }

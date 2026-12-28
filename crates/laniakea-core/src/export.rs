@@ -2,7 +2,7 @@
 //! anyone who can open that folder: this happens only when the user asks for it.
 
 use std::fs::{self, File, OpenOptions};
-use std::io::{self, ErrorKind};
+use std::io::ErrorKind;
 use std::path::{Component, Path, PathBuf};
 
 use rusqlite::OptionalExtension;
@@ -11,6 +11,7 @@ use crate::error::{Error, Result};
 use crate::library::Library;
 use crate::model::ZoneKind;
 use crate::sealer::Sealer;
+use crate::watch::{Check, copy_bytes};
 use crate::wipe::wipe_file;
 
 /// Makes a new file in `dir`, with a number when the name is taken. It never opens one that is already there.
@@ -46,8 +47,9 @@ impl Library {
     }
 
     /// Writes a readable copy of an item into `dir`, under its own name. The item stays as it is, and nothing in
-    /// `dir` is written over. The caller has checked that the zone may be used.
-    pub fn export_item(&self, zone: ZoneKind, id: &str, dir: &Path, sealer: &dyn Sealer) -> Result<()> {
+    /// `dir` is written over. The caller has checked that the zone may be used. A copy that `check` stops halfway is
+    /// wiped.
+    pub fn export_item(&self, zone: ZoneKind, id: &str, dir: &Path, sealer: &dyn Sealer, check: Check) -> Result<()> {
         let name: String = self.with_index(zone, |conn| Ok(conn.query_row("SELECT file_name FROM items WHERE id = ?1", [id], |r| r.get(0))?))?;
         // Both sources are opened before the copy is made, so an item that cannot be read leaves no empty file.
         if zone == ZoneKind::Public {
@@ -55,25 +57,25 @@ impl Library {
             let mut from = File::open(source)?;
             let modified = from.metadata()?.modified()?;
             return write_copy(dir, &name, |to| {
-                io::copy(&mut from, to)?;
-                to.set_modified(modified)
+                copy_bytes(&mut from, to, check)?;
+                Ok(to.set_modified(modified)?)
             });
         }
         let mut from = self.open_sealed(zone, id, sealer)?;
-        write_copy(dir, &name, |to| io::copy(&mut from, to).map(drop))
+        write_copy(dir, &name, |to| copy_bytes(&mut from, to, check))
     }
 }
 
 /// A copy that could not be finished is wiped: half a readable file is still readable.
-fn write_copy(dir: &Path, name: &str, write: impl FnOnce(&mut File) -> io::Result<()>) -> Result<()> {
+fn write_copy(dir: &Path, name: &str, write: impl FnOnce(&mut File) -> Result<()>) -> Result<()> {
     let (path, mut file) = new_file(dir, name)?;
-    let written = write(&mut file).and_then(|()| file.sync_all());
+    let written = write(&mut file).and_then(|()| Ok(file.sync_all()?));
     drop(file);
     if let Err(err) = written {
         if wipe_file(&path).is_err() {
             let _ = fs::remove_file(&path);
         }
-        return Err(err.into());
+        return Err(err);
     }
     Ok(())
 }
@@ -89,7 +91,7 @@ mod tests {
         fs::create_dir(&dir).unwrap();
         fs::write(dir.join("a.txt"), "mine").unwrap();
         fs::create_dir(dir.join("a (2).txt")).unwrap();
-        write_copy(&dir, "a.txt", |to| io::Write::write_all(to, b"copy")).unwrap();
+        write_copy(&dir, "a.txt", |to| Ok(std::io::Write::write_all(to, b"copy")?)).unwrap();
         assert_eq!(fs::read(dir.join("a.txt")).unwrap(), b"mine");
         assert_eq!(fs::read(dir.join("a (3).txt")).unwrap(), b"copy");
         for name in ["../b.txt", "sub/b.txt", "/b.txt", "..", ""] {
@@ -102,8 +104,8 @@ mod tests {
     fn a_copy_that_fails_halfway_leaves_nothing() {
         let dir = tempfile::tempdir().unwrap();
         let failed = write_copy(dir.path(), "a.txt", |to| {
-            io::Write::write_all(to, b"half")?;
-            Err(io::Error::from(ErrorKind::StorageFull))
+            std::io::Write::write_all(to, b"half")?;
+            Err(Error::NoSpace)
         });
         assert!(failed.is_err());
         assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 0);

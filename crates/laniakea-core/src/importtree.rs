@@ -12,6 +12,7 @@ use crate::model::{ImportMode, ImportReport, ZoneKind};
 use crate::names::{check_name, is_system_file};
 use crate::sealer::Sealer;
 use crate::transfer::{FolderSource, Incoming, NewFolder, Order, Origin, Place, Step, Stopped, check_access};
+use crate::watch::{Told, Watch};
 
 const MAX_DEPTH: usize = 64;
 /// Left free on the library's drive after an import: the index, thumbnails and Windows need room too.
@@ -143,7 +144,7 @@ impl Library {
     }
 
     /// Brings a plan into a folder: all of it, or nothing when a file cannot come and `leave_out` does not
-    /// allow going on without it. `step` is told as each file is dealt with. Returns how many originals of a move could
+    /// allow going on without it. `watch` is told as each file is dealt with. Returns how many originals of a move could
     /// not be deleted.
     ///
     /// An imported folder never joins one that is already there: it gets a number, as a file with a taken name does.
@@ -154,13 +155,13 @@ impl Library {
         mode: ImportMode,
         leave_out: bool,
         sealer: &dyn Sealer,
-        step: &mut dyn FnMut(ImportReport),
+        watch: &mut dyn Watch<ImportReport>,
     ) -> std::result::Result<u64, Stopped> {
         self.refuse_file_vault(folder_id)?;
         if let (Some(name), false) = (plan.unreadable.first(), leave_out) {
             return Err(Stopped { error: Error::Unsupported, file: Some(name.clone()) });
         }
-        step(ImportReport { imported: 0, skipped: plan.skipped, failed: plan.unreadable.len() as u64 });
+        watch.step(ImportReport { imported: 0, skipped: plan.skipped, failed: plan.unreadable.len() as u64 });
         let order = Order {
             zone: self.zone_of_folder(folder_id),
             folder_id: folder_id.to_owned(),
@@ -170,13 +171,12 @@ impl Library {
             leave_out,
             only_id: None,
         };
-        let done = self.transfer_all(&order, sealer, &mut |what| {
-            step(match what {
-                Step::Ready => ImportReport { imported: 1, ..Default::default() },
-                Step::LeftOut(Error::Unsupported | Error::InvalidName | Error::NotProcessable) => ImportReport { skipped: 1, ..Default::default() },
-                Step::LeftOut(_) => ImportReport { failed: 1, ..Default::default() },
-            });
-        })?;
+        let how = |what| match what {
+            Step::Ready => ImportReport { imported: 1, ..Default::default() },
+            Step::LeftOut(Error::Unsupported | Error::InvalidName | Error::NotProcessable) => ImportReport { skipped: 1, ..Default::default() },
+            Step::LeftOut(_) => ImportReport { failed: 1, ..Default::default() },
+        };
+        let done = self.transfer_all(&order, sealer, &mut Told { to: watch, how })?;
         Ok(done.kept)
     }
 
@@ -191,7 +191,7 @@ impl Library {
             }
         }
         let mut sum = ImportReport::default();
-        self.import_plan(folder_id, plan, mode, true, sealer, &mut |r| {
+        self.import_plan(folder_id, plan, mode, true, sealer, &mut |r: ImportReport| {
             sum.imported += r.imported;
             sum.skipped += r.skipped;
             sum.failed += r.failed;
@@ -235,7 +235,7 @@ mod tests {
         let mut sum = (0, 0, 0);
         let total = plan.total();
         library
-            .import_plan(root_of(zone), plan, mode, true, &FakeSealer(Mutex::new(0)), &mut |r| {
+            .import_plan(root_of(zone), plan, mode, true, &FakeSealer(Mutex::new(0)), &mut |r: ImportReport| {
                 sum = (sum.0 + r.imported, sum.1 + r.skipped, sum.2 + r.failed);
             })
             .unwrap();

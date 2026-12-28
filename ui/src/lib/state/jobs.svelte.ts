@@ -4,7 +4,7 @@
  * refreshes the library as their results land.
  */
 import { api } from '../api';
-import type { Job, JobKind, ZoneKind } from '../api/types';
+import type { Job, JobKind, JobOrder, ZoneKind } from '../api/types';
 import { t } from '../i18n/index.svelte';
 import { library } from './library.svelte';
 import { notices, type NoticeAction } from './notices.svelte';
@@ -28,6 +28,8 @@ export interface TrackedJob extends Job {
   retry?: () => void;
   /** Called when it ends, unless it was called off. */
   onDone?: (job: Job) => void;
+  /** The user cancelled it, and what it was doing is being taken back. */
+  cancelling: boolean;
   /** Hidden from the pop-up (lingered long enough, or closed). */
   dismissed: boolean;
   /** Counts toward the header icon's ring (the current batch). */
@@ -75,6 +77,9 @@ class Jobs {
       problem: null,
       blocked: null,
       finished: false,
+      paused: false,
+      stoppable: false,
+      cancelling: false,
       subject,
       folderLabel: '',
       zone: 'public',
@@ -97,6 +102,15 @@ class Jobs {
     this.list = this.list.filter((j) => j.zone === 'public' || (zone !== undefined && j.zone !== zone));
   }
 
+  /** Pauses, resumes or cancels a job. One that is ending goes on, and the next poll shows how it ended. */
+  async order(id: string, order: JobOrder): Promise<void> {
+    const taken = await api.orderJob(id, order).catch(() => false);
+    const job = this.list.find((j) => j.id === id);
+    if (!job || !taken || job.finished) return;
+    job.paused = order === 'pause';
+    if (order === 'cancel') job.cancelling = true;
+  }
+
   /** Hides a finished job from the pop-up. */
   dismiss(id: string): void {
     const job = this.list.find((j) => j.id === id);
@@ -115,7 +129,10 @@ class Jobs {
 
   private ended(job: TrackedJob): void {
     job.finished = true;
-    if (job.problem) this.explain(job);
+    // Whoever cancelled it knows why, and the pop-up says what stayed done.
+    if (job.problem === 'cancelled') {
+      if (job.done > 0) job.onDone?.(job);
+    } else if (job.problem) this.explain(job);
     else job.onDone?.(job);
     setTimeout(() => this.dismiss(job.id), LINGER_MS);
   }
@@ -160,6 +177,7 @@ class Jobs {
       if (processed(update) !== processed(job)) progressed = true;
       Object.assign(job, { total: update.total, done: update.done, skipped: update.skipped, failed: update.failed });
       Object.assign(job, { kept: update.kept, problem: update.problem, blocked: update.blocked });
+      Object.assign(job, { paused: update.paused, stoppable: update.stoppable });
       job.folderId = update.folderId;
       if (update.finished) {
         ended = true;

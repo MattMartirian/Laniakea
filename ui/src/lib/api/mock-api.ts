@@ -13,6 +13,7 @@ import {
   type FolderSlot,
   type FolderView,
   type Job,
+  type JobOrder,
   type CutTransfer,
   type TransferCheck,
   type ImportMode,
@@ -158,16 +159,21 @@ export class MockApi implements LibraryApi {
       problem: null,
       blocked: null,
       finished: false,
+      paused: false,
+      stoppable: true,
     };
     const entry = { job, finishedAt: 0 };
     this.jobs.push(entry);
     void (async () => {
       for (const step of steps) {
         await wait(JOB_STEP_MS);
+        while (job.paused) await wait(JOB_STEP_MS);
+        if (job.problem) break;
         if (step()) job.done++;
         else job.failed++;
       }
       job.finished = true;
+      job.stoppable = false;
       entry.finishedAt = Date.now();
     })();
     return job.id;
@@ -448,6 +454,17 @@ export class MockApi implements LibraryApi {
     const now = Date.now();
     this.jobs = this.jobs.filter((e) => !e.job.finished || now - e.finishedAt < KEEP_FINISHED_MS);
     return this.jobs.map((e) => ({ ...e.job }));
+  }
+
+  async orderJob(id: string, order: JobOrder): Promise<boolean> {
+    const job = this.jobs.find((e) => e.job.id === id)?.job;
+    if (!job?.stoppable) return false;
+    job.paused = order === 'pause';
+    if (order === 'cancel') {
+      job.stoppable = false;
+      job.problem = 'cancelled';
+    }
+    return true;
   }
 
   async listViews(): Promise<FolderView[]> {

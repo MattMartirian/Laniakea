@@ -67,6 +67,14 @@ pub struct Running {
     pub launch_url: String,
     /// To be told when the computer is left, so the protected zones lock.
     pub auto_lock: AutoLock,
+    state: state::Shared,
+}
+
+impl Running {
+    /// Calls off the tasks that can still be, for the end of a program that waits for them: a paused one would never end.
+    pub fn cancel_jobs(&self) {
+        self.state.jobs.cancel_all();
+    }
 }
 
 /// For the start of a program that runs the service, which has the keys of the open indexes and what it shows of the
@@ -114,10 +122,10 @@ pub async fn start(options: Options) -> io::Result<Running> {
         .nest("/api", api)
         .fallback(assets::serve)
         .layer(from_fn_with_state(state.clone(), guard::outer))
-        .with_state(state);
+        .with_state(state.clone());
 
     tokio::spawn(async move {
         let _ = axum::serve(listener, app).await;
     });
-    Ok(Running { addr, launch_url: format!("http://{addr}/launch?token={token}"), auto_lock })
+    Ok(Running { addr, launch_url: format!("http://{addr}/launch?token={token}"), auto_lock, state })
 }

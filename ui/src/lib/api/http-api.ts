@@ -12,6 +12,7 @@ import {
   type FolderSlot,
   type FolderView,
   type Job,
+  type JobOrder,
   type CutTransfer,
   type TransferCheck,
   type ImportMode,
@@ -204,6 +205,10 @@ export class HttpApi implements LibraryApi {
 
   listJobs(): Promise<Job[]> {
     return get('/jobs');
+  }
+
+  async orderJob(id: string, order: JobOrder): Promise<boolean> {
+    return (await post<{ ok: boolean }>(`/jobs/${order}`, { id })).ok;
   }
 
   listViews(): Promise<FolderView[]> {

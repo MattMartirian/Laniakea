@@ -147,7 +147,7 @@ impl Library {
     /// Like [`Library::move_items_across`], but says what happened to each item that moved.
     pub fn move_items_traced(&self, item_ids: &[String], folder_id: &str, sealer: &dyn Sealer, open: &[ZoneKind]) -> Result<MoveReport> {
         let plan = self.plan_move(item_ids, &[], folder_id, open)?;
-        let mut report = self.move_plan(plan, true, sealer, &mut |_, _| {}).map_err(|stopped| stopped.error)?;
+        let mut report = self.move_plan(plan, true, sealer, &mut |_| {}).map_err(|stopped| stopped.error)?;
         report.refused += report.kept;
         Ok(report)
     }
@@ -196,7 +196,7 @@ impl Library {
     pub(crate) fn write_sealed(&self, zone: ZoneKind, folder_id: &str, c: &Carried, from: &mut dyn Read, sealer: &dyn Sealer) -> Result<String> {
         let _files = self.files_lock();
         let id = ids::new_id();
-        let (wrapped, hash) = self.seal_verified(zone, &id, from, sealer)?;
+        let (wrapped, hash) = self.seal_verified(zone, &id, from, sealer, &|| Ok(()))?;
         let inserted = self.with_zone(zone, |conn| {
             if hash != c.hash {
                 return Err(Error::VerifyFailed);

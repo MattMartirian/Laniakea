@@ -4,10 +4,10 @@
 //! knows the names it asked about. The one exception is the file that made an
 //! import or a move be called off, which goes away with the job.
 
-use std::sync::Mutex;
+use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-use laniakea_core::ZoneKind;
+use laniakea_core::{Error, ImportReport, Watch, ZoneKind};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -42,11 +42,119 @@ pub struct JobView {
     pub failed: u64,
     /// Originals of a move that could not be deleted, though their copies arrived.
     pub kept: u64,
-    /// Why it was called off, as an error code. Nothing was changed.
+    /// Why it was called off, as an error code. Nothing was changed, other than what `done` says.
     pub problem: Option<&'static str>,
     /// The name of the file it was called off for.
     pub blocked: Option<String>,
     pub finished: bool,
+    pub paused: bool,
+    /// Whether it can be paused or cancelled now. Not once what it did is final.
+    pub stoppable: bool,
+}
+
+/// How a job stands with the user.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Order {
+    Go,
+    Pause,
+    Cancel,
+    /// What it did is final, so it goes on to its end.
+    Settled,
+}
+
+/// What the user wants of a job. The thread that does the work asks as it goes, and waits here while it is paused.
+struct Control {
+    order: Mutex<Order>,
+    changed: Condvar,
+}
+
+impl Control {
+    fn order(&self) -> MutexGuard<'_, Order> {
+        self.order.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    /// Gives an order, unless it is late for it or it was cancelled. Says whether it was taken.
+    fn give(&self, order: Order) -> bool {
+        let mut now = self.order();
+        let taken = matches!(*now, Order::Go | Order::Pause);
+        if taken {
+            *now = order;
+            self.changed.notify_all();
+        }
+        taken
+    }
+
+    /// Lets the job go on if it is paused.
+    fn wake(&self) {
+        let mut now = self.order();
+        if *now == Order::Pause {
+            *now = Order::Go;
+            self.changed.notify_all();
+        }
+    }
+
+    /// Answers once it is not paused.
+    fn ask(&self) -> Result<MutexGuard<'_, Order>, Error> {
+        let now = self.changed.wait_while(self.order(), |order| *order == Order::Pause).unwrap_or_else(|p| p.into_inner());
+        if *now == Order::Cancel { Err(Error::Cancelled) } else { Ok(now) }
+    }
+}
+
+/// A job, for the thread that does it.
+pub struct Work<'a> {
+    jobs: &'a Jobs,
+    id: &'a str,
+    control: Arc<Control>,
+}
+
+impl Work<'_> {
+    /// Waits while it is paused. An error means that the user cancelled it.
+    pub fn check(&self) -> Result<(), Error> {
+        self.control.ask().map(drop)
+    }
+
+    /// Starts another part, which can be stopped too. What the parts before it did stays.
+    pub fn next_part(&self) {
+        self.jobs.edit(self.id, |entry| entry.kept_counts = entry.counts());
+        let mut order = self.control.order();
+        // What the user asked for between two parts still counts.
+        if *order == Order::Settled {
+            *order = Order::Go;
+        }
+    }
+
+    fn settle(&self) -> Result<(), Error> {
+        self.control.ask().map(|mut order| *order = Order::Settled)
+    }
+}
+
+/// How many went, and how many did not.
+impl Watch<(u64, u64)> for Work<'_> {
+    fn step(&mut self, (done, failed): (u64, u64)) {
+        self.jobs.step(self.id, done, 0, failed);
+    }
+
+    fn check(&self) -> Result<(), Error> {
+        Work::check(self)
+    }
+
+    fn settle(&mut self) -> Result<(), Error> {
+        Work::settle(self)
+    }
+}
+
+impl Watch<ImportReport> for Work<'_> {
+    fn step(&mut self, what: ImportReport) {
+        self.jobs.step(self.id, what.imported, what.skipped, what.failed);
+    }
+
+    fn check(&self) -> Result<(), Error> {
+        Work::check(self)
+    }
+
+    fn settle(&mut self) -> Result<(), Error> {
+        Work::settle(self)
+    }
 }
 
 struct Entry {
@@ -57,6 +165,22 @@ struct Entry {
     /// What a move did, for whoever asks once it ends.
     result: Option<Value>,
     finished_at: Option<Instant>,
+    control: Arc<Control>,
+    /// What stays done if it is called off: the parts before this one.
+    kept_counts: (u64, u64, u64),
+}
+
+impl Entry {
+    fn counts(&self) -> (u64, u64, u64) {
+        (self.view.done, self.view.skipped, self.view.failed)
+    }
+}
+
+/// Forgetting a paused job lets its thread go on, to find that its zone is locked.
+impl Drop for Entry {
+    fn drop(&mut self) {
+        self.control.wake();
+    }
 }
 
 #[derive(Default)]
@@ -65,16 +189,71 @@ pub struct Jobs {
 }
 
 impl Jobs {
-    fn entries(&self) -> std::sync::MutexGuard<'_, Vec<Entry>> {
+    fn entries(&self) -> MutexGuard<'_, Vec<Entry>> {
         self.entries.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    fn edit(&self, id: &str, change: impl FnOnce(&mut Entry)) {
+        if let Some(entry) = self.entries().iter_mut().find(|e| e.view.id == id) {
+            change(entry);
+        }
     }
 
     /// Registers a job and returns its id.
     pub fn add(&self, kind: JobKind, folder_id: Option<String>, zone: ZoneKind, total: u64) -> String {
         let id = secret()[..32].to_owned();
-        let view = JobView { id: id.clone(), kind, folder_id, total, done: 0, skipped: 0, failed: 0, kept: 0, problem: None, blocked: None, finished: false };
-        self.entries().push(Entry { view, zone, result: None, finished_at: None });
+        let view = JobView {
+            id: id.clone(),
+            kind,
+            folder_id,
+            total,
+            done: 0,
+            skipped: 0,
+            failed: 0,
+            kept: 0,
+            problem: None,
+            blocked: None,
+            finished: false,
+            paused: false,
+            stoppable: true,
+        };
+        let control = Arc::new(Control { order: Mutex::new(Order::Go), changed: Condvar::new() });
+        self.entries().push(Entry { view, zone, result: None, finished_at: None, control, kept_counts: (0, 0, 0) });
         id
+    }
+
+    /// Takes a job up, for the thread that does it. One that is already forgotten runs on its own.
+    pub fn work<'a>(&'a self, id: &'a str) -> Work<'a> {
+        let control = self.entries().iter().find(|e| e.view.id == id).map(|e| e.control.clone());
+        Work { jobs: self, id, control: control.unwrap_or_else(|| Arc::new(Control { order: Mutex::new(Order::Go), changed: Condvar::new() })) }
+    }
+
+    fn give(&self, id: &str, order: Order) -> bool {
+        self.entries().iter().find(|e| e.view.id == id && !e.view.finished).is_some_and(|e| e.control.give(order))
+    }
+
+    /// Holds a job where it is. Says whether it could still be done, like the next two.
+    pub fn pause(&self, id: &str) -> bool {
+        self.give(id, Order::Pause)
+    }
+
+    pub fn resume(&self, id: &str) -> bool {
+        self.give(id, Order::Go)
+    }
+
+    /// Asks a job to stop, paused or not. It ends on its own once what it was doing is taken back.
+    pub fn cancel(&self, id: &str) -> bool {
+        self.give(id, Order::Cancel)
+    }
+
+    pub fn cancel_all(&self) {
+        self.entries().iter().for_each(|e| {
+            e.control.give(Order::Cancel);
+        });
+    }
+
+    pub fn any_paused(&self) -> bool {
+        self.entries().iter().any(|e| !e.view.finished && *e.control.order() == Order::Pause)
     }
 
     /// Drops every job of a zone that just locked: its folder ids and counts must not outlive the unlock.
@@ -87,9 +266,10 @@ impl Jobs {
         self.entries().retain(|e| e.zone == ZoneKind::Public);
     }
 
-    /// Whether files are going to, or coming from, a protected zone right now.
+    /// Whether files are going to, or coming from, a protected zone right now. One that is paused does not count: it
+    /// could keep the zone open for ever.
     pub fn protected_running(&self) -> bool {
-        self.entries().iter().any(|e| e.zone != ZoneKind::Public && !e.view.finished)
+        self.entries().iter().any(|e| e.zone != ZoneKind::Public && !e.view.finished && *e.control.order() != Order::Pause)
     }
 
     /// Records one more unit of work on a job.
@@ -126,10 +306,16 @@ impl Jobs {
         self.entries().iter().find(|e| e.view.id == id).and_then(|e| Some((e.zone, e.result.clone()?)))
     }
 
+    /// Ends a job that the user stopped between two things: the ones it had done stay done.
+    pub fn stop(&self, id: &str) {
+        self.edit(id, |entry| entry.view.problem = Some("cancelled"));
+        self.finish(id);
+    }
+
     /// Ends a job that was called off: what it had counted was taken back.
     pub fn call_off(&self, id: &str, problem: &'static str, blocked: Option<String>) {
         if let Some(entry) = self.entries().iter_mut().find(|e| e.view.id == id) {
-            (entry.view.done, entry.view.skipped, entry.view.failed) = (0, 0, 0);
+            (entry.view.done, entry.view.skipped, entry.view.failed) = entry.kept_counts;
             (entry.view.problem, entry.view.blocked) = (Some(problem), blocked);
         }
         self.finish(id);
@@ -146,7 +332,12 @@ impl Jobs {
     pub fn list(&self) -> Vec<JobView> {
         let mut entries = self.entries();
         entries.retain(|e| e.finished_at.is_none_or(|t| t.elapsed() < KEEP_FINISHED));
-        entries.iter().map(|e| e.view.clone()).collect()
+        let now = |e: &Entry| {
+            let order = *e.control.order();
+            let stoppable = !e.view.finished && matches!(order, Order::Go | Order::Pause);
+            JobView { paused: stoppable && order == Order::Pause, stoppable, ..e.view.clone() }
+        };
+        entries.iter().map(now).collect()
     }
 }
 
@@ -163,6 +354,48 @@ mod tests {
         let left = jobs.list();
         assert_eq!(left.len(), 1);
         assert_eq!(left[0].id, public);
+    }
+
+    #[test]
+    fn a_paused_job_waits_until_it_is_resumed_cancelled_or_its_zone_locks() {
+        for (end, wanted) in [("resume", true), ("cancel", false), ("lock", true)] {
+            let jobs = Jobs::default();
+            let id = jobs.add(JobKind::Import, None, ZoneKind::Private, 1);
+            assert!(jobs.pause(&id) && jobs.any_paused());
+            assert!(!jobs.protected_running(), "it does not keep the zones open");
+            assert!(jobs.list()[0].paused);
+            std::thread::scope(|threads| {
+                let (tell, told) = std::sync::mpsc::channel();
+                let work = jobs.work(&id);
+                threads.spawn(move || tell.send(work.check().is_ok()).unwrap());
+                assert!(told.recv_timeout(Duration::from_millis(100)).is_err(), "it waits");
+                match end {
+                    "resume" => assert!(jobs.resume(&id)),
+                    "cancel" => assert!(jobs.cancel(&id)),
+                    _ => jobs.forget_protected(),
+                }
+                assert_eq!(told.recv_timeout(Duration::from_secs(5)).unwrap(), wanted, "{end}");
+            });
+        }
+    }
+
+    #[test]
+    fn a_job_is_not_stopped_once_it_is_final_or_cancelled() {
+        let jobs = Jobs::default();
+        let id = jobs.add(JobKind::Move, None, ZoneKind::Public, 2);
+        let work = jobs.work(&id);
+        work.settle().unwrap();
+        assert!(!jobs.pause(&id) && !jobs.cancel(&id) && !jobs.list()[0].stoppable);
+        assert!(work.check().is_ok());
+        // Another part can be, and what the first one did stays.
+        jobs.step(&id, 1, 0, 0);
+        work.next_part();
+        jobs.step(&id, 1, 0, 0);
+        assert!(jobs.cancel(&id) && !jobs.resume(&id));
+        assert!(matches!(work.settle(), Err(Error::Cancelled)));
+        jobs.call_off(&id, "cancelled", None);
+        assert_eq!(jobs.list()[0].done, 1);
+        assert!(!jobs.cancel(&id));
     }
 
     #[test]

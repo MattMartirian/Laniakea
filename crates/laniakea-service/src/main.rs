@@ -7,5 +7,7 @@ async fn main() -> std::io::Result<()> {
     let running = laniakea_service::start(laniakea_service::Options::for_current_user()).await?;
     println!("Laniakea service on {}", running.addr);
     println!("Open once: {}", running.launch_url);
-    tokio::signal::ctrl_c().await
+    tokio::signal::ctrl_c().await?;
+    running.cancel_jobs();
+    Ok(())
 }

@@ -28,9 +28,23 @@ everything arrives or nothing does. The code is in `crates/laniakea-core/src/tra
 | The zone is locked during the transfer | It is called off and undone |
 | A file cannot be read or sealed | It is called off and undone; the app names the file and offers to repeat without what cannot go |
 | The disk fills up | It is called off and undone |
+| The user cancels it before the commit | It is called off and undone |
 
 Locking for inactivity, or because the screen locked, waits while files go to or from a protected zone. Locking by hand,
-or because the computer sleeps, does not.
+or because the computer sleeps, does not. A paused transfer is not waited for: it could keep the zones open for ever.
+
+## Pausing and cancelling
+
+Every task in the list can be paused, resumed and cancelled, also in the middle of a big file. The work asks whether to
+go on before every piece it copies (`crates/laniakea-core/src/watch.rs`), and that question is not answered while it is
+paused.
+
+- A transfer can be stopped until the commit. After it only the originals are left to delete, so the buttons go away.
+- Deleting and exporting are not transactions: they stop where they are, and what was done stays done. The half of a
+  copy that was being exported is wiped.
+- There is one transfer at a time, so the ones that come after a paused one wait for it. They can be cancelled meanwhile.
+- A backup is refused while something is paused, because it needs the files to stay still.
+- Closing the app with a task paused is like closing it with one running: it is undone at the next opening.
 
 ## Space
 

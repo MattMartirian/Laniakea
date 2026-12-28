@@ -539,7 +539,7 @@ mod tests {
         let id = library.begin_vault(folder, false, b"theirs").unwrap();
         let zone = ZoneKind::Vault(id);
         library.open_zone(zone, &[key.wrapping_add(zone.number()); 32]).unwrap();
-        library.fill_vault(id, folder, false, &sealer(0), &mut |_, _| {}).unwrap();
+        library.fill_vault(id, folder, false, &sealer(0), &mut |_| {}).unwrap();
         zone
     }
 

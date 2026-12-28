@@ -69,7 +69,7 @@ async fn start_move(State(state): State<Shared>, headers: HeaderMap, Json(body):
             check_room(l, plan.space_needed())?;
             return Ok(Err((plan, body.folder_id)));
         }
-        Ok(Ok(l.move_plan(plan, leave_out, &sealer, &mut |_, _| {}).map_err(|stopped| stopped.error)?))
+        Ok(Ok(l.move_plan(plan, leave_out, &sealer, &mut |_| {}).map_err(|stopped| stopped.error)?))
     });
     let (plan, folder) = match started.await? {
         Ok(report) => return Ok(Json(json!({ "id": null, "result": report }))),
@@ -80,7 +80,7 @@ async fn start_move(State(state): State<Shared>, headers: HeaderMap, Json(body):
     let (job, library) = (id.clone(), library(&state)?);
     let told = told_zone(&library, zone);
     tokio::task::spawn_blocking(move || {
-        let done = library.move_plan(plan, leave_out, &GuardianSealer(state.clone()), &mut |done, failed| state.jobs.step(&job, done, 0, failed));
+        let done = library.move_plan(plan, leave_out, &GuardianSealer(state.clone()), &mut state.jobs.work(&job));
         match done {
             Ok(report) => {
                 state.jobs.keep(&job, report.kept);
@@ -162,8 +162,10 @@ async fn undo_move(State(state): State<Shared>, headers: HeaderMap, Json(body): 
     tokio::task::spawn_blocking(move || {
         let sealer = GuardianSealer(state.clone());
         let mut kept = 0;
+        let mut work = state.jobs.work(&job);
         for plan in plans {
-            match library.move_plan(plan, true, &sealer, &mut |done, failed| state.jobs.step(&job, done, 0, failed)) {
+            work.next_part();
+            match library.move_plan(plan, true, &sealer, &mut work) {
                 Ok(report) => kept += report.kept,
                 Err(stopped) => return state.jobs.call_off(&job, super::code_of(&stopped.error), stopped.file),
             }

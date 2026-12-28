@@ -54,6 +54,8 @@ pub enum Problem {
     /// Some files could not be read whole.
     Incomplete,
     Cancelled,
+    /// A task is paused in the middle of its work with the files.
+    JobPaused,
     Io,
     Failed,
 }
@@ -74,6 +76,7 @@ impl Problem {
             Problem::TooNew => "backup_too_new",
             Problem::Incomplete => "backup_incomplete",
             Problem::Cancelled => "cancelled",
+            Problem::JobPaused => "job_paused",
             Problem::Io => "io",
             Problem::Failed => "backup_failed",
         }
@@ -244,7 +247,9 @@ impl Desk {
 /// Which calls move, add or delete files. They would wait for the whole copy, so they are refused meanwhile.
 pub fn needs_files(path: &str) -> bool {
     let changes = ["/jobs/", "/scan", "/library", "/trash/restore", "/trash/purge", "/trash/empty"];
-    changes.iter().any(|p| path.starts_with(p))
+    // What ends a transfer that the copy is waiting for is let through.
+    let ends = path == "/jobs/cancel" || path == "/jobs/resume";
+    changes.iter().any(|p| path.starts_with(p) && !ends)
         || path == "/folders"
         || path.starts_with("/vaults/")
         || (path.starts_with("/folders/") && path.ends_with("/rename"))
@@ -283,6 +288,7 @@ pub fn create(state: &Shared, request: Create) -> Result<(), Problem> {
     if folder.starts_with(root) {
         return Err(Problem::InsideLibrary);
     }
+    refuse_paused(state)?;
     state.backup.claim(false)?;
     let master = load_header(&Layout::new(library.root()).master_header(), is_master_header).map_err(Problem::from);
     let opened = master.and_then(|master| Ok(state.guardian.create_backup(&master, &request.password, DEFAULT_KDF)?));
@@ -328,8 +334,15 @@ impl Drop for Hold<'_> {
     }
 }
 
+/// A paused task has the files of the library, and could have them for ever.
+fn refuse_paused(state: &State) -> Result<(), Problem> {
+    if state.jobs.any_paused() { Err(Problem::JobPaused) } else { Ok(()) }
+}
+
 fn copy(state: &State, library: &Library, request: &Create, header: &BackupHeader, key: &SecretKey, partial: &Path) -> Result<(), Problem> {
     let _hold = Hold::on(&state.backup.holding);
+    // From here on none can be paused.
+    refuse_paused(state)?;
     let backup = {
         // No zone opens or closes while the indexes are copied.
         let _gate = state.zone_gate.blocking_lock();
@@ -430,6 +443,7 @@ pub fn restore(state: &Shared, request: Restore) -> Result<(), Problem> {
             return Err(Problem::NoSpace);
         }
     }
+    refuse_paused(state)?;
     state.backup.claim(true)?;
     let state = state.clone();
     std::thread::spawn(move || {
@@ -454,6 +468,7 @@ fn bring_back(state: &Arc<State>, request: &Restore, info: &BackupInfo, header: 
             }
             Into::Replace | Into::Merge => {
                 let _files = Hold::on(&state.backup.holding);
+                refuse_paused(state)?;
                 let current = state.library().ok_or(Problem::Failed)?;
                 let root = current.root().to_owned();
                 let incoming = incoming_dir(&root);

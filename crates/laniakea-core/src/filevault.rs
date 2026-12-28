@@ -330,7 +330,7 @@ mod tests {
 
         fn protect(&self, item: &str, hide_name: bool, hide_tags: bool) -> VaultId {
             let id = self.begin(item, hide_name, hide_tags);
-            let done = self.library.fill_vault(id, item, false, &self.sealer, &mut |_, _| {}).unwrap();
+            let done = self.library.fill_vault(id, item, false, &self.sealer, &mut |_| {}).unwrap();
             assert_eq!((done.folder.as_str(), done.refused, done.kept), (id.to_string().as_str(), 0, 0));
             id
         }
@@ -344,7 +344,7 @@ mod tests {
 
         fn move_to(&self, id: &str, folder: &str) -> crate::zonemove::MoveReport {
             let plan = self.library.plan_move(&[id.to_owned()], &[], folder, &self.open()).unwrap();
-            self.library.move_plan(plan, false, &self.sealer, &mut |_, _| {}).unwrap()
+            self.library.move_plan(plan, false, &self.sealer, &mut |_| {}).unwrap()
         }
 
         /// The app closed and opened again, with every zone unlocked but nothing that has a password of its own.
@@ -459,7 +459,7 @@ mod tests {
         for zone in ZONES {
             let (bench, item) = Bench::new(zone);
             let vault = bench.protect(&item, true, true);
-            let done = bench.library.open_up(vault, false, &bench.sealer, &mut |_, _| {}).unwrap();
+            let done = bench.library.open_up(vault, false, &bench.sealer, &mut |_| {}).unwrap();
             let bench = bench.restart();
             let items = bench.list(root_of(zone));
             assert_eq!((items.len(), items[1].id == done.folder, items[1].vault), (2, true, false));
@@ -480,7 +480,7 @@ mod tests {
             assert_eq!((bench.list(root_of(zone)).len(), bench.vaults()), (2, 0));
             assert!(bench.library.take_cut_transfers(&[]).contains(&CutTransfer::Cancelled));
             let id = bench.begin(&item, false, false);
-            assert!(bench.library.fill_vault(id, &item, false, &crate::sealer::NoSealer, &mut |_, _| {}).is_err());
+            assert!(bench.library.fill_vault(id, &item, false, &crate::sealer::NoSealer, &mut |_| {}).is_err());
             assert_eq!((bench.read(&item).as_slice(), bench.vaults()), (&b"first"[..], 0));
             bench.protect(&item, false, false);
             assert_eq!(bench.list(root_of(zone)).len(), 2);
@@ -511,7 +511,7 @@ mod tests {
                 assert_eq!(bench.titles(&query(&folder)), ["canary-a"]);
                 // And with the folder it is in.
                 let plan = bench.library.plan_move(&[], &[folder], root_of(from), &bench.open()).unwrap();
-                bench.library.move_plan(plan, false, &bench.sealer, &mut |_, _| {}).unwrap();
+                bench.library.move_plan(plan, false, &bench.sealer, &mut |_| {}).unwrap();
                 assert_eq!(bench.titles(&ItemQuery { deep: true, ..query(root_of(from)) }), ["b", "canary-a"]);
             }
         }
@@ -559,7 +559,7 @@ mod tests {
             let file = bench.protect(&item, false, false);
             let outer = library.begin_vault(&folder, false, b"header").unwrap();
             bench.unlock(outer);
-            library.fill_vault(outer, &folder, false, &bench.sealer, &mut |_, _| {}).unwrap();
+            library.fill_vault(outer, &folder, false, &bench.sealer, &mut |_| {}).unwrap();
             assert_eq!(bench.titles(&query(&outer.to_string())), ["canary-a"]);
             assert_eq!(bench.titles(&ItemQuery { deep: true, ..query(root) }), ["b", "canary-a"]);
             library.close_zone(ZoneKind::Vault(outer));

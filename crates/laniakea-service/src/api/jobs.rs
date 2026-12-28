@@ -18,6 +18,9 @@ use crate::state::Shared;
 pub fn routes() -> Router<Shared> {
     Router::new()
         .route("/jobs", get(jobs))
+        .route("/jobs/pause", post(pause_job))
+        .route("/jobs/resume", post(resume_job))
+        .route("/jobs/cancel", post(cancel_job))
         .route("/jobs/import", post(import_job))
         .route("/jobs/import/check", post(check_import))
         .route("/jobs/cut", post(cut_transfers))
@@ -45,6 +48,30 @@ impl ImportBody {
 /// Running and recently finished jobs.
 async fn jobs(State(state): State<Shared>) -> Json<Value> {
     Json(json!(state.jobs.list()))
+}
+
+#[derive(Deserialize)]
+struct JobBody {
+    id: String,
+}
+
+/// Each of these answers whether it was in time: a job that is ending cannot be stopped any more.
+async fn pause_job(State(state): State<Shared>, Json(body): Json<JobBody>) -> Json<Value> {
+    let mut paused = state.jobs.pause(&body.id);
+    // A backup that has just started would wait for it, with nobody able to open or lock a zone meanwhile.
+    if state.backup.holds_files() {
+        state.jobs.resume(&body.id);
+        paused = false;
+    }
+    Json(json!({ "ok": paused }))
+}
+
+async fn resume_job(State(state): State<Shared>, Json(body): Json<JobBody>) -> Json<Value> {
+    Json(json!({ "ok": state.jobs.resume(&body.id) }))
+}
+
+async fn cancel_job(State(state): State<Shared>, Json(body): Json<JobBody>) -> Json<Value> {
+    Json(json!({ "ok": state.jobs.cancel(&body.id) }))
 }
 
 /// How transfers that were cut (the app closed, the power went) ended, each told once.
@@ -89,7 +116,7 @@ async fn import_job(State(state): State<Shared>, headers: HeaderMap, Json(body):
     tokio::task::spawn_blocking(move || {
         let sealer = crate::protected::GuardianSealer(state.clone());
         let jobs = &state.jobs;
-        let ended = library.import_plan(&body.folder_id, plan, body.mode, body.leave_out, &sealer, &mut |r| jobs.step(&job, r.imported, r.skipped, r.failed));
+        let ended = library.import_plan(&body.folder_id, plan, body.mode, body.leave_out, &sealer, &mut jobs.work(&job));
         match ended {
             Ok(kept) => {
                 jobs.keep(&job, kept);
@@ -123,7 +150,13 @@ async fn delete_job(State(state): State<Shared>, headers: HeaderMap, Json(body):
     tokio::task::spawn_blocking(move || {
         let reachable = |zone: ZoneKind| zone == ZoneKind::Public || open.contains(&zone);
         let (items, vaults) = library.part_file_vaults(body.item_ids);
+        let work = jobs.jobs.work(&job);
+        let mut stopped = false;
         for item in &items {
+            if work.check().is_err() {
+                stopped = true;
+                break;
+            }
             let zone = library.zone_of_item(item);
             let done = match zone {
                 z if !reachable(z) => Err(laniakea_core::Error::NotFound),
@@ -138,6 +171,10 @@ async fn delete_job(State(state): State<Shared>, headers: HeaderMap, Json(body):
             }
         }
         for folder in body.folder_ids.iter().chain(&vaults) {
+            if stopped || work.check().is_err() {
+                stopped = true;
+                break;
+            }
             let zone = library.zone_holding_folder(folder);
             let done = match zone {
                 z if !reachable(z) => Err(laniakea_core::Error::NotFound),
@@ -153,7 +190,7 @@ async fn delete_job(State(state): State<Shared>, headers: HeaderMap, Json(body):
         }
         // What has a password of its own is locked in the trash.
         crate::protected::lock_gone_vaults(&jobs, &library);
-        jobs.jobs.finish(&job);
+        if stopped { jobs.jobs.stop(&job) } else { jobs.jobs.finish(&job) }
     });
     Ok(Json(json!({ "id": id })))
 }
@@ -192,14 +229,19 @@ async fn export_job(State(state): State<Shared>, headers: HeaderMap, Json(body):
     let (job, jobs, session) = (id.clone(), state.clone(), session(&headers));
     tokio::task::spawn_blocking(move || {
         let sealer = crate::protected::GuardianSealer(jobs.clone());
+        let work = jobs.jobs.work(&job);
         for item in &ids {
+            if work.check().is_err() {
+                return jobs.jobs.stop(&job);
+            }
             let zone = library.zone_of_item(item);
             // Asked again for each file: locking the zone stops the export there.
             let usable = zone == ZoneKind::Public || jobs.open_zones.is_open(&session, zone);
-            if usable && library.export_item(zone, item, &dir, &sealer).is_ok() {
-                jobs.jobs.step(&job, 1, 0, 0);
-            } else {
-                jobs.jobs.step(&job, 0, 0, 1);
+            let done = if usable { library.export_item(zone, item, &dir, &sealer, &|| work.check()) } else { Err(laniakea_core::Error::Locked) };
+            match done {
+                Ok(()) => jobs.jobs.step(&job, 1, 0, 0),
+                Err(laniakea_core::Error::Cancelled) => return jobs.jobs.stop(&job),
+                Err(_) => jobs.jobs.step(&job, 0, 0, 1),
             }
         }
         jobs.jobs.finish(&job);

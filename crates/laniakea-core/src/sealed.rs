@@ -12,6 +12,7 @@ use crate::error::{Error, Result};
 use crate::library::Library;
 use crate::model::ZoneKind;
 use crate::sealer::Sealer;
+use crate::watch::Check;
 
 /// Blocks opened at a time: 1 MiB with the usual size of a block.
 const READ_BLOCKS: u64 = 16;
@@ -114,8 +115,8 @@ impl<S: Sealer> Seek for SealedReader<S> {
     }
 }
 
-/// Hands `from` over piece by piece. Returns the hash of all of it.
-pub(crate) fn pump(from: &mut dyn Read, mut to: impl FnMut(&[u8]) -> Result<()>) -> Result<String> {
+/// Hands `from` over piece by piece, asking before each one. Returns the hash of all of it.
+pub(crate) fn pump(from: &mut dyn Read, check: Check, mut to: impl FnMut(&[u8]) -> Result<()>) -> Result<String> {
     let mut hasher = blake3::Hasher::new();
     let mut piece = Zeroizing::new(vec![0; PIECE]);
     loop {
@@ -124,6 +125,7 @@ pub(crate) fn pump(from: &mut dyn Read, mut to: impl FnMut(&[u8]) -> Result<()>)
             Err(err) if err.kind() == io::ErrorKind::Interrupted => continue,
             done => done?,
         };
+        check()?;
         hasher.update(&piece[..n]);
         to(&piece[..n])?;
     }
@@ -165,20 +167,20 @@ impl Library {
 
     /// Seals what `from` gives as the content of `item`, reads it back and compares. Returns the wrapped key and the hash.
     /// Whatever fails, nothing is left of it.
-    pub(crate) fn seal_verified(&self, zone: ZoneKind, item: &str, from: &mut dyn Read, sealer: &dyn Sealer) -> Result<(Vec<u8>, String)> {
+    pub(crate) fn seal_verified(&self, zone: ZoneKind, item: &str, from: &mut dyn Read, sealer: &dyn Sealer, check: Check) -> Result<(Vec<u8>, String)> {
         let wrapped = sealer.new_file_key(zone, item)?;
         let dest = self.layout.zone_data(&self.zone_dir_name(zone)?, item);
         fs::create_dir_all(dest.parent().ok_or(Error::Database)?)?;
         let hash = write_durably(&dest, |file| {
             let mut sealing = sealer.begin_seal(zone, item, &wrapped)?;
-            let hash = pump(from, |piece| Ok(file.write_all(&sealing.write(piece)?)?))?;
+            let hash = pump(from, check, |piece| Ok(file.write_all(&sealing.write(piece)?)?))?;
             file.write_all(&sealing.finish()?)?;
             Ok(hash)
         })?;
-        let back = SealedReader::new(&dest, zone, item, wrapped.clone(), sealer).and_then(|mut copy| pump(&mut copy, |_| Ok(())));
+        let back = SealedReader::new(&dest, zone, item, wrapped.clone(), sealer).and_then(|mut copy| pump(&mut copy, check, |_| Ok(())));
         let outcome = match back {
             Ok(back) if back == hash => return Ok((wrapped, hash)),
-            Err(err @ (Error::Locked | Error::WorkerUnavailable)) => err,
+            Err(err @ (Error::Locked | Error::WorkerUnavailable | Error::Cancelled)) => err,
             _ => Error::VerifyFailed,
         };
         let _ = fs::remove_file(&dest);
@@ -232,7 +234,7 @@ mod tests {
         for bytes in [&whole[..48 + 20 * (65_536 + 16)], &whole[..whole.len() - 1], &changed] {
             fs::write(&path, bytes).unwrap();
             let mut reader = SealedReader::new(&path, ZoneKind::Private, ID, vec![7], &sealer).unwrap();
-            assert!(matches!(pump(&mut reader, |_| Ok(())), Err(Error::VerifyFailed)));
+            assert!(matches!(pump(&mut reader, &|| Ok(()), |_| Ok(())), Err(Error::VerifyFailed)));
         }
     }
 }

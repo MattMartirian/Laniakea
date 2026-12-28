@@ -362,6 +362,8 @@ export interface TransferCheck {
  */
 export type CutTransfer = 'cancelled' | 'cancelledByLock' | 'completed' | 'waiting';
 
+export type JobOrder = 'pause' | 'resume' | 'cancel';
+
 /**
  * A long task the user started on purpose (import, delete, export, move between zones, protect a folder), running in the
  * background. It carries counts and ids only: the UI keeps the names.
@@ -379,11 +381,14 @@ export interface Job {
   failed: number;
   /** Originals of a move that could not be deleted, though their copies arrived. */
   kept: number;
-  /** Error code of why it was called off. Nothing was changed. */
+  /** Error code of why it was called off, `cancelled` when the user did it. Nothing was changed, other than what `done` says. */
   problem: string | null;
   /** The file it was called off for. */
   blocked: string | null;
   finished: boolean;
+  paused: boolean;
+  /** Whether it can be paused or cancelled now: not once what it did is final. */
+  stoppable: boolean;
 }
 
 export type ViewMode = 'masonry' | 'cards' | 'list' | 'headlines' | 'galaxy';
@@ -491,6 +496,8 @@ export interface LibraryApi {
   setDeletePolicy(zone: ZoneKind, on: boolean): Promise<void>;
   /** Running jobs and the ones that finished in the last minute. */
   listJobs(): Promise<Job[]>;
+  /** Pauses, resumes or cancels a job. Answers false when it was late for it. */
+  orderJob(id: string, order: JobOrder): Promise<boolean>;
   /** Stored per-folder views (the root and Public folders only). */
   listViews(): Promise<FolderView[]>;
   /** Applies all the changes or none. Only for the root and Public folders. */

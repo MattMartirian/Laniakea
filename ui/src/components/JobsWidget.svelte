@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
    * Pop-up that slides in from the right while imports, deletes, exports, moves and changes of a folder's password run, with
-   * a bar per job. A finished job says where its files went and leaves after
+   * a bar per job and the buttons to pause it and cancel it. A finished job says where its files went and leaves after
    * a few seconds. Settings can turn it off; the header icon always stays.
    */
   import Icon, { type IconName } from './Icon.svelte';
@@ -41,7 +41,8 @@
 
   function title(job: TrackedJob): string {
     const vars = { name: job.subject, folder: job.folderLabel, count: job.total };
-    if (!job.finished) return t(`jobs.${job.kind}.running`, vars);
+    if (!job.finished) return t(job.cancelling ? 'jobs.cancelling' : job.paused ? 'jobs.paused' : `jobs.${job.kind}.running`, vars);
+    if (job.problem === 'cancelled') return t('jobs.cancelled', vars);
     if (job.done === 0 && job.total > 0) return t(`jobs.${job.kind}.none`, vars);
     return t(`jobs.${job.kind}.done`, vars);
   }
@@ -54,6 +55,10 @@
 
   function notes(job: TrackedJob): string[] {
     const out: string[] = [];
+    if (job.finished && job.problem === 'cancelled') {
+      out.push(job.done > 0 ? t('jobs.cancelled.some', { count: job.done, total: job.total }) : t('jobs.cancelled.nothing'));
+    }
+    if (job.paused && job.zone !== 'public') out.push(t('jobs.paused.lock'));
     if (job.skipped > 0) out.push(t('jobs.skipped', { count: job.skipped }));
     if (job.failed > 0) out.push(t(`jobs.${job.kind}.failed`, { count: job.failed }));
     if (job.kept > 0) out.push(t(job.kind === 'protect' ? 'jobs.protect.kept' : 'transfer.kept', { count: job.kept }));
@@ -127,9 +132,9 @@
         </li>
       {/each}
       {#each jobs.visible as job (job.id)}
-        <li class={{ finished: job.finished, stopped: job.problem !== null }} transition:mRise>
+        <li class={{ finished: job.finished, stopped: job.problem !== null && job.problem !== 'cancelled', paused: job.paused, cancelled: job.problem === 'cancelled' }} transition:mRise>
           <span class="icon" aria-hidden="true">
-            <Icon name={job.problem ? 'close' : job.finished ? 'check' : ICONS[job.kind]} size={16} />
+            <Icon name={job.problem ? 'close' : job.finished ? 'check' : job.paused ? 'pause' : ICONS[job.kind]} size={16} />
           </span>
           <div class="body">
             <p class="title">{title(job)}</p>
@@ -148,6 +153,16 @@
               </div>
             {/if}
           </div>
+          {#if job.stoppable && !job.cancelling && !job.finished}
+            <div class="orders">
+              <button class="btn icon ghost close" type="button" aria-label={t(job.paused ? 'jobs.resume' : 'jobs.pause')} title={t(job.paused ? 'jobs.resume' : 'jobs.pause')} onclick={() => jobs.order(job.id, job.paused ? 'resume' : 'pause')}>
+                <Icon name={job.paused ? 'play' : 'pause'} size={14} />
+              </button>
+              <button class="btn icon ghost close" type="button" aria-label={t('jobs.cancel')} title={t('jobs.cancel')} onclick={() => jobs.order(job.id, 'cancel')}>
+                <Icon name="close" size={14} />
+              </button>
+            </div>
+          {/if}
           {#if job.finished}
             <button
               class="btn icon ghost close"
@@ -227,7 +242,7 @@
     padding: 10px;
     border-radius: var(--radius-m);
   }
-  .icon {
+  li > .icon {
     display: grid;
     place-items: center;
     flex: none;
@@ -240,13 +255,25 @@
       color var(--m-micro) ease-out,
       background var(--m-micro) ease-out;
   }
-  .finished .icon {
+  .finished > .icon {
     color: var(--success);
     background: color-mix(in srgb, var(--success) 14%, transparent);
   }
-  .stopped .icon {
+  .stopped > .icon {
     color: var(--danger);
     background: color-mix(in srgb, var(--danger) 14%, transparent);
+  }
+  .paused > .icon,
+  .cancelled > .icon {
+    color: var(--text-2);
+    background: var(--surface-3);
+  }
+  .paused .bar span {
+    background: var(--text-2);
+  }
+  .orders {
+    display: flex;
+    flex: none;
   }
   .body {
     flex: 1;

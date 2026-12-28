@@ -16,8 +16,14 @@ use crate::library::Library;
 use crate::model::{ImportMode, ImportReport};
 use crate::sealer::NoSealer;
 use crate::transfer::copy_durably;
+use crate::watch::Check;
 
 pub(crate) fn hash_file(path: &Path) -> Result<String> {
+    hash_asking(path, &|| Ok(()))
+}
+
+/// Like [`hash_file`], for one that may be big enough to be stopped halfway.
+pub(crate) fn hash_asking(path: &Path, check: Check) -> Result<String> {
     let mut hasher = blake3::Hasher::new();
     let mut file = File::open(path)?;
     let mut buf = vec![0u8; 256 * 1024];
@@ -27,6 +33,7 @@ pub(crate) fn hash_file(path: &Path) -> Result<String> {
             break;
         }
         hasher.update(&buf[..n]);
+        check()?;
     }
     Ok(hasher.finalize().to_hex().to_string())
 }
@@ -65,7 +72,7 @@ pub(crate) fn move_file(from: &Path, to: &Path) -> Result<String> {
     let name = to.file_name().ok_or(Error::InvalidName)?.to_string_lossy();
     let partial = to.with_file_name(format!(".{name}.part"));
     let original = hash_file(from)?;
-    if let Err(err) = copy_durably(from, &partial).and_then(|()| Ok(fs::rename(&partial, to)?)) {
+    if let Err(err) = copy_durably(from, &partial, &|| Ok(())).and_then(|()| Ok(fs::rename(&partial, to)?)) {
         let _ = fs::remove_file(&partial);
         return Err(err);
     }

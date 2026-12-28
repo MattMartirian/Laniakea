@@ -13,7 +13,7 @@
 use std::fs::{self, File};
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
-use std::sync::MutexGuard;
+use std::sync::{MutexGuard, TryLockError};
 use std::time::Duration;
 
 use rusqlite::{Connection, OptionalExtension, params};
@@ -22,13 +22,14 @@ use serde::Serialize;
 use crate::db;
 use crate::error::{Error, Result};
 use crate::ids;
-use crate::import::{hash_file, keep_modified, millis, now_millis, title_of};
+use crate::import::{hash_asking, keep_modified, millis, now_millis, title_of};
 use crate::library::Library;
 use crate::media;
 use crate::model::{ItemKind, VaultId, ZoneKind};
 use crate::names::{check_name, numbered};
 use crate::sealed::{pump, write_durably};
 use crate::sealer::Sealer;
+use crate::watch::{Check, Watch, copy_bytes, copy_file};
 use crate::wipe::wipe_file;
 use crate::zonemove::{Carried, free_zone_name, insert};
 use crate::zones::ZoneRegistry;
@@ -184,7 +185,7 @@ struct Line {
 
 /// Errors that say something about the library and not about the file at hand: the rest would fail as well.
 fn stops_everything(err: &Error) -> bool {
-    matches!(err, Error::Locked | Error::NoSpace | Error::Database | Error::WorkerUnavailable)
+    matches!(err, Error::Locked | Error::NoSpace | Error::Database | Error::WorkerUnavailable | Error::Cancelled)
 }
 
 /// Whether a file can be read and, when it has to go afterwards, deleted: on Windows, not while another program holds it.
@@ -205,8 +206,8 @@ pub(crate) fn check_access(path: &Path, delete: bool) -> Result<()> {
 }
 
 /// Copies a file and returns once its bytes are on the disk and not only in a cache.
-pub(crate) fn copy_durably(from: &Path, to: &Path) -> Result<()> {
-    fs::copy(from, to)?;
+pub(crate) fn copy_durably(from: &Path, to: &Path, check: Check) -> Result<()> {
+    copy_file(from, to, check)?;
     keep_modified(from, to)?;
     let written = match File::options().write(true).open(to) {
         // The copy of a read-only file is read-only too, and only a file open for writing can be flushed.
@@ -227,7 +228,7 @@ pub(crate) fn copy_durably(from: &Path, to: &Path) -> Result<()> {
 
 /// Gives a sealed file a second name, which takes no time and no space however big it is. A drive that cannot do that
 /// gets a copy.
-fn link_or_copy(from: &Path, to: &Path) -> Result<()> {
+fn link_or_copy(from: &Path, to: &Path, check: Check) -> Result<()> {
     fs::create_dir_all(to.parent().ok_or(Error::Database)?)?;
     match fs::hard_link(from, to) {
         Ok(()) => return Ok(()),
@@ -236,8 +237,8 @@ fn link_or_copy(from: &Path, to: &Path) -> Result<()> {
         Err(err) if err.kind() == ErrorKind::NotFound => return Err(err.into()),
         Err(_) => {}
     }
-    write_durably(to, |file| Ok(std::io::copy(&mut File::open(from)?, file)?))?;
-    if hash_file(from)? != hash_file(to)? {
+    write_durably(to, |file| copy_bytes(&mut File::open(from)?, file, check))?;
+    if hash_asking(from, check)? != hash_asking(to, check)? {
         let _ = fs::remove_file(to);
         return Err(Error::VerifyFailed);
     }
@@ -362,13 +363,27 @@ impl Library {
         self.transfers.lock().unwrap_or_else(|p| p.into_inner())
     }
 
-    /// Carries out an order, telling `step` as each copy is ready.
-    pub(crate) fn transfer_all(&self, order: &Order, sealer: &dyn Sealer, step: &mut dyn FnMut(Step)) -> std::result::Result<Done, Stopped> {
-        let _turn = self.transfer_turn();
+    /// Waits for the turn of a transfer. It can be called off meanwhile: the one before it may be big, or paused.
+    fn wait_turn(&self, watch: &dyn Watch<Step>) -> Result<MutexGuard<'_, ()>> {
+        loop {
+            watch.check()?;
+            match self.transfers.try_lock() {
+                Ok(turn) => return Ok(turn),
+                Err(TryLockError::Poisoned(turn)) => return Ok(turn.into_inner()),
+                Err(TryLockError::WouldBlock) => std::thread::sleep(Duration::from_millis(50)),
+            }
+        }
+    }
+
+    /// Carries out an order, telling `watch` as each copy is ready. It can be stopped until everything is copied, and
+    /// then nothing has changed.
+    pub(crate) fn transfer_all(&self, order: &Order, sealer: &dyn Sealer, watch: &mut dyn Watch<Step>) -> std::result::Result<Done, Stopped> {
+        let _turn = self.wait_turn(watch)?;
         self.with_index(order.zone, |conn| Self::require_folder(conn, &order.folder_id))?;
         let id = ids::new_id();
         let items = order.new_ids();
-        let copied = self.copy_all(&id, order, &items, sealer, step).and_then(|ready| {
+        let copied = self.copy_all(&id, order, &items, sealer, watch).and_then(|ready| {
+            watch.settle()?;
             // From here on nothing else changes the files on disk, a scan of Public included.
             let files = self.files_lock();
             // While they are on their way they are inside none, so none takes them along if it is deleted.
@@ -406,18 +421,25 @@ impl Library {
     }
 
     /// Makes every copy, with nothing to show for it yet.
-    fn copy_all(&self, id: &str, order: &Order, items: &[String], sealer: &dyn Sealer, step: &mut dyn FnMut(Step)) -> std::result::Result<Vec<Ready>, Stopped> {
+    fn copy_all(
+        &self,
+        id: &str,
+        order: &Order,
+        items: &[String],
+        sealer: &dyn Sealer,
+        watch: &mut dyn Watch<Step>,
+    ) -> std::result::Result<Vec<Ready>, Stopped> {
         self.with_index(order.zone, |conn| db::durably(conn, || write_down(conn, id, order, items)))?;
         fs::create_dir_all(self.staging()).map_err(Error::from)?;
 
         let mut ready = Vec::with_capacity(items.len());
         for (at, (file, item)) in order.files.iter().zip(items).enumerate() {
-            match self.bring(order, at, file, item, sealer) {
+            match self.bring(order, at, file, item, sealer, &|| watch.check()) {
                 Ok(copy) => {
                     ready.push(copy);
-                    step(Step::Ready);
+                    watch.step(Step::Ready);
                 }
-                Err(err) if order.leave_out && !stops_everything(&err) => step(Step::LeftOut(err)),
+                Err(err) if order.leave_out && !stops_everything(&err) => watch.step(Step::LeftOut(err)),
                 Err(error) if stops_everything(&error) => return Err(error.into()),
                 Err(error) => return Err(Stopped { error, file: self.name_of(&file.origin) }),
             }
@@ -454,7 +476,8 @@ impl Library {
     }
 
     /// Makes the copy of one file and verifies it.
-    fn bring(&self, order: &Order, at: usize, file: &Incoming, item: &str, sealer: &dyn Sealer) -> Result<Ready> {
+    fn bring(&self, order: &Order, at: usize, file: &Incoming, item: &str, sealer: &dyn Sealer, check: Check) -> Result<Ready> {
+        check()?;
         let mut ready =
             Ready { at, item: item.to_owned(), folder: file.folder, source: None, from: None, staged: false, row: Carried::default(), wrapped: None };
         match &file.origin {
@@ -464,7 +487,7 @@ impl Library {
                 ready.wrapped = Some(sealer.rewrap(*zone, order.zone, id, &wrapped)?);
                 ready.from = Some((*zone, id.clone()));
                 let dest = self.layout.zone_data(&self.zone_dir_name(order.zone)?, id);
-                link_or_copy(&self.layout.zone_data(&self.zone_dir_name(*zone)?, id), &dest)?;
+                link_or_copy(&self.layout.zone_data(&self.zone_dir_name(*zone)?, id), &dest, check)?;
             }
             Origin::Item(zone, id) => {
                 ready.row = self.with_index(*zone, |conn| crate::zonemove::meta(conn, id))?;
@@ -473,14 +496,14 @@ impl Library {
                 let hash;
                 if order.zone == ZoneKind::Public {
                     let dest = self.staging().join(item);
-                    hash = write_durably(&dest, |file| pump(from.as_mut(), |piece| Ok(file.write_all(piece)?)))?;
-                    if hash_file(&dest)? != hash {
+                    hash = write_durably(&dest, |file| pump(from.as_mut(), check, |piece| Ok(file.write_all(piece)?)))?;
+                    if hash_asking(&dest, check)? != hash {
                         return Err(Error::VerifyFailed);
                     }
                     ready.staged = true;
                 } else {
                     let wrapped;
-                    (wrapped, hash) = self.seal_verified(order.zone, item, from.as_mut(), sealer)?;
+                    (wrapped, hash) = self.seal_verified(order.zone, item, from.as_mut(), sealer, check)?;
                     ready.wrapped = Some(wrapped);
                 }
                 // One found by a scan has no hash yet.
@@ -501,19 +524,19 @@ impl Library {
                 row.file_name = name;
                 let (kind, size) = media::classify(path, self.decoder.as_ref())?;
                 if order.zone == ZoneKind::Public {
-                    row.hash = hash_file(path)?;
+                    row.hash = hash_asking(path, check)?;
                     // A move inside one drive is a rename, so it waits for the rest where it is.
                     if !(order.moves && crate::importtree::same_volume(path, self.root())) {
                         let dest = self.staging().join(item);
-                        copy_durably(path, &dest)?;
-                        if hash_file(&dest)? != row.hash {
+                        copy_durably(path, &dest, check)?;
+                        if hash_asking(&dest, check)? != row.hash {
                             return Err(Error::VerifyFailed);
                         }
                         ready.staged = true;
                     }
                 } else {
                     let wrapped;
-                    (wrapped, row.hash) = self.seal_verified(order.zone, item, &mut File::open(path)?, sealer)?;
+                    (wrapped, row.hash) = self.seal_verified(order.zone, item, &mut File::open(path)?, sealer, check)?;
                     ready.wrapped = Some(wrapped);
                 }
                 (row.kind, row.width, row.height) = (kind.as_str().to_owned(), i64::from(size.0), i64::from(size.1));
@@ -548,7 +571,7 @@ impl Library {
             if let Some((from, id)) = copy.from.as_ref().filter(|(from, id)| *from != ZoneKind::Public && *id == copy.item)
                 && let (Ok(old), Ok(new)) = (self.zone_dir_name(*from), self.zone_dir_name(zone))
             {
-                let _ = link_or_copy(&self.layout.zone_thumb(&old, id), &self.layout.zone_thumb(&new, id));
+                let _ = link_or_copy(&self.layout.zone_thumb(&old, id), &self.layout.zone_thumb(&new, id), &|| Ok(()));
             }
         }
         for copy in ready.iter().filter(|copy| copy.row.kind == ItemKind::Video.as_str()) {
@@ -654,7 +677,7 @@ impl Library {
                 // Another drive mounted in a folder of this one: there it takes a copy after all.
                 Err(err) if err.kind() == ErrorKind::CrossesDevices => {
                     let partial = doomed(&dest, &line.item);
-                    copy_durably(&waiting, &partial).is_ok() && fs::rename(&partial, &dest).is_ok() && fs::remove_file(&waiting).is_ok()
+                    copy_durably(&waiting, &partial, &|| Ok(())).is_ok() && fs::rename(&partial, &dest).is_ok() && fs::remove_file(&waiting).is_ok()
                 }
                 done => done.is_ok(),
             };
@@ -1159,6 +1182,65 @@ mod tests {
         library.open_zone(ZoneKind::Private, &KEY).unwrap();
         assert_eq!(library.take_cut_transfers(&[ZoneKind::Private]), [CutTransfer::CancelledByLock]);
         bench.assert_clean(&library, ZoneKind::Private);
+    }
+
+    /// Lets a transfer ask this many times, and calls it off the next one.
+    struct Patience {
+        left: std::cell::Cell<usize>,
+        settled: bool,
+    }
+
+    impl Watch<Step> for Patience {
+        fn step(&mut self, _: Step) {}
+
+        fn check(&self) -> Result<()> {
+            assert!(!self.settled, "nothing is asked once it is final");
+            self.left.set(self.left.get().checked_sub(1).ok_or(Error::Cancelled)?);
+            Ok(())
+        }
+
+        fn settle(&mut self) -> Result<()> {
+            self.check()?;
+            self.settled = true;
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_transfer_can_be_called_off_wherever_it_is_until_it_is_final() {
+        for zone in [ZoneKind::Public, ZoneKind::Private] {
+            for leave_out in [false, true] {
+                let bench = Bench::new();
+                let library = bench.unlocked();
+                let mut points = 0;
+                loop {
+                    let mut order = bench.order(&library, zone, true);
+                    order.leave_out = leave_out;
+                    let mut watch = Patience { left: points.into(), settled: false };
+                    match library.transfer_all(&order, &bench.sealer, &mut watch) {
+                        Ok(_) => break,
+                        Err(stopped) => assert!(matches!(stopped.error, Error::Cancelled), "{:?}", stopped.error),
+                    }
+                    assert_eq!(bench.originals(), 3);
+                    assert!(bench.held(&library, zone).is_empty());
+                    bench.assert_clean(&library, zone);
+                    points += 1;
+                }
+                assert!(points > 6, "it asks also in the middle of each file: {points}");
+                assert_eq!((bench.held(&library, zone).len(), bench.originals()), (3, 0));
+                assert_eq!(library.take_cut_transfers(&[zone]), [], "the user did it, so there is nothing to tell");
+            }
+        }
+    }
+
+    #[test]
+    fn a_transfer_that_waits_for_another_one_can_be_called_off() {
+        let bench = Bench::new();
+        let library = bench.unlocked();
+        let _other = library.transfer_turn();
+        let mut watch = Patience { left: 2.into(), settled: false };
+        let stopped = library.transfer_all(&bench.order(&library, ZoneKind::Public, true), &bench.sealer, &mut watch).unwrap_err();
+        assert!(matches!(stopped.error, Error::Cancelled));
     }
 
     #[test]

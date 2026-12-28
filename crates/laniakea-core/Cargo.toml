@@ -22,6 +22,7 @@ zeroize = "1.9"
 
 [target.'cfg(windows)'.dependencies]
 winapi-util = "0.1.11"
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem"] }
 
 [features]
 # Decoding inside this process, for tests only: production always decodes in the worker (docs/process-isolation.md).

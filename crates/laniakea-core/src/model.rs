@@ -11,6 +11,13 @@ pub enum ZoneKind {
     Hidden,
 }
 
+impl ZoneKind {
+    /// Public shows its content to anyone, Private that it exists, Hidden neither.
+    pub fn is_more_visible_than(self, other: ZoneKind) -> bool {
+        (self as u8) < other as u8
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ItemKind {

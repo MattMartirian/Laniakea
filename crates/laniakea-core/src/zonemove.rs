@@ -5,7 +5,9 @@
 //! protected zone), read back and compared, and only then does the source disappear (INV-D4, D6). A failure at
 //! any point leaves the original where it was.
 
-use std::fs;
+use std::fs::{self, File};
+use std::io::Write;
+use std::path::Path;
 
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
@@ -17,7 +19,19 @@ use crate::import::hash_file;
 use crate::library::Library;
 use crate::model::{ItemKind, ZoneKind};
 use crate::sealer::{SealStream, Sealer};
+use crate::wipe::wipe_file;
 use crate::zones::ZoneRegistry;
+
+/// Writes a file through a partial one, and returns once its bytes are on the disk and not only in a cache: the
+/// original is destroyed after this.
+fn write_durably(partial: &Path, dest: &Path, bytes: &[u8]) -> Result<()> {
+    let written = File::create(partial).and_then(|mut file| file.write_all(bytes).and_then(|()| file.sync_all())).and_then(|()| fs::rename(partial, dest));
+    if let Err(err) = written {
+        let _ = fs::remove_file(partial);
+        return Err(err.into());
+    }
+    Ok(())
+}
 
 /// What one move did, so the app can say it and take it back.
 #[derive(Debug, Clone, Serialize)]
@@ -146,6 +160,10 @@ impl Library {
             }
         }
         self.unsettle();
+        // The journal of the Public index still holds the rows that left it; it is emptied at once.
+        if moved.iter().any(|m| m.from_zone == ZoneKind::Public && m.to_zone != ZoneKind::Public) {
+            self.with_index(ZoneKind::Public, crate::db::flush)?;
+        }
         Ok(moved)
     }
 
@@ -161,6 +179,17 @@ impl Library {
             }
             Ok(gone)
         })
+    }
+
+    /// Drops the tags no file uses any more, except those the user made or kept on purpose.
+    fn forget_unused_tags(conn: &Connection, names: &[String]) -> Result<()> {
+        for name in names {
+            conn.execute(
+                "DELETE FROM tags WHERE name = ?1 COLLATE NOCASE AND kept = 0 AND NOT EXISTS (SELECT 1 FROM item_tags WHERE tag_id = tags.id)",
+                [name],
+            )?;
+        }
+        Ok(())
     }
 
     fn move_within_zone(&self, zone: ZoneKind, id: &str, folder_id: &str) -> Result<bool> {
@@ -207,10 +236,7 @@ impl Library {
             let name = Self::free_file_name(&conn, folder_id, &dir, &wanted)?;
             let dest = dir.join(&name);
             let partial = dir.join(format!(".{name}.part"));
-            if let Err(err) = fs::write(&partial, &c.plain[..]).and_then(|()| fs::rename(&partial, &dest)) {
-                let _ = fs::remove_file(&partial);
-                return Err(err.into());
-            }
+            write_durably(&partial, &dest, &c.plain)?;
             if hash_file(&dest)? != c.hash {
                 let _ = fs::remove_file(&dest);
                 return Err(Error::VerifyFailed);
@@ -229,10 +255,7 @@ impl Library {
         let dest = self.layout.zone_data(&dir, &id);
         fs::create_dir_all(dest.parent().ok_or(Error::Database)?)?;
         let partial = dest.with_extension("part");
-        if let Err(err) = fs::write(&partial, &sealed).and_then(|()| fs::rename(&partial, &dest)) {
-            let _ = fs::remove_file(&partial);
-            return Err(err.into());
-        }
+        write_durably(&partial, &dest, &sealed)?;
         let matches = fs::read(&dest)
             .map_err(Error::from)
             .and_then(|bytes| sealer.open(zone, &id, SealStream::Content, &wrapped, &bytes))
@@ -260,9 +283,9 @@ impl Library {
             let conn = self.db();
             let path = self.item_path(&conn, id)?;
             conn.execute("DELETE FROM items WHERE id = ?1", [id])?;
-            let _ = fs::remove_file(path);
+            let _ = wipe_file(&path);
             for leftover in self.layout.thumb_leftovers(id) {
-                let _ = fs::remove_file(leftover);
+                let _ = wipe_file(&leftover);
             }
             return Ok(());
         }
@@ -282,10 +305,23 @@ impl Library {
         })?;
         let new_tags: Vec<String> = carried.tags.iter().filter(|tag| !known.iter().any(|k| k.to_lowercase() == tag.to_lowercase())).cloned().collect();
         let (new_id, written) = self.write_carried(to, folder_id, &carried, sealer)?;
+        // The new row has to survive a power cut before the original is destroyed.
+        self.with_index(to, crate::db::flush)?;
+        for tag in &new_tags {
+            let color: Result<Option<String>> =
+                self.with_index(from, |conn| Ok(conn.query_row("SELECT color FROM tags WHERE name = ?1 COLLATE NOCASE", [tag], |r| r.get(0))?));
+            if let Ok(color) = color {
+                let _ = self.with_index(to, |conn| Self::set_tag_color_in(conn, tag, color.as_deref()));
+            }
+        }
         if let Err(err) = self.remove_carried(from, id) {
             // Two copies are better than none, but the user asked for one: take the new one back out.
             let _ = fs::remove_file(written);
             return Err(err);
+        }
+        // A tag the moved file was the last to use would still tell what it was about.
+        if from.is_more_visible_than(to) {
+            self.with_index(from, |conn| Self::forget_unused_tags(conn, &carried.tags))?;
         }
         Ok((new_id, new_tags))
     }
@@ -406,14 +442,13 @@ mod tests {
         assert_ne!(first[0].from, first[0].to);
         assert_eq!(first[0].tags, ["holiday", "sun"]);
         assert_eq!(first[0].new_tags, ["holiday", "sun"]);
-        // Public already has "holiday" and "sun" as unused tags, so moving back adds none there...
+        // Public forgot both names with the file, so moving back makes them visible there again, and says so.
         let back = library.move_items_traced(&[first[0].to.clone()], crate::PUBLIC_ROOT, &sealer, &BOTH).unwrap();
-        assert!(back[0].new_tags.is_empty(), "the Public index still knew both names");
-        // ...but a tag that Public never had is reported, and taking the move back forgets it.
+        assert_eq!(back[0].new_tags, ["holiday", "sun"]);
         library.tag_items(&[back[0].to.clone()], &["secret".into()]).unwrap();
         let again = library.move_items_traced(&[back[0].to.clone()], private, &sealer, &BOTH).unwrap();
         let there = library.move_items_traced(&[again[0].to.clone()], crate::PUBLIC_ROOT, &sealer, &BOTH).unwrap();
-        assert!(there[0].new_tags.is_empty(), "Public kept the names from the earlier trip");
+        assert_eq!(there[0].new_tags, ["holiday", "sun", "secret"]);
         let tag_names = |zone| -> Vec<String> {
             library
                 .with_index(zone, |c| {
@@ -427,9 +462,9 @@ mod tests {
                 .unwrap()
         };
         assert!(tag_names(ZoneKind::Public).contains(&"secret".to_owned()));
-        // Moving the file out of Public and forgetting the new names removes only unused ones.
+        // Moving the file out of Public takes the names with it; there is nothing left to forget.
         let gone = library.move_items_traced(&[there[0].to.clone()], root_of(ZoneKind::Hidden), &sealer, &BOTH).unwrap();
-        assert_eq!(library.forget_new_tags(ZoneKind::Public, &["secret".into(), "nonexistent".into()]).unwrap(), 1);
+        assert_eq!(library.forget_new_tags(ZoneKind::Public, &["secret".into(), "nonexistent".into()]).unwrap(), 0);
         assert!(!tag_names(ZoneKind::Public).contains(&"secret".to_owned()));
         assert_eq!(gone[0].new_tags, ["holiday", "sun", "secret"]);
         // A tag still in use is never forgotten.
@@ -456,6 +491,55 @@ mod tests {
         }
         let leftovers: Vec<_> = left.iter().filter(|p| p.to_string_lossy().contains("data") || p.to_string_lossy().contains("thumbs")).collect();
         assert!(leftovers.is_empty(), "{leftovers:?}");
+    }
+
+    #[test]
+    fn no_file_of_the_library_names_what_moved_into_a_zone_even_while_it_is_open() {
+        let (dir, library, _) = setup();
+        let sealer = FakeSealer(Mutex::new(0));
+        let mut ids = Vec::new();
+        for n in 0..40 {
+            let source = dir.path().join(format!("canary-moved-{n:02}.png"));
+            fs::write(&source, png()).unwrap();
+            library.import(crate::PUBLIC_ROOT, &[&source], crate::model::ImportMode::Move).unwrap();
+        }
+        {
+            let conn = library.db();
+            let mut stmt = conn.prepare("SELECT id FROM items WHERE file_name LIKE 'canary%'").unwrap();
+            ids.extend(stmt.query_map([], |r| r.get::<_, String>(0)).unwrap().map(std::result::Result::unwrap));
+        }
+        for id in &ids {
+            library.thumbnail(id).unwrap();
+        }
+        library.tag_items(&ids, &["canary-moved-tag".into()]).unwrap();
+        assert_eq!(library.move_items_across(&ids, root_of(ZoneKind::Private), &sealer, &BOTH).unwrap(), 40);
+
+        let mut stack = vec![dir.path().to_path_buf()];
+        while let Some(folder) = stack.pop() {
+            for entry in fs::read_dir(folder).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    stack.push(path);
+                    continue;
+                }
+                let bytes = fs::read(&path).unwrap();
+                assert!(!path.to_string_lossy().contains("canary-moved"), "{}", path.display());
+                assert!(!bytes.windows(12).any(|w| w == b"canary-moved"), "named in {}", path.display());
+            }
+        }
+    }
+
+    #[test]
+    fn a_tag_takes_its_colour_along_and_stays_in_public_only_if_a_file_there_uses_it_or_it_was_kept() {
+        let (_dir, library, id) = setup();
+        let sealer = FakeSealer(Mutex::new(0));
+        library.set_tag_color("sun", Some("#123456")).unwrap();
+        library.keep_tag("holiday").unwrap();
+        library.move_items_across(&[id], root_of(ZoneKind::Private), &sealer, &BOTH).unwrap();
+        let public: Vec<String> = library.list_all_tags_across(&[]).unwrap().into_iter().map(|t| t.name).collect();
+        assert_eq!(public, ["holiday"], "the tag kept on purpose stays, the other went with its file");
+        let sun = library.list_all_tags_across(&BOTH).unwrap().into_iter().find(|t| t.name == "sun").unwrap();
+        assert_eq!(sun.color.as_deref(), Some("#123456"));
     }
 
     #[test]

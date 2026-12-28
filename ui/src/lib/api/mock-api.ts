@@ -1035,6 +1035,8 @@ export class MockApi implements LibraryApi {
     }
   }
 
+  async reportActivity(): Promise<void> {}
+
   async lockAll(): Promise<void> {
     this.open = new Set(['public']);
     this.openFolders.clear();

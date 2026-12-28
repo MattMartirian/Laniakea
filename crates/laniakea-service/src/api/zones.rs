@@ -24,6 +24,7 @@ pub fn routes() -> Router<Shared> {
         .route("/protected/master-password", post(change_master_password))
         .route("/protected/zone-password", post(change_zone_password))
         .route("/lock", post(lock))
+        .route("/activity", post(activity))
 }
 
 #[derive(Deserialize)]
@@ -223,6 +224,22 @@ async fn set_protected_settings(State(state): State<Shared>, Json(body): Json<Pr
     config.save(&path).map_err(|_| ApiError(StatusCode::INTERNAL_SERVER_ERROR, "config"))?;
     state.master_unlocks_single.store(config.master_unlocks_single, std::sync::atomic::Ordering::Relaxed);
     Ok(Json(json!({})))
+}
+
+/// The longest time without use that can be set: a day.
+const MAX_IDLE_MINUTES: u32 = 24 * 60;
+
+#[derive(Deserialize)]
+struct ActivityBody {
+    /// How long the app may go without use before the protected zones lock. 0 is for ever.
+    minutes: u32,
+}
+
+/// The window says that somebody is using it (`auto_lock.rs`).
+async fn activity(State(state): State<Shared>, Json(body): Json<ActivityBody>) -> Json<Value> {
+    let minutes = body.minutes.min(MAX_IDLE_MINUTES);
+    state.idle.used((minutes > 0).then(|| Duration::from_secs(60 * u64::from(minutes))));
+    Json(json!({}))
 }
 
 #[derive(Deserialize)]

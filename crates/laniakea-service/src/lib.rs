@@ -107,6 +107,7 @@ pub async fn start(options: Options) -> io::Result<Running> {
     });
 
     let auto_lock = AutoLock::new(state.clone());
+    auto_lock.watch_idle();
     let api = api::routes().route_layer(from_fn_with_state(state.clone(), guard::api));
     let app = Router::new()
         .route("/launch", get(guard::launch))

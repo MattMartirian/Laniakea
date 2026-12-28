@@ -597,4 +597,6 @@ export interface LibraryApi {
   /** Saves the ones given and leaves the rest as they were. */
   setProtectedSettings(change: Partial<ProtectedSettings>): Promise<void>;
   lockAll(): Promise<void>;
+  /** Somebody is using the app: the protected zones lock after `minutes` without this being called again; never, if 0. */
+  reportActivity(minutes: number): Promise<void>;
 }

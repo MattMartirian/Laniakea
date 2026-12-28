@@ -43,6 +43,8 @@ pub struct State {
     pub master_unlocks_single: AtomicBool,
     /// A first-run setup is running, so a second call is refused.
     pub setup_busy: AtomicBool,
+    /// How long the app has not been used, for the zones to lock.
+    pub idle: crate::auto_lock::Idle,
     /// The backup or restore under way, or how the last one ended.
     pub backup: crate::backup::Desk,
     /// True once the configured library is open, or known not to open. The API waits for it.
@@ -71,6 +73,7 @@ impl State {
             zone_ids: Default::default(),
             zone_gate: Default::default(),
             setup_busy: AtomicBool::new(false),
+            idle: Default::default(),
             backup: Default::default(),
             ready: watch::Sender::new(false),
         }

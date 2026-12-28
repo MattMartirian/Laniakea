@@ -16,7 +16,7 @@ use std::time::Duration;
 
 use tauri::ipc::CapabilityBuilder;
 use tauri::window::Color;
-use tauri::{Manager, Url, WebviewUrl, WebviewWindowBuilder};
+use tauri::{Emitter, Manager, Url, WebviewUrl, WebviewWindowBuilder};
 
 /// In debug builds, `npm run desktop` sets this to the Vite dev server, which
 /// serves the UI with hot reload and passes API calls on to the service.
@@ -50,7 +50,6 @@ fn launch_url(service_launch: &str) -> Result<Url, Box<dyn std::error::Error>> {
 #[cfg(windows)]
 fn lock_when_left(app: tauri::AppHandle, auto_lock: laniakea_service::AutoLock) {
     use laniakea_service::Leaving;
-    use tauri::Emitter;
 
     let auto_lock = std::sync::Arc::new(auto_lock);
     leaving::listen(move |what| {
@@ -124,6 +123,8 @@ fn main() {
                 // Links elsewhere never open inside the app window.
                 .on_navigation(move |url| url.origin() == allowed)
                 .build()?;
+            let page = app.handle().clone();
+            running.auto_lock.when_idle(move || drop(page.emit("zones-locked", ())));
             #[cfg(windows)]
             lock_when_left(app.handle().clone(), running.auto_lock);
             // A page that never gets that far must not leave the app running unseen.

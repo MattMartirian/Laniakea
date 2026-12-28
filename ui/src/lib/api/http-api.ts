@@ -503,4 +503,8 @@ export class HttpApi implements LibraryApi {
   async lockAll(): Promise<void> {
     await post('/lock');
   }
+
+  async reportActivity(minutes: number): Promise<void> {
+    await post('/activity', { minutes });
+  }
 }

@@ -66,7 +66,7 @@
     return watchIdle();
   });
 
-  // They also lock when the computer sleeps or its screen locks: what was on screen goes with them.
+  // They also lock when the computer sleeps or its screen locks, or when the service saw no activity: what was on screen goes with them.
   $effect(() => {
     const listening = onZonesLocked(() => void library.lockAll());
     return () => void listening.then((stop) => stop());

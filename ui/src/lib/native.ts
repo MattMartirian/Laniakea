@@ -65,7 +65,7 @@ export async function onFileDrop(handlers: FileDropHandlers): Promise<() => void
   });
 }
 
-/** Calls back when the zones were locked because the computer was left. Returns a function that stops listening. */
+/** Calls back when the zones were locked because the computer or the app was left. Returns a function that stops listening. */
 export async function onZonesLocked(callback: () => void): Promise<() => void> {
   if (!hasNativeDialogs()) return () => {};
   const { listen } = await import('@tauri-apps/api/event');

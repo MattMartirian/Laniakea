@@ -141,6 +141,7 @@
   "menu.action.open": "Open",
   "menu.action.select": "Selection",
   "menu.action.download": "Download",
+  "menu.action.reveal": "Show in File Explorer",
   "menu.action.tag": "Edit tags",
   "menu.action.move": "Move",
   "menu.action.rename": "Rename",

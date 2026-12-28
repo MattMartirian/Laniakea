@@ -141,6 +141,7 @@
   "menu.action.open": "Abrir",
   "menu.action.select": "Selección",
   "menu.action.download": "Descargar",
+  "menu.action.reveal": "Abrir en el Explorador",
   "menu.action.tag": "Editar etiquetas",
   "menu.action.move": "Mover",
   "menu.action.rename": "Cambiar nombre",

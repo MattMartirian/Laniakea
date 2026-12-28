@@ -38,6 +38,7 @@ Every library has all three, so finding a Hidden zone says nothing about whether
 - Videos: frame-by-frame steps, speed, playing backwards, repeating a section, named marks, resuming where you left off, and any frame as the thumbnail. Animated GIFs get most of the same controls.
 - Music: tags, cover, waveform, spectrogram, live spectrum and an equalizer.
 - Any other kind of file can be kept and organized, but not viewed.
+- Open where a Public file or folder is in the File Explorer, from its right-click menu.
 
 **Protect**
 

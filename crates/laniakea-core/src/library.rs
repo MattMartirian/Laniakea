@@ -167,6 +167,23 @@ impl Library {
         Ok(self.folder_dir(conn, &folder)?.join(file))
     }
 
+    /// Where a file of Public is on the disk, or the directory of one of its folders. What has a password of its own is
+    /// not there, nor is what somebody deleted from outside.
+    pub fn place_in_public(&self, id: &str, folder: bool) -> Result<PathBuf> {
+        let conn = self.db();
+        let path = if folder {
+            let vault: bool = conn.query_row("SELECT vault > 0 FROM folders WHERE id = ?1", [id], |r| r.get(0))?;
+            if vault {
+                return Err(Error::NotFound);
+            }
+            self.folder_dir(&conn, id)?
+        } else {
+            self.item_path(&conn, id)?
+        };
+        let there = if folder { path.is_dir() } else { path.is_file() };
+        if there { Ok(path) } else { Err(Error::NotFound) }
+    }
+
     /// A file name not used on disk nor in the index of `folder_id`.
     pub(crate) fn free_file_name(conn: &Connection, folder_id: &str, dir: &Path, wanted: &str) -> Result<String> {
         let taken = |name: &str| -> Result<bool> {

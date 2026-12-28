@@ -379,6 +379,15 @@ export function vaultText(target: VaultTarget, key: string, vars: Record<string,
   return t(target.file ? `vault.file.${key}` : `vault.${key}`, vars);
 }
 
+/** Shows a file or a folder of Public in the File Explorer. */
+export async function reveal(id: string, folder: boolean): Promise<void> {
+  try {
+    await api.reveal(id, folder);
+  } catch (err) {
+    toasts.show(errorText(err));
+  }
+}
+
 /** Hides the name of what has a password while it is locked, or the tags of a file, or shows them again. */
 export async function setHidden(target: VaultTarget, what: 'name' | 'tags', hidden: boolean): Promise<void> {
   try {

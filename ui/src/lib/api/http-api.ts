@@ -203,6 +203,10 @@ export class HttpApi implements LibraryApi {
     await post('/delete-policy', { zone, on });
   }
 
+  async reveal(id: string, folder: boolean): Promise<void> {
+    await post('/reveal', { id, folder });
+  }
+
   listJobs(): Promise<Job[]> {
     return get('/jobs');
   }

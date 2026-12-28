@@ -494,6 +494,8 @@ export interface LibraryApi {
   resolveTagRename(zone: ZoneRef, id: string, join: boolean): Promise<void>;
   deletePolicy(): Promise<DeletePolicy>;
   setDeletePolicy(zone: ZoneKind, on: boolean): Promise<void>;
+  /** Shows a file or a folder of Public in the File Explorer. */
+  reveal(id: string, folder: boolean): Promise<void>;
   /** Running jobs and the ones that finished in the last minute. */
   listJobs(): Promise<Job[]>;
   /** Pauses, resumes or cancels a job. Answers false when it was late for it. */

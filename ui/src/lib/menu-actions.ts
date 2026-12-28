@@ -18,11 +18,13 @@ import {
   editItemTitle,
   exportItems,
   renameFolder,
+  reveal,
   fileTarget,
   folderTarget,
   setHidden,
 } from './library-actions';
 import { dialogs, type VaultRequest, type VaultTarget } from './state/dialogs.svelte';
+import { hasNativeDialogs } from './native';
 import { library } from './state/library.svelte';
 import { tags } from './state/tags.svelte';
 import { view } from './state/view.svelte';
@@ -171,6 +173,21 @@ function hider(what: 'name' | 'tags', hide: string, show: string): Omit<MenuActi
   };
 }
 
+/** Public is made of real files, so any of them can be seen in the File Explorer. */
+function revealFolder(ctx: MenuContext): FolderNode | null {
+  const folder = ctx.folder;
+  return hasNativeDialogs() && folder && guardOf(folder) === 'public' && !folder.vault ? folder : null;
+}
+
+const revealAction: MenuAction = {
+  ...plain('reveal', 'folder'),
+  available: (ctx) => revealFolder(ctx) !== null,
+  run: (ctx) => {
+    const folder = revealFolder(ctx);
+    if (folder) void reveal(folder.id, true);
+  },
+};
+
 /** What can be done with the password a folder or a file has. */
 const vaultMenu: MenuAction[] = [
   { ...plain('changePassword', 'edit'), run: (ctx) => askPassword(ctx, 'change') },
@@ -206,6 +223,13 @@ export const MENU_ACTIONS: Record<MenuTarget, MenuAction[]> = {
       available: (ctx) => !ctx.item?.locked,
       run: (ctx) => void exportItems(ctx.itemIds?.() ?? [], ctx.zone, ctx.itemName),
     },
+    {
+      ...plain('reveal', 'folder'),
+      available: ({ item }) => hasNativeDialogs() && !!item && guardOf(item) === 'public' && !item.vault && !item.missing,
+      run: (ctx) => {
+        if (ctx.itemId) void reveal(ctx.itemId, false);
+      },
+    },
     { ...plain('tag', 'tag'), available: (ctx) => !ctx.item?.locked, run: (ctx) => (tags.editing = ctx.itemIds?.() ?? null) },
     { ...plain('move', 'move'), run: (ctx) => moveItems(ctx.itemIds?.() ?? [], ctx.itemName) },
     {
@@ -221,6 +245,7 @@ export const MENU_ACTIONS: Record<MenuTarget, MenuAction[]> = {
   ],
   folder: [
     { ...plain('open', 'folder'), run: (ctx) => ctx.open?.() },
+    revealAction,
     { ...plain('newFolder', 'plus'), available: (ctx) => !ctx.folder?.locked, run: (ctx) => newFolder(ctx.folder ?? null) },
     {
       ...plain('rename', 'edit'),
@@ -255,6 +280,7 @@ export const MENU_ACTIONS: Record<MenuTarget, MenuAction[]> = {
     { ...plain('newFolder', 'plus'), run: (ctx) => newFolder(ctx.folder ?? currentTarget()) },
     { ...plain('import', 'upload'), run: (ctx) => void importInto(ctx.folder ?? currentTarget()) },
     { ...plain('importFolder', 'folder'), run: (ctx) => void importInto(ctx.folder ?? currentTarget(), 'folders') },
+    revealAction,
     ...viewToggles,
     { ...selectionMenu(), available: (ctx) => ctx.selection !== undefined },
     { ...plain('selectAll', 'select'), available: (ctx) => ctx.selectAll !== undefined, run: (ctx) => ctx.selectAll?.() },

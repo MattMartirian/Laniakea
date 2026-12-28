@@ -116,6 +116,11 @@ fn a_folder_gets_a_password_opens_with_it_or_the_master_one_and_loses_it() {
         assert_eq!(app.files(&id), ["a.txt", "b.txt"]);
         assert_eq!(app.files("root"), ["a.txt", "b.txt"]);
         assert!(!app.library.join("Public/Trip").exists());
+        // There is nothing of it to show in the Explorer, open or not.
+        let inside = app.items(&id)[0]["id"].clone();
+        for body in [json!({ "id": id, "folder": true }), json!({ "id": inside, "folder": false })] {
+            assert_eq!(app.ask("/api/reveal", body).status, 404);
+        }
 
         app.post("/api/lock", json!({ "zone": lock }));
         let node = app.root(zone)["children"][0].clone();

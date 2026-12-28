@@ -55,6 +55,25 @@ fn folders_are_real_directories() {
 }
 
 #[test]
+fn what_is_in_public_can_be_found_on_the_disk_while_it_is_there() {
+    let (tmp, library, outside) = setup();
+    let trips = library.create_folder(PUBLIC_ROOT, "Trips").unwrap();
+    library.import(&trips, &[png(&outside.join("a, b.png"), 4, 4)], ImportMode::Copy).unwrap();
+    let cat = library.list_items(&query(&trips, ""), 0, 10).unwrap().items[0].id.clone();
+    let public = tmp.path().join("lib/Public");
+
+    assert_eq!(library.place_in_public(PUBLIC_ROOT, true).unwrap(), public);
+    assert_eq!(library.place_in_public(&trips, true).unwrap(), public.join("Trips"));
+    assert_eq!(library.place_in_public(&cat, false).unwrap(), public.join("Trips/a, b.png"));
+    for (id, folder) in [("zone-private", true), ("zone-hidden", true), (&*trips, false), (&*cat, true), ("nope", true), ("nope", false)] {
+        assert!(matches!(library.place_in_public(id, folder), Err(Error::NotFound)), "{id}");
+    }
+
+    fs::remove_file(public.join("Trips/a, b.png")).unwrap();
+    assert!(matches!(library.place_in_public(&cat, false), Err(Error::NotFound)));
+}
+
+#[test]
 fn import_copies_or_moves_and_keeps_what_it_cannot_read_as_a_plain_file() {
     let (tmp, library, outside) = setup();
     let a = png(&outside.join("a.png"), 40, 20);

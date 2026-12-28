@@ -450,6 +450,8 @@ export class MockApi implements LibraryApi {
     return this.runJob('delete', null, [...itemIds.map(dropItem), ...folderIds.map(dropFolder)]);
   }
 
+  async reveal(): Promise<void> {}
+
   async listJobs(): Promise<Job[]> {
     const now = Date.now();
     this.jobs = this.jobs.filter((e) => !e.job.finished || now - e.finishedAt < KEEP_FINISHED_MS);

@@ -1,6 +1,6 @@
 [package]
 name = "laniakea-worker"
-version = "0.1.0"
+version = "0.2.0-pre"
 edition.workspace = true
 publish.workspace = true
 description = "Laniakea media worker: decodes untrusted files in its own process, without keys (docs/process-isolation.md)"

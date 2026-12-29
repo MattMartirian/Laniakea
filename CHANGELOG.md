@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0 (not released yet)
+## 0.2.0 (preview, 2026-12-29)
 
 A library or a backup of 0.1.0 opens as it is. Nothing has to be encrypted again. Once 0.2 has opened a library, 0.1.0
 refuses to open it.
@@ -18,6 +18,7 @@ refuses to open it.
 - Covering what is on screen while another window is in use and something protected is open. It can be turned off.
 - "Show in File Explorer" for what is in Public.
 - Finding a library that moved, or one from another computer, from the first screen.
+- An installer for Windows, and a portable version that keeps everything in a `mydata` folder next to the program.
 
 **Security**
 

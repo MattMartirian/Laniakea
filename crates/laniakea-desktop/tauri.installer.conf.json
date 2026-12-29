@@ -1,0 +1,12 @@
+{
+  "bundle": {
+    "externalBin": ["../../target/bundle-programs/laniakea-worker", "../../target/bundle-programs/laniakea-guardian"],
+    "windows": {
+      "nsis": {
+        "installMode": "both",
+        "languages": ["English", "Spanish"],
+        "displayLanguageSelector": false
+      }
+    }
+  }
+}

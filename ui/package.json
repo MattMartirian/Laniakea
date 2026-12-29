@@ -1,13 +1,14 @@
 {
   "name": "laniakea-ui",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0-pre",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "desktop": "node scripts/desktop-dev.mjs",
     "dev:desktop": "vite --mode desktop",
     "build": "vite build",
+    "release": "node scripts/release.mjs",
     "preview": "vite preview",
     "check": "svelte-check --tsconfig ./tsconfig.json",
     "check:i18n": "node scripts/check-i18n.mjs",

@@ -1,6 +1,6 @@
 [package]
 name = "laniakea-guardian"
-version = "0.1.0"
+version = "0.2.0-pre"
 edition.workspace = true
 publish.workspace = true
 description = "Laniakea key guardian: holds zone keys in its own process and seals and opens file containers for the service (docs/process-isolation.md)"

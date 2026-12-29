@@ -3,7 +3,7 @@
 A private library for your files, on your own computer. Images, GIFs, videos, music and any other file, organized with folders and booru-style tags, with encrypted zones for what nobody else should see.
 
 > [!WARNING]
-> **Version 0.1.0: early development, not audited.** The storage format may still change and there is no installer yet. Don't trust it with the only copy of anything you can't afford to lose.
+> **Version 0.2.0 is a preview: early development, not audited.** Don't trust it with the only copy of anything you can't afford to lose.
 
 ## The idea
 
@@ -74,6 +74,15 @@ What a locked library still tells, like how many files there are and their sizes
 
 The details are in [docs/crypto-format.md](docs/crypto-format.md), [docs/protected-zones.md](docs/protected-zones.md), [docs/process-isolation.md](docs/process-isolation.md), [docs/backup.md](docs/backup.md) and [docs/transfers.md](docs/transfers.md).
 
+## Get it
+
+The [releases](https://github.com/MattMartirian/Laniakea/releases) have two versions for Windows. Neither is signed yet, so Windows warns about an unknown publisher; `SHA256SUMS.txt` has the hash of each file.
+
+- **Installer.** Installs the app for you or for everyone, and keeps its settings in `%LOCALAPPDATA%\Laniakea`.
+- **Portable.** Extract the whole zip and run `laniakea.exe`. It makes a `mydata` folder next to it and keeps everything there, so it can live on a USB drive.
+
+Version 0.1.0 cannot open a library once 0.2 has opened it. Make a backup first.
+
 ## Build it on Windows
 
 You need:
@@ -120,7 +129,7 @@ This builds the worker and the guardian and opens the app in debug. Changes in `
 | `crates/laniakea-desktop` | The window (Tauri and WebView2) |
 | `ui` | The interface (Svelte), see [ui/README.md](ui/README.md) |
 
-Conventions and checks are in [CONTRIBUTING.md](CONTRIBUTING.md).
+Conventions and checks are in [CONTRIBUTING.md](CONTRIBUTING.md), and how a release is made in [docs/release.md](docs/release.md).
 
 ### Written with AI
 
@@ -130,7 +139,7 @@ Most of the code is written with AI assistance, and that is worth knowing before
 
 What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
 
-Version 0.1.0 is the base library. Planned next, with no dates: saving links and notes, use from a phone on your own network, and an installer.
+Planned next, with no dates: saving links and notes, and use from a phone on your own network.
 
 ## License
 

@@ -1,6 +1,6 @@
 [package]
 name = "laniakea-core"
-version = "0.1.0"
+version = "0.2.0-pre"
 edition.workspace = true
 publish.workspace = true
 description = "Laniakea library model: storage layout, index, folders, items and thumbnails (no HTTP)"

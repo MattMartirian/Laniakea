@@ -59,6 +59,7 @@ impl Library {
         }
         // One that cannot be finished now does not keep the library closed: it is tried again next time.
         let _ = library.recover_transfers(crate::model::ZoneKind::Public);
+        let _ = library.clear_leftovers(crate::model::ZoneKind::Public);
         Ok(library)
     }
 

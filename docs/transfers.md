@@ -33,6 +33,10 @@ everything arrives or nothing does. The code is in `crates/laniakea-core/src/tra
 Locking for inactivity, or because the screen locked, waits while files go to or from a protected zone. Locking by hand,
 or because the computer sleeps, does not. A paused transfer is not waited for: it could keep the zones open for ever.
 
+Version 0.1 did not work this way, so a cut could leave copies behind. The first time a library of an earlier version is
+opened, and each of its zones is unlocked, what nobody can use is deleted: copies that were not finished, encrypted files
+the index does not name (their key is only there), and thumbnails of items that are gone (`leftovers.rs`).
+
 ## Pausing and cancelling
 
 Every task in the list can be paused, resumed and cancelled, also in the middle of a big file. The work asks whether to

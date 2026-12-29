@@ -77,9 +77,11 @@ jobs:
       - run: cargo clippy --workspace --all-targets -- -D warnings
       # The other program that is published (docs/release.md).
       - run: cargo clippy -p laniakea-desktop --features portable -- -D warnings
-      - run: mkdir -p ui/dist && cargo build -p laniakea-service -p laniakea-worker -p laniakea-guardian
+      # Not in bash: Git's own perl would come first there, and OpenSSL does not build with it.
+      - run: |
+          New-Item -ItemType Directory -Force ui/dist | Out-Null
+          cargo build -p laniakea-service -p laniakea-worker -p laniakea-guardian
         working-directory: v0.1.0
-        shell: bash
       - run: cargo test --workspace
         env:
           LANIAKEA_WORKER: ${{ github.workspace }}\target\debug\laniakea-worker.exe

@@ -59,6 +59,7 @@
   /** Loading the status, asking where the library goes, or showing it. */
   let phase = $state<'loading' | 'setup' | 'ready'>('loading');
   let suggested = $state('');
+  let portable = $state(false);
   /** Where the library was, when it is not there any more. */
   let lost = $state('');
 
@@ -89,6 +90,7 @@
   api.status().then(
     async (status) => {
       suggested = status.defaultLibrary;
+      portable = status.portable ?? false;
       lost = status.lost ?? '';
       if (status.library && status.setUp) void start();
       else {
@@ -178,7 +180,7 @@
 <a class="skip" href="#main">{t('app.skip')}</a>
 
 {#if phase === 'setup'}
-  <Wizard {suggested} {lost} onClose={() => void start()} />
+  <Wizard {suggested} {lost} {portable} onClose={() => void start()} />
 {:else if phase === 'ready'}
   <!-- The whole app fades in once the library is ready, instead of appearing in one frame. -->
   <div class="app-root" in:mFade={{ kind: 'view' }}>

@@ -11,6 +11,7 @@
   import { library } from '../lib/state/library.svelte';
 
   let path = $state('');
+  let portable = $state(false);
   let busy = $state(false);
   let error = $state('');
 
@@ -18,7 +19,7 @@
   // Read again whenever the library reloads, e.g. right after first run.
   $effect(() => {
     void library.version;
-    if (isLive) api.status().then((s) => (path = s.library ?? ''), () => {});
+    if (isLive) api.status().then((s) => ((path = s.library ?? ''), (portable = s.portable ?? false)), () => {});
   });
 
   async function change(): Promise<void> {
@@ -42,8 +43,8 @@
 <section class="library" aria-labelledby="library-settings-title">
   <h3 id="library-settings-title">{t('settings.library')}</h3>
   <code title={path}>{path}</code>
-  <p class="hint">{t('settings.library.hint')}</p>
-  {#if hasNativeDialogs()}
+  <p class="hint">{t(portable ? 'settings.library.portable' : 'settings.library.hint')}</p>
+  {#if hasNativeDialogs() && !portable}
     <button class="btn" type="button" disabled={busy} onclick={change}>
       {busy ? t('setup.busy') : t('settings.library.change')}
     </button>

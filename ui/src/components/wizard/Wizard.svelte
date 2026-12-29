@@ -25,7 +25,7 @@
   import { settings } from '../../lib/state/settings.svelte';
   import { THEMES } from '../../lib/themes';
 
-  let { onClose, preview = false, suggested = '', lost = '' }: { onClose: () => void; preview?: boolean; suggested?: string; lost?: string } = $props();
+  let { onClose, preview = false, suggested = '', lost = '', portable = false }: { onClose: () => void; preview?: boolean; suggested?: string; lost?: string; portable?: boolean } = $props();
 
   const STEPS = ['welcome', 'location', 'zones', 'master', 'confirm', 'zonepw', 'prefs', 'summary'] as const;
   type Step = (typeof STEPS)[number] | 'creating' | 'done' | 'extras' | 'restore' | 'find';
@@ -316,11 +316,11 @@
             </ul>
           {:else if step === 'location'}
             <h2 id="wizard-title">{t('wizard.location.title')}</h2>
-            <p class="lead">{t('wizard.location.body')}</p>
+            <p class="lead">{t(portable ? 'wizard.location.portable' : 'wizard.location.body')}</p>
             <span class="field-label">{t('wizard.location.field')}</span>
             <div class="path">
               <code title={folder}>{folder}</code>
-              {#if preview || hasNativeDialogs()}
+              {#if !portable && (preview || hasNativeDialogs())}
                 <button class="btn" type="button" onclick={() => void pick()}>{t('wizard.location.change')}</button>
               {/if}
             </div>
@@ -452,10 +452,10 @@
             <p class="lead">{t('wizard.restore.body')}</p>
             <RestoreBackup />
           {:else if step === 'find'}
-            <h2 id="wizard-title">{t(lost ? 'wizard.find.lost.title' : 'wizard.find.title')}</h2>
-            <p class="lead">{t(lost ? 'wizard.find.lost.body' : 'wizard.find.body')}</p>
+            <h2 id="wizard-title">{t(portable ? 'wizard.find.portable.title' : lost ? 'wizard.find.lost.title' : 'wizard.find.title')}</h2>
+            <p class="lead">{t(portable ? 'wizard.find.portable.body' : lost ? 'wizard.find.lost.body' : 'wizard.find.body')}</p>
             {#if lost}
-              <span class="field-label">{t('wizard.find.lost.field')}</span>
+              <span class="field-label">{t(portable ? 'wizard.location.field' : 'wizard.find.lost.field')}</span>
               <div class="path">
                 <code title={lost}>{lost}</code>
                 <button class="btn" type="button" disabled={opening} onclick={() => void openLibrary(lost)}>{t('wizard.find.retry')}</button>
@@ -511,7 +511,7 @@
       {#if settled === 'welcome'}
         <div class="entry">
           <button class="btn primary start" type="button" onclick={next}>{t('wizard.start')}</button>
-          {#if !preview && hasNativeDialogs()}
+          {#if !preview && !portable && hasNativeDialogs()}
             <button class="btn ghost" type="button" onclick={() => go('find', 1)}>{t('wizard.find')}</button>
             <button class="btn ghost" type="button" onclick={() => go('restore', 1)}>{t('wizard.restore')}</button>
           {/if}
@@ -525,8 +525,13 @@
         <button class="btn" type="button" disabled={backup.running} onclick={() => go('welcome', -1)}>{t('wizard.back')}</button>
         <span></span>
       {:else if step === 'find'}
-        <button class="btn" type="button" disabled={opening} onclick={() => go('welcome', -1)}>{t(lost ? 'wizard.find.new' : 'wizard.back')}</button>
-        {#if hasNativeDialogs()}
+        <!-- The portable program has no other place to start a new one. -->
+        {#if portable}
+          <span></span>
+        {:else}
+          <button class="btn" type="button" disabled={opening} onclick={() => go('welcome', -1)}>{t(lost ? 'wizard.find.new' : 'wizard.back')}</button>
+        {/if}
+        {#if hasNativeDialogs() && !portable}
           <button class="btn primary" type="button" disabled={opening} onclick={() => void find()}>{opening ? t('setup.busy') : t('wizard.find.pick')}</button>
         {:else}
           <span></span>

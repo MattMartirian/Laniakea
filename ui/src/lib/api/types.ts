@@ -249,6 +249,8 @@ export interface LibraryStatus {
   /** The library has its master password: first-run setup is done. */
   setUp: boolean;
   defaultLibrary: string;
+  /** The portable program: its library is always the one beside it. */
+  portable?: boolean;
 }
 
 /** What a move did to one item, or to a folder with everything in it. Between zones the id changes. */

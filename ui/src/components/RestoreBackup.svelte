@@ -24,6 +24,8 @@
   /** The folder of the library in use, if there is one. */
   let home = $state('');
   let folder = $state('');
+  /** The portable program only has the library beside it, so there is no folder to choose. */
+  let portable = $state(false);
   let into = $state<'merge' | 'replace'>('merge');
   let sure = $state(false);
   let current = $state('');
@@ -57,6 +59,7 @@
     (status) => {
       home = status.setUp ? (status.library ?? '') : '';
       folder ||= home;
+      portable = status.portable ?? false;
     },
     () => {},
   );
@@ -124,7 +127,9 @@
       <ul>{#each contents as line (line)}<li>{line}</li>{/each}</ul>
     </div>
     {#if hasLibrary}
-      <PathField label={t('backup.folder')} path={folder} empty={t('backup.folder.none')} disabled={locked} onpick={() => void pickTarget()} />
+      {#if !portable}
+        <PathField label={t('backup.folder')} path={folder} empty={t('backup.folder.none')} disabled={locked} onpick={() => void pickTarget()} />
+      {/if}
       {#if atHome}
         <p class="note">{t('backup.home')}</p>
         <fieldset class="choices" disabled={locked}>

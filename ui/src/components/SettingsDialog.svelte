@@ -265,27 +265,9 @@
             {#each PAGED_MODES as mode (mode)}
               {const size = $derived(settings.paging[mode])}
               {const custom = $derived(typedBy.includes(mode) || (size !== 0 && !PAGE_PRESETS.includes(size)))}
-              <div class="field">
+              <div class="field paging">
                 <span>{t(`view.mode.${mode}`)}</span>
-                <div class="paging">
-                  <Select
-                    label={t('settings.paging.for', { view: t(`view.mode.${mode}`) })}
-                    value={custom ? 'custom' : String(size)}
-                    options={[
-                      { value: '0', label: t('settings.paging.infinite') },
-                      ...PAGE_PRESETS.map((n) => ({ value: String(n), label: t('settings.paging.items', { count: n }) })),
-                      { value: 'custom', label: t('settings.paging.custom') },
-                    ]}
-                    onchange={(v) => {
-                      if (v === 'custom') {
-                        typedBy = [...typedBy, mode];
-                        if (size === 0) settings.setPageSize(mode, 200);
-                        return;
-                      }
-                      typedBy = typedBy.filter((m) => m !== mode);
-                      settings.setPageSize(mode, Number(v));
-                    }}
-                  />
+                <div class="paging-controls">
                   {#if custom}
                     <input
                       class="amount"
@@ -302,6 +284,27 @@
                       }}
                     />
                   {/if}
+                  <div class="paging-pick">
+                    <Select
+                      compact
+                      label={t('settings.paging.for', { view: t(`view.mode.${mode}`) })}
+                      value={custom ? 'custom' : String(size)}
+                      options={[
+                        { value: '0', label: t('settings.paging.infinite') },
+                        ...PAGE_PRESETS.map((n) => ({ value: String(n), label: t('settings.paging.items', { count: n }) })),
+                        { value: 'custom', label: t('settings.paging.custom') },
+                      ]}
+                      onchange={(v) => {
+                        if (v === 'custom') {
+                          typedBy = [...typedBy, mode];
+                          if (size === 0) settings.setPageSize(mode, 200);
+                          return;
+                        }
+                        typedBy = typedBy.filter((m) => m !== mode);
+                        settings.setPageSize(mode, Number(v));
+                      }}
+                    />
+                  </div>
                 </div>
               </div>
             {/each}
@@ -793,14 +796,35 @@
   .minutes .input {
     width: 80px;
   }
-  .paging {
+  /* One row per view: its name, then what it does, aligned down the card. */
+  .list > .paging {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 0;
+  }
+  .list > .paging + .paging {
+    border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+  }
+  .paging > span {
+    margin: 0;
+  }
+  .paging > * + * {
+    margin-top: 0;
+  }
+  .paging-controls {
     display: flex;
     align-items: center;
     gap: 8px;
   }
+  .paging-pick {
+    width: 220px;
+  }
   .amount {
     width: 84px;
-    padding: 6px 8px;
+    height: 30px;
+    padding: 0 8px;
     color: var(--text);
     background: var(--surface-1);
     border: 1px solid var(--border);

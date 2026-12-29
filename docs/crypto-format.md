@@ -118,6 +118,10 @@ PRAGMA secure_delete = ON;
 
 `KEK = Argon2id v1.3(password, salt, ...)`, label `backup-slot`, context `backup id || m_kib || t || p || salt`. The backup key is 32 random bytes made for that one file. The container (section 2) is of kind 3, its file id is the backup id, and its offsets count from the end of this header. The limits on `m`, `t` and `p` are those of section 3. What the stream holds is described in [backup.md](backup.md).
 
-## 6. Versioning
+## 6. Examples
+
+[crypto-format-examples.json](crypto-format-examples.json) has one of each: a master header, a zone header, wrapped file keys, five file containers and a backup, with the passwords, keys and contents that go with them. They let another program check that it reads the format well. They were made from this document alone, with other libraries (libsodium, the reference Argon2 and OpenSSL), and a test opens them. Their keys, ids, salts and nonces are bytes that count up, and never belonged to anybody.
+
+## 7. Versioning
 
 Every format starts with a magic and a version, and the version is inside the associated data of everything that format protects. A reader that finds a newer version stops and reports it (INV-D3).

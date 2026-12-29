@@ -19,4 +19,4 @@ Laniakea puts security first, speed second and vitality third. Keep that order w
 
 ## Never commit secrets
 
-No passwords, keys, recovery material, zone headers or indexes, even as a test fixture. Tests create throwaway data in temporary folders.
+No passwords, keys, recovery material, zone headers or indexes, even as a test fixture. Tests create throwaway data in temporary folders. The only exception is `docs/crypto-format-examples.json`, the published examples of the format, whose keys are bytes that count up.

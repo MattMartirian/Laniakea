@@ -9,6 +9,11 @@ description = "Laniakea desktop window (Tauri v2): starts the service and shows 
 name = "laniakea"
 path = "src/main.rs"
 
+[features]
+# The portable program: everything it keeps goes in a `mydata` folder beside it (docs/release.md). It is decided when it is
+# built, so no missing file or odd folder can make it write in the user's profile, or the installed one beside itself.
+portable = []
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 

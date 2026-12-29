@@ -75,6 +75,8 @@ jobs:
       - run: cargo build -p laniakea-worker -p laniakea-guardian
       # The desktop crate included, here and only here: this is the system the app runs on.
       - run: cargo clippy --workspace --all-targets -- -D warnings
+      # The other program that is published (docs/release.md).
+      - run: cargo clippy -p laniakea-desktop --features portable -- -D warnings
       - run: mkdir -p ui/dist && cargo build -p laniakea-service -p laniakea-worker -p laniakea-guardian
         working-directory: v0.1.0
         shell: bash

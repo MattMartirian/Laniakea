@@ -28,12 +28,14 @@ async fn status(State(state): State<Shared>) -> Json<Value> {
     let current = state.library().map(|l| l.root().to_owned());
     let config = crate::config::Config::load(&state.config_path);
     // One that is not where it was: it moved, or its drive is not connected.
-    let lost = if current.is_none() { config.library } else { None };
+    let is_library = |root: &PathBuf| !state.portable || crate::protected::is_set_up(&laniakea_core::Layout::new(root));
+    let lost = if current.is_none() { state.configured_library().filter(is_library) } else { None };
     Json(json!({
         "library": current,
         "lost": lost,
         "setUp": state.is_set_up(),
         "defaultLibrary": state.default_library,
+        "portable": state.portable,
         "format": laniakea_core::FORMAT,
         "masterUnlocksSingle": state.master_unlocks_single.load(std::sync::atomic::Ordering::Relaxed),
         "permanentDelete": config.permanent_delete,
@@ -46,6 +48,11 @@ struct ChooseLibrary {
     path: PathBuf,
 }
 
+/// The portable program only has the library beside it.
+fn require_own(state: &Shared, root: &std::path::Path) -> ApiResult<()> {
+    if state.may_use(root) { Ok(()) } else { Err(ApiError(StatusCode::CONFLICT, "portable_library")) }
+}
+
 /// Switches to a library that already exists in the chosen folder (or its `Laniakea` subfolder) and
 /// remembers it. A new library is made by the first-run setup, with its master password; this never
 /// makes one, so a folder cannot end up as a library nobody can unlock. The wizard uses it too, for a library
@@ -55,12 +62,13 @@ async fn choose_library(State(state): State<Shared>, Json(body): Json<ChooseLibr
     if state.setup_busy.load(std::sync::atomic::Ordering::SeqCst) {
         return Err(ApiError(StatusCode::CONFLICT, "setup_busy"));
     }
-    let config_path = state.config_path.clone();
+    let (config_path, own) = (state.config_path.clone(), state.clone());
     let opened = tokio::task::spawn_blocking(move || {
         let root = library_location(&body.path).map_err(|err| match err.kind() {
             std::io::ErrorKind::InvalidInput => ApiError(StatusCode::BAD_REQUEST, "invalid_path"),
             _ => ApiError(StatusCode::CONFLICT, "not_a_library"),
         })?;
+        require_own(&own, &root)?;
         if !crate::protected::is_set_up(&laniakea_core::Layout::new(&root)) {
             return Err(ApiError(StatusCode::CONFLICT, "not_a_library"));
         }
@@ -110,6 +118,7 @@ fn require_first_run(state: &Shared) -> ApiResult<()> {
 /// Looks at a folder the wizard may use (empty, writable, enough space). Changes nothing.
 async fn setup_check(State(state): State<Shared>, Json(body): Json<SetupCheckBody>) -> ApiResult<Json<Value>> {
     require_first_run(&state)?;
+    require_own(&state, &body.path)?;
     let check = tokio::task::spawn_blocking(move || crate::setup::check_folder(&body.path))
         .await
         .map_err(|_| ApiError(StatusCode::INTERNAL_SERVER_ERROR, "panic"))?
@@ -132,6 +141,7 @@ struct SetupBody {
 /// Creates the library in the chosen folder with its master password and both protected zones.
 async fn setup_library(State(state): State<Shared>, Json(body): Json<SetupBody>) -> ApiResult<Json<Value>> {
     require_first_run(&state)?;
+    require_own(&state, &body.path)?;
     // One setup at a time: a second call while one runs would race it for the same folder.
     if state.setup_busy.swap(true, std::sync::atomic::Ordering::SeqCst) {
         return Err(ApiError(StatusCode::CONFLICT, "setup_busy"));

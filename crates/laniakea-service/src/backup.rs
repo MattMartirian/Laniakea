@@ -42,6 +42,8 @@ pub enum Problem {
     InsideLibrary,
     /// The backup is inside the library it would replace.
     WouldBeDeleted,
+    /// The portable program only has the library beside it.
+    Portable,
     /// The folder to restore into has something in it.
     NotEmpty,
     NoSpace,
@@ -68,6 +70,7 @@ impl Problem {
             Problem::InvalidPath => "invalid_path",
             Problem::InsideLibrary => "backup_inside_library",
             Problem::WouldBeDeleted => "backup_would_be_deleted",
+            Problem::Portable => "portable_library",
             Problem::NotEmpty => "folder_not_empty",
             Problem::NoSpace => "folder_no_space",
             Problem::InUse => "library_in_use",
@@ -425,6 +428,9 @@ pub fn restore(state: &Shared, request: Restore) -> Result<(), Problem> {
         let current;
         let folder = if request.into == Into::Folder {
             let folder = request.folder.as_deref().filter(|f| f.is_absolute() && !f.is_file()).ok_or(Problem::InvalidPath)?;
+            if !state.may_use(folder) {
+                return Err(Problem::Portable);
+            }
             if !laniakea_core::can_restore_into(folder) {
                 return Err(Problem::NotEmpty);
             }

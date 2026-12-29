@@ -2,7 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::net::SocketAddr;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, RwLock};
 
@@ -19,6 +19,8 @@ pub struct State {
     pub host: String,
     pub config_path: PathBuf,
     pub default_library: PathBuf,
+    /// `default_library` is the only one this program uses (see `Options::portable`).
+    pub portable: bool,
     pub library: RwLock<Option<Arc<Library>>>,
     /// Single-use secret that turns the desktop window into a session.
     pub launch_token: Mutex<Option<String>>,
@@ -55,7 +57,7 @@ pub type Shared = Arc<State>;
 
 impl State {
     /// A service that answers at `addr`, with no library open yet.
-    pub fn new(addr: SocketAddr, config_path: PathBuf, default_library: PathBuf, launch_token: String) -> State {
+    pub fn new(addr: SocketAddr, config_path: PathBuf, default_library: PathBuf, portable: bool, launch_token: String) -> State {
         let thumb_jobs = std::thread::available_parallelism().map_or(2, |n| n.get().saturating_sub(1).clamp(1, 4));
         State {
             origin: format!("http://{addr}"),
@@ -63,6 +65,7 @@ impl State {
             master_unlocks_single: AtomicBool::new(Config::load(&config_path).master_unlocks_single),
             config_path,
             default_library,
+            portable,
             library: RwLock::new(None),
             launch_token: Mutex::new(Some(launch_token)),
             sessions: Default::default(),
@@ -114,6 +117,17 @@ impl State {
 }
 
 impl State {
+    /// Where the library is, if it is known. The portable program does not go by the path it wrote down: its drive may have
+    /// another letter today.
+    pub fn configured_library(&self) -> Option<PathBuf> {
+        if self.portable { Some(self.default_library.clone()) } else { Config::load(&self.config_path).library }
+    }
+
+    /// Whether this program may use the library in `root`: the portable one only has its own.
+    pub fn may_use(&self, root: &Path) -> bool {
+        !self.portable || root == self.default_library
+    }
+
     /// True once the open library has its master password: first-run setup is done. With no library open
     /// (first run, or one that failed to open) it is false.
     pub fn is_set_up(&self) -> bool {

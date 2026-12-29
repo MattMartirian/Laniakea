@@ -64,7 +64,8 @@ fn no_answer_of_the_api_may_be_cached() {
 fn starting_the_app_clears_what_an_earlier_version_left_in_the_cache() {
     let tmp = tempfile::tempdir().unwrap();
     let runtime = tokio::runtime::Runtime::new().unwrap();
-    let running = runtime.block_on(start(Options { config_dir: tmp.path().join("service"), default_library: tmp.path().join("default") })).unwrap();
+    let running =
+        runtime.block_on(start(Options { config_dir: tmp.path().join("service"), default_library: tmp.path().join("default"), portable: false })).unwrap();
     let token = running.launch_url.split("token=").nth(1).unwrap();
     let (_, headers, _) = fetch(running.addr, &format!("/launch?token={token}"), "", "");
     assert!(headers.contains("clear-site-data: \"cache\""), "{headers}");

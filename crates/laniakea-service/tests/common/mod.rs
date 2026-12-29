@@ -50,7 +50,7 @@ pub fn open(config_dir: &Path, default_library: &Path) -> (tokio::runtime::Runti
 /// The same, with what the desktop app tells when the computer is left.
 pub fn open_with_lock(config_dir: &Path, default_library: &Path) -> (tokio::runtime::Runtime, SocketAddr, String, AutoLock) {
     let runtime = tokio::runtime::Runtime::new().unwrap();
-    let running = runtime.block_on(start(Options { config_dir: config_dir.to_owned(), default_library: default_library.to_owned() })).unwrap();
+    let running = runtime.block_on(start(Options { config_dir: config_dir.to_owned(), default_library: default_library.to_owned(), portable: false })).unwrap();
     let token = running.launch_url.split("token=").nth(1).unwrap().to_owned();
     let reply = call(running.addr, "GET", &format!("/launch?token={token}"), None, None);
     (runtime, running.addr, reply.cookie.expect("a session cookie"), running.auto_lock)

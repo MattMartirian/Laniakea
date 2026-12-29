@@ -527,7 +527,7 @@ mod tests {
 
     /// A service state around the library in `dir`, with its zones made and Private open for session "a".
     fn state_with_private_open(dir: &std::path::Path) -> (State, String) {
-        let state = State::new(([127, 0, 0, 1], 1).into(), dir.join("config.json"), dir.join("default"), String::new());
+        let state = State::new(([127, 0, 0, 1], 1).into(), dir.join("config.json"), dir.join("default"), false, String::new());
         let library = Library::open(&dir.join("library")).unwrap();
         let layout = Layout::new(library.root());
         setup(&state.guardian, &layout, b"master", None, Some(b"own"), FLOOR).unwrap();

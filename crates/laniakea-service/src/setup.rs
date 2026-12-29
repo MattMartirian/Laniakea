@@ -55,7 +55,7 @@ fn nearest_existing(path: &Path) -> Option<&Path> {
 /// True when a folder, and a file inside it, can be made and removed under `dir`. A folder is probed rather
 /// than a file because the nearest existing parent of a new library is often a drive root such as `C:\`,
 /// where an ordinary Windows user may create folders but not files. The library is made as folders there.
-fn writable(dir: &Path) -> bool {
+pub fn writable(dir: &Path) -> bool {
     let mut bytes = [0u8; 6];
     if getrandom::fill(&mut bytes).is_err() {
         return false;

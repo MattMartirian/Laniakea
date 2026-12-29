@@ -179,7 +179,7 @@ mod tests {
     use crate::jobs::JobKind;
 
     fn state(home: &std::path::Path) -> Shared {
-        Arc::new(State::new(([127, 0, 0, 1], 1).into(), home.join("config.json"), home.join("library"), String::new()))
+        Arc::new(State::new(([127, 0, 0, 1], 1).into(), home.join("config.json"), home.join("library"), false, String::new()))
     }
 
     #[test]

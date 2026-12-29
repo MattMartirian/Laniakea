@@ -105,7 +105,11 @@ fn serve_a_library_of_heavy_pngs_for_a_manual_check() {
     fs::create_dir(&source).unwrap();
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let running = runtime
-        .block_on(laniakea_service::start(laniakea_service::Options { config_dir: config.clone(), default_library: tmp.path().join("default") }))
+        .block_on(laniakea_service::start(laniakea_service::Options {
+            config_dir: config.clone(),
+            default_library: tmp.path().join("default"),
+            portable: false,
+        }))
         .unwrap();
     let token = running.launch_url.split("token=").nth(1).unwrap().to_owned();
     let cookie = call(running.addr, "GET", &format!("/launch?token={token}"), None, None).cookie.unwrap();

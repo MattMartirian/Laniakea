@@ -14,7 +14,8 @@ fn a_clean_service_is_ready_and_answers_at_once() {
     let tmp = tempfile::tempdir().unwrap();
     let runtime = tokio::runtime::Runtime::new().unwrap();
     let began = Instant::now();
-    let running = runtime.block_on(start(Options { config_dir: tmp.path().join("service"), default_library: tmp.path().join("default") })).unwrap();
+    let running =
+        runtime.block_on(start(Options { config_dir: tmp.path().join("service"), default_library: tmp.path().join("default"), portable: false })).unwrap();
     let started = began.elapsed();
 
     let token = running.launch_url.split("token=").nth(1).unwrap();

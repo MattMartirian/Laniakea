@@ -18,7 +18,7 @@ mod state;
 
 use std::io;
 use std::net::{Ipv4Addr, SocketAddr};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use axum::Router;
@@ -40,7 +40,14 @@ pub struct Options {
     pub config_dir: PathBuf,
     /// Library folder offered on first run.
     pub default_library: PathBuf,
+    /// The library can only be `default_library`, wherever that folder is today: the portable program carries it along.
+    pub portable: bool,
 }
+
+/// The folder of the portable program, next to it. It is the library itself, plus [`PORTABLE_APP`].
+pub const PORTABLE_DIR: &str = "mydata";
+/// What is of the program and not of the library, inside [`PORTABLE_DIR`]: the service's settings and the window's profile.
+const PORTABLE_APP: &str = "app";
 
 impl Options {
     /// Per-user defaults (GDD 5.5): settings in `%LOCALAPPDATA%\Laniakea`,
@@ -57,7 +64,24 @@ impl Options {
             // cannot end in a space.
             base = PathBuf::from(home.to_string_lossy().trim());
         }
-        Options { config_dir: base.join("service"), default_library: base.join("Library") }
+        Options { config_dir: base.join("service"), default_library: base.join("Library"), portable: false }
+    }
+
+    /// Everything in a `mydata` folder in `beside`, where the portable program is, and nothing in the user's profile.
+    /// The folder is made here. One that cannot be written to is an error: falling back to another place would leave
+    /// files on a computer that was only borrowed.
+    pub fn portable(beside: &Path) -> io::Result<Options> {
+        let root = beside.join(PORTABLE_DIR);
+        std::fs::create_dir_all(root.join(PORTABLE_APP))?;
+        if !setup::writable(&root) {
+            return Err(io::ErrorKind::PermissionDenied.into());
+        }
+        Ok(Options { config_dir: root.join(PORTABLE_APP).join("service"), default_library: root, portable: true })
+    }
+
+    /// Where the window keeps its profile (view settings, cache). `None` leaves it in its usual place.
+    pub fn window_profile(&self) -> Option<PathBuf> {
+        self.portable.then(|| self.default_library.join(PORTABLE_APP).join("window"))
     }
 }
 
@@ -99,15 +123,20 @@ pub async fn start(options: Options) -> io::Result<Running> {
     let config_path = options.config_dir.join("config.json");
     let token = secret();
 
-    let state = Arc::new(State::new(addr, config_path.clone(), options.default_library, token.clone()));
+    let state = Arc::new(State::new(addr, config_path, options.default_library, options.portable, token.clone()));
 
     // A library that fails to open (moved drive, newer format) leaves the
     // service running without one; the UI then asks where it is.
     let opening = state.clone();
     tokio::spawn(async move {
-        if let Some(root) = Config::load(&config_path).library {
-            // One that is gone is not opened: that would make an empty one in its place.
-            let open = move || laniakea_core::Layout::exists(&root).then(|| laniakea_core::Library::open(&root));
+        if let Some(root) = opening.configured_library() {
+            // One that is gone is not opened: that would make an empty one in its place. The portable one is made at once,
+            // so its folders are there from the first run, and the wizard finishes it.
+            let portable = opening.portable;
+            let open = move || {
+                let library = (portable || laniakea_core::Layout::exists(&root)).then(|| laniakea_core::Library::open(&root));
+                library.filter(|_| !portable || protected::is_set_up(&laniakea_core::Layout::new(&root)))
+            };
             if let Ok(Some(Ok(library))) = tokio::task::spawn_blocking(open).await {
                 opening.set_library(library);
             }

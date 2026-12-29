@@ -11,6 +11,8 @@
 
 #[cfg(windows)]
 mod leaving;
+#[cfg(feature = "portable")]
+mod portable;
 
 use std::time::Duration;
 
@@ -68,12 +70,28 @@ fn lock_when_left(app: tauri::AppHandle, auto_lock: laniakea_service::AutoLock) 
     });
 }
 
+#[cfg(not(feature = "portable"))]
+fn options() -> laniakea_service::Options {
+    laniakea_service::Options::for_current_user()
+}
+
+/// The portable program does not start without its folder: it has nowhere else to keep things.
+#[cfg(feature = "portable")]
+fn options() -> laniakea_service::Options {
+    portable::options().unwrap_or_else(|why| {
+        portable::say(why);
+        std::process::exit(1)
+    })
+}
+
 fn main() {
     laniakea_service::keep_memory_off_disk();
+    let options = options();
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .setup(|app| {
-            let running = tauri::async_runtime::block_on(laniakea_service::start(laniakea_service::Options::for_current_user()))?;
+        .setup(move |app| {
+            let profile = options.window_profile();
+            let running = tauri::async_runtime::block_on(laniakea_service::start(options))?;
             if std::env::var_os(DEV_URL).is_some() && running.addr.port() != laniakea_service::PREFERRED_PORT {
                 eprintln!("Port {} is taken (another Laniakea?): the dev server cannot reach this service.", laniakea_service::PREFERRED_PORT);
             }
@@ -109,7 +127,7 @@ fn main() {
             )?;
 
             let allowed = launch.origin();
-            let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(launch))
+            let mut window = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(launch))
                 .title("Laniakea")
                 .inner_size(1280.0, 820.0)
                 .min_inner_size(720.0, 480.0)
@@ -121,8 +139,11 @@ fn main() {
                 .visible(false)
                 .background_color(START_BACKGROUND)
                 // Links elsewhere never open inside the app window.
-                .on_navigation(move |url| url.origin() == allowed)
-                .build()?;
+                .on_navigation(move |url| url.origin() == allowed);
+            if let Some(profile) = profile {
+                window = window.data_directory(profile);
+            }
+            let window = window.build()?;
             let page = app.handle().clone();
             running.auto_lock.when_idle(move || drop(page.emit("zones-locked", ())));
             #[cfg(windows)]

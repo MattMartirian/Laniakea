@@ -3,9 +3,8 @@
 Status: built and tested, including the first-run wizard (see "First-run setup" below). There is no recovery
 key and there will not be one (decided 2026-12-22). Built: the registry, the master key and zone headers with copies, the
 guardian opening and locking zones per session, the encrypted index, import, reading, locking that clears
-everything on screen and in memory, moving between zones (the copy is verified before the original goes; zone
-to zone passes through the service's memory, a piece at a time, because the guardian has no re-wrap between zones), a trash of its
-own per zone, renaming and titling, tags in each zone's index (listed together, renamed, deleted and recoloured
+everything on screen and in memory, moving between zones (the copy is verified before the original goes; from one
+protected zone to another the file goes as it is and only its key is wrapped again), a trash of its own per zone, renaming and titling, tags in each zone's index (listed together, renamed, deleted and recoloured
 across the zones a session has open, colours caught up after an unlock), changing the master password, giving a
 zone its own password or taking it away, and a test that scans the whole library after a lock for any trace.
 Folders and files with a password of their own are sections 5 and 6. Everything listed in this document is now built except what section 4
@@ -322,3 +321,26 @@ folder has to be open to see it. What differs:
   Selected among others, it is the one left out of an export or of a change of tags while it is locked.
 - **On screen,** opening it asks for the password in the viewer. Locking it closes the viewer.
 
+## 7. What can be seen without the password
+
+Encryption hides what the files are, not that they are there. Somebody with the drive in hand, or another program on the
+computer, can tell this from a locked library:
+
+- **How many files** each zone has, and each folder with a password of its own. Every item is one file in `data`, and every
+  thumbnail one in `thumbs`.
+- **The size of each one**, to the byte: the container adds a header and a tag per block, and nothing hides the length. A
+  file that is known to somebody could be guessed by its size.
+- **When each one got there**: the dates of the file on the disk are those of the import or the move. The original date is
+  only inside the index.
+- **How many are in the trash** of each zone, their sizes and when they were deleted.
+- **Which directory is Private and which is Hidden**, and which folders with a password are inside which others
+  (`zones.json`). Every library has both zones, so that says nothing about whether they are used, but the number of files
+  does.
+- **How big the index is**, which grows with the number of files and tags.
+- **Everything about Public**: its files, and in `index/public.db` its tags and titles, readable. There are also the names
+  of folders with a password of their own in it, and the names and tags of such files, unless the user hides them.
+- **Where the library is**: the settings of the app say it, outside the library.
+
+What cannot be told: the names, types, contents, tags, folders and original dates of what is protected, whether two files
+of the same size are the same, and whether a password that was tried is close to the right one. To hide the rest too, keep the library on a
+drive that is encrypted whole, with BitLocker for example.

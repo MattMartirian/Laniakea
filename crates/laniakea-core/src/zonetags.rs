@@ -40,7 +40,7 @@ impl Library {
     }
 
     /// Takes `tag` off items of Public and of the open zones. The orphan question is only asked for Public's
-    /// tags; a zone's tags with no files stay until a later step lets the user manage them.
+    /// tags; a zone's tags with no files stay until the user deletes them.
     pub fn untag_items_across(&self, item_ids: &[String], tag: &str, open: &[ZoneKind]) -> Result<Vec<String>> {
         let name = check_tag_name(tag)?;
         let mut orphans = Vec::new();
@@ -63,7 +63,7 @@ impl Library {
     }
 
     /// Renames a tag in Public and in every open zone that has it, so the name stays in step. A zone that is
-    /// locked keeps its old name until a later step reconciles it on unlock.
+    /// locked keeps its old name until it opens (`tagsync.rs`).
     pub fn rename_tag_across(&self, old: &str, new: &str, open: &[ZoneKind]) -> Result<TagInfo> {
         let (old, new) = (check_tag_name(old)?, check_tag_name(new)?);
         // Which open protected zones hold the tag now, so one of them can keep the rename for a locked zone.

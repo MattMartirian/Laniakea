@@ -75,7 +75,7 @@ No network service, no remote key storage, no custom cryptography (only the audi
 
 - `unlock` (zone header and password; the password arrives as the payload and is wiped), `lock`, `lock_all`.
 - `new_file_key`: a random file key, wrapped by the zone key and bound to zone and file ids; the
-  service stores the wrapped key in the index. Folder keys (the middle of the hierarchy) come later.
+  service stores the wrapped key in the index.
 - `seal` and `open`: encrypt and decrypt a small container (a thumbnail) with a wrapped file key. A wrong file id,
   stream or key, or a modified byte, is `corrupt`; nothing reveals which.
 - `seal_begin`, `seal_more`, `seal_end`: the same for the content of a file, which comes in pieces of 1 MiB. The nonces and

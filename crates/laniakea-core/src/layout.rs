@@ -7,11 +7,9 @@
 //!   index/public.db    index of the Public zone (SQLite)
 //!   index/thumbs/      generated thumbnails of Public items
 //!   zones.json         kind and random folder name of each protected zone (no secrets)
-//!   <random>/          one protected zone (see zones.rs)
+//!   <random>/          one protected zone, or one folder or file with a password of its own (see zones.rs)
 //!   trash/<id>/        deleted files and folders, until purged (GDD 5.6)
 //! ```
-//!
-//! Private and Hidden zones arrive in 0.2 and 0.3 as randomly named folders.
 
 use std::fs;
 use std::path::{Path, PathBuf};

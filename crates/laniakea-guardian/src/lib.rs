@@ -6,9 +6,9 @@
 //! media worker's frame (a JSON header and a payload), over the guardian's
 //! stdin and stdout, which are anonymous pipes only the service holds.
 //!
-//! First version: file keys are wrapped directly by the zone key (folder keys come
-//! later), and the service receives the zone's index key, so it can open that
-//! zone's index database. Closing that gap is a follow-up.
+//! File keys are wrapped directly by the key of their zone, or by that of the folder
+//! or file with a password of its own. The service receives the zone's index key, so
+//! it can open that zone's index database. Closing that gap is a follow-up.
 
 pub mod client;
 pub mod memory;

@@ -1,8 +1,7 @@
 <script lang="ts">
   /**
-   * First-run wizard. VISUAL ONLY for now: nothing is sent to the service and nothing is written, so it can
-   * be judged on its looks first (docs/protected-zones.md). It is a full-window flow that cannot be skipped;
-   * `onClose` exists for the devtool preview and for the final "go to the app".
+   * First-run wizard (docs/protected-zones.md). It is a full-window flow that cannot be skipped: `onClose` is for the
+   * final "go to the app" and for the devtool preview, which sends nothing to the service and writes nothing.
    */
   import { onDestroy, tick, untrack } from 'svelte';
   import ErrorText from '../ErrorText.svelte';

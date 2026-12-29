@@ -70,6 +70,8 @@ The formats it can show, and why some are missing, are in [docs/formats.md](docs
 
 It does not protect you from malware running while a zone is unlocked, from someone looking at your screen, or from old blocks an SSD may keep after a file is deleted. While a zone is unlocked, the service also holds the key of that zone's index (names and tags, not contents).
 
+What a locked library still tells, like how many files there are and their sizes, is in [docs/protected-zones.md](docs/protected-zones.md#7-what-can-be-seen-without-the-password). To report a problem, see [SECURITY.md](SECURITY.md).
+
 The details are in [docs/crypto-format.md](docs/crypto-format.md), [docs/protected-zones.md](docs/protected-zones.md), [docs/process-isolation.md](docs/process-isolation.md), [docs/backup.md](docs/backup.md) and [docs/transfers.md](docs/transfers.md).
 
 ## Build it on Windows
@@ -125,6 +127,8 @@ Conventions and checks are in [CONTRIBUTING.md](CONTRIBUTING.md).
 Most of the code is written with AI assistance, and that is worth knowing before you trust it. Changes are kept small so they can be reviewed, the security-critical parts get the most scrutiny, and tests run on every change. None of that replaces an external audit, which has not happened.
 
 ## Where it is going
+
+What changed in each version is in [CHANGELOG.md](CHANGELOG.md).
 
 Version 0.1.0 is the base library. Planned next, with no dates: saving links and notes, use from a phone on your own network, and an installer.
 

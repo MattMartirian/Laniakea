@@ -77,6 +77,7 @@ async fn start_move(State(state): State<Shared>, headers: HeaderMap, Json(body):
     };
     let zone = plan.most_private_zone();
     let id = state.jobs.add(JobKind::Move, Some(folder), zone, plan.total());
+    state.jobs.set_bytes(&id, plan.bytes());
     let (job, library) = (id.clone(), library(&state)?);
     let told = told_zone(&library, zone);
     tokio::task::spawn_blocking(move || {
@@ -158,6 +159,7 @@ async fn undo_move(State(state): State<Shared>, headers: HeaderMap, Json(body): 
     let zones = plans.iter().map(MovePlan::most_private_zone).chain(body.new_tags.iter().map(|tags| tags.zone));
     let zone = zones.fold(ZoneKind::Public, |least, zone| if least.is_more_visible_than(zone) { zone } else { least });
     let id = state.jobs.add(JobKind::Move, None, zone, plans.iter().map(MovePlan::total).sum());
+    state.jobs.set_bytes(&id, plans.iter().map(MovePlan::bytes).sum());
     let (job, library) = (id.clone(), library(&state)?);
     tokio::task::spawn_blocking(move || {
         let sealer = GuardianSealer(state.clone());

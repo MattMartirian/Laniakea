@@ -196,7 +196,7 @@ impl Library {
     pub(crate) fn write_sealed(&self, zone: ZoneKind, folder_id: &str, c: &Carried, from: &mut dyn Read, sealer: &dyn Sealer) -> Result<String> {
         let _files = self.files_lock();
         let id = ids::new_id();
-        let (wrapped, hash) = self.seal_verified(zone, &id, from, sealer, &|| Ok(()))?;
+        let (wrapped, hash) = self.seal_verified(zone, &id, from, sealer, &|_| Ok(()))?;
         let inserted = self.with_zone(zone, |conn| {
             if hash != c.hash {
                 return Err(Error::VerifyFailed);

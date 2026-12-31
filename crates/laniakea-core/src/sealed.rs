@@ -115,7 +115,7 @@ impl<S: Sealer> Seek for SealedReader<S> {
     }
 }
 
-/// Hands `from` over piece by piece, asking before each one. Returns the hash of all of it.
+/// Hands `from` over piece by piece, asking before each one is handed over. Returns the hash of all of it.
 pub(crate) fn pump(from: &mut dyn Read, check: Check, mut to: impl FnMut(&[u8]) -> Result<()>) -> Result<String> {
     let mut hasher = blake3::Hasher::new();
     let mut piece = Zeroizing::new(vec![0; PIECE]);
@@ -125,7 +125,7 @@ pub(crate) fn pump(from: &mut dyn Read, check: Check, mut to: impl FnMut(&[u8]) 
             Err(err) if err.kind() == io::ErrorKind::Interrupted => continue,
             done => done?,
         };
-        check()?;
+        check(n as u64)?;
         hasher.update(&piece[..n]);
         to(&piece[..n])?;
     }
@@ -234,7 +234,7 @@ mod tests {
         for bytes in [&whole[..48 + 20 * (65_536 + 16)], &whole[..whole.len() - 1], &changed] {
             fs::write(&path, bytes).unwrap();
             let mut reader = SealedReader::new(&path, ZoneKind::Private, ID, vec![7], &sealer).unwrap();
-            assert!(matches!(pump(&mut reader, &|| Ok(()), |_| Ok(())), Err(Error::VerifyFailed)));
+            assert!(matches!(pump(&mut reader, &|_| Ok(()), |_| Ok(())), Err(Error::VerifyFailed)));
         }
     }
 }

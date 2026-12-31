@@ -4,9 +4,10 @@ use std::path::Path;
 
 use crate::error::Result;
 
-/// Asked again and again while something long is done, also in the middle of a big file. It may take as long as it
-/// likes to answer, which is a pause. Answering an error, such as [`crate::Error::Cancelled`], stops the task.
-pub type Check<'a> = &'a dyn Fn() -> Result<()>;
+/// Asked again and again while something long is done, also in the middle of a big file, with how many bytes were gone
+/// through since it was asked last. It may take as long as it likes to answer, which is a pause. Answering an error,
+/// such as [`crate::Error::Cancelled`], stops the task.
+pub type Check<'a> = &'a dyn Fn(u64) -> Result<()>;
 
 /// Follows a task that tells what it does as `T`. A closure is one that only listens.
 pub trait Watch<T> {
@@ -16,6 +17,9 @@ pub trait Watch<T> {
     fn check(&self) -> Result<()> {
         Ok(())
     }
+
+    /// How far it is, in bytes of the files it is about. Told often, also in the middle of a big file.
+    fn at(&self, _done: u64, _total: u64) {}
 
     /// Asked once, right before what was done becomes final: from then on the task is not stopped any more.
     fn settle(&mut self) -> Result<()> {
@@ -42,6 +46,10 @@ impl<S, T, F: Fn(S) -> T> Watch<S> for Told<'_, T, F> {
 
     fn check(&self) -> Result<()> {
         self.to.check()
+    }
+
+    fn at(&self, done: u64, total: u64) {
+        self.to.at(done, total);
     }
 
     fn settle(&mut self) -> Result<()> {
@@ -77,14 +85,17 @@ pub(crate) fn copy_file(from: &Path, to: &Path, check: Check) -> Result<()> {
 
     struct Asking<'a> {
         check: Check<'a>,
+        copied: u64,
         stopped: Option<Error>,
     }
 
     /// Called by the system after every piece, on the thread that asked for the copy.
-    unsafe extern "system" fn piece_done(_: i64, _: i64, _: i64, _: i64, _: u32, _: u32, _: HANDLE, _: HANDLE, asking: *const c_void) -> u32 {
+    unsafe extern "system" fn piece_done(_: i64, copied: i64, _: i64, _: i64, _: u32, _: u32, _: HANDLE, _: HANDLE, asking: *const c_void) -> u32 {
         // SAFETY: it is the `Asking` below, which outlives the copy, and nothing else uses it meanwhile.
         let asking = unsafe { &mut *asking.cast_mut().cast::<Asking>() };
-        match (asking.check)() {
+        let copied = u64::try_from(copied).unwrap_or(0);
+        let piece = copied.saturating_sub(std::mem::replace(&mut asking.copied, copied));
+        match (asking.check)(piece) {
             Ok(()) => CONTINUE,
             Err(err) => {
                 asking.stopped = Some(err);
@@ -94,7 +105,7 @@ pub(crate) fn copy_file(from: &Path, to: &Path, check: Check) -> Result<()> {
     }
 
     let (from, to) = (wide(from)?, wide(to)?);
-    let mut asking = Asking { check, stopped: None };
+    let mut asking = Asking { check, copied: 0, stopped: None };
     // SAFETY: both paths end in a zero and, like `asking`, live until the call returns.
     let copied = unsafe { CopyFileExW(from.as_ptr(), to.as_ptr(), Some(piece_done), (&raw mut asking).cast(), std::ptr::null_mut(), 0) };
     if copied != 0 {
@@ -142,14 +153,20 @@ mod tests {
         let content: Vec<u8> = (0..9_000_000u32).map(|n| n as u8).collect();
         fs::write(&from, &content).unwrap();
         let asked = Cell::new(0);
-        let stopped = copy_file(&from, &to, &|| {
+        let stopped = copy_file(&from, &to, &|_| {
             asked.set(asked.get() + 1);
             if asked.get() == 3 { Err(Error::Cancelled) } else { Ok(()) }
         });
         assert!(matches!(stopped, Err(Error::Cancelled)));
         assert_eq!(asked.get(), 3, "it stops there, in the middle of the file");
-        copy_file(&from, &to, &|| Ok(())).unwrap();
+        let told = Cell::new(0);
+        copy_file(&from, &to, &|bytes| {
+            told.set(told.get() + bytes);
+            Ok(())
+        })
+        .unwrap();
         assert_eq!(fs::read(&to).unwrap(), content);
-        assert!(matches!(copy_file(&dir.path().join("gone"), &to, &|| Ok(())), Err(Error::Io(std::io::ErrorKind::NotFound))));
+        assert_eq!(told.get(), content.len() as u64, "every byte is told, and once");
+        assert!(matches!(copy_file(&dir.path().join("gone"), &to, &|_| Ok(())), Err(Error::Io(std::io::ErrorKind::NotFound))));
     }
 }

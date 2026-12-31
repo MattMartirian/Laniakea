@@ -29,8 +29,6 @@ pub struct MovePlan {
     near_folders: Vec<MovedFolder>,
     /// Folders that change zone, each with its place among those of the order.
     far_folders: Vec<(usize, MovedFolder)>,
-    /// Bytes the files that change zone take until their originals go.
-    size: u64,
 }
 
 impl MovePlan {
@@ -44,9 +42,16 @@ impl MovePlan {
         (self.order.files.len() + self.near.len() + self.near_folders.len()) as u64
     }
 
-    /// Bytes the move takes on the library's drive while it runs: the originals go once all the copies are there.
+    /// The size of the files that change zone, which is what takes time.
+    pub fn bytes(&self) -> u64 {
+        self.order.files.iter().map(|file| file.size).sum()
+    }
+
+    /// Bytes the move takes on the library's drive while it runs: the originals go once all the copies are
+    /// there. From one protected zone to another a file goes as it is and takes none.
     pub fn space_needed(&self) -> u64 {
-        self.size
+        let taken = |file: &Incoming| if self.order.keeps_sealed(file) { 0 } else { file.size };
+        self.order.files.iter().map(taken).sum()
     }
 
     /// The least visible zone something goes to or comes from.
@@ -133,8 +138,7 @@ impl Library {
             if zone == target {
                 plan.near.push(item);
             } else {
-                plan.size += plan.takes(zone, row.size);
-                plan.order.files.push(Incoming { folder: None, origin: Origin::Item(zone, id.clone()) });
+                plan.order.files.push(Incoming { folder: None, origin: Origin::Item(zone, id.clone()), size: row.size.max(0) as u64 });
                 plan.far.push(item);
             }
         }
@@ -327,7 +331,6 @@ impl MovePlan {
             far: Vec::new(),
             near_folders: Vec::new(),
             far_folders: Vec::new(),
-            size: 0,
         }
     }
 
@@ -337,8 +340,7 @@ impl MovePlan {
 
     /// Adds a file on its own, to a vault made for it: `id` is that of both.
     pub(crate) fn add_only_file(&mut self, zone: ZoneKind, item: &str, size: i64, id: &str) {
-        self.size += self.takes(zone, size);
-        self.order.files.push(Incoming { folder: None, origin: Origin::Item(zone, item.to_owned()) });
+        self.order.files.push(Incoming { folder: None, origin: Origin::Item(zone, item.to_owned()), size: size.max(0) as u64 });
         self.order.only_id = Some(id.to_owned());
     }
 
@@ -346,11 +348,6 @@ impl MovePlan {
     pub(crate) fn is_file(&self) -> bool {
         let from_file = |origin: &Origin| matches!(origin, Origin::Item(ZoneKind::Vault(own), id) if own.to_string() == *id);
         self.order.only_id.is_some() || (self.order.files.len() == 1 && from_file(&self.order.files[0].origin))
-    }
-
-    /// The room a file takes while it moves: none from one protected zone to another, where it goes as it is.
-    fn takes(&self, from: ZoneKind, size: i64) -> u64 {
-        if from == ZoneKind::Public || self.order.zone == ZoneKind::Public { size.max(0) as u64 } else { 0 }
     }
 
     /// Adds a folder to the plan, with everything under it when it changes zone.
@@ -401,8 +398,7 @@ impl MovePlan {
             self.order.folders.push(NewFolder { parent, name, place: top.take().unwrap_or(own), source: FolderSource::Zone(zone, folder.clone()) });
             for item in items.query_map([&folder], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))? {
                 let (item, size) = item?;
-                self.size += self.takes(zone, size);
-                self.order.files.push(Incoming { folder: Some(here), origin: Origin::Item(zone, item) });
+                self.order.files.push(Incoming { folder: Some(here), origin: Origin::Item(zone, item), size: size.max(0) as u64 });
             }
             places.insert(folder, here);
         }

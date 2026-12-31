@@ -37,6 +37,9 @@ pub struct JobView {
     pub folder_id: Option<String>,
     pub total: u64,
     pub done: u64,
+    /// The same in bytes, which moves also in the middle of a big file. Both are 0 when it is not known.
+    pub total_bytes: u64,
+    pub done_bytes: u64,
     /// Not supported (an import of a file that is not an image).
     pub skipped: u64,
     pub failed: u64,
@@ -113,9 +116,28 @@ impl Work<'_> {
         self.control.ask().map(drop)
     }
 
+    /// Counts bytes that were gone through, of `total`.
+    pub fn advance(&self, bytes: u64, total: u64) {
+        self.jobs.edit(self.id, |entry| {
+            entry.view.done_bytes = (entry.view.done_bytes + bytes).min(total);
+            entry.view.total_bytes = total;
+        });
+    }
+
+    fn at(&self, done: u64, total: u64) {
+        self.jobs.edit(self.id, |entry| {
+            // Parts that are over count whole.
+            entry.view.done_bytes = entry.bytes_before + done;
+            entry.view.total_bytes = (entry.bytes_before + total).max(entry.view.total_bytes);
+        });
+    }
+
     /// Starts another part, which can be stopped too. What the parts before it did stays.
     pub fn next_part(&self) {
-        self.jobs.edit(self.id, |entry| entry.kept_counts = entry.counts());
+        self.jobs.edit(self.id, |entry| {
+            entry.kept_counts = entry.counts();
+            entry.bytes_before = entry.view.done_bytes;
+        });
         let mut order = self.control.order();
         // What the user asked for between two parts still counts.
         if *order == Order::Settled {
@@ -138,6 +160,10 @@ impl Watch<(u64, u64)> for Work<'_> {
         Work::check(self)
     }
 
+    fn at(&self, done: u64, total: u64) {
+        Work::at(self, done, total);
+    }
+
     fn settle(&mut self) -> Result<(), Error> {
         Work::settle(self)
     }
@@ -150,6 +176,10 @@ impl Watch<ImportReport> for Work<'_> {
 
     fn check(&self) -> Result<(), Error> {
         Work::check(self)
+    }
+
+    fn at(&self, done: u64, total: u64) {
+        Work::at(self, done, total);
     }
 
     fn settle(&mut self) -> Result<(), Error> {
@@ -168,6 +198,7 @@ struct Entry {
     control: Arc<Control>,
     /// What stays done if it is called off: the parts before this one.
     kept_counts: (u64, u64, u64),
+    bytes_before: u64,
 }
 
 impl Entry {
@@ -208,6 +239,8 @@ impl Jobs {
             folder_id,
             total,
             done: 0,
+            total_bytes: 0,
+            done_bytes: 0,
             skipped: 0,
             failed: 0,
             kept: 0,
@@ -218,7 +251,7 @@ impl Jobs {
             stoppable: true,
         };
         let control = Arc::new(Control { order: Mutex::new(Order::Go), changed: Condvar::new() });
-        self.entries().push(Entry { view, zone, result: None, finished_at: None, control, kept_counts: (0, 0, 0) });
+        self.entries().push(Entry { view, zone, result: None, finished_at: None, control, kept_counts: (0, 0, 0), bytes_before: 0 });
         id
     }
 
@@ -293,6 +326,11 @@ impl Jobs {
         if let Some(entry) = self.entries().iter_mut().find(|e| e.view.id == id) {
             entry.view.folder_id = Some(folder);
         }
+    }
+
+    /// How many bytes it will go through, when that is known before it starts.
+    pub fn set_bytes(&self, id: &str, total: u64) {
+        self.edit(id, |entry| entry.view.total_bytes = total);
     }
 
     pub fn set_result(&self, id: &str, result: Value) {

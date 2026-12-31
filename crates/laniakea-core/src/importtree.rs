@@ -41,6 +41,11 @@ impl ImportPlan {
         self.files.len() as u64 + self.skipped + self.unreadable.len() as u64
     }
 
+    /// The size of all the files.
+    pub fn bytes(&self) -> u64 {
+        self.files.iter().map(|file| file.size).sum()
+    }
+
     /// Bytes the import takes on the library's drive while it runs. Only a move to Public inside one drive takes none:
     /// everywhere else the originals stay until all the copies are there.
     pub fn space_needed(&self, zone: ZoneKind, mode: ImportMode, library: &Path) -> u64 {
@@ -166,7 +171,7 @@ impl Library {
             zone: self.zone_of_folder(folder_id),
             folder_id: folder_id.to_owned(),
             folders: plan.folders,
-            files: plan.files.into_iter().map(|file| Incoming { folder: file.folder, origin: Origin::Outside(file.source) }).collect(),
+            files: plan.files.into_iter().map(|file| Incoming { folder: file.folder, origin: Origin::Outside(file.source), size: file.size }).collect(),
             moves: mode == ImportMode::Move,
             leave_out,
             only_id: None,

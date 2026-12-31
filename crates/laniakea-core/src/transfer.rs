@@ -10,6 +10,7 @@
 //! runs there is a folder at the library's root ([`STAGING`]): it is where the copies for Public wait, and it says that
 //! something was under way before the zone that knows what is unlocked.
 
+use std::cell::Cell;
 use std::fs::{self, File};
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
@@ -78,6 +79,8 @@ pub(crate) struct Incoming {
     /// Position of its folder among the new ones; `None` is the folder the transfer goes to.
     pub folder: Option<usize>,
     pub origin: Origin,
+    /// In bytes, as it was when the transfer was planned. Only to tell how far it is.
+    pub size: u64,
 }
 
 pub(crate) struct Order {
@@ -96,7 +99,7 @@ pub(crate) struct Order {
 impl Order {
     /// Whether a file goes from one protected zone to another. It goes as it is, still encrypted, and only its key is
     /// wrapped again (INV-D6). The key and the file are bound to its id, so it keeps that too.
-    fn keeps_sealed(&self, file: &Incoming) -> bool {
+    pub(crate) fn keeps_sealed(&self, file: &Incoming) -> bool {
         self.zone != ZoneKind::Public && matches!(file.origin, Origin::Item(zone, _) if zone != ZoneKind::Public)
     }
 
@@ -432,9 +435,20 @@ impl Library {
         self.with_index(order.zone, |conn| db::durably(conn, || write_down(conn, id, order, items)))?;
         fs::create_dir_all(self.staging()).map_err(Error::from)?;
 
+        let total = order.files.iter().map(|file| file.size).sum();
+        let mut before = 0;
         let mut ready = Vec::with_capacity(items.len());
         for (at, (file, item)) in order.files.iter().zip(items).enumerate() {
-            match self.bring(order, at, file, item, sealer, &|| watch.check()) {
+            let (passes, read) = (self.passes(order, file), Cell::new(0u64));
+            let check = |bytes: u64| {
+                read.set(read.get() + bytes);
+                watch.at(before + (read.get() / passes).min(file.size), total);
+                watch.check()
+            };
+            let brought = self.bring(order, at, file, item, sealer, &check);
+            before += file.size;
+            watch.at(before, total);
+            match brought {
                 Ok(copy) => {
                     ready.push(copy);
                     watch.step(Step::Ready);
@@ -475,9 +489,32 @@ impl Library {
         }
     }
 
+    /// How many times [`Library::bring`] goes through all the bytes of a file, to tell how far it is with it.
+    fn passes(&self, order: &Order, file: &Incoming) -> u64 {
+        match &file.origin {
+            // Its hash, the copy, and the hash of the copy. Without a copy there is only the first.
+            Origin::Outside(path) if order.zone == ZoneKind::Public => {
+                if self.waits_in_place(order, path) {
+                    1
+                } else {
+                    3
+                }
+            }
+            // The same, when it cannot just be given a second name.
+            Origin::Item(..) if order.keeps_sealed(file) => 3,
+            // Written, and read back.
+            _ => 2,
+        }
+    }
+
+    /// Whether a file needs no copy: a move inside one drive is a rename, so it waits for the rest where it is.
+    fn waits_in_place(&self, order: &Order, path: &Path) -> bool {
+        order.moves && crate::importtree::same_volume(path, self.root())
+    }
+
     /// Makes the copy of one file and verifies it.
     fn bring(&self, order: &Order, at: usize, file: &Incoming, item: &str, sealer: &dyn Sealer, check: Check) -> Result<Ready> {
-        check()?;
+        check(0)?;
         let mut ready =
             Ready { at, item: item.to_owned(), folder: file.folder, source: None, from: None, staged: false, row: Carried::default(), wrapped: None };
         match &file.origin {
@@ -525,8 +562,7 @@ impl Library {
                 let (kind, size) = media::classify(path, self.decoder.as_ref())?;
                 if order.zone == ZoneKind::Public {
                     row.hash = hash_asking(path, check)?;
-                    // A move inside one drive is a rename, so it waits for the rest where it is.
-                    if !(order.moves && crate::importtree::same_volume(path, self.root())) {
+                    if !self.waits_in_place(order, path) {
                         let dest = self.staging().join(item);
                         copy_durably(path, &dest, check)?;
                         if hash_asking(&dest, check)? != row.hash {
@@ -571,7 +607,7 @@ impl Library {
             if let Some((from, id)) = copy.from.as_ref().filter(|(from, id)| *from != ZoneKind::Public && *id == copy.item)
                 && let (Ok(old), Ok(new)) = (self.zone_dir_name(*from), self.zone_dir_name(zone))
             {
-                let _ = link_or_copy(&self.layout.zone_thumb(&old, id), &self.layout.zone_thumb(&new, id), &|| Ok(()));
+                let _ = link_or_copy(&self.layout.zone_thumb(&old, id), &self.layout.zone_thumb(&new, id), &|_| Ok(()));
             }
         }
         for copy in ready.iter().filter(|copy| copy.row.kind == ItemKind::Video.as_str()) {
@@ -677,7 +713,7 @@ impl Library {
                 // Another drive mounted in a folder of this one: there it takes a copy after all.
                 Err(err) if err.kind() == ErrorKind::CrossesDevices => {
                     let partial = doomed(&dest, &line.item);
-                    copy_durably(&waiting, &partial, &|| Ok(())).is_ok() && fs::rename(&partial, &dest).is_ok() && fs::remove_file(&waiting).is_ok()
+                    copy_durably(&waiting, &partial, &|_| Ok(())).is_ok() && fs::rename(&partial, &dest).is_ok() && fs::remove_file(&waiting).is_ok()
                 }
                 done => done.is_ok(),
             };
@@ -974,7 +1010,7 @@ mod tests {
             order.folders.push(NewFolder { parent: None, name: "Trip".into(), source: FolderSource::Disk(self.trip()), place: Place::New });
             order.folders.push(NewFolder { parent: Some(0), name: "day".into(), source: FolderSource::Disk(self.trip().join("day")), place: Place::New });
             for (folder, name) in [(0, "a.txt"), (1, "day/b.txt"), (1, "day/c.txt")] {
-                order.files.push(Incoming { folder: Some(folder), origin: Origin::Outside(self.trip().join(name)) });
+                order.files.push(Incoming { folder: Some(folder), origin: Origin::Outside(self.trip().join(name)), size: 5 });
             }
             order
         }
@@ -1120,7 +1156,7 @@ mod tests {
             let bench = Bench::new();
             let library = bench.unlocked();
             let mut order = bench.order(&library, zone, true);
-            order.files.push(Incoming { folder: None, origin: Origin::Outside(bench.dir.path().join("gone.txt")) });
+            order.files.push(Incoming { folder: None, origin: Origin::Outside(bench.dir.path().join("gone.txt")), size: 5 });
             let stopped = library.transfer_all(&order, &bench.sealer, &mut |_| {}).unwrap_err();
             assert_eq!(stopped.file.as_deref(), Some("gone.txt"));
             assert_eq!(bench.originals(), 3);
@@ -1233,6 +1269,41 @@ mod tests {
         }
     }
 
+    /// Keeps all it is told about how far a transfer is.
+    #[derive(Default)]
+    struct Progress(std::cell::RefCell<Vec<(u64, u64)>>);
+
+    impl Watch<Step> for Progress {
+        fn step(&mut self, _: Step) {}
+
+        fn at(&self, done: u64, total: u64) {
+            self.0.borrow_mut().push((done, total));
+        }
+    }
+
+    #[test]
+    fn how_far_a_big_file_is_is_told_while_it_is_copied() {
+        const SIZE: u64 = 9_000_000;
+        for zone in ZONES {
+            for moves in [false, true] {
+                let bench = Bench::new();
+                let library = bench.unlocked();
+                let big = bench.dir.path().join("big.bin");
+                fs::write(&big, vec![7; SIZE as usize]).unwrap();
+                let files = vec![Incoming { folder: None, origin: Origin::Outside(big), size: SIZE }];
+                let order = Order { zone, folder_id: root_of(zone).into(), folders: Vec::new(), files, moves, leave_out: false, only_id: None };
+                let mut progress = Progress::default();
+                library.transfer_all(&order, &bench.sealer, &mut progress).unwrap();
+                let told = progress.0.into_inner();
+                assert!(told.iter().all(|(_, total)| *total == SIZE));
+                assert!(told.is_sorted_by_key(|(done, _)| *done), "it never goes back");
+                let halfway = told.iter().filter(|(done, _)| (SIZE / 10..SIZE * 9 / 10).contains(done)).count();
+                assert!(halfway >= 5, "{zone:?}, moves: {moves}: {halfway}");
+                assert_eq!(told.last(), Some(&(SIZE, SIZE)));
+            }
+        }
+    }
+
     #[test]
     fn a_transfer_that_waits_for_another_one_can_be_called_off() {
         let bench = Bench::new();
@@ -1255,7 +1326,7 @@ mod tests {
                     .with_index(from, |conn| Ok(conn.prepare("SELECT id FROM items")?.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?))
                     .unwrap();
                 library.tag_items_across(&ids, &["secret".into()], &[ZoneKind::Private]).unwrap();
-                let files = ids.iter().map(|id| Incoming { folder: None, origin: Origin::Item(from, id.clone()) }).collect();
+                let files = ids.iter().map(|id| Incoming { folder: None, origin: Origin::Item(from, id.clone()), size: 5 }).collect();
                 let order = Order { zone: to, folder_id: root_of(to).into(), folders: Vec::new(), files, moves: true, leave_out: false, only_id: None };
                 bench.cut(&library, &order, committed);
                 drop(library);

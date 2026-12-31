@@ -112,6 +112,7 @@ async fn import_job(State(state): State<Shared>, headers: HeaderMap, Json(body):
     })
     .await?;
     let id = state.jobs.add(JobKind::Import, Some(body.folder_id.clone()), zone, plan.total());
+    state.jobs.set_bytes(&id, plan.bytes());
     let (job, state) = (id.clone(), state.clone());
     tokio::task::spawn_blocking(move || {
         let sealer = crate::protected::GuardianSealer(state.clone());
@@ -237,7 +238,14 @@ async fn export_job(State(state): State<Shared>, headers: HeaderMap, Json(body):
             let zone = library.zone_of_item(item);
             // Asked again for each file: locking the zone stops the export there.
             let usable = zone == ZoneKind::Public || jobs.open_zones.is_open(&session, zone);
-            let done = if usable { library.export_item(zone, item, &dir, &sealer, &|| work.check()) } else { Err(laniakea_core::Error::Locked) };
+            let done = if usable {
+                library.export_item(zone, item, &dir, &sealer, &|bytes| {
+                    work.advance(bytes, needed);
+                    work.check()
+                })
+            } else {
+                Err(laniakea_core::Error::Locked)
+            };
             match done {
                 Ok(()) => jobs.jobs.step(&job, 1, 0, 0),
                 Err(laniakea_core::Error::Cancelled) => return jobs.jobs.stop(&job),

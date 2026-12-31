@@ -238,7 +238,7 @@ function baseName(path: string): string {
 }
 
 /** An import or a move that takes more room than this says so before it starts. */
-export const BIG_TRANSFER = 5_000_000_000;
+export const BIG_TRANSFER = 5 * 1024 ** 3;
 
 /** Whether the user has something to decide, or to know, before an import or a move starts. */
 export function needsReview(check: TransferCheck): boolean {

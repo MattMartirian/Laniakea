@@ -2,11 +2,12 @@ import { i18n } from './i18n/index.svelte';
 
 const UNITS = ['B', 'KB', 'MB', 'GB', 'TB'];
 
+/** In units of 1024, as the File Explorer counts them: a file has the same size here and there. */
 export function formatSize(bytes: number): string {
   let value = bytes;
   let unit = 0;
-  while (value >= 1000 && unit < UNITS.length - 1) {
-    value /= 1000;
+  while (value >= 1024 && unit < UNITS.length - 1) {
+    value /= 1024;
     unit++;
   }
   const digits = unit === 0 || value >= 100 ? 0 : 1;

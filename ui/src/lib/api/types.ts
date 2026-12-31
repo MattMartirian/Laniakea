@@ -379,6 +379,9 @@ export interface Job {
   folderId: string | null;
   total: number;
   done: number;
+  /** The same in bytes, which moves also in the middle of a big file. Both are 0 when it is not known. */
+  totalBytes: number;
+  doneBytes: number;
   /** Not a supported image. */
   skipped: number;
   /** Could not be read, written or deleted. */

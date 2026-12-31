@@ -43,6 +43,27 @@ export function hasKey(key: string): boolean {
   return MESSAGES[i18n.locale][key] !== undefined || (en as Messages)[key] !== undefined;
 }
 
+/** A piece of a translated text. `param` is set when it came from a parameter and not from the translation. */
+export interface TextPart {
+  text: string;
+  param: boolean;
+}
+
+/**
+ * Like `t`, in pieces, so what fills the text in (a name that may be very long) can be drawn apart from the words
+ * around it, wherever a language puts it. `names` are the parameters to set apart.
+ */
+export function tParts(key: string, params: Record<string, string | number>, names: string[]): TextPart[] {
+  // Control characters are in no translation and in no name of a file.
+  const marked = Object.fromEntries(
+    Object.entries(params).map(([name, value]) => [name, names.includes(name) ? `\u0001${formatParam(value)}\u0001` : value]),
+  );
+  return t(key, marked)
+    .split('\u0001')
+    .map((text, at) => ({ text, param: at % 2 === 1 }))
+    .filter((part) => part.text !== '');
+}
+
 /**
  * Translates a key. `{name}` placeholders are replaced from params.
  * When params has a numeric `count`, the key `<key>.<plural form>` is tried first.

@@ -2,13 +2,15 @@
   /**
    * Pop-up that slides in from the right while imports, deletes, exports, moves and changes of a folder's password run, with
    * a bar per job and the buttons to pause it and cancel it. A finished job says where its files went and leaves after
-   * a few seconds. Settings can turn it off; the header icon always stays.
+   * a few seconds. Long names are cut so the rest of the message always shows; with the pointer or the focus on the
+   * pop-up it grows upwards to show them whole, and how many files each job has gone through. Settings can turn it off; the header icon always stays.
    */
   import Icon, { type IconName } from './Icon.svelte';
   import type { JobKind } from '../lib/api/types';
-  import { t } from '../lib/i18n/index.svelte';
+  import { formatCount, formatSize } from '../lib/format';
+  import { t, tParts, type TextPart } from '../lib/i18n/index.svelte';
   import { mRise, mSlide } from '../lib/motion/transitions';
-  import { jobs, processed, type TrackedJob } from '../lib/state/jobs.svelte';
+  import { jobs, processed, share, type TrackedJob } from '../lib/state/jobs.svelte';
   import { notices } from '../lib/state/notices.svelte';
   import { tags } from '../lib/state/tags.svelte';
   import { settings } from '../lib/state/settings.svelte';
@@ -39,19 +41,32 @@
     else postpone();
   }
 
-  function title(job: TrackedJob): string {
-    const vars = { name: job.subject, folder: job.folderLabel, count: job.total };
-    if (!job.finished) return t(job.cancelling ? 'jobs.cancelling' : job.paused ? 'jobs.paused' : `jobs.${job.kind}.running`, vars);
-    if (job.problem === 'cancelled') return t('jobs.cancelled', vars);
-    if (job.done === 0 && job.total > 0) return t(`jobs.${job.kind}.none`, vars);
-    return t(`jobs.${job.kind}.done`, vars);
+  function titleKey(job: TrackedJob): string {
+    if (!job.finished) {
+      if (job.cancelling) return 'jobs.cancelling';
+      return job.paused ? 'jobs.paused' : ending(job) ? 'jobs.ending' : `jobs.${job.kind}.running`;
+    }
+    if (job.problem === 'cancelled') return 'jobs.cancelled';
+    return job.done === 0 && job.total > 0 ? `jobs.${job.kind}.none` : `jobs.${job.kind}.done`;
+  }
+
+  function title(job: TrackedJob): TextPart[] {
+    return tParts(titleKey(job), { name: job.subject, folder: job.folderLabel, count: job.total }, ['name', 'folder']);
+  }
+
+  /** All is copied and it cannot be stopped any more: what is left is putting it in its place and clearing up. */
+  function ending(job: TrackedJob): boolean {
+    return !job.stoppable && job.totalBytes > 0 && job.doneBytes >= job.totalBytes;
+  }
+
+  /** How far a job is, in figures: files, and bytes when they are known. */
+  function figures(job: TrackedJob): string {
+    const files = t('jobs.progress', { done: formatCount(processed(job)), total: formatCount(job.total) });
+    if (job.totalBytes === 0) return files;
+    return `${files} · ${t('jobs.progress.size', { done: formatSize(job.doneBytes), total: formatSize(job.totalBytes) })}`;
   }
 
   const ICONS: Record<JobKind, IconName> = { import: 'upload', delete: 'trash', export: 'download', move: 'move', protect: 'lock', unprotect: 'unlock' };
-
-  function share(job: TrackedJob): number {
-    return job.total === 0 ? 1 : processed(job) / job.total;
-  }
 
   function notes(job: TrackedJob): string[] {
     const out: string[] = [];
@@ -137,17 +152,21 @@
             <Icon name={job.problem ? 'close' : job.finished ? 'check' : job.paused ? 'pause' : ICONS[job.kind]} size={16} />
           </span>
           <div class="body">
-            <p class="title">{title(job)}</p>
+            <!-- No space between the pieces but the ones of the text. -->
+            <p class="title">{#each title(job) as part, at (at)}{#if part.param}<span class="given">{part.text}</span>{:else}{part.text}{/if}{/each}</p>
             {#each notes(job) as note (note)}
               <p class="note">{note}</p>
             {/each}
             {#if !job.finished}
+              <!-- For the eye only: read aloud it would never stop. The bar says the same to who asks. -->
+              <div class="figures" aria-hidden="true"><p>{figures(job)}</p></div>
               <div
                 class="bar"
                 role="progressbar"
                 aria-valuemin="0"
-                aria-valuemax={job.total}
-                aria-valuenow={processed(job)}
+                aria-valuemax="100"
+                aria-valuenow={Math.round(share(job) * 100)}
+                aria-valuetext={figures(job)}
               >
                 <span style:width="{share(job) * 100}%"></span>
               </div>
@@ -281,9 +300,41 @@
   }
   .title {
     margin: 4px 0 0;
+    overflow-wrap: anywhere;
+  }
+  /* A name takes one line at most, and the words around it go on in the next one when they do not fit beside it. */
+  .given {
+    display: inline-block;
+    max-width: 100%;
     overflow: hidden;
     text-overflow: ellipsis;
-    white-space: nowrap;
+    white-space: pre;
+    vertical-align: bottom;
+  }
+  .jobs-popup:is(:hover, :focus-within) .given {
+    display: inline;
+    white-space: pre-wrap;
+  }
+  .figures {
+    display: grid;
+    grid-template-rows: 0fr;
+    opacity: 0;
+    transition:
+      grid-template-rows var(--m-micro) ease-out,
+      opacity var(--m-micro) ease-out;
+  }
+  .figures p {
+    min-height: 0;
+    margin: 0;
+    overflow: hidden;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    color: var(--text-2);
+  }
+  /* The pop-up stands on the bottom of the window, so it grows upwards. */
+  .jobs-popup:is(:hover, :focus-within) .figures {
+    grid-template-rows: 1fr;
+    opacity: 1;
   }
   .note {
     margin: 2px 0 0;

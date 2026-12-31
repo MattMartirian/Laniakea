@@ -153,6 +153,8 @@ export class MockApi implements LibraryApi {
       folderId,
       total: steps.length,
       done: 0,
+      totalBytes: 0,
+      doneBytes: 0,
       skipped: 0,
       failed: 0,
       kept: 0,

@@ -70,7 +70,7 @@
 <div class="toasts" role="status" aria-live="polite" style:bottom="{bottom}px" bind:this={region} popover="manual">
   {#each toasts.list as toast (toast.id)}
     <div class="toast" transition:mRise={{ distance: 10 }}>
-      <span>{toast.text}</span>
+      <span class="text">{toast.text}</span>
       {#if toast.action}
         {const action = $derived(toast.action)}
         <button
@@ -118,6 +118,10 @@
     border: 1px solid var(--border);
     border-radius: var(--radius-m);
     box-shadow: 0 8px 24px rgb(0 0 0 / 0.3);
+  }
+  .text {
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
   .toast :global(button.hot) {
     background: var(--surface-2);

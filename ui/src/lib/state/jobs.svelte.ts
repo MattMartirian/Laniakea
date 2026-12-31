@@ -54,9 +54,7 @@ class Jobs {
   /** Share of the current batch that is done, 0 to 1. */
   progress = $derived.by(() => {
     const batch = this.list.filter((j) => j.inBatch);
-    const total = batch.reduce((sum, j) => sum + j.total, 0);
-    const done = batch.reduce((sum, j) => sum + processed(j), 0);
-    return total === 0 ? 1 : done / total;
+    return batch.length === 0 ? 1 : batch.reduce((sum, j) => sum + share(j), 0) / batch.length;
   });
 
   private timer: ReturnType<typeof setTimeout> | null = null;
@@ -71,6 +69,8 @@ class Jobs {
       folderId: null,
       total: 1,
       done: 0,
+      totalBytes: 0,
+      doneBytes: 0,
       skipped: 0,
       failed: 0,
       kept: 0,
@@ -176,6 +176,7 @@ class Jobs {
       }
       if (processed(update) !== processed(job)) progressed = true;
       Object.assign(job, { total: update.total, done: update.done, skipped: update.skipped, failed: update.failed });
+      Object.assign(job, { totalBytes: update.totalBytes, doneBytes: update.doneBytes });
       Object.assign(job, { kept: update.kept, problem: update.problem, blocked: update.blocked });
       Object.assign(job, { paused: update.paused, stoppable: update.stoppable });
       job.folderId = update.folderId;
@@ -204,6 +205,13 @@ class Jobs {
 /** Files or entries the job has gone through, whatever the outcome. */
 export function processed(job: Job): number {
   return job.done + job.skipped + job.failed;
+}
+
+/** How much of a job is done, 0 to 1: by bytes when they are known, so one big file moves the bar as many small ones do. */
+export function share(job: Job): number {
+  if (job.finished) return 1;
+  if (job.totalBytes > 0) return Math.min(1, job.doneBytes / job.totalBytes);
+  return job.total === 0 ? 1 : processed(job) / job.total;
 }
 
 export const jobs = new Jobs();

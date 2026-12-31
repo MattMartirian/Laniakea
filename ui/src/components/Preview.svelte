@@ -16,6 +16,7 @@
   import { MAX_LIVE_BYTES, requestLive } from '../lib/gif-live';
   import { motion } from '../lib/motion/index.svelte';
   import { settings } from '../lib/state/settings.svelte';
+  import { thumbQueue } from '../lib/thumb-queue';
   import { thumbLog, timing, who } from '../lib/state/thumblog.svelte';
   import { badgeFor } from '../lib/extensions';
   import { downsample, pseudoPeaks } from '../lib/audio-visual';
@@ -49,6 +50,23 @@
   const failed = $derived(shown != null && failedSrc === shown && !loaded);
   const RETRIES = 3;
 
+  // The address waits for its turn (see thumb-queue.ts). One that is granted stays on the card while a newer picture of
+  // the same file waits, but never on a card that now shows another file.
+  const id = $derived(item.id);
+  let granted = $state.raw<{ id: string; src: string } | undefined>();
+  const asked = $derived(granted?.id === id ? granted.src : undefined);
+  let erroredSrc = $state<string | undefined>();
+  const pending = $derived(shown != null && !loaded && erroredSrc !== shown);
+  $effect(() => {
+    if (!pending || !shown || !root) return;
+    const turn = { id, src: shown };
+    // Given back when it has loaded or failed, and when the card goes away or shows another file.
+    return thumbQueue.request(root, () => (granted = turn));
+  });
+
+  /** The browser goes on loading a picture whose element is gone: without its address, the request is called off. */
+  const callOff = (img: HTMLImageElement) => () => img.removeAttribute('src');
+
   /** Asks again for the thumbnail of this card's file under a new address; a video also gets its frame drawn again. */
   const retry = (wasFor: string | null) => {
     if (src !== wasFor || loaded) return;
@@ -59,7 +77,7 @@
 
   /** An image that is already complete (from the cache) may never fire `load` for the address it was given. */
   const settled = (img: HTMLImageElement) => {
-    if (img.complete && img.naturalWidth > 0 && img.getAttribute('src') === shown) loadedSrc = shown ?? undefined;
+    if (asked === shown && img.complete && img.naturalWidth > 0 && img.getAttribute('src') === shown) loadedSrc = shown ?? undefined;
   };
 
   /** A song without a cover gets a made-up waveform behind its note: the same for the same file. */
@@ -112,16 +130,18 @@
   {#if src && !failed}
     <img
       class={{ tiny, covered: livePainted }}
-      src={shown}
+      src={asked}
       alt=""
       draggable="false"
       {@attach settled}
+      {@attach callOff}
       onload={(e) => {
         loadedSrc = e.currentTarget.getAttribute('src') ?? undefined;
         thumbLog.add('load', { card: who(item), attempt, width: (e.currentTarget as HTMLImageElement).naturalWidth, request: timing(shown) });
       }}
       onerror={(e) => {
         const wasFor = src;
+        erroredSrc = e.currentTarget.getAttribute('src') ?? undefined;
         thumbLog.add('error', { card: who(item), attempt, request: timing(shown) });
         if ((item.kind === 'image' || item.kind === 'video') && attempt < RETRIES && !loaded) {
           setTimeout(() => retry(wasFor), 500 * (attempt + 1));
@@ -139,6 +159,7 @@
       src={liveSrc}
       alt=""
       draggable="false"
+      {@attach callOff}
       onload={(e) => {
         const live = e.currentTarget as HTMLImageElement;
         const address = live.getAttribute('src') ?? undefined;

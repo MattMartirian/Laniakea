@@ -59,11 +59,10 @@
     return !job.stoppable && job.totalBytes > 0 && job.doneBytes >= job.totalBytes;
   }
 
-  /** How far a job is, in figures: files, and bytes when they are known. */
+  /** How far a job is, in files, and how fast it goes when that is known. */
   function figures(job: TrackedJob): string {
     const files = t('jobs.progress', { done: formatCount(processed(job)), total: formatCount(job.total) });
-    if (job.totalBytes === 0) return files;
-    return `${files} · ${t('jobs.progress.size', { done: formatSize(job.doneBytes), total: formatSize(job.totalBytes) })}`;
+    return job.rate > 0 ? `${files} · ${t('jobs.rate', { size: formatSize(job.rate) })}` : files;
   }
 
   const ICONS: Record<JobKind, IconName> = { import: 'upload', delete: 'trash', export: 'download', move: 'move', protect: 'lock', unprotect: 'unlock' };
@@ -327,6 +326,8 @@
     min-height: 0;
     margin: 0;
     overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     font-size: 12px;
     font-variant-numeric: tabular-nums;
     color: var(--text-2);

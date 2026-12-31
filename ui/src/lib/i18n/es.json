@@ -328,7 +328,7 @@
   "jobs.paused": "En pausa: {name}",
   "jobs.paused.lock": "Si la zona se bloquea mientras está en pausa, se cancela.",
   "jobs.progress": "{done} de {total} archivos",
-  "jobs.progress.size": "{done} de {total}",
+  "jobs.rate": "{size}/s",
   "jobs.ending": "Terminando con {name}…",
   "jobs.cancelling": "Cancelando {name}…",
   "jobs.cancelled": "Cancelado: {name}",

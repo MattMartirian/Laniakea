@@ -16,6 +16,8 @@ const LINGER_MS = 4500;
 const DONE_MS = 2500;
 /** Refresh the open folder at most this often while files keep arriving. */
 const REFRESH_MS = 1500;
+/** The speed of a job is that of about this long, so it neither jumps nor lags behind. */
+const RATE_MS = 3000;
 
 export interface TrackedJob extends Job {
   /** What the job is about: a file or folder name, or a count. Never sent anywhere. */
@@ -32,6 +34,8 @@ export interface TrackedJob extends Job {
   cancelling: boolean;
   /** Hidden from the pop-up (lingered long enough, or closed). */
   dismissed: boolean;
+  /** Bytes per second lately; 0 while it is not known, and while it is paused. */
+  rate: number;
   /** Counts toward the header icon's ring (the current batch). */
   inBatch: boolean;
 }
@@ -60,6 +64,8 @@ class Jobs {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private doneTimer: ReturnType<typeof setTimeout> | null = null;
   private lastRefresh = 0;
+  /** Where each running job was at each of the last polls. */
+  private samples = new Map<string, { at: number; bytes: number }[]>();
 
   /** Follows a job the service just started. */
   track(id: string, kind: JobKind, subject: string, details: Details = {}): void {
@@ -85,6 +91,7 @@ class Jobs {
       zone: 'public',
       ...details,
       dismissed: false,
+      rate: 0,
       inBatch: true,
     };
     // Once the icon is back at rest, a new job starts a new batch.
@@ -128,6 +135,7 @@ class Jobs {
   }
 
   private ended(job: TrackedJob): void {
+    this.samples.delete(job.id);
     job.finished = true;
     // Whoever cancelled it knows why, and the pop-up says what stayed done.
     if (job.problem === 'cancelled') {
@@ -152,6 +160,17 @@ class Jobs {
 
   private schedule(delay: number): void {
     if (this.timer === null) this.timer = setTimeout(() => void this.poll(), delay);
+  }
+
+  private rateOf(job: Job): number {
+    const now = Date.now();
+    // What it did before a pause says nothing of how it goes after.
+    const before = job.paused ? [] : (this.samples.get(job.id) ?? []).filter((s) => now - s.at <= RATE_MS);
+    this.samples.set(job.id, [...before, { at: now, bytes: job.doneBytes }]);
+    const first = before[0];
+    // Too soon to tell.
+    if (!first || now - first.at < POLL_MS * 3) return 0;
+    return Math.max(0, ((job.doneBytes - first.bytes) * 1000) / (now - first.at));
   }
 
   private async poll(): Promise<void> {
@@ -180,6 +199,7 @@ class Jobs {
       Object.assign(job, { kept: update.kept, problem: update.problem, blocked: update.blocked });
       Object.assign(job, { paused: update.paused, stoppable: update.stoppable });
       job.folderId = update.folderId;
+      job.rate = update.finished ? 0 : this.rateOf(update);
       if (update.finished) {
         ended = true;
         this.ended(job);

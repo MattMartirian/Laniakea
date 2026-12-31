@@ -29,7 +29,7 @@ pub struct State {
     pub sessions: Mutex<HashSet<String>>,
     /// Bounds how many thumbnails render at once, so scrolling a big folder
     /// cannot take every core.
-    pub thumb_jobs: Semaphore,
+    pub thumb_jobs: Arc<Semaphore>,
     /// Imports and deletes running in the background.
     pub jobs: Jobs,
     /// Protected zones each session opened.
@@ -69,7 +69,7 @@ impl State {
             library: RwLock::new(None),
             launch_token: Mutex::new(Some(launch_token)),
             sessions: Default::default(),
-            thumb_jobs: Semaphore::new(thumb_jobs),
+            thumb_jobs: Arc::new(Semaphore::new(thumb_jobs)),
             jobs: Default::default(),
             open_zones: Default::default(),
             guardian: GuardianClient::discover(),

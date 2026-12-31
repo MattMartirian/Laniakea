@@ -9,7 +9,7 @@ use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use laniakea_core::{SealedReader, ZoneKind};
+use laniakea_core::{Library, SealedReader, ZoneKind};
 use serde_json::{Value, json};
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
 use tokio_util::io::ReaderStream;
@@ -140,15 +140,25 @@ pub(super) fn send_bytes(bytes: &[u8], mime: &'static str, request: &HeaderMap) 
 }
 
 async fn thumb(State(state): State<Shared>, headers: HeaderMap, Path(id): Path<String>) -> ApiResult<Response> {
-    // Bounded: rendering many thumbnails at once would starve the rest.
-    let _slot = state.thumb_jobs.acquire().await.map_err(|_| ApiError(StatusCode::SERVICE_UNAVAILABLE, "busy"))?;
+    // Bounded: rendering many thumbnails at once would starve the rest. The window calls off the ones that scroll away:
+    // one still in line here goes with its request, and one already being made keeps its place until it is done, or the
+    // next ones would pile up behind it in the media worker.
+    let slot = state.thumb_jobs.clone().acquire_owned().await.map_err(|_| ApiError(StatusCode::SERVICE_UNAVAILABLE, "busy"))?;
     let zone = allowed(&state, &headers, library(&state)?.zone_of_item(&id))?;
     if zone != ZoneKind::Public {
         let sealer = GuardianSealer(state.clone());
-        let (bytes, mime) = blocking(&state, move |l| l.zone_thumbnail(zone, &id, &sealer)).await?;
+        let made = move |l: &Library| {
+            let _slot = slot;
+            l.zone_thumbnail(zone, &id, &sealer)
+        };
+        let (bytes, mime) = blocking(&state, made).await?;
         return Ok(send_bytes(&bytes, mime, &headers));
     }
-    let (path, mime) = blocking(&state, move |l| l.thumbnail(&id)).await?;
+    let made = move |l: &Library| {
+        let _slot = slot;
+        l.thumbnail(&id)
+    };
+    let (path, mime) = blocking(&state, made).await?;
     send_file(path, mime, &headers).await
 }
 

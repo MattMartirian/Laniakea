@@ -20,12 +20,14 @@ export class ThumbQueue<T> {
   private waiting = new Set<Waiting<T>>();
   private asked = 0;
   private planned = false;
+  private away: (card: T) => number;
+  private room: number;
 
   /** `away` tells how far a card is from being on screen: 0 when it is. */
-  constructor(
-    private away: (card: T) => number,
-    private room = MAX_ASKED,
-  ) {}
+  constructor(away: (card: T) => number, room = MAX_ASKED) {
+    this.away = away;
+    this.room = room;
+  }
 
   /** Asks for a turn. `grant` runs when it comes. The function returned gives the place back, in line or in turn. */
   request(card: T, grant: () => void): () => void {

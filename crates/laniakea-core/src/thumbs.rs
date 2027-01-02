@@ -11,6 +11,7 @@ use crate::library::Library;
 use crate::media;
 use crate::model::{ItemKind, ZoneKind};
 use crate::sealer::Sealer;
+use crate::wipe::wipe_file;
 
 impl Library {
     /// Path and content type of an item's thumbnail, rendering it first if
@@ -35,10 +36,32 @@ impl Library {
                 let (_, data) = self.decoder.thumbnail(media::read_file(&source)?, media::THUMB_EDGE)?;
                 media::store_thumbnail(&dest, &data)?;
             }
+            // It may have left Public meanwhile, for a protected zone even: its picture must not stay behind, readable.
+            // Whoever takes an item out deletes its row first and its thumbnail after, so one of the two sees this one.
+            let conn = self.db();
+            if self.item_path(&conn, id).is_err() {
+                self.layout.thumb_leftovers(id).iter().for_each(|left| drop(wipe_file(left)));
+                return Err(Error::NotFound);
+            }
         }
         let mut head = [0u8; 8];
         let n = File::open(&dest)?.read(&mut head)?;
         Ok((dest, media::thumb_mime(&head[..n])))
+    }
+
+    /// Changes when a file is added to Public or taken out of it.
+    pub fn public_mark(&self) -> Result<(i64, i64)> {
+        Ok(self.db().query_row("SELECT COUNT(*), COALESCE(MAX(rowid), 0) FROM items", [], |r| Ok((r.get(0)?, r.get(1)?)))?)
+    }
+
+    /// The pictures of Public whose thumbnail was not made yet, the newest first.
+    pub fn images_without_thumbnail(&self) -> Result<Vec<String>> {
+        let ids: Vec<String> = {
+            let conn = self.db();
+            let mut found = conn.prepare("SELECT id FROM items WHERE kind = 'image' AND missing = 0 ORDER BY rowid DESC")?;
+            found.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?
+        };
+        Ok(ids.into_iter().filter(|id| !self.layout.thumb_path(id).is_file()).collect())
     }
 
     /// A picture the viewer can show of an image the browser cannot draw itself (a TIFF): the media worker draws
@@ -184,5 +207,62 @@ impl Library {
             ItemKind::Video => Ok(self.zone_of_item(id)),
             _ => Err(Error::Unsupported),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::{Arc, OnceLock, Weak};
+
+    use laniakea_worker::{AudioInfo, ExifEntry};
+
+    use super::*;
+    use crate::decoder::{Decoder, InProcessDecoder};
+    use crate::model::ImportMode;
+
+    /// Deletes the item whose thumbnail it is asked for, as somebody may while it is being made.
+    #[derive(Default)]
+    struct Deleting(Arc<OnceLock<(Weak<Library>, String)>>);
+
+    impl Decoder for Deleting {
+        fn probe(&self, bytes: Vec<u8>) -> Result<(u32, u32)> {
+            InProcessDecoder.probe(bytes)
+        }
+        fn thumbnail(&self, bytes: Vec<u8>, max_edge: u32) -> Result<(String, Vec<u8>)> {
+            if let Some((library, id)) = self.0.get() {
+                library.upgrade().unwrap().delete_item(id)?;
+            }
+            InProcessDecoder.thumbnail(bytes, max_edge)
+        }
+        fn exif(&self, bytes: Vec<u8>) -> Result<Vec<ExifEntry>> {
+            InProcessDecoder.exif(bytes)
+        }
+        fn audio_info(&self, bytes: Vec<u8>) -> Result<AudioInfo> {
+            InProcessDecoder.audio_info(bytes)
+        }
+        fn audio_cover(&self, bytes: Vec<u8>, max_edge: u32) -> Result<(String, Vec<u8>)> {
+            InProcessDecoder.audio_cover(bytes, max_edge)
+        }
+    }
+
+    #[test]
+    fn a_file_that_leaves_public_while_its_thumbnail_is_made_leaves_no_picture_behind() {
+        let dir = tempfile::tempdir().unwrap();
+        let order = Arc::new(OnceLock::new());
+        let library = Arc::new(Library::open_with(&dir.path().join("library"), Box::new(Deleting(order.clone()))).unwrap());
+        for name in ["stays.png", "leaves.png"] {
+            image::DynamicImage::new_rgb8(4, 3).save(dir.path().join(name)).unwrap();
+            library.import(PUBLIC_ROOT, &[dir.path().join(name)], ImportMode::Copy).unwrap();
+        }
+        let missing = library.images_without_thumbnail().unwrap();
+        let [leaves, stays] = &missing[..] else { panic!("two pictures without a thumbnail, the newest first") };
+        library.thumbnail(stays).unwrap();
+        assert_eq!(library.images_without_thumbnail().unwrap(), std::slice::from_ref(leaves));
+
+        let mark = library.public_mark().unwrap();
+        order.set((Arc::downgrade(&library), leaves.clone())).unwrap();
+        assert!(matches!(library.thumbnail(leaves), Err(Error::NotFound)));
+        assert!(!library.layout.thumb_path(leaves).exists());
+        assert_ne!(library.public_mark().unwrap(), mark);
     }
 }

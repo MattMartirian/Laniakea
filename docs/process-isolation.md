@@ -37,7 +37,7 @@ never opens anything, so a decoder bug cannot be pointed at other files.
   "not processable": a placeholder icon, never a retry loop. A file that crashed the worker twice is
   not tried again until its hash changes.
 
-**Lifecycle.** The service starts the worker on demand and keeps a small pool (1 to 2) alive while
+**Lifecycle.** The service starts the worker on demand and keeps a small pool (up to 6) alive while
 imports or listings need thumbnails; it stops them after a quiet period. `npm run desktop` still
 starts everything, because the service starts the worker itself. The binary lives next to the
 service executable (a sidecar in a release), and `cargo build` of the workspace builds it with the rest.

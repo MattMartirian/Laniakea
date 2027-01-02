@@ -15,6 +15,7 @@ mod protected;
 mod range;
 mod setup;
 mod state;
+mod warm;
 
 use std::io;
 use std::net::{Ipv4Addr, SocketAddr};
@@ -143,6 +144,8 @@ pub async fn start(options: Options) -> io::Result<Running> {
         }
         opening.set_ready();
     });
+
+    tokio::spawn(warm::run(state.clone()));
 
     let auto_lock = AutoLock::new(state.clone());
     auto_lock.watch_idle();

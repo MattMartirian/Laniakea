@@ -86,9 +86,9 @@ impl WorkerPool {
         self
     }
 
-    /// A pool with the usual size and deadline, running the worker found by [`find_worker`].
+    /// A pool with the usual size and deadline (one more than the thumbnails the service makes at once), running the worker found by [`find_worker`].
     pub fn discover() -> Self {
-        let size = thread::available_parallelism().map_or(2, |n| n.get().clamp(1, 4));
+        let size = thread::available_parallelism().map_or(2, |n| n.get().clamp(1, 6));
         Self::new(&find_worker(), size, DEFAULT_DEADLINE)
     }
 

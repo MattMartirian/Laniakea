@@ -55,6 +55,22 @@ fn small_heavy_pngs_always_get_their_thumbnail() {
     assert_eq!(items.len(), files.len(), "the import finished");
     let ids: Vec<String> = items.iter().map(|i| i["id"].as_str().unwrap().to_owned()).collect();
 
+    // They are made without anyone asking for them.
+    let made = || {
+        let mut found = Vec::new();
+        let thumbs = library.join("index").join("thumbs");
+        if thumbs.is_dir() {
+            common::files_under(&thumbs, &mut found);
+        }
+        found.iter().filter(|path| path.extension().is_none()).count()
+    };
+    let started = std::time::Instant::now();
+    while made() < files.len() {
+        assert!(started.elapsed() < Duration::from_secs(20), "{} of {} thumbnails made ahead", made(), files.len());
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    fs::remove_dir_all(library.join("index").join("thumbs")).unwrap();
+
     let thumb_ok = |id: &str, extra: &str| {
         let (status, headers, body) = fetch(addr, &format!("/api/items/{id}/thumb"), &cookie, extra);
         assert!(status == 200 || status == 206, "thumbnail of {id}: status {status}\n{headers}");

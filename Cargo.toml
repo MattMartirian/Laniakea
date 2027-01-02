@@ -19,6 +19,10 @@ opt-level = 3
 [profile.dev.package.laniakea-crypto]
 opt-level = 3
 
+# The same goes for the media worker: a thumbnail took more than twice as long in a dev build.
+[profile.dev.package.laniakea-worker]
+opt-level = 3
+
 # Faster dev rebuilds: line tables are enough for backtraces, and much less
 # debug info means much faster linking.
 [profile.dev]

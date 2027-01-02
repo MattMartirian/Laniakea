@@ -7,9 +7,9 @@
 
 /**
  * How many are asked for at once: what the service makes at a time. The browser opens six connections to it, so this also
- * leaves some free for the list itself.
+ * leaves one free for the list itself.
  */
-export const MAX_ASKED = 4;
+export const MAX_ASKED = 5;
 
 interface Waiting<T> {
   card: T;

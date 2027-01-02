@@ -30,6 +30,8 @@ pub struct State {
     /// Bounds how many thumbnails render at once, so scrolling a big folder
     /// cannot take every core.
     pub thumb_jobs: Arc<Semaphore>,
+    /// How many of them that is.
+    pub thumb_slots: usize,
     /// Imports and deletes running in the background.
     pub jobs: Jobs,
     /// Protected zones each session opened.
@@ -58,7 +60,8 @@ pub type Shared = Arc<State>;
 impl State {
     /// A service that answers at `addr`, with no library open yet.
     pub fn new(addr: SocketAddr, config_path: PathBuf, default_library: PathBuf, portable: bool, launch_token: String) -> State {
-        let thumb_jobs = std::thread::available_parallelism().map_or(2, |n| n.get().saturating_sub(1).clamp(1, 4));
+        // As many as the window asks for at once (`ui/src/lib/thumb-queue.ts`).
+        let thumb_slots = std::thread::available_parallelism().map_or(2, |n| n.get().saturating_sub(1).clamp(1, 5));
         State {
             origin: format!("http://{addr}"),
             host: addr.to_string(),
@@ -69,7 +72,8 @@ impl State {
             library: RwLock::new(None),
             launch_token: Mutex::new(Some(launch_token)),
             sessions: Default::default(),
-            thumb_jobs: Arc::new(Semaphore::new(thumb_jobs)),
+            thumb_jobs: Arc::new(Semaphore::new(thumb_slots)),
+            thumb_slots,
             jobs: Default::default(),
             open_zones: Default::default(),
             guardian: GuardianClient::discover(),

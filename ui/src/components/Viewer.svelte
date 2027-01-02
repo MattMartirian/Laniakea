@@ -552,6 +552,16 @@
     }
     // A slider (the timeline, the volume) that has the focus keeps its own bare keys; a combination still works.
     if (slider && !event.ctrlKey && !event.altKey && !event.metaKey) return;
+    // The arrows alone step through the files, unless what has the focus moves with them (a menu, the divider...).
+    const step = event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0;
+    if (step !== 0 && !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey) {
+      const own = target instanceof Element && target.closest('[role="menu"], [role="listbox"], [role="combobox"], [role="slider"], [role="separator"], [role="radiogroup"], [role="tablist"]');
+      if (own || picking || event.defaultPrevented) return;
+      go(step);
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
     const id = shortcuts.match(event);
     if (id === null || !runShortcut(id)) return;
     event.preventDefault();
@@ -701,7 +711,7 @@
       <button
         class="nav prev"
         type="button"
-        aria-label={hint(t('viewer.prev'), 'prevFile')}
+        aria-label={`${t('viewer.prev')} (←, ${shortcuts.label('prevFile')})`}
         disabled={index <= 0}
         onclick={() => go(-1)}
       >
@@ -782,7 +792,7 @@
       <button
         class="nav next"
         type="button"
-        aria-label={hint(t('viewer.next'), 'nextFile')}
+        aria-label={`${t('viewer.next')} (→, ${shortcuts.label('nextFile')})`}
         disabled={index >= count - 1}
         onclick={() => go(1)}
       >

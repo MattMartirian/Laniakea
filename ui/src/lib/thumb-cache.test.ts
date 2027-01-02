@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { Recent } from './thumb-cache.ts';
+import { Recent, roomFor } from './thumb-cache.ts';
 
 test('the one not seen for longest goes first when there is no room', () => {
   const recent = new Recent<number>(2);
@@ -9,6 +9,11 @@ test('the one not seen for longest goes first when there is no room', () => {
   assert.ok(recent.has('a'));
   recent.keep('c', () => 3);
   assert.deepEqual(['a', 'b', 'c'].map((key) => recent.has(key)), [true, false, true]);
+});
+
+test('a computer with less memory keeps fewer', () => {
+  assert.ok(roomFor(8) > roomFor(4) && roomFor(4) > roomFor(2));
+  assert.ok(roomFor(undefined) <= roomFor(4));
 });
 
 test('one that is here is not made again, and clearing lets go of all', () => {

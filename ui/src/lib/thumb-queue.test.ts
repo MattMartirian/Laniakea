@@ -9,7 +9,7 @@ function bench(room: number) {
   const seen = { at: 0 };
   const granted: number[] = [];
   const queue = new ThumbQueue<number>((card) => Math.abs(card - seen.at), room);
-  return { seen, granted, ask: (card: number) => queue.request(card, () => granted.push(card)) };
+  return { queue, seen, granted, ask: (card: number) => queue.request(card, () => granted.push(card)) };
 }
 
 test('only a few are asked for at once, and one that ends lets the next in', async () => {
@@ -54,4 +54,17 @@ test('giving a place back twice frees it once', async () => {
   [1, 2].forEach(ask);
   await settle();
   assert.deepEqual(granted, [0, 1]);
+});
+
+test('nothing is asked for while it is held, and what is left is served after', async () => {
+  const { queue, granted, ask } = bench(2);
+  queue.hold(true);
+  const passing = ask(1);
+  ask(2);
+  await settle();
+  assert.deepEqual(granted, []);
+  passing();
+  queue.hold(false);
+  await settle();
+  assert.deepEqual(granted, [2]);
 });

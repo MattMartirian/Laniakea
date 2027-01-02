@@ -5,14 +5,22 @@
  * lets go of everything whenever the library changes.
  */
 
-/** How many are kept. Each is a file of about 100 to 200 KB; the browser drops and redoes the decoded pictures by itself. */
-export const MAX_KEPT = 800;
+/**
+ * How many are kept, by the memory of the computer in GB (a rough figure, and some browsers give none). Each is a
+ * file of about 100 to 200 KB, and 2,000 of them with what is decoded took the window to some 900 MB. Going through a folder from end
+ * to end has to fit, or the first ones are gone on the way back.
+ */
+export function roomFor(memory: number | undefined): number {
+  if (memory === undefined) return 1000;
+  if (memory >= 16) return 4000;
+  return memory >= 8 ? 2500 : memory >= 4 ? 1000 : 500;
+}
 
 export class Recent<T> {
   private kept = new Map<string, T>();
   private room: number;
 
-  constructor(room = MAX_KEPT) {
+  constructor(room: number) {
     this.room = room;
   }
 
@@ -41,7 +49,7 @@ export class Recent<T> {
  * By address. A picture that some element of the page holds is drawn by any other with the same address at once and
  * without a request, so holding an element that is not on the page is enough.
  */
-export const recentThumbs = new Recent<HTMLImageElement>();
+export const recentThumbs = new Recent<HTMLImageElement>(roomFor((globalThis.navigator as { deviceMemory?: number } | undefined)?.deviceMemory));
 
 export function holder(src: string): HTMLImageElement {
   const img = new Image();

@@ -2,10 +2,9 @@
   /**
    * Thumbnail of an item, filling its parent box. Shows a calm generated
    * placeholder (gradient from the id plus the type icon) until the real
-   * thumbnail arrives from the service. The picture is always drawn over the
-   * placeholder, with no state or fade between a loaded file and its being
-   * visible, so it can never be loaded and hidden. Items without a thumbnail
-   * keep the placeholder.
+   * thumbnail arrives from the service, which then fades in over it. What shows
+   * it is the same thing that says it has loaded, so it can never be loaded
+   * and hidden. Items without a thumbnail keep the placeholder.
    */
   import Icon from './Icon.svelte';
   import { api } from '../lib/api';
@@ -15,6 +14,7 @@
   import { requestFrame } from '../lib/video-frames';
   import { MAX_LIVE_BYTES, requestLive } from '../lib/gif-live';
   import { motion } from '../lib/motion/index.svelte';
+  import { mFade } from '../lib/motion/transitions';
   import { settings } from '../lib/state/settings.svelte';
   import { thumbQueue } from '../lib/thumb-queue';
   import { thumbLog, timing, who } from '../lib/state/thumblog.svelte';
@@ -56,6 +56,9 @@
   let granted = $state.raw<{ id: string; src: string } | undefined>();
   const asked = $derived(granted?.id === id ? granted.src : undefined);
   let erroredSrc = $state<string | undefined>();
+  // Once a picture of this file has been drawn it stays in sight, also while a newer one takes its place.
+  let drawnId = $state<string | undefined>();
+  const drawn = $derived(drawnId === id);
   const pending = $derived(shown != null && !loaded && erroredSrc !== shown);
   $effect(() => {
     if (!pending || !shown || !root) return;
@@ -75,9 +78,14 @@
     if (item.kind === 'video') requestFrame(item);
   };
 
+  const arrived = (img: HTMLImageElement) => {
+    loadedSrc = img.getAttribute('src') ?? undefined;
+    drawnId = id;
+  };
+
   /** An image that is already complete (from the cache) may never fire `load` for the address it was given. */
   const settled = (img: HTMLImageElement) => {
-    if (asked === shown && img.complete && img.naturalWidth > 0 && img.getAttribute('src') === shown) loadedSrc = shown ?? undefined;
+    if (asked === shown && img.complete && img.naturalWidth > 0 && img.getAttribute('src') === shown) arrived(img);
   };
 
   /** A song without a cover gets a made-up waveform behind its note: the same for the same file. */
@@ -125,18 +133,19 @@
   style:--angle={`${angle}deg`}
 >
   {#if !loaded && ((item.kind !== 'video' && !isSong) || item.missing || failed)}
-    <Icon name={item.missing ? 'close' : item.locked ? 'lock' : item.kind} size={iconSize} />
+    <span class="icon" out:mFade><Icon name={item.missing ? 'close' : item.locked ? 'lock' : item.kind} size={iconSize} /></span>
   {/if}
-  {#if src && !failed}
+  <!-- Not there until it has an address: the browser draws an outline around a picture without one. -->
+  {#if asked && !failed}
     <img
-      class={{ tiny, covered: livePainted }}
+      class={{ tiny, drawn, covered: livePainted }}
       src={asked}
       alt=""
       draggable="false"
       {@attach settled}
       {@attach callOff}
       onload={(e) => {
-        loadedSrc = e.currentTarget.getAttribute('src') ?? undefined;
+        arrived(e.currentTarget as HTMLImageElement);
         thumbLog.add('load', { card: who(item), attempt, width: (e.currentTarget as HTMLImageElement).naturalWidth, request: timing(shown) });
       }}
       onerror={(e) => {
@@ -218,11 +227,20 @@
     width: 100%;
     height: 100%;
     object-fit: cover;
+    opacity: 0;
+    transition: opacity var(--m-micro) ease-out;
+  }
+  img.drawn {
+    opacity: 1;
+  }
+  .icon {
+    display: flex;
   }
   img.covered {
     visibility: hidden;
   }
   img.live {
+    opacity: 1;
     z-index: 1;
   }
   img.tiny {

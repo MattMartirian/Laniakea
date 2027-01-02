@@ -81,7 +81,8 @@ pub async fn api(State(state): State<Shared>, request: Request, next: Next) -> R
     let mut response = next.run(request).await;
     // No answer of the API is kept by the window, on disk or in memory: a thumbnail or a name that is public
     // today may move to a protected zone tomorrow, and a kept copy would outlive the move (INV-S5, INV-S11).
-    // It all comes from this machine, so asking again costs next to nothing.
+    // The one exception is the window's own: the thumbnails of Public it showed last, in memory only and dropped
+    // whenever the library changes (`ui/src/lib/thumb-cache.ts`).
     response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
     response
 }

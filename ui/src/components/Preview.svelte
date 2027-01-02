@@ -6,6 +6,7 @@
    * it is the same thing that says it has loaded, so it can never be loaded
    * and hidden. Items without a thumbnail keep the placeholder.
    */
+  import { untrack } from 'svelte';
   import Icon from './Icon.svelte';
   import { api } from '../lib/api';
   import type { Item } from '../lib/api/types';
@@ -16,7 +17,9 @@
   import { motion } from '../lib/motion/index.svelte';
   import { mFade } from '../lib/motion/transitions';
   import { settings } from '../lib/state/settings.svelte';
+  import { holder, recentThumbs } from '../lib/thumb-cache';
   import { thumbQueue } from '../lib/thumb-queue';
+  import { guardOf } from '../lib/zones';
   import { thumbLog, timing, who } from '../lib/state/thumblog.svelte';
   import { badgeFor } from '../lib/extensions';
   import { downsample, pseudoPeaks } from '../lib/audio-visual';
@@ -59,6 +62,15 @@
   // Once a picture of this file has been drawn it stays in sight, also while a newer one takes its place.
   let drawnId = $state<string | undefined>();
   const drawn = $derived(drawnId === id);
+  /** Only what is public is kept in memory (see thumb-cache.ts). */
+  const keeps = $derived(guardOf(item) === 'public' && !item.locked);
+  // One seen lately is there from the first frame: no turn to wait for and no fade.
+  untrack(() => {
+    if (!shown || !keeps || !recentThumbs.has(shown)) return;
+    granted = { id, src: shown };
+    loadedSrc = shown;
+    drawnId = id;
+  });
   const pending = $derived(shown != null && !loaded && erroredSrc !== shown);
   $effect(() => {
     if (!pending || !shown || !root) return;
@@ -81,6 +93,7 @@
   const arrived = (img: HTMLImageElement) => {
     loadedSrc = img.getAttribute('src') ?? undefined;
     drawnId = id;
+    if (keeps && loadedSrc) recentThumbs.keep(loadedSrc, () => holder(img.src));
   };
 
   /** An image that is already complete (from the cache) may never fire `load` for the address it was given. */

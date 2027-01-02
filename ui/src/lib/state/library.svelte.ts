@@ -2,6 +2,7 @@
 import { SvelteSet } from 'svelte/reactivity';
 import { api } from '../api';
 import type { FolderNode, TagFilter, ZoneKind } from '../api/types';
+import { recentThumbs } from '../thumb-cache';
 import { tellCutTransfers } from './cut-transfers';
 import { dialogs } from './dialogs.svelte';
 import { jobs } from './jobs.svelte';
@@ -56,12 +57,18 @@ class Library {
     if (this.expanded.delete(from)) this.expanded.add(to);
   }
 
+  /** Whatever lists the library reads it again. A file may have left Public, so no picture seen before is kept. */
+  private changed(): void {
+    recentThumbs.clear();
+    this.version++;
+  }
+
   async refresh(): Promise<void> {
     this.tree = withHiddenPlaceholder(await api.getTree());
     if (this.currentId !== ROOT_ID && !findPath(this.tree, this.currentId)) {
       this.currentId = ROOT_ID;
     }
-    this.version++;
+    this.changed();
   }
 
   /** The folders from a zone root down to `id`, or null when it is not in the tree. */
@@ -228,7 +235,7 @@ class Library {
     toasts.clear();
     dialogs.draggingOut = null;
     dialogs.vault = null;
-    this.version++;
+    this.changed();
   }
 
   /** Another library is open now, with every zone locked: nothing of the last one stays on screen or can be undone. */

@@ -7,7 +7,7 @@ use laniakea_crypto::backup::BackupHeader;
 use laniakea_crypto::container::{EncryptWriter, Params, SealedPart, StreamKind, decrypt_from_slice, encrypt_to_vec, open_blocks};
 use laniakea_crypto::keys::{self, Id, SecretKey, SubkeyPurpose, WRAPPED_LEN, WrapPurpose, WrappedKey};
 use laniakea_crypto::master::MasterHeader;
-use laniakea_crypto::password::KdfParams;
+use laniakea_crypto::password::{KdfParams, SALT_LEN, derive_key};
 use laniakea_crypto::zone::ZoneHeader;
 use zeroize::Zeroizing;
 
@@ -87,6 +87,10 @@ impl Guardian {
                 let key = header.unlock_with_password(payload).map_err(|_| Failure::WrongPassword)?;
                 self.zones.insert(header.zone_id, key);
                 Ok((Reply::Unlocked { zone: to_hex(&header.zone_id) }, Vec::new()))
+            }
+            Request::Spend { kdf } => {
+                derive_key(payload, &[0; SALT_LEN], &params(kdf)).map_err(|_| Failure::BadRequest)?;
+                done(Vec::new())
             }
             Request::CreateMaster { kdf } => {
                 let (header, master) = MasterHeader::create(payload, params(kdf)).map_err(|_| Failure::BadRequest)?;

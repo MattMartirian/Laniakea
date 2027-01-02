@@ -103,6 +103,11 @@ impl GuardianClient {
         }
     }
 
+    /// Takes as long as checking `password` against a slot of this cost. Opens nothing.
+    pub fn spend(&self, password: &[u8], kdf: Kdf) -> Result<(), ClientError> {
+        self.call(Request::Spend { kdf }, password).map(drop)
+    }
+
     /// Makes the master key under a new master password and returns the encoded master header to store.
     /// The master stays unlocked in the guardian.
     pub fn create_master(&self, password: &[u8], kdf: Kdf) -> Result<Vec<u8>, ClientError> {

@@ -38,7 +38,8 @@ and locking when the screen locks or the computer sleeps.
    returned once, never stored. Keeps: INV-S4, S9.
 3. **Wire the guardian into the service.** The service starts the guardian, `unlock` takes the password
    and wipes it, the session keeps the zone id, `lock` and `lock_all` really zeroize. Unlock failure takes
-   the same time for a wrong password and for a missing zone (OD-16). Keeps: INV-S2, S3, S10, S6.
+   the same time for a wrong password and for a missing zone (OD-16): at least 700 ms, and always the work of
+   checking two passwords, because on a slow computer that alone takes longer. Keeps: INV-S2, S3, S10, S6.
 4. **Open the encrypted index.** `Library` opens a zone's SQLCipher index with the guardian's index key
    (cipher settings from `crypto-format.md` section 4), with the same queries as Public. A locked zone
    has no connection at all. Keeps: INV-S1, S5, R2.

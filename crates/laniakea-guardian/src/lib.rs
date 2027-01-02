@@ -44,6 +44,9 @@ pub struct Kdf {
 pub enum Request {
     /// Payload: the password. `header` is the encoded zone header, in hex.
     Unlock { header: String },
+    /// Payload: a password. Does the work of checking it against a slot of this cost, and nothing else: a failed unlock
+    /// that had fewer slots to check takes as long as the others (INV-S6).
+    Spend { kdf: Kdf },
     /// Payload: the new master password. Makes the master key and a master header; the reply payload is the
     /// encoded header. The master stays unlocked.
     CreateMaster { kdf: Kdf },
@@ -142,6 +145,11 @@ pub enum Failure {
 /// True when `bytes` parse as a zone header. Reads no key: it only lets a caller tell a whole header from garbage.
 pub fn is_zone_header(bytes: &[u8]) -> bool {
     laniakea_crypto::zone::ZoneHeader::decode(bytes).is_ok()
+}
+
+/// True when a zone header has a password of its own besides the master key.
+pub fn has_own_password(bytes: &[u8]) -> bool {
+    laniakea_crypto::zone::ZoneHeader::decode(bytes).is_ok_and(|header| header.password_params().is_some())
 }
 
 /// True when `bytes` parse as a master header.

@@ -9,7 +9,7 @@ use std::path::PathBuf;
 
 use laniakea_core::{Error as CoreError, Layout, Library, ZoneKind, ZoneRegistry, load_header, store_header};
 use laniakea_guardian::client::{ClientError, GuardianClient};
-use laniakea_guardian::{Failure, Kdf, is_master_header, is_zone_header};
+use laniakea_guardian::{Failure, Kdf, has_own_password, is_master_header, is_zone_header};
 
 use crate::state::State;
 
@@ -85,8 +85,38 @@ fn with_master<T>(guardian: &GuardianClient, layout: &Layout, password: &[u8], w
 /// With `master_allowed` off only the zone's own password counts (the "Unlock all" path is separate).
 ///
 /// The master key is forgotten again as soon as the zone is open: only the zone's key stays in memory.
+///
+/// A failure costs the same whatever was wrong: the passwords there were not to check are made up for.
 pub fn unlock_zone(guardian: &GuardianClient, layout: &Layout, kind: ZoneKind, password: &[u8], master_allowed: bool) -> Result<String, UnlockError> {
+    let mut checked = 0;
+    let done = try_unlock_zone(guardian, layout, kind, password, master_allowed, &mut checked);
+    if done.is_err() {
+        make_up(guardian, password, checked);
+    }
+    done
+}
+
+/// How many passwords a failed unlock checks: the zone's own and the master one. Each takes a good part of a second on a
+/// slow computer, so a fixed wait alone does not hide how many there were (INV-S6).
+const CHECKS: usize = 2;
+
+/// Does the work of the checks that a failed unlock did not get to do.
+pub fn make_up(guardian: &GuardianClient, password: &[u8], checked: usize) {
+    for _ in checked..CHECKS {
+        let _ = guardian.spend(password, DEFAULT_KDF);
+    }
+}
+
+fn try_unlock_zone(
+    guardian: &GuardianClient,
+    layout: &Layout,
+    kind: ZoneKind,
+    password: &[u8],
+    master_allowed: bool,
+    checked: &mut usize,
+) -> Result<String, UnlockError> {
     let (_, zone_header) = zone_header(layout, kind)?;
+    *checked += usize::from(has_own_password(&zone_header));
     match guardian.unlock(&zone_header, password) {
         Ok(zone) => return Ok(zone),
         Err(ClientError::Refused(Failure::WrongPassword)) => {}
@@ -95,6 +125,7 @@ pub fn unlock_zone(guardian: &GuardianClient, layout: &Layout, kind: ZoneKind, p
     if !master_allowed {
         return Err(UnlockError::WrongPassword);
     }
+    *checked += 1;
     with_master(guardian, layout, password, || Ok(guardian.unlock_with_master(&zone_header)?))
 }
 
@@ -293,7 +324,10 @@ pub fn change_zone_password(
     let master_header = load_header(&layout.master_header(), is_master_header)?;
     let changed = match guardian.change_zone_password(&zone_header, Some(&master_header), current, new.unwrap_or(&[]), new.map(|_| kdf)) {
         Ok(bytes) => bytes,
-        Err(ClientError::Refused(Failure::WrongPassword)) => return Err(UnlockError::WrongPassword),
+        Err(ClientError::Refused(Failure::WrongPassword)) => {
+            make_up(guardian, current, 1 + usize::from(has_own_password(&zone_header)));
+            return Err(UnlockError::WrongPassword);
+        }
         Err(other) => return Err(other.into()),
     };
     Ok(store_header(&path, &changed)?)
@@ -580,6 +614,36 @@ mod tests {
         assert_eq!(guardian.create_zone(None), Err(ClientError::Refused(Failure::Locked)));
         guardian.lock(&zone).unwrap();
         assert_eq!(guardian.index_key(&zone), Err(ClientError::Refused(Failure::Locked)));
+    }
+
+    /// Without the fixed wait of the API, which hides the difference on a fast computer.
+    #[test]
+    fn a_failed_unlock_does_the_same_work_whatever_was_wrong() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (made, empty) = (Layout::new(tmp.path().join("made")), Layout::new(tmp.path().join("empty")));
+        fs::create_dir(tmp.path().join("made")).unwrap();
+        let guardian = guardian();
+        setup(&guardian, &made, b"master", None, Some(b"own"), DEFAULT_KDF).unwrap();
+        // One with no password of its own, one that has it, the same two when the master does not open them, and none.
+        let cases = [
+            (&made, ZoneKind::Private, true),
+            (&made, ZoneKind::Hidden, true),
+            (&made, ZoneKind::Private, false),
+            (&made, ZoneKind::Hidden, false),
+            (&empty, ZoneKind::Hidden, true),
+        ];
+        let mut quickest = [std::time::Duration::MAX; 5];
+        // In turns, so a moment when the computer is busy does not fall on one of them only.
+        for _ in 0..4 {
+            for ((layout, zone, master_allowed), best) in cases.iter().zip(&mut quickest) {
+                let started = std::time::Instant::now();
+                assert!(unlock_zone(&guardian, layout, *zone, b"not it", *master_allowed).is_err());
+                *best = started.elapsed().min(*best);
+            }
+        }
+        // One password more or less is at least half as much again.
+        let (least, most) = (quickest.iter().min().unwrap(), quickest.iter().max().unwrap());
+        assert!(*most < *least * 7 / 5, "{quickest:?}");
     }
 
     #[test]

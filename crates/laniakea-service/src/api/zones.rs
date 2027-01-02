@@ -13,7 +13,8 @@ use serde_json::{Value, json};
 use super::{ApiError, ApiResult, blocking, open_zones_of, session};
 use crate::state::Shared;
 
-/// Every unlock attempt takes this long, right or wrong (OD-16, INV-S6).
+/// Every unlock attempt takes at least this long, right or wrong (OD-16, INV-S6). On a slow computer the passwords take
+/// longer than this, and there a failure takes the same because it always checks as many (`protected::make_up`).
 pub(super) const UNLOCK_TIME: Duration = Duration::from_millis(700);
 
 pub fn routes() -> Router<Shared> {
@@ -61,10 +62,14 @@ async fn unlock(State(state): State<Shared>, headers: HeaderMap, Json(body): Jso
     let worker = state.clone();
     let library = state.library();
     let opened = tokio::task::spawn_blocking(move || {
-        let library = library?;
+        let Some(library) = library else {
+            crate::protected::make_up(&worker.guardian, &password, 0);
+            return None;
+        };
         // A folder in a zone this session has not opened does not exist for it.
         let layout = laniakea_core::Layout::new(library.root());
         if !library.zones_around(zone)[1..].iter().all(|around| *around == ZoneKind::Public || open.contains(around)) {
+            crate::protected::make_up(&worker.guardian, &password, 0);
             return None;
         }
         let allowed = worker.master_unlocks_single.load(std::sync::atomic::Ordering::Relaxed);

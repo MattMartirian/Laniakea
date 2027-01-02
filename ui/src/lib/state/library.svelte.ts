@@ -57,7 +57,7 @@ class Library {
     if (this.expanded.delete(from)) this.expanded.add(to);
   }
 
-  /** Whatever lists the library reads it again. A file may have left Public, so no picture seen before is kept. */
+  /** Whatever lists the library reads it again. A file may be in a more protected zone now, so no picture seen before is kept. */
   private changed(): void {
     recentThumbs.clear();
     this.version++;
@@ -249,12 +249,14 @@ class Library {
   }
 
   async lockZone(zone: ZoneKind): Promise<void> {
+    recentThumbs.clear();
     await api.lockZone(zone);
     this.forgetListed(zone);
     await this.refresh();
   }
 
   async lockVault(id: string): Promise<void> {
+    recentThumbs.clear();
     await api.lockVault(id);
     // Whatever was protected goes from the screen: some of it may be from this folder.
     this.forgetListed();
@@ -262,6 +264,7 @@ class Library {
   }
 
   async lockAll(): Promise<void> {
+    recentThumbs.clear();
     await api.lockAll();
     this.forgetListed();
     this.text = '';

@@ -1,8 +1,8 @@
 /**
- * The thumbnails of Public seen lately, kept in memory so going back to them does not ask for them again. The list only
- * has the cards near the screen, and nothing the service answers is kept by the browser on its own: a file that is public
- * now may be in a protected zone later, and a kept picture would outlive the move. So this holds only what is public, and
- * lets go of everything whenever the library changes.
+ * The thumbnails seen lately, kept in memory so going back to them does not ask for them again. The list only has the cards
+ * near the screen, and nothing the service answers is kept by the browser on its own: a kept picture could outlive a move to
+ * a more protected zone, or a lock. So this lets go of everything whenever the library changes or anything locks, and never
+ * holds what is in Hidden.
  */
 
 /**
@@ -19,9 +19,13 @@ export function roomFor(memory: number | undefined): number {
 export class Recent<T> {
   private kept = new Map<string, T>();
   private room: number;
+  private letGo: (held: T) => void;
+  /** Goes up each time everything is let go of. */
+  age = 0;
 
-  constructor(room: number) {
+  constructor(room: number, letGo: (held: T) => void = () => {}) {
     this.room = room;
+    this.letGo = letGo;
   }
 
   /** Whether it is here; asking for it makes it the last to go. */
@@ -33,14 +37,22 @@ export class Recent<T> {
     return true;
   }
 
-  /** Keeps what `make` gives, unless it is already here, and drops the oldest one when there is no room. */
-  keep(key: string, make: () => T): void {
-    if (this.has(key)) return;
+  /**
+   * Keeps what `make` gives, unless it is already here, and drops the oldest one when there is no room. `age` is the one
+   * from when it was asked for: what was on its way while everything was let go of (a zone locked) does not get back in.
+   */
+  keep(key: string, age: number, make: () => T): void {
+    if (age !== this.age || this.has(key)) return;
     this.kept.set(key, make());
-    if (this.kept.size > this.room) this.kept.delete(this.kept.keys().next().value!);
+    if (this.kept.size <= this.room) return;
+    const [oldest, held] = this.kept.entries().next().value!;
+    this.kept.delete(oldest);
+    this.letGo(held);
   }
 
   clear(): void {
+    this.age++;
+    for (const held of this.kept.values()) this.letGo(held);
     this.kept.clear();
   }
 }
@@ -49,7 +61,11 @@ export class Recent<T> {
  * By address. A picture that some element of the page holds is drawn by any other with the same address at once and
  * without a request, so holding an element that is not on the page is enough.
  */
-export const recentThumbs = new Recent<HTMLImageElement>(roomFor((globalThis.navigator as { deviceMemory?: number } | undefined)?.deviceMemory));
+export const recentThumbs = new Recent<HTMLImageElement>(
+  roomFor((globalThis.navigator as { deviceMemory?: number } | undefined)?.deviceMemory),
+  // Without its address it holds no picture, now and not when the memory is next tidied up.
+  (img) => img.removeAttribute('src'),
+);
 
 export function holder(src: string): HTMLImageElement {
   const img = new Image();

@@ -62,8 +62,10 @@
   // Once a picture of this file has been drawn it stays in sight, also while a newer one takes its place.
   let drawnId = $state<string | undefined>();
   const drawn = $derived(drawnId === id);
-  /** Only what is public is kept in memory (see thumb-cache.ts). */
-  const keeps = $derived(guardOf(item) === 'public' && !item.locked);
+  /** Nothing of Hidden is kept in memory (see thumb-cache.ts). */
+  const keeps = $derived(guardOf(item) !== 'hidden' && !item.locked);
+  /** The age of that memory when the picture was asked for. */
+  let askedAt = -1;
   // One seen lately is there from the first frame: no turn to wait for and no fade.
   untrack(() => {
     if (!shown || !keeps || !recentThumbs.has(shown)) return;
@@ -76,7 +78,10 @@
     if (!pending || !shown || !root) return;
     const turn = { id, src: shown };
     // Given back when it has loaded or failed, and when the card goes away or shows another file.
-    return thumbQueue.request(root, () => (granted = turn));
+    return thumbQueue.request(root, () => {
+      askedAt = recentThumbs.age;
+      granted = turn;
+    });
   });
 
   /** The browser goes on loading a picture whose element is gone: without its address, the request is called off. */
@@ -93,7 +98,7 @@
   const arrived = (img: HTMLImageElement) => {
     loadedSrc = img.getAttribute('src') ?? undefined;
     drawnId = id;
-    if (keeps && loadedSrc) recentThumbs.keep(loadedSrc, () => holder(img.src));
+    if (keeps && loadedSrc) recentThumbs.keep(loadedSrc, askedAt, () => holder(img.src));
   };
 
   /** An image that is already complete (from the cache) may never fire `load` for the address it was given. */
